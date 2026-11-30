@@ -69,3 +69,18 @@ class IntakeLinkTests(TestCase):
         )
         self.assertContains(response, 'name="resend" value="1"')
 
+
+    @patch('intake.views.send_sms')
+    def test_dashboard_sends_only_on_explicit_request_after_reception(self, send_sms):
+        self.appointment.appointment_date = timezone.localdate()
+        self.appointment.status = 'booked'
+        self.appointment.save(update_fields=['appointment_date', 'status'])
+        dashboard = reverse('dashboard')
+        send = reverse('intake_send_link', args=[self.appointment.pk])
+        self.assertNotContains(self.client.get(dashboard), send)
+        self.client.post(reverse('receptionist_appointment_status', args=[self.appointment.pk, 'arrived']))
+        send_sms.assert_not_called()
+        self.assertContains(self.client.get(dashboard), send)
+        self.assertRedirects(self.client.post(send, {'next': 'dashboard'}), dashboard)
+        send_sms.assert_called_once()
+        self.assertContains(self.client.get(dashboard), 'ارسال مجدد لینک فرم اولیه')

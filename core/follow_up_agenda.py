@@ -31,6 +31,13 @@ def saved_follow_up_snapshot(lead):
             "result":row["contact_result"],"status":row["status"]}
 
 
+def clear_overdue_follow_up(lead):
+    """Consume a past callback after an operator records the call outcome."""
+    if lead.next_follow_up and lead.next_follow_up < timezone.localdate():
+        lead.next_follow_up = None
+        lead.next_follow_up_time = None
+
+
 def record_follow_up(lead, *, actor=None, previous, result=None, note=""):
     """Insert an audit event in the same transaction as the saved lead."""
     result=result if result is not None else lead.contact_result

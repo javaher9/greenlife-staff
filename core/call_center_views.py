@@ -170,7 +170,7 @@ def save_call_result(request, pk):
     result=(request.POST.get('result') or '').strip()
     if result not in ('no_answer','not_interested','follow_up'):
         return JsonResponse({'ok':False,'error':'invalid_result'},status=400)
-    from .follow_up_agenda import previous_follow_up, record_follow_up
+    from .follow_up_agenda import clear_overdue_follow_up, previous_follow_up, record_follow_up
     previous=previous_follow_up(lead)
     previous_result=lead.contact_result
     previous_status=lead.status
@@ -237,10 +237,9 @@ def save_call_result(request, pk):
     else:
         lead.contact_result=result
         lead.status='contacted' if result=='no_answer' else 'lost'
-        # No-answer is an attempt, NOT cancellation of an existing
-        # callback promise. Leave the original due date/time visible and
-        # overdue until the operator explicitly schedules the next attempt.
-        if result=='not_interested':
+        if result=='no_answer':
+            clear_overdue_follow_up(lead)
+        else:
             lead.next_follow_up=None
             lead.next_follow_up_time=None
         lead.save(update_fields=['contact_result','status','next_follow_up','next_follow_up_time','updated_at'])

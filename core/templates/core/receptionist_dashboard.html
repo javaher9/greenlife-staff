@@ -198,6 +198,8 @@
       </div>
     </header>
 
+    {% for message in messages %}<p class="card" role="status">{{ message }}</p>{% endfor %}
+
     <section class="kpis">
       <article class="kpi"><div class="kpi-copy"><small>{% gl_t 'rec.today_appointments' %}</small><strong>{{ receptionist_appointment_count|default:0 }}</strong><p>{% gl_t 'rec.real_branch_appointments' %}</p></div><div class="kpi-icon">▣</div></article>
       <article class="kpi"><div class="kpi-copy"><small>{% gl_t 'rec.today_patients' %}</small><strong>{{ receptionist_arrived_count|default:0 }}</strong><p>{% gl_t 'rec.by_today_status' %}</p></div><div class="kpi-icon">♙</div></article>
@@ -267,6 +269,17 @@
               <a class="row-action pay" href="{% url 'finance_entry' %}?appointment={{ item.pk }}">ثبت پرداخت</a>
               {% else %}
               <a class="row-action primary" href="{% url 'patient_360_from_appointment' item.pk %}">باز کردن پرونده</a>
+              {% endif %}
+              {% if item.status == 'arrived' and not item.intake_invitation.completed_at %}
+              <form method="post" action="{% url 'intake_send_link' item.pk %}">
+                {% csrf_token %}<input type="hidden" name="next" value="dashboard">
+                {% if item.intake_invitation.sms_status == 'accepted' and item.intake_invitation.sent_at %}
+                <input type="hidden" name="resend" value="1">
+                <button class="row-action" type="submit">ارسال مجدد لینک فرم اولیه</button>
+                {% else %}
+                <button class="row-action" type="submit">ارسال لینک فرم اولیه</button>
+                {% endif %}
+              </form>
               {% endif %}
               <details class="row-more">
                 <summary>•••</summary>

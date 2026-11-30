@@ -53,6 +53,19 @@ class CallPlaqueTests(TestCase):
         })
         return data
 
+    def test_finalized_overdue_call_leaves_agenda_without_booking(self):
+        self.lead.next_follow_up = timezone.localdate() - timedelta(days=1)
+        self.lead.save(update_fields=['next_follow_up'])
+        agenda = reverse('call_center_follow_up_agenda') + '?tab=overdue'
+        self.assertEqual(self.client.get(agenda).context['counts']['overdue'], 1)
+        self.assertEqual(self.post(self.answered(), action='save_draft').status_code, 200)
+        self.assertEqual(self.client.get(agenda).context['counts']['overdue'], 1)
+        self.assertEqual(self.post(self.answered(), version=1).status_code, 200)
+        self.assertEqual(self.client.get(agenda).context['counts']['overdue'], 0)
+        self.lead.refresh_from_db()
+        self.assertEqual(self.lead.status, 'contacted')
+        self.assertIsNone(self.lead.next_follow_up)
+
     def test_get_does_not_create_records_and_new_score_is_unknown(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)

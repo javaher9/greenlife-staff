@@ -16,7 +16,7 @@ from .call_plaque import (
     COMMUNICATION_STYLES, ENUMS, OUTCOMES, disc_code, empty_data, merge_profile,
     normalize_data, safe_data, score_readiness,
 )
-from .follow_up_agenda import previous_follow_up, record_follow_up
+from .follow_up_agenda import clear_overdue_follow_up, previous_follow_up, record_follow_up
 from .jalali import format_jalali
 from django.urls import reverse
 from .models import AuditLog, LeadCallProfile, LeadCallSession, ReferralLead
@@ -116,13 +116,11 @@ def _apply_operational_result(lead, data, actor, *, do_not_contact):
         if not advanced:
             lead.status = 'lost'
             lead.contact_result = outcome
-    elif outcome == 'no_answer' and not advanced and lead.status != 'lost':
-        lead.status = 'contacted'
-        lead.contact_result = 'no_answer'
-    elif outcome == 'answered' and not advanced:
-        lead.status = 'contacted'
-        # Do not keep an old refusal/no-answer as the displayed new answered call.
-        lead.contact_result = 'follow_up' if lead.next_follow_up else ''
+    elif outcome in ('answered', 'no_answer'):
+        clear_overdue_follow_up(lead)
+        if not advanced and (outcome == 'answered' or lead.status != 'lost'):
+            lead.status = 'contacted'
+            lead.contact_result = 'no_answer' if outcome == 'no_answer' else ('follow_up' if lead.next_follow_up else '')
     lead.save(update_fields=['status', 'contact_result', 'next_follow_up', 'next_follow_up_time', 'updated_at'])
     record_follow_up(lead, actor=actor, previous=previous,
                      result='not_interested' if do_not_contact else outcome if outcome in ('follow_up', 'no_answer', 'not_interested', 'wrong_number') else '',

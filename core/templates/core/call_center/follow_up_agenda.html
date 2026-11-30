@@ -76,4 +76,13 @@
 </section>
 {% include "core/call_center/_call_plaque_list_assets.html" %}
 {% include "core/call_center/_call_plaque.html" %}
+<script>
+  let callbackResultSaved = false;
+  document.addEventListener('call-plaque-saved', event => {
+    if (event.detail.action === 'finalize') callbackResultSaved = true;
+  });
+  document.getElementById('glCallPlaque').addEventListener('close', () => {
+    if (callbackResultSaved) window.location.reload();
+  });
+</script>
 {% endblock %}

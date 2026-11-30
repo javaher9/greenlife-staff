@@ -675,7 +675,7 @@ def dashboard(request):
         if receptionist_branch:
             receptionist_appointments=VisitAppointment.objects.filter(
                 branch=receptionist_branch,appointment_date=today_local
-            ).exclude(status__in=('cancelled','no_show')).order_by('appointment_time')
+            ).exclude(status__in=('cancelled','no_show')).select_related('intake_invitation').order_by('appointment_time')
         else:
             receptionist_appointments=VisitAppointment.objects.none()
         receptionist_appointment_count=receptionist_appointments.count()
