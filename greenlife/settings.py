@@ -70,6 +70,7 @@ CALL_CENTER_COMBINED_SALES_TARGET_ENABLED = os.getenv('CALL_CENTER_COMBINED_SALE
 CALL_CENTER_TEAM_DEPOSIT_GAUGES_ENABLED = os.getenv('CALL_CENTER_TEAM_DEPOSIT_GAUGES_ENABLED', '0') == '1'
 
 # Canonical member app; keep Django CSRF verification on every write.
+GREENLIFE_ME_URL = os.environ.get("GREENLIFE_ME_URL", "https://greenlife-me-preview.vercel.app/start/")
 CSRF_TRUSTED_ORIGINS.append("https://greenlife-me-preview.vercel.app")
 
 # Both review addresses belong to the GreenLife ME Vercel project. These

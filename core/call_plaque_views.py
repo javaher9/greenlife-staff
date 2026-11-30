@@ -5,6 +5,7 @@ import uuid
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -53,6 +54,37 @@ def _session_payload(session, *, restricted=False):
     }
 
 
+def _intake_appointments(lead):
+    appointments = lead.appointments.filter(
+        Q(status='booked', appointment_date__gte=timezone.localdate())
+        | Q(status__in=('arrived', 'completed'), intake_invitation__isnull=False)
+    ).select_related('branch', 'intake_invitation').order_by('-appointment_date', '-appointment_time')
+    rows = []
+    for appointment in appointments:
+        invitation = getattr(appointment, 'intake_invitation', None)
+        status = 'ready'
+        if invitation:
+            if invitation.completed_at:
+                status = 'complete'
+            elif invitation.expires_at <= timezone.now():
+                status = 'expired'
+            elif invitation.sms_status == 'failed':
+                status = 'failed'
+            elif invitation.delivery_in_progress:
+                status = 'pending'
+            elif invitation.started_at:
+                status = 'started'
+            elif invitation.sms_status == 'accepted':
+                status = 'sent'
+        rows.append({
+            'id': appointment.pk, 'branch': appointment.branch.name,
+            'date': format_jalali(appointment.appointment_date), 'time': appointment.appointment_time.strftime('%H:%M'),
+            'status': status, 'send_url': reverse('intake_send_link', args=[appointment.pk])
+            if appointment.status == 'booked' and status != 'complete' else '',
+        })
+    return rows
+
+
 def _payload(lead, user, *, editable, restricted, profile=None):
     if profile is None:
         profile = LeadCallProfile.objects.filter(lead=lead).select_related('draft__actor', 'latest_session').first()
@@ -77,6 +109,7 @@ def _payload(lead, user, *, editable, restricted, profile=None):
             'due': format_jalali(lead.next_follow_up) if lead.next_follow_up else '',
             'time': lead.next_follow_up_time.strftime('%H:%M') if lead.next_follow_up_time else '',
             'notes': lead.notes if not restricted else '',
+            'intake_appointments': _intake_appointments(lead) if editable else [],
             'appointment_url': reverse('appointment_schedule') + f'?lead={lead.pk}' if editable else '',
             'deposit_url': reverse('call_center_lead_deposit', args=[lead.pk]) if editable else '',
         },

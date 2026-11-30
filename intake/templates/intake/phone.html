@@ -1,0 +1,16 @@
+{% extends "intake/base.html" %}
+{% block title %}تأیید شمارهٔ نوبت{% endblock %}
+{% block content %}
+<main class="reader narrow">
+  <span class="wordmark" role="img" aria-label="گرین‌لایف"></span>
+  <h1>تأیید شمارهٔ نوبت</h1>
+  <p>شمارهٔ موبایلی را وارد کنید که برای رزرو نوبت اعلام کرده‌اید.</p>
+  <form method="post" action="{{ start_url }}" class="phone-form">
+    {% csrf_token %}
+    <label for="intake-phone">شمارهٔ موبایل</label>
+    <input id="intake-phone" name="intake_phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" maxlength="40" required value="{{ entered }}"{% if error %} aria-invalid="true" aria-describedby="phone-error" autofocus{% endif %}>
+    {% if error %}<p id="phone-error" class="error" role="alert">{{ error }}</p>{% endif %}
+    <button class="button gold" type="submit">ادامه به پرسش‌ها</button>
+  </form>
+</main>
+{% endblock %}

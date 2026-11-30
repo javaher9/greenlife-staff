@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from core.models import AuditLog, StaffNotification, VisitAppointment
 from intake.models import IntakeInvitation
-from intake.views import LIMITED_CHOICES
+from intake.forms import LIMITED_CHOICES
 
 
 class WeightPreviewTests(TestCase):

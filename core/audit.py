@@ -1,8 +1,8 @@
 SENSITIVE_KEYS={'password','password_confirm','new_password','csrfmiddlewaretoken','token','api_key','secret','authorization'}
 
 def _safe_payload(request):
-    if getattr(getattr(request, 'resolver_match', None), 'url_name', None) == 'intake_weight_preview':
-        return {}  # Demo answers must not be retained, even for signed-in staff.
+    if getattr(getattr(request, 'resolver_match', None), 'url_name', None) in {'intake_weight_preview', 'intake_public_form', 'intake_questions'}:
+        return {}  # Keep intake answers and phone verification out of general audit records.
     if request.path.startswith(('/schools/', '/customer/family/', '/customer/schools/')):
         return {}  # School audit stores events; child medical data stays in its protected record.
     data={}
@@ -30,12 +30,13 @@ class AuditLogMiddleware:
         if request.method in {'POST','PUT','PATCH','DELETE'} and getattr(request,'user',None) and request.user.is_authenticated:
             try:
                 from .models import AuditLog
+                path = '/intake/form/' if request.path.startswith('/intake/form/') else request.path
                 AuditLog.objects.create(
                     actor=request.user,
                     action='write',
-                    path=request.path[:255],
+                    path=path[:255],
                     method=request.method,
-                    summary=f'{request.method} {request.path}'[:250],
+                    summary=f'{request.method} {path}'[:250],
                     metadata={'status_code':response.status_code,'payload':_safe_payload(request)},
                     ip_address=_ip(request),
                 )
