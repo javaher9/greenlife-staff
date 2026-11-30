@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_http_methods
+from intake.models import intake_status
 
 from .call_center_identity import call_center_display_name
 from .call_plaque import (
@@ -58,24 +59,10 @@ def _intake_appointments(lead):
     appointments = lead.appointments.filter(
         Q(status='booked', appointment_date__gte=timezone.localdate())
         | Q(status__in=('arrived', 'completed'), intake_invitation__isnull=False)
-    ).select_related('branch', 'intake_invitation').order_by('-appointment_date', '-appointment_time')
+    ).select_related('branch', 'intake_invitation').defer('intake_invitation__answers').order_by('-appointment_date', '-appointment_time')
     rows = []
     for appointment in appointments:
-        invitation = getattr(appointment, 'intake_invitation', None)
-        status = 'ready'
-        if invitation:
-            if invitation.completed_at:
-                status = 'complete'
-            elif invitation.expires_at <= timezone.now():
-                status = 'expired'
-            elif invitation.sms_status == 'failed':
-                status = 'failed'
-            elif invitation.delivery_in_progress:
-                status = 'pending'
-            elif invitation.started_at:
-                status = 'started'
-            elif invitation.sms_status == 'accepted':
-                status = 'sent'
+        status = intake_status(appointment)
         rows.append({
             'id': appointment.pk, 'branch': appointment.branch.name,
             'date': format_jalali(appointment.appointment_date), 'time': appointment.appointment_time.strftime('%H:%M'),

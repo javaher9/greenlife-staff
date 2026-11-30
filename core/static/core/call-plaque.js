@@ -187,6 +187,7 @@
   function go(id){if(id==='after'){showTab('after',true);return;}if(!step(id))return;trail.push(current);current=id;showTab('during');renderStep(true);}
   function renderQuick(){const quick=[['اولویت مخاطب','priority'],['سبک توضیح','preference'],['وقت ندارم','busy'],['فعلاً نه','not_now'],['قیمت چقدر است؟','price'],['شماره از کجا؟','source'],['سؤال پزشکی','medical'],['اجازه واتساپ','whatsapp'],['اجازه پیگیری','followup'],['نمی‌خواهم / عدم تماس','decline']];const host=$('[data-cp-quick]');host.replaceChildren();quick.forEach(([label,target])=>{const b=element('button',label,{type:'button'});if(target==='decline')b.className='cp-danger';b.addEventListener('click',()=>go(target));host.append(b);});}
   const intakeStatus = {
+    qr_ready: 'کد QR فرم در مطب آماده است', qr_started: 'تکمیل فرم در مطب شروع شده',
     ready: 'آمادهٔ ارسال', pending: 'در حال ارسال پیامک', sent: 'لینک ارسال شد', started: 'تکمیل فرم شروع شده',
     complete: 'فرم تکمیل شد', expired: 'لینک قبلی منقضی شد', failed: 'ارسال ناموفق',
   };

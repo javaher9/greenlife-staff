@@ -8,7 +8,7 @@
   </header>
   <img class="portrait" src="{% static 'intake/brand/ghazal-welcome.webp' %}" width="852" height="1000" alt="غزال در فضای پذیرش مطب گرین‌لایف" fetchpriority="high">
   <div class="welcome-end">
-    <p>{% if at_clinic %}لطفاً برای ادامهٔ پذیرش در مطب، این فرم را تکمیل کنید.{% else %}لطفاً پیش از مراجعه به مطب، این فرم را تکمیل کنید.{% endif %}</p>
+    <p>{% if demo_mode %}نسخهٔ آزمایشی · برای دیدن مراحل، از اطلاعات فرضی استفاده کنید.{% elif online %}لطفاً پیش از ویزیت آنلاین، این فرم را تکمیل کنید.{% elif at_clinic %}لطفاً برای ادامهٔ پذیرش در مطب، این فرم را تکمیل کنید.{% else %}لطفاً پیش از مراجعه به مطب، این فرم را تکمیل کنید.{% endif %}</p>
     <a class="button gold" href="{{ start_url }}">شروع فرم اطلاعات اولیه</a>
   </div>
 </main>

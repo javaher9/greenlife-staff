@@ -115,6 +115,7 @@
       .then(function(r){return r.json().then(function(d){if(!r.ok||!d.ok)throw new Error(d.error||'خطا');return d})})
       .then(function(d){
         renderVisits(d.visits||[],d.role);
+        if(d.role==='receptionist') document.dispatchEvent(new CustomEvent('reception-intake-status',{detail:d.intake_rows}));
         if(d.show_devices){deviceCard.style.display='block';root.classList.remove('single');renderDevices(d.devices||[])}
         else{deviceCard.style.display='none';root.classList.add('single')}
         var scope=d.role==='call_center'?'امروز و فردا · لیدهای من':('امروز'+(d.branch?' · '+d.branch:''));

@@ -1,7 +1,7 @@
 SENSITIVE_KEYS={'password','password_confirm','new_password','csrfmiddlewaretoken','token','api_key','secret','authorization'}
 
 def _safe_payload(request):
-    if getattr(getattr(request, 'resolver_match', None), 'url_name', None) in {'intake_weight_preview', 'intake_public_form', 'intake_questions'}:
+    if request.path.startswith('/intake/preview/') or getattr(getattr(request, 'resolver_match', None), 'url_name', None) in {'intake_public_form', 'intake_questions'}:
         return {}  # Keep intake answers and phone verification out of general audit records.
     if request.path.startswith(('/schools/', '/customer/family/', '/customer/schools/')):
         return {}  # School audit stores events; child medical data stays in its protected record.

@@ -1,0 +1,21 @@
+{% load static %}<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+  <title>کد فرم اولیه در مطب | گرین‌لایف</title>
+  <style>
+    @font-face{font-family:Vazir;src:url("{% static 'core/consultation/vazirmatn.woff2' %}") format("woff2");font-weight:100 900;font-display:swap}
+    *{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#192c32;font:16px/1.8 Vazir,Tahoma,sans-serif}
+    main{max-width:460px;margin:clamp(16px,7vh,64px) auto;padding:26px;text-align:center;background:#fff;border:1px solid #d7e5de;border-radius:18px}
+    h1{font-size:24px;margin:0 0 6px}p{margin:8px 0;color:#41594f}img{display:block;width:min(100%,300px);height:auto;margin:12px auto}
+    a{display:inline-block;background:#e8f5ee;color:#19583e;padding:8px 20px;border-radius:10px;font-weight:700}
+  </style>
+</head>
+<body><main>
+  <h1>فرم اولیه در مطب</h1>
+  <strong>{{ appointment.full_name }}</strong> · نوبت <bdi>{{ appointment.appointment_time|time:'H:i' }}</bdi>
+  <p>دوربین گوشی‌تان را روی کد بگیرید. سپس شمارهٔ موبایلی را که برای نوبت داده‌اید وارد کنید.</p>
+  <img src="data:image/png;base64,{{ qr_image }}" alt="کد QR فرم خصوصی این نوبت">
+  <a href="{% url 'dashboard' %}#today-appointments">بازگشت به میز پذیرش</a>
+</main></body></html>

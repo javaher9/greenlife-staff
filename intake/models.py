@@ -5,6 +5,53 @@ from django.db import models
 from django.utils import timezone
 
 
+class IntakeStatus(models.TextChoices):
+    READY = 'ready', 'فرم اولیه ارسال نشده'
+    QR_READY = 'qr_ready', 'کد QR فرم در مطب آماده است'
+    QR_STARTED = 'qr_started', 'تکمیل فرم در مطب شروع شده'
+    PENDING = 'pending', 'در حال ارسال پیامک فرم اولیه'
+    SENT = 'sent', 'لینک فرم اولیه ارسال شد'
+    STARTED = 'started', 'تکمیل فرم اولیه شروع شده'
+    COMPLETE = 'complete', 'فرم اولیه تکمیل شد'
+    EXPIRED = 'expired', 'لینک فرم اولیه منقضی شد'
+    FAILED = 'failed', 'ارسال لینک فرم اولیه ناموفق بود'
+
+    @property
+    def resend(self):
+        return self in (self.SENT, self.STARTED)
+
+    @property
+    def button_label(self):
+        if self.resend:
+            return 'ارسال مجدد لینک فرم اولیه'
+        if self == self.EXPIRED:
+            return 'ارسال لینک تازهٔ فرم اولیه'
+        if self == self.FAILED:
+            return 'تلاش دوباره برای ارسال فرم اولیه'
+        return 'ارسال لینک فرم اولیه'
+
+
+def intake_status(appointment):
+    invitation = getattr(appointment, 'intake_invitation', None)
+    if not invitation:
+        return IntakeStatus.READY
+    if invitation.completed_at:
+        return IntakeStatus.COMPLETE
+    if invitation.expires_at <= timezone.now():
+        return IntakeStatus.EXPIRED
+    if invitation.delivery_in_progress:
+        return IntakeStatus.PENDING
+    if invitation.started_at:
+        return IntakeStatus.QR_STARTED if invitation.sms_status == 'qr_ready' else IntakeStatus.STARTED
+    if invitation.sms_status in ('accepted', 'resending'):
+        return IntakeStatus.SENT
+    if invitation.sms_status == 'qr_ready':
+        return IntakeStatus.QR_READY
+    if invitation.sms_status == 'failed' or invitation.sent_at:
+        return IntakeStatus.FAILED
+    return IntakeStatus.READY
+
+
 class IntakeInvitation(models.Model):
     appointment = models.OneToOneField('core.VisitAppointment', on_delete=models.CASCADE, related_name='intake_invitation')
     token_hash = models.CharField(max_length=64, unique=True)
@@ -20,7 +67,7 @@ class IntakeInvitation(models.Model):
 
     @property
     def delivery_in_progress(self):
-        return (self.sms_status == 'pending' and self.sent_at is not None
+        return (self.sms_status in ('pending', 'resending') and self.sent_at is not None
                 and self.sent_at > timezone.now() - timedelta(minutes=2))
 
     class Meta:
