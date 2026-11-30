@@ -459,6 +459,20 @@ html,body{background:#0a1520!important}
         </div>
       </section>
 
+      <section class="doctor-card" id="doctor-intake">
+        <div class="doctor-card-head"><h3>خلاصه پزشکی فرم اولیه</h3><small>{{ doctor_intake_status.label }}</small></div>
+        {% if medical_intake_summary %}
+        <div class="visit-continuity-wrap">
+          {% for label, items in medical_intake_summary.sections.items %}
+          <p><strong>{{ label }}</strong> · {{ items|join:'، ' }}</p>
+          {% empty %}
+          {% if not medical_intake_summary.screening_incomplete %}<p>مراجع در بخش سوابق و ایمنی موردی گزارش نکرده است.</p>{% endif %}
+          {% endfor %}
+          {% if medical_intake_summary.screening_incomplete %}<p>بررسی سوابق و موارد ایمنی در این فرم کامل نشده است.</p>{% endif %}
+        </div>
+        {% endif %}
+      </section>
+
       <section class="doctor-card visit-continuity">
         <div class="doctor-card-head"><h3>سوابق ویزیت‌های همین بیمار</h3><small>ویزیت جدید روی همان پرونده 360° ادامه پیدا می‌کند</small></div>
         <div class="visit-continuity-wrap">
@@ -669,5 +683,5 @@ function doctorContentPreview(select,linkId){
  if(href)link.setAttribute('href',href);else link.removeAttribute('href');
 }
 </script>
-{% if patient and medical_intake_summary %}<aside style="position:fixed;bottom:12px;right:12px;z-index:10;background:#fff;border:1px solid #cce3d5;padding:12px;border-radius:13px;max-width:300px;box-shadow:0 3px 14px #0002;color:#274638"><strong>خلاصه پزشکی فرم اولیه</strong>{% for label, items in medical_intake_summary.sections.items %}<p style="margin:5px 0">{{ label }}: {{ items|join:'، ' }}</p>{% endfor %}{% if medical_intake_summary.screening_incomplete %}<p>سابقه پزشکی هنوز تکمیل نشده است.</p>{% endif %}</aside>{% endif %}</body>
+</body>
 </html>

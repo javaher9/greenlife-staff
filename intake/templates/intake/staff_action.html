@@ -1,0 +1,6 @@
+<form method="post" action="{% url 'intake_send_link' appointment.pk %}" data-intake-action{% if state == 'complete' or state == 'pending' %} hidden{% endif %}>
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ destination }}">
+  <input type="hidden" name="resend" value="1"{% if not state.resend %} disabled{% endif %}>
+  <button type="submit" class="{{ button_class }}">{{ state.button_label }}</button>
+</form>

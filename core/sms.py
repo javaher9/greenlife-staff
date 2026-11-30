@@ -20,6 +20,10 @@ def _safe_payload(value):
 
 def _record(*,number,body,purpose,status,created_by=None,appointment=None,
             provider_ids=None,http_status=None,error_code='',payload=None):
+    if purpose == 'intake_link':
+        # Staff can track delivery without exposing the patient's private link.
+        body = 'لینک خصوصی فرم اولیه'
+        payload = None
     return SmsMessageLog.objects.create(
         number=number,
         body=body,

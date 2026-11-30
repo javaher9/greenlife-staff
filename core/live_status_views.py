@@ -11,7 +11,7 @@ from django.utils import timezone
 from .device_booking_models import DeviceSessionBooking
 from .models import AuditLog, Branch, VisitAppointment
 from .sms import SmsGatewayError, send_sms
-from intake.models import IntakeInvitation
+from intake.models import IntakeStatus, intake_status
 
 
 _ALLOWED_ROLES={'call_center','receptionist','consultant','doctor','admin','manager','internal_manager'}
@@ -61,14 +61,11 @@ def _visit_state(item,now):
             return 'overdue','زمان مراجعه گذشته',True
         return 'booked','رزرو شده',False
     if item.status=='arrived' and item.care_stage=='doctor':
-        invitation = getattr(item, 'intake_invitation', None)
-        if invitation:
-            if invitation.completed_at:
-                return 'intake_completed','اطلاعات اولیه تکمیل شد · آماده آنالیز',False
-            if invitation.started_at:
-                return 'intake_started','در حال تکمیل فرم اطلاعات اولیه',False
-            if invitation.sent_at:
-                return 'intake_sent','لینک فرم ارسال شد · در انتظار تکمیل',False
+        state = intake_status(item)
+        if state == IntakeStatus.COMPLETE:
+            return 'intake_completed', state.label, False
+        if state != IntakeStatus.READY:
+            return f'intake_{state.value}', state.label, state in (IntakeStatus.FAILED, IntakeStatus.EXPIRED)
         return 'arrived','پذیرش شد',False
     if item.care_stage=='consultant':
         return 'consultant','ویزیت پزشک انجام شد · نزد مشاور',False
@@ -102,7 +99,7 @@ def _visit_queryset(request,profile,branch):
             VisitAppointment.objects
             .filter(appointment_date__range=(today,today+timedelta(days=1)))
             .filter(Q(lead__assigned_to=profile) | Q(created_by=request.user,source='call_center'))
-            .select_related('branch','lead','intake_invitation')
+            .select_related('branch','lead','intake_invitation').defer('intake_invitation__answers')
             .order_by('appointment_date','appointment_time','id')
             .distinct()
         )
@@ -111,7 +108,7 @@ def _visit_queryset(request,profile,branch):
     return (
         VisitAppointment.objects
         .filter(branch=branch,appointment_date=today)
-        .select_related('branch','lead')
+        .select_related('branch','lead','intake_invitation').defer('intake_invitation__answers')
         .order_by('appointment_time','id')
     )
 
@@ -134,7 +131,22 @@ def staff_live_status_api(request):
     today=timezone.localdate()
 
     visits=[]
-    for item in _visit_queryset(request,profile,branch)[:40]:
+    intake_rows = {}
+    visit_items = _visit_queryset(request, profile, branch)
+    if profile.role != 'receptionist':
+        visit_items = visit_items[:40]
+    for index, item in enumerate(visit_items):
+        if profile.role == 'receptionist':
+            state = intake_status(item)
+            intake_rows[item.pk] = {
+                'label': state.label, 'resend': state.resend, 'button_label': state.button_label,
+                'can_send': item.status == 'arrived' and state not in (IntakeStatus.PENDING, IntakeStatus.COMPLETE),
+                'can_show_qr': item.status == 'arrived' and item.visit_mode == 'in_person' and state != IntakeStatus.COMPLETE,
+                'show_scan': item.status == 'arrived' and item.care_stage == 'doctor'
+                             and item.visit_mode != 'online' and state == IntakeStatus.COMPLETE,
+            }
+        if index >= 40:
+            continue
         key,label,needs_action=_visit_state(item,now)
         visits.append({
             'id':item.pk,
@@ -188,6 +200,7 @@ def staff_live_status_api(request):
         'branch':branch.name if branch else '',
         'show_devices':profile.role!='call_center',
         'visits':visits,
+        'intake_rows':intake_rows,
         'devices':devices,
         'refreshed_at':now.strftime('%H:%M:%S'),
     },json_dumps_params={'ensure_ascii':False})

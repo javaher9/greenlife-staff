@@ -4,11 +4,11 @@
 <main class="reader narrow">
   <span class="wordmark" role="img" aria-label="گرین‌لایف"></span>
   <h1>تأیید شمارهٔ نوبت</h1>
-  <p>شمارهٔ موبایلی را وارد کنید که برای رزرو نوبت اعلام کرده‌اید.</p>
+  <p>{% if demo_mode %}شمارهٔ نمونه برای پیش‌نمایش وارد شده است. برای دیدن پرسش‌ها «ادامه به پرسش‌ها» را بزنید.{% else %}شمارهٔ موبایلی را وارد کنید که برای رزرو نوبت اعلام کرده‌اید.{% endif %}</p>
   <form method="post" action="{{ start_url }}" class="phone-form">
     {% csrf_token %}
     <label for="intake-phone">شمارهٔ موبایل</label>
-    <input id="intake-phone" name="intake_phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" maxlength="40" required value="{{ entered }}"{% if error %} aria-invalid="true" aria-describedby="phone-error" autofocus{% endif %}>
+    <input id="intake-phone" name="intake_phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" maxlength="40" required value="{{ entered }}"{% if demo_mode %} readonly{% endif %}{% if error %} aria-invalid="true" aria-describedby="phone-error" autofocus{% endif %}>
     {% if error %}<p id="phone-error" class="error" role="alert">{{ error }}</p>{% endif %}
     <button class="button gold" type="submit">ادامه به پرسش‌ها</button>
   </form>

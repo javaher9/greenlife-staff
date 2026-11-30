@@ -1,11 +1,11 @@
 {% extends "intake/base.html" %}{% load static %}
-{% block title %}فرم اطلاعات اولیه ثبت شد{% endblock %}
+{% block title %}{% if demo_mode %}پایان آزمایش فرم{% else %}فرم اطلاعات اولیه ثبت شد{% endif %}{% endblock %}
 {% block content %}
 <main class="phone-shell success">
   <img class="tick-art" src="{% static 'intake/brand/confirmation.webp' %}" width="852" height="684" alt="گرین‌لایف">
   <div class="success-content">
-    <header><h1>اطلاعات شما ثبت شد</h1>
-      <p>{% if at_clinic %}برای ادامهٔ پذیرش به منشی مراجعه کنید.{% else %}پیش از مراجعه، با گرین‌لایف بیشتر آشنا شوید.{% endif %}</p>
+    <header><h1>{% if demo_mode %}فرم آزمایشی تکمیل شد{% else %}اطلاعات شما ثبت شد{% endif %}</h1>
+      <p>{% if demo_mode %}این پیش‌نمایش است. پاسخ‌ها در پرونده‌ای ذخیره نشد.{% elif online %}فرم به نوبت شما پیوست شد. در زمان نوبت برای ویزیت آنلاین آماده باشید.{% elif at_clinic %}برای ادامهٔ پذیرش به منشی مراجعه کنید.{% else %}فرم به نوبت شما پیوست شد. در زمان نوبت به پذیرش مطب مراجعه کنید.{% endif %}</p>
     </header>
     <nav class="plaques" aria-label="ادامه پس از ثبت فرم">
       <a class="plaque gold" href="{{ me_url }}" rel="noreferrer">{% include 'intake/icon.html' with name='phone' %}<span><strong>ورود به گرین‌لایف من</strong><small>بدن من و برنامه‌های غذایی</small></span>{% include 'intake/icon.html' with name='arrow' %}</a>

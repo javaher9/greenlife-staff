@@ -1,4 +1,4 @@
-{% load static jalali_tags staff_i18n privacy_filters payment_queue %}
+{% load static jalali_tags staff_i18n privacy_filters payment_queue intake_tags %}
 <!doctype html>
 <html lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}">
 <head>
@@ -152,7 +152,9 @@
     .messages-card{border-color:#98d3b7}
     .selected-empty{font-size:12px;color:#465672}
     @media(max-width:850px){html[dir="rtl"] .shell{direction:rtl}}
-</style>
+    .care-wrap [data-intake-status]{font-size:11px;color:#37564d;line-height:1.6}
+    .row-actions [hidden]{display:none!important}
+  </style>
 </head>
 <body>
 {% if request.session.impersonator_user_id %}
@@ -241,7 +243,8 @@
         <div class="appointments-scroll">
           <div class="table-head"><span>{% gl_t 'common.time' %}</span><span>{% gl_t 'rec.patient_name' %}</span><span>{% gl_t 'common.service' %}</span><span>{% gl_t 'rec.current_stage' %}</span><span>{% gl_t 'common.actions' %}</span></div>
           {% for item in receptionist_appointments %}
-          <div class="appointment-row"
+          {% with state=item|intake_status %}
+          <div class="appointment-row" data-intake-row="{{ item.pk }}"
                data-rec-search="{{ item.full_name }} {{ item.service }} {{ item.phone|mask_phone }} {{ item.get_source_display }}"
                data-name="{{ item.full_name }}"
                data-phone="{{ item.phone|mask_phone }}"
@@ -261,6 +264,7 @@
               {% elif item.care_stage == 'payment' %}<span class="care-stage payment">{% gl_t 'rec.waiting_payment_short' %}</span>
               {% else %}<span class="care-stage closed">{% gl_t 'rec.flow_complete' %}</span>{% endif %}
               <span class="wait-chip" data-wait-chip>—</span>
+              <small data-intake-status>{{ state.label }}</small>
             </div>
             <div class="row-actions" onclick="event.stopPropagation()">
               {% if item.status == 'booked' %}
@@ -270,21 +274,21 @@
               {% else %}
               <a class="row-action primary" href="{% url 'patient_360_from_appointment' item.pk %}">باز کردن پرونده</a>
               {% endif %}
-              {% if item.status == 'arrived' and not item.intake_invitation.completed_at %}
-              <form method="post" action="{% url 'intake_send_link' item.pk %}">
-                {% csrf_token %}<input type="hidden" name="next" value="dashboard">
-                {% if item.intake_invitation.sms_status == 'accepted' and item.intake_invitation.sent_at %}
-                <input type="hidden" name="resend" value="1">
-                <button class="row-action" type="submit">ارسال مجدد لینک فرم اولیه</button>
-                {% else %}
-                <button class="row-action" type="submit">ارسال لینک فرم اولیه</button>
-                {% endif %}
-              </form>
+              {% if item.status == 'arrived' %}
+              {% include 'intake/staff_action.html' with appointment=item destination='dashboard' button_class='row-action' %}
+              {% if item.care_stage == 'doctor' and item.visit_mode != 'online' %}
+              <a class="row-action" data-intake-scan href="{% url 'scan_station' %}#scan-{{ item.pk }}"{% if state != 'complete' %} hidden{% endif %}>اسکن و آنالیز</a>
+              {% endif %}
               {% endif %}
               <details class="row-more">
                 <summary>•••</summary>
                 <div class="row-menu">
                   <a href="{% url 'patient_360_from_appointment' item.pk %}">📷 عکس / امتیاز / پرونده</a>
+                  {% if item.status == 'arrived' and item.visit_mode == 'in_person' %}
+                  <form method="post" action="{% url 'intake_reception_qr' item.pk %}" data-intake-qr{% if state == 'complete' %} hidden{% endif %}>
+                    {% csrf_token %}<button type="submit">نمایش کد QR فرم در مطب</button>
+                  </form>
+                  {% endif %}
                   {% if item.status == 'booked' %}
                   <form method="post" action="{% url 'receptionist_appointment_status' item.pk 'no_show' %}" onsubmit="return confirm('عدم مراجعه ثبت شود و پیگیری به کال‌سنتر برگردد؟');">{% csrf_token %}<input type="hidden" name="next" value="dashboard"><button type="submit">عدم مراجعه</button></form>
                   <form method="post" action="{% url 'receptionist_appointment_status' item.pk 'cancelled' %}" onsubmit="return confirm('{% gl_t 'rec.cancel_confirm' %}');">{% csrf_token %}<input type="hidden" name="next" value="dashboard"><button class="danger" type="submit">لغو نوبت</button></form>
@@ -293,6 +297,7 @@
               </details>
             </div>
           </div>
+          {% endwith %}
           {% empty %}
           <div class="empty-big"><div><div class="symbol">▣</div><strong>{% gl_t 'rec.no_today_appointment' %}</strong><p>{% gl_t 'rec.no_today_body' %}</p></div></div>
           {% endfor %}
@@ -405,6 +410,24 @@
     return h+' ساعت'+(m?' و '+m+' دقیقه':'');
   }
 
+  document.addEventListener('reception-intake-status', function(event) {
+    const updates = event.detail || {};
+    document.querySelectorAll('[data-intake-row]').forEach(function(row) {
+      const update = updates[row.dataset.intakeRow];
+      if (!update) return;
+      row.querySelector('[data-intake-status]').textContent = update.label;
+      const action = row.querySelector('[data-intake-action]');
+      if (action) {
+        action.hidden = !update.can_send;
+        action.elements.resend.disabled = !update.resend;
+        action.querySelector('button').textContent = update.button_label;
+      }
+      const scan = row.querySelector('[data-intake-scan]');
+      if (scan) scan.hidden = !update.show_scan;
+      const qr = row.querySelector('[data-intake-qr]');
+      if (qr) qr.hidden = !update.can_show_qr;
+    });
+  });
   function refreshWaits(){
     document.querySelectorAll('#today-appointments .appointment-row').forEach(function(row){
       var mins=waitMinutes(row),stage=row.getAttribute('data-stage')||'';

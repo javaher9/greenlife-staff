@@ -48,7 +48,12 @@ def compact_medical_summary(answers):
         "هشدارهای ایمنی": _items(answers.get("safety_flags")),
         "سابقه جراحی": _items(answers.get("surgery_type")),
         "زمان جراحی": _items(answers.get("surgery_when")),
+        "توضیح بیماری دیگر": _items(answers.get("conditions_other")),
+        "توضیح مورد ایمنی": _items(answers.get("safety_other")),
+        "توضیح مراجع": _items(answers.get("comments")),
     }
+    if answers.get("form_version") != "weight-loss-v2":
+        sections["علت مراجعه"] = _items(answers.get("reasons"))
     # Weight-loss prompts support the physician's first-look overview.
     if answers.get('form_version') == 'weight-loss-v2':
         for label, key in (

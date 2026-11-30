@@ -30,7 +30,20 @@ class WeightPreviewTests(TestCase):
             "consent": "on",
         })
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "intake/preview_finished.html")
+        self.assertTemplateUsed(response, "intake/weight_form.html")
+        self.assertIn("goal", response.context["form"].errors)
+        welcome = self.client.get(reverse("intake_preview"), {"form": "general"})
+        self.assertTemplateUsed(welcome, "intake/welcome.html")
+        phone_url = welcome.context["start_url"]
+        self.assertContains(self.client.get(phone_url), "۰۹۰۰۰۰۰۰۰۰۰")
+        questions = reverse("intake_general_preview")
+        self.assertRedirects(self.client.post(phone_url), questions)
+        response = self.client.post(questions, {
+            "reasons": ["خدمات پوستی"], "screening_confirmed": "on",
+            "consent": "on", "comments": "DEMO-DO-NOT-SAVE",
+        }, follow=True)
+        self.assertTemplateUsed(response, "intake/finished.html")
+        self.assertContains(response, "فرم آزمایشی تکمیل شد")
         self.assertNotContains(response, "DEMO-DO-NOT-SAVE")
         self.assertEqual(before, [model.objects.count() for model in models])
         send_sms.assert_not_called()

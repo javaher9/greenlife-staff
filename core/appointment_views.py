@@ -538,6 +538,7 @@ def call_center_appointment_slot_create(request,pk):
             'time':appointment.appointment_time.strftime('%H:%M'),
             'service':appointment.service or '',
             'booking_by':call_center_display_name(request.user),
+            'intake_send_url':reverse('intake_send_link', args=[appointment.pk]),
         },
         'message':f'نوبت {appointment.full_name} با موفقیت ثبت شد.',
     },json_dumps_params={'ensure_ascii':False})

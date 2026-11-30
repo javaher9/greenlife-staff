@@ -1,24 +1,31 @@
 """Independent, opt-in patient intake. Arrival NEVER sends a link automatically."""
+import base64
 import hashlib
+import re
 import secrets
 from datetime import datetime, timedelta
+from io import BytesIO
+from urllib.parse import urlencode
 
+import qrcode
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.signing import Signer
 from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.http import require_http_methods, require_safe
 
 from core.appointment_views import _can_edit_appointment
 from core.models import AuditLog, EmployeeProfile, StaffNotification, VisitAppointment, normalize_lead_phone
 from core.sms import SmsGatewayError, send_sms
-from django.views.decorators.http import require_http_methods, require_safe
 
 from .forms import GeneralIntakeForm, WeightIntakeForm
 from .models import IntakeInvitation
@@ -30,6 +37,13 @@ def _weight_appointment(appointment):
 
 def _digest(token):
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+
+def _repeat_token(invitation, previsit):
+    # Keep existing links and an in-progress form valid on explicit redelivery.
+    prefix = 'previsit-r1' if previsit else 'desk-r1'
+    signature = Signer(salt='intake.redelivery.v1').signature(f'{prefix}.{invitation.pk}.{invitation.token_hash}')
+    return f'{prefix}.{invitation.pk}.{signature}'
 
 
 @login_required
@@ -51,6 +65,9 @@ def send_link(request, pk):
         appointment = get_object_or_404(appointments, pk=pk)
         if not _can_edit_appointment(request, appointment):
             raise Http404
+        if request.POST.get('next') == 'schedule':
+            query = urlencode({'branch': appointment.branch_id, 'date': appointment.appointment_date.isoformat()})
+            destination = f"{reverse('appointment_schedule')}?{query}"
         if profile.role == 'call_center' and request.POST.get('next') == 'lead' and appointment.lead_id:
             destination = reverse('call_center_lead', args=[appointment.lead_id])
         invitation = IntakeInvitation.objects.select_for_update().filter(appointment=appointment).first()
@@ -69,23 +86,31 @@ def send_link(request, pk):
                 return JsonResponse({'ok': True, 'status': 'sent', 'message': 'لینک فرم قبلاً ارسال شده است.'})
             messages.info(request, 'لینک قبلاً ارسال شده است. برای ارسال دوباره از دکمه مجدد استفاده کنید.')
             return redirect(destination)
-        token = secrets.token_urlsafe(32)
-        if profile.role == 'call_center':
-            token = 'previsit-' + token
-        expiry = timezone.now() + timedelta(hours=24)
+        dispatch_time = timezone.now()
+        expiry = dispatch_time + timedelta(hours=24)
         if appointment.status == 'booked':
             appointment_time = timezone.make_aware(datetime.combine(
                 appointment.appointment_date, appointment.appointment_time,
             ))
             expiry = max(expiry, appointment_time + timedelta(hours=24))
-        if invitation is None:
-            invitation = IntakeInvitation(appointment=appointment)
-        invitation.token_hash = _digest(token)
-        invitation.expires_at = expiry
+        reuse = invitation is not None and invitation.expires_at > dispatch_time
+        already_sent = reuse and invitation.sms_status in ('accepted', 'resending')
+        qr_only = reuse and invitation.sms_status == 'qr_ready'
+        previous_sent_at = invitation.sent_at if already_sent else None
+        previous_sender = invitation.sent_by_id if already_sent else None
+        if reuse:
+            token = _repeat_token(invitation, previsit=profile.role == 'call_center')
+            invitation.expires_at = max(invitation.expires_at, expiry)
+        else:
+            token = ('previsit-' if profile.role == 'call_center' else '') + secrets.token_urlsafe(32)
+            if invitation is None:
+                invitation = IntakeInvitation(appointment=appointment)
+            invitation.token_hash = _digest(token)
+            invitation.expires_at = expiry
+            invitation.started_at = None
         invitation.sent_by = request.user
-        invitation.sms_status = 'pending'
-        invitation.sent_at = timezone.now()
-        invitation.started_at = None
+        invitation.sms_status = 'resending' if already_sent else 'pending'
+        invitation.sent_at = dispatch_time
         invitation.save()
         appointment_id = appointment.pk
         phone = appointment.phone
@@ -96,27 +121,67 @@ def send_link(request, pk):
     # messages containing a URL can be split into multiple segments or filtered
     # by the carrier before reaching the handset.
     text = f'GreenLife form: {public_url}'
+    attempt = IntakeInvitation.objects.filter(appointment_id=appointment_id, token_hash=dispatched_hash, sent_at=dispatch_time)
     try:
         send_sms(phone, text, purpose='intake_link', created_by=request.user, appointment=appointment)
     except SmsGatewayError:
-        IntakeInvitation.objects.filter(appointment_id=appointment_id, token_hash=dispatched_hash).update(sms_status='failed')
+        previous_status = 'accepted' if already_sent else ('qr_ready' if qr_only else 'failed')
+        attempt.update(sms_status=previous_status, sent_at=previous_sent_at, sent_by_id=previous_sender)
         status = 'failed'
         result = 'پیامک ارسال نشد. می‌توانید دوباره تلاش کنید.'
+        if already_sent:
+            result = 'ارسال مجدد انجام نشد. لینک قبلی همچنان قابل استفاده است.'
         if not ajax:
             messages.error(request, result)
     else:
-        IntakeInvitation.objects.filter(appointment_id=appointment_id, token_hash=dispatched_hash).update(sms_status='accepted', sent_at=timezone.now())
+        attempt.update(sms_status='accepted', sent_at=timezone.now())
         status = 'sent'
         result = 'لینک فرم اطلاعات اولیه ارسال شد.'
         if not ajax:
             messages.success(request, result)
-    AuditLog.objects.create(actor=request.user, action='intake_link_sent', path=request.path,
+    AuditLog.objects.create(actor=request.user, action='intake_link_sent' if status == 'sent' else 'intake_link_failed', path=request.path,
         method=request.method, object_type='VisitAppointment', object_id=str(appointment_id),
         summary='ارسال دستی لینک فرم اولیه')
     if ajax:
         return JsonResponse({'ok': status != 'failed', 'status': status, 'message': result, 'error': result if status == 'failed' else ''},
                             status=502 if status == 'failed' else 200)
     return redirect(destination)
+
+
+@login_required
+@never_cache
+@csrf_protect
+@require_http_methods(['GET', 'POST'])
+def reception_qr(request, pk):
+    profile = getattr(request.user, 'profile', None)
+    if not profile or not profile.is_active or profile.role != 'receptionist' or not profile.branch_id:
+        raise PermissionDenied
+    visits = VisitAppointment.objects.filter(branch_id=profile.branch_id, status='arrived',
+        visit_mode='in_person', appointment_date=timezone.localdate())
+    with transaction.atomic():
+        appointment = get_object_or_404(visits.select_for_update(), pk=pk)
+        invitation = IntakeInvitation.objects.select_for_update().filter(appointment=appointment).first()
+        if invitation and invitation.completed_at:
+            messages.info(request, 'فرم اولیهٔ این نوبت تکمیل شده است.')
+            return redirect(reverse('dashboard') + '#today-appointments')
+        if not invitation or invitation.expires_at <= timezone.now():
+            if request.method != 'POST':
+                return redirect(reverse('dashboard') + '#today-appointments')
+            if invitation is None:
+                invitation = IntakeInvitation(appointment=appointment)
+            invitation.token_hash = _digest(secrets.token_urlsafe(32))
+            invitation.expires_at = timezone.now() + timedelta(hours=24)
+            invitation.sms_status = 'qr_ready'
+            invitation.sent_at = invitation.sent_by = invitation.started_at = None
+            invitation.save()
+    if request.method == 'POST':
+        return redirect('intake_reception_qr', pk=pk)
+    private_link = settings.PUBLIC_BASE_URL + reverse('intake_public_form', args=[_repeat_token(invitation, previsit=True)])
+    png = BytesIO()
+    qrcode.make(private_link).save(png, format='PNG')
+    return render(request, 'intake/reception_qr.html', {
+        'appointment': appointment, 'qr_image': base64.b64encode(png.getvalue()).decode('ascii'),
+    })
 
 
 @require_safe
@@ -137,6 +202,7 @@ def _confirmation(request, invitation):
     return render(request, 'intake/finished.html', {
         'me_url': settings.GREENLIFE_ME_URL,
         'at_clinic': invitation.appointment.status in ('arrived', 'completed'),
+        'online': invitation.appointment.visit_mode == 'online',
     })
 
 
@@ -148,11 +214,18 @@ def intake_form(request, token, questions=False):
     if not 32 <= len(token) <= 128:
         return _unavailable(request)
     invitations = IntakeInvitation.objects.select_related('appointment').filter(
-        token_hash=_digest(token), expires_at__gt=timezone.now(),
+        expires_at__gt=timezone.now(),
     ).exclude(appointment__status__in=('cancelled', 'no_show'))
-    invitation = invitations.first()
+    repeat = re.fullmatch(r'(previsit|desk)-r1\.([1-9][0-9]{0,17})\.[A-Za-z0-9_-]{43}', token)
+    if repeat:
+        invitation = invitations.filter(pk=int(repeat[2])).first()
+        if invitation and not constant_time_compare(token, _repeat_token(invitation, repeat[1] == 'previsit')):
+            return _unavailable(request)
+    else:
+        invitation = invitations.filter(token_hash=_digest(token)).first()
     if not invitation:
         return _unavailable(request)
+    invitations = invitations.filter(pk=invitation.pk, token_hash=invitation.token_hash)
     if invitation.completed_at:
         return _confirmation(request, invitation)
 
@@ -160,6 +233,7 @@ def intake_form(request, token, questions=False):
     if request.method != 'POST' and not questions:
         return render(request, 'intake/welcome.html', {
             'start_url': start_url, 'at_clinic': invitation.appointment.status == 'arrived',
+            'online': invitation.appointment.visit_mode == 'online',
         })
     if token.startswith('previsit-') and request.session.get('intake_phone_checked') != invitation.token_hash:
         error = None
