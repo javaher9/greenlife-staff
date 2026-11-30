@@ -119,7 +119,22 @@ body.gl-page-call_center_lead .cc-detail .cc-phone a{
       {% if real_appointments %}
       <div class="cc-appts">
         {% for item in real_appointments %}
-        <div class="cc-appt"><b>{{ item.appointment_time|date:"H:i" }}</b><div><strong>{{ item.branch }}</strong><small dir="ltr">{{ item.appointment_date|jdate_en }}</small></div><span>{{ item.get_status_display }}</span></div>
+        <div class="cc-appt"><b>{{ item.appointment_time|date:"H:i" }}</b><div><strong>{{ item.branch }}</strong><small dir="ltr">{{ item.appointment_date|jdate_en }}</small></div><span>{{ item.get_status_display }}
+          {% if item.intake_invitation.completed_at %}
+          <br><strong>فرم اولیه تکمیل شد</strong>
+          {% elif item.intake_invitation.started_at %}
+          <br>فرم اولیه شروع شد
+          {% elif item.intake_invitation.sms_status == 'accepted' %}
+          <br>لینک فرم اولیه ارسال شد
+          {% endif %}
+        </span>
+        {% if item.status == 'booked' and not item.intake_invitation.completed_at %}
+        <form method="post" action="{% url 'intake_send_link' item.pk %}">{% csrf_token %}
+          <input type="hidden" name="next" value="lead">
+          {% if item.intake_invitation.sms_status == 'accepted' %}<input type="hidden" name="resend" value="1">{% endif %}
+          <button class="cc-book" type="submit">{% if item.intake_invitation.sms_status == 'accepted' %}ارسال مجدد فرم اولیه{% else %}ارسال فرم اولیه{% endif %}</button>
+        </form>{% endif %}
+        </div>
         {% endfor %}
       </div>
       {% endif %}

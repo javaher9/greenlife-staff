@@ -186,7 +186,73 @@
   function renderStep(focus){const n=step(current)||step('opening');$('[data-cp-step-title]').textContent=n.title;$('[data-cp-script]').textContent=substitute(n.say);$('[data-cp-tip]').textContent=n.tip;$('[data-cp-choices]').replaceChildren();n.choices.forEach(([text,target])=>{const b=element('button',text,{type:'button'});b.addEventListener('click',()=>go(target));$('[data-cp-choices]').append(b);});$('[data-cp-back]').disabled=!trail.length;if(focus)$('[data-cp-step-title]').focus({preventScroll:true});}
   function go(id){if(id==='after'){showTab('after',true);return;}if(!step(id))return;trail.push(current);current=id;showTab('during');renderStep(true);}
   function renderQuick(){const quick=[['اولویت مخاطب','priority'],['سبک توضیح','preference'],['وقت ندارم','busy'],['فعلاً نه','not_now'],['قیمت چقدر است؟','price'],['شماره از کجا؟','source'],['سؤال پزشکی','medical'],['اجازه واتساپ','whatsapp'],['اجازه پیگیری','followup'],['نمی‌خواهم / عدم تماس','decline']];const host=$('[data-cp-quick]');host.replaceChildren();quick.forEach(([label,target])=>{const b=element('button',label,{type:'button'});if(target==='decline')b.className='cp-danger';b.addEventListener('click',()=>go(target));host.append(b);});}
+  const intakeStatus = {
+    ready: 'آمادهٔ ارسال', pending: 'در حال ارسال پیامک', sent: 'لینک ارسال شد', started: 'تکمیل فرم شروع شده',
+    complete: 'فرم تکمیل شد', expired: 'لینک قبلی منقضی شد', failed: 'ارسال ناموفق',
+  };
+  let intakeRefreshTimer;
+  function renderIntake() {
+    clearTimeout(intakeRefreshTimer);
+    const panel = $('[data-cp-intake]');
+    const items = payload?.operational?.intake_appointments || [];
+    panel.hidden = !payload?.editable || !items.length;
+    const list = $('[data-cp-intake-list]');
+    list.replaceChildren();
+    if (panel.hidden) return;
+    if (items.some(item => item.status === 'pending')) intakeRefreshTimer = setTimeout(refreshIntake, 4000);
+    for (const item of items) {
+      const row = element('div', null, {class: 'cp-intake-row'});
+      const description = element('div');
+      description.append(element('strong', [item.branch, item.date, item.time].join(' · ')),
+                         element('small', intakeStatus[item.status] || ''));
+      row.append(description);
+      if (item.send_url && item.status !== 'pending') {
+        const resend = ['sent', 'started'].includes(item.status);
+        const button = element('button', resend ? 'ارسال مجدد فرم اولیه' : 'ارسال فرم اولیه', {type:'button'});
+        button.addEventListener('click', async () => {
+          if (button.disabled) return;
+          button.disabled = true;
+          const message = $('[data-cp-intake-message]');
+          const leadId = payload.lead.id;
+          message.textContent = 'در حال ارسال…';
+          try {
+            const body = new FormData();
+            if (resend) body.set('resend', '1');
+            const result = await request(item.send_url, {
+              method:'POST', body, headers:{'X-CSRFToken': csrf(), 'X-Requested-With':'XMLHttpRequest'}
+            });
+            if (payload?.lead?.id !== leadId || !dialog.open) return;
+            item.status = result.status;
+            if (item.status === 'complete') item.send_url = '';
+            message.textContent = result.message;
+            renderIntake();
+          } catch (error) {
+            if (payload?.lead?.id === leadId) {
+              message.textContent = error.message;
+              refreshIntake();
+            }
+          } finally { button.disabled = false; }
+        });
+        row.append(button);
+      }
+      list.append(row);
+    }
+  }
+  async function refreshIntake() {
+    if (!dialog.open || !payload?.editable || !endpoint) return;
+    const activeEndpoint = endpoint;
+    try {
+      const fresh = await request(activeEndpoint);
+      if (dialog.open && endpoint === activeEndpoint && payload?.lead?.id === fresh.lead?.id) {
+        payload.operational.intake_appointments = fresh.operational.intake_appointments;
+        renderIntake();
+      }
+    } catch (_) { /* Keep the current plaque and its unsaved answers. */ }
+  }
+  window.addEventListener('focus', refreshIntake);
   function showOperational() {
+    $('[data-cp-intake-message]').textContent = '';
+    renderIntake();
     const op = payload.operational || {}, host = $('[data-cp-operational]');
     const facts = element('dl', null, {class:'cp-facts'});
     if (op.result) addFact(facts, 'وضعیت ثبت‌شده در پرونده', op.result);

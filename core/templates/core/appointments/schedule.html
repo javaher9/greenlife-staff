@@ -424,10 +424,21 @@ body.gl-role-receptionist.gl-page-appointment_schedule .schedule7 .s7-controls{b
               <div class="s7-booked-top"><span role="button" tabindex="0" class="s7-patient-open" data-patient-quick="{% url 'patient_360_quick_from_appointment' row.appointment.pk %}" title="نمایش پروفایل بیمار">{{ row.appointment.full_name }}</span><span class="s7-time">{{ row.time }}</span></div>
               <small>{% if appointment_role == 'call_center' %}{{ row.appointment.phone }}{% else %}{{ row.appointment.phone|mask_phone }}{% endif %}{% if row.appointment.service %} · {{ row.appointment.service }}{% endif %}</small>
               <div class="s7-booked-meta"><span class="s7-status">{% gl_choice 'appointment_status' row.appointment.status row.appointment.get_status_display %}</span>{% if row.appointment.booking_by_label %}<span class="s7-booker">{{ row.appointment.booking_by_prefix }}: {{ row.appointment.booking_by_label }} · {{ row.appointment.booking_created_time }}</span>{% endif %}{% if row.appointment.status == 'booked' %}<button type="button" class="s7-edit-appointment" data-edit-appointment data-edit-url="{% url 'appointment_edit' row.appointment.pk %}" data-name="{{ row.appointment.full_name|escape }}" data-branch="{{ row.appointment.branch_id }}" data-date="{{ row.appointment.appointment_date|jdate_en }}" data-time="{{ row.appointment.appointment_time|time:'H:i' }}">✎ ویرایش</button>{% endif %}</div>
+              {% if row.appointment.intake_invitation.completed_at %}
+              <div class="s7-booked-meta"><strong>فرم اولیه تکمیل شد</strong>{% if row.appointment.status == 'arrived' and row.appointment.care_stage == 'doctor' %} · آماده آنالیز{% endif %}</div>
+              {% endif %}
+              {% if row.appointment.can_send_previsit_intake and not row.appointment.intake_invitation.completed_at %}
+              <div class="s7-buttons">
+                <form method="post" action="{% url 'intake_send_link' row.appointment.pk %}">
+                  {% csrf_token %}
+                  <button type="submit" class="s7-arrive">ارسال لینک فرم اولیه</button>
+                </form>
+              </div>
+              {% endif %}
               {% if appointment_role == 'receptionist' %}
               <div class="s7-buttons">
                 {% if row.appointment.status == 'booked' %}<form method="post" action="{% url 'receptionist_appointment_status' row.appointment.pk 'arrived' %}">{% csrf_token %}<button class="s7-arrive">مراجعه کرد</button></form>{% endif %}
-                {% if row.appointment.status == 'arrived' %}<form method="post" action="{% url 'intake_send_link' row.appointment.pk %}">{% csrf_token %}<input type="hidden" name="resend" value="1"><button type="submit" class="s7-arrive" title="پس از گرفتن عکس و تأیید پذیرش">ارسال لینک فرم اولیه</button></form>{% endif %}{% if row.appointment.status != 'completed' %}<form method="post" action="{% url 'receptionist_appointment_status' row.appointment.pk 'completed' %}">{% csrf_token %}<button class="s7-complete">انجام شد</button></form>{% endif %}
+                {% if row.appointment.status == 'arrived' and not row.appointment.intake_invitation.completed_at %}<form method="post" action="{% url 'intake_send_link' row.appointment.pk %}">{% csrf_token %}<input type="hidden" name="resend" value="1"><button type="submit" class="s7-arrive" title="پس از گرفتن عکس و تأیید پذیرش">ارسال لینک فرم اولیه</button></form>{% endif %}{% if row.appointment.status != 'completed' %}<form method="post" action="{% url 'receptionist_appointment_status' row.appointment.pk 'completed' %}">{% csrf_token %}<button class="s7-complete">انجام شد</button></form>{% endif %}
                 <form method="post" action="{% url 'receptionist_appointment_status' row.appointment.pk 'cancelled' %}">{% csrf_token %}<button class="s7-cancel">لغو</button></form>
               </div>
               {% endif %}

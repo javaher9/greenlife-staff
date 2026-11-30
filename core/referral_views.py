@@ -1803,7 +1803,7 @@ def call_center_lead(request,pk):
             f'نتیجه تماس ذخیره شد؛ این لید اکنون در گروه «{group_name}» و در صف شما قرار دارد.'
         )
         return redirect('call_center_dashboard')
-    real_appointments=lead.appointments.exclude(status='cancelled').select_related('branch').order_by('-appointment_date','-appointment_time')[:5]
+    real_appointments=lead.appointments.exclude(status='cancelled').select_related('branch','intake_invitation').order_by('-appointment_date','-appointment_time')[:5]
     return render(request,'core/call_center/lead.html',{
         'lead':FlowerLeadProxy(lead),'form':form,'metadata_form':metadata_form,'real_appointments':real_appointments,
         'call_readiness':call_plaque_summaries([lead.pk]).get(lead.pk,{'score':None,'band':'unknown','label':'اطلاعات ناکافی'}),

@@ -311,11 +311,15 @@ def appointment_schedule(request):
             VisitAppointment.objects.filter(
                 branch=branch,appointment_date__in=display_days
             ).exclude(status__in=('cancelled','no_show')).select_related(
-                'lead','created_by','created_by__profile'
+                'lead','created_by','created_by__profile','intake_invitation'
             ).order_by('appointment_date','appointment_time')
         ))
 
     for item in appointments:
+        item.can_send_previsit_intake = (
+            role == "call_center" and item.status == "booked"
+            and _can_edit_appointment(request, item)
+        )
         creator=item.created_by
         item.booking_by_label=''
         item.booking_by_prefix='ثبت'

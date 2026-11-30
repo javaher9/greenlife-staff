@@ -22,10 +22,11 @@ class WeightLossIntakeTests(TestCase):
             appointment=appointment, token_hash=hashlib.sha256(token.encode()).hexdigest(),
             expires_at=timezone.now()+timedelta(hours=1))
         self.url = reverse('intake_public_form',args=[token])
+        self.questions_url = reverse('intake_questions',args=[token])
         self.client = Client(enforce_csrf_checks=True)
 
     def test_12_question_form_post_and_physician_summary(self):
-        page=self.client.get(self.url,secure=True,HTTP_HOST='app.greenlifeclinics.com')
+        page=self.client.get(self.questions_url,secure=True,HTTP_HOST='app.greenlifeclinics.com')
         self.assertEqual(page.status_code,200)
         self.assertContains(page,'اطلاعات اولیه کاهش وزن')
         data={
@@ -74,7 +75,7 @@ class WeightLossIntakeTests(TestCase):
         IntakeInvitation.objects.create(appointment=other,
             token_hash=hashlib.sha256(token.encode()).hexdigest(),
             expires_at=timezone.now()+timedelta(hours=1))
-        response=self.client.get(reverse('intake_public_form',args=[token]),
+        response=self.client.get(reverse('intake_questions',args=[token]),
             secure=True,HTTP_HOST='app.greenlifeclinics.com')
         self.assertContains(response,'فرم اطلاعات اولیه')
         self.assertNotContains(response,'اطلاعات اولیه کاهش وزن')

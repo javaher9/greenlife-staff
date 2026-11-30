@@ -4,7 +4,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
-from .views import LIMITED_CHOICES
+from .forms import WeightIntakeForm
 
 
 @never_cache
@@ -14,6 +14,6 @@ from .views import LIMITED_CHOICES
 def weight_preview(request):
     # No invitation, patient, SMS, or database writes belong in this preview.
     template = "intake/preview_finished.html" if request.method == "POST" else "intake/weight_form.html"
-    response = render(request, template, {**LIMITED_CHOICES, "demo_mode": True})
+    response = render(request, template, {"form": WeightIntakeForm(), "demo_mode": True})
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response

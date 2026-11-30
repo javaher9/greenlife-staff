@@ -1,0 +1,42 @@
+{% extends "intake/base.html" %}{% load static %}
+{% block scripts %}<script src="{% static 'intake/patient-form.js' %}" defer></script>{% endblock %}
+{% block content %}
+<main class="reader questionnaire">
+  <header class="form-header"><span class="wordmark" role="img" aria-label="گرین‌لایف"></span>
+    <h1>{% block form_title %}{% endblock %}</h1>
+  </header>
+  {% if demo_mode %}<p class="notice">نسخه آزمایشی. فقط پاسخ‌های فرضی وارد کنید. پاسخ‌ها ذخیره نمی‌شوند.</p>{% endif %}
+  <div class="progress" hidden><p id="step-report" aria-live="polite"></p><progress id="step-progress" aria-label="پیشرفت فرم"></progress></div>
+  <form method="post" id="intake-form"{% if start_url %} action="{{ start_url }}"{% endif %} novalidate>
+    {% csrf_token %}
+    {% for section in form.sections %}
+    <section class="step" data-step aria-labelledby="step-{{ forloop.counter }}">
+      <h2 id="step-{{ forloop.counter }}" tabindex="-1">{{ section.title }}</h2>
+      {% if section.image %}{% with imagepath='intake/weight/'|add:section.image %}
+      <img class="intake-banner" src="{% static imagepath|add:'-480.webp' %}" srcset="{% static imagepath|add:'-480.webp' %} 480w, {% static imagepath|add:'-960.webp' %} 960w" sizes="(max-width: 670px) 92vw, 570px" width="960" height="320" alt="{{ section.alt }}"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">
+      {% endwith %}{% endif %}
+      {% for item in section.fields %}{% with field=item.field %}
+        <div class="answer{% if field.errors %} invalid{% endif %}" data-answer="{{ field.name }}"{% if item.controller %} data-controller="{{ item.controller }}" data-when="{{ item.when }}"{% endif %}>
+          {% if field.field.widget.allow_multiple_selected %}
+            <fieldset><legend>{{ field.label }}</legend>
+              {% if field.name == 'conditions' and not section.image %}<p class="hint">اگر هیچ‌کدام را نداشته‌اید، به مرحلهٔ بعد بروید.</p>{% endif %}
+              {% if field.name == 'safety_flags' and not section.image %}<p class="hint">فقط مواردی را که دربارهٔ شما صدق می‌کند انتخاب کنید.</p>{% endif %}
+              <div class="choices">{% for choice in field %}<label class="choice">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label>{% endfor %}</div>
+            </fieldset>
+          {% elif field.field.widget.input_type == 'checkbox' %}
+            <label class="choice">{{ field }}<span>{{ field.label }}</span></label>
+          {% else %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}
+          {% if field.help_text %}<p class="hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+          <div class="error" id="{{ field.auto_id }}_error" role="alert"{% if not field.errors %} hidden{% endif %}>{% for error in field.errors %}{{ error }} {% endfor %}</div>
+        </div>
+      {% endwith %}{% endfor %}
+    </section>
+    {% endfor %}
+    <div class="form-nav">
+      <button type="button" class="button secondary" id="prev" hidden>مرحلهٔ قبل</button>
+      <button type="button" class="button gold" id="next" hidden>ادامه</button>
+      <button type="submit" class="button gold" id="submit">ثبت اطلاعات</button>
+    </div>
+  </form>
+</main>
+{% endblock %}

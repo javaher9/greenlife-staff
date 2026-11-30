@@ -2,7 +2,7 @@ import math
 import uuid
 from datetime import date, datetime, timedelta
 from django.urls import reverse
-from django.http import JsonResponse, HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from functools import wraps

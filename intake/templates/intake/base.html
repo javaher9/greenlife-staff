@@ -1,0 +1,14 @@
+{% load static %}<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="same-origin">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#06281e">
+  <title>{% block title %}فرم اطلاعات اولیه{% endblock %} | گرین‌لایف</title>
+  <link rel="stylesheet" href="{% static 'intake/patient.css' %}">
+  {% block scripts %}{% endblock %}
+</head>
+<body>{% block content %}{% endblock %}</body>
+</html>

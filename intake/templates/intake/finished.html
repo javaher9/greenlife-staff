@@ -1,1 +1,31 @@
-<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>گرین‌لایف</title><body style="font-family:Tahoma;background:#f3f8f5;text-align:center;padding:4rem 1rem;color:#186548"><h2>اطلاعات شما ثبت شد 🌿</h2><p>سپاسگزاریم. لطفاً برای ادامه فرایند به منشی مراجعه کنید.</p></body></html>
+{% extends "intake/base.html" %}{% load static %}
+{% block title %}فرم اطلاعات اولیه ثبت شد{% endblock %}
+{% block content %}
+<main class="phone-shell success">
+  <img class="tick-art" src="{% static 'intake/brand/confirmation.webp' %}" width="852" height="684" alt="گرین‌لایف">
+  <div class="success-content">
+    <header><h1>اطلاعات شما ثبت شد</h1>
+      <p>{% if at_clinic %}برای ادامهٔ پذیرش به منشی مراجعه کنید.{% else %}پیش از مراجعه، با گرین‌لایف بیشتر آشنا شوید.{% endif %}</p>
+    </header>
+    <nav class="plaques" aria-label="ادامه پس از ثبت فرم">
+      <a class="plaque gold" href="{{ me_url }}" rel="noreferrer">{% include 'intake/icon.html' with name='phone' %}<span><strong>ورود به گرین‌لایف من</strong><small>بدن من و برنامه‌های غذایی</small></span>{% include 'intake/icon.html' with name='arrow' %}</a>
+      <a class="plaque clinic" href="https://greenlifeclinics.com/" rel="noreferrer">{% include 'intake/icon.html' with name='globe' %}<span><strong>بازدید از سایت کلینیک</strong><small>خدمات و مراکز گرین‌لایف</small></span>{% include 'intake/icon.html' with name='arrow' %}</a>
+      <details class="group"><summary class="plaque">{% include 'intake/icon.html' with name='building' %}<span><strong>هلدینگ گرین‌لایف</strong><small>املاک و تیم حقوقی</small></span>{% include 'intake/icon.html' with name='arrow' %}</summary>
+        <div class="departments">
+          <a href="{% url 'greenlife_real_estate' %}" rel="noreferrer">املاک گرین‌لایف</a>
+          <a href="{% url 'greenlife_legal_team' %}" rel="noreferrer">تیم حقوقی · خانم عابدی</a>
+        </div>
+      </details>
+    </nav>
+    <nav class="shortcuts" aria-label="خدمات گرین‌لایف">
+      <a href="https://greenlifeclinics.com/کمپ-لاغری-گرین-لایف/" rel="noreferrer"><span>{% include 'intake/icon.html' with name='camp' wide=True %}</span>کمپ لاغری</a>
+      <a href="https://greenlife-international.com/" rel="noreferrer"><span>{% include 'intake/icon.html' with name='istanbul' wide=True %}</span>شعبه استانبول</a>
+      <a href="https://rejim.ir/" rel="noreferrer"><span>{% include 'intake/icon.html' with name='diet' wide=True %}</span>رژیم آنلاین</a>
+    </nav>
+    <footer class="networks"><h2>گرین‌لایف را دنبال کنید</h2>
+      <div><a href="https://instagram.com/greenlifeclinics" rel="noreferrer"><img src="{% static 'intake/brand/instagram.png' %}" width="22" height="22" alt="">اینستاگرام</a>
+      <a href="https://www.youtube.com/@Greenlifeclinic" rel="noreferrer"><img src="{% static 'intake/brand/youtube.png' %}" width="27" height="19" alt="">یوتیوب</a></div>
+    </footer>
+  </div>
+</main>
+{% endblock %}
