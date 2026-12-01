@@ -87,8 +87,7 @@ class SocialConsultationTests(TestCase):
                                       HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='testonly').json()
             self.assertEqual((result['method'], result['chat_id']), ('sendMessage', 31))
             self.assertIn(expected, result['text'])
-            self.assertTrue(all('/telegram/consult/' in row[0]['url']
-                                for row in result['reply_markup']['inline_keyboard']))
+            self.assertNotIn('reply_markup', result)
         self.assertFalse(ReferralLead.objects.exists())
 
     @patch.dict('os.environ', TELEGRAM_CONSULTATION_WEBHOOK_SECRET='testonly')
@@ -112,3 +111,23 @@ class SocialConsultationTests(TestCase):
         self.assertIn('Which clinic', ask('Where are you located?', 1, 42).json()['text'])
         self.assertIn('Hangi', ask('Randevu almak istiyorum', 1, 43, 'en').json()['text'])
         self.assertFalse(ReferralLead.objects.exists())
+
+    @patch.dict('os.environ', TELEGRAM_CONSULTATION_WEBHOOK_SECRET='testonly')
+    def test_change_of_subject_in_real_reception_conversation(self):
+        def ask(text, seq, locale='fa', who=66):
+            msg = {'text': text, 'message_id': seq, 'chat': {'type': 'private', 'id': who},
+                   'from': {'language_code': locale}}
+            return self.client.post(reverse('telegram_consultation_webhook'), {'message': msg},
+                                    content_type='application/json', HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='testonly').json()
+        self.assertIn('پونک', ask('شما کجا هستید؟', 1)['text'])
+        self.assertIn('آنالیز بدن', ask('چطور لاغر میکنید؟', 2)['text'])
+        self.assertIn('کدام شعبه', ask('نوبت', 3)['text'])
+        concern = ask('من شکم دارم', 4)
+        self.assertIn('سایز شکم', concern['text'])
+        self.assertNotIn('reply_markup', concern)
+        self.assertIn('فرم اولیه', ask('اولی', 5)['text'])
+        self.assertIn('clinic=pounak', ask('پونک', 6)['reply_markup']['inline_keyboard'][0][0]['url'])
+        self.assertNotIn('سایز شکم', ask('شکمم درد می‌کنه', 7)['text'])
+        self.assertIn('first visit', ask('How do you help me lose weight?', 1, who=67)['text'])
+        self.assertIn('belly', ask('my belly', 2, who=67)['text'])
+        self.assertIn('hekim', ask('Göbeğim var', 1, who=68)['text'])

@@ -28,12 +28,46 @@ INTENTS = {
     'thanks': 'ممنون|مرسی|متشکرم|thanks|thank you|tesekkur|tesekkurler',
     'greet': 'سلام|درود|hello|hi|hey|good morning|merhaba|selam|gunaydin',
 }
+# Match reception goals separately from mentions of symptoms.
+METHODS = 'لاغر|لاغرم|روش لاغری|روش کارتون|چطوری وزن کم|slimming|lose weight|weight loss|zayiflamak|nasil zayiflat|nasil zayiflarim|kilo vermek'
+AREA = 'شکم|شکمم|شکممو|شکمم رو|پهلو|پهلوهام|پهلوهامو|دور کمر|سایز شکم|belly|waist|belly fat|love handles|gobek|gobegim|bel cevrem|karin bolgesi'
+OVERALL = 'وزن کلی|وزن کل|کل بدن|اضافه وزن|اضافه وزن دارم|کاهش وزن کلی|overall weight|whole body|genel kilo|tum vucut'
+SYMPTOMS = 'درد|دردم|درد میکنه|درد می کنه|درد دارم|دل درد|نفخ|ورم|باردار|pain|hurts|swollen|pregnant|agri|agriyor|hamile'
+VISIT = 'توی ویزیت|ویزیت چطوره|ویزیت اول|جلسه اول|ارزیابی|اسکن|first visit|assessment|ilk gorusme|ilk muayene'
+FOLLOW_UP = 'چطور|چجوری|چطوری|بله|آره|اره|اولی|توضیح بده|اول توضیح بده|چطوره|بگو|yes|tell me more|how|evet|anlat|nasil'
+GUIDE = {
+    'fa': {
+        'overview': 'در گرین‌لایف اول هدفتان را می‌پرسیم و در ویزیت، پزشک نتیجهٔ آنالیز بدن را با شما بررسی می‌کند. بعد دربارهٔ برنامهٔ غذایی یا روش‌های دیگر متناسب با شرایطتان صحبت می‌کنید. بیشتر می‌خواهید وزنتان کم شود یا سایز ناحیه‌ای مثل شکم و پهلو؟',
+        'area': 'متوجه‌ام؛ بیشتر سایز شکم و پهلو برایتان مهم است. در مراجعهٔ اول، بعد از آنالیز بدن، پزشک بررسی می‌کند چه گزینه‌هایی برای هدفتان مناسب است. دوست دارید بدانید ویزیت اول چطور می‌گذرد یا برایتان مسیر گرفتن نوبت را بفرستم؟',
+        'overall': 'پس دغدغه‌تان کاهش وزن کلی است. در ویزیت اول دربارهٔ روند وزنتان و عادت‌های غذایی صحبت می‌کنید و پزشک آنالیز بدن را بررسی می‌کند. مایلید مراحل ویزیت را بدانید یا نوبت بخواهید؟',
+        'visit': 'در اولین مراجعه، منشی پذیرشتان می‌کند و فرم اولیه را پر می‌کنید. بعد از اسکن و آنالیز بدن، پزشک نتیجه را با شما مرور می‌کند و مشاور مراحل بعدی را توضیح می‌دهد. اگر مایل به مراجعه‌اید، نام شعبهٔ دلخواهتان را بنویسید.',
+        'symptom': 'برای سؤال دربارهٔ علائم، بهتر است با پزشک صحبت کنید. اگر می‌خواهید برای ویزیت هماهنگ کنیم، بگویید کدام شعبه برایتان مناسب‌تر است.',
+        'locations': 'می‌توانید به این مراکز مراجعه کنید: {cities}. نشانی کدام مرکز را می‌خواهید؟',
+    },
+    'en': {
+        'overview': 'At your first visit we ask about your goals and a physician reviews your body analysis with you. Then you can discuss nutrition and other options suited to you. Are you mainly interested in overall weight loss or a specific area such as your waist?',
+        'area': 'It sounds like your waist or belly is your main concern. At the first visit, the doctor reviews your measurements and discusses the options with you. Would you like to know what the visit involves or how to book?',
+        'overall': 'So your goal is overall weight loss. At the first visit you can discuss your weight history and eating habits, and the doctor will review your body analysis. Would you like the visit details or help booking?',
+        'visit': 'Reception helps you complete an intake form. After the body scan, a physician reviews the results with you, then a consultant explains the next steps. If you would like a visit, tell me your preferred clinic.',
+        'symptom': 'A clinician can discuss symptoms with you. If you would like help arranging a visit, which clinic would work for you?',
+        'locations': 'The clinics available on our form are {cities}. Which clinic address would you like?',
+    },
+    'tr': {
+        'overview': 'İlk görüşmede hedefinizi konuşuruz. Hekim vücut analizinizi sizinle değerlendirir ve beslenme programı gibi seçenekleri konuşursunuz. Amacınız genel olarak kilo vermek mi, yoksa bel veya karın çevreniz mi sizi daha çok ilgilendiriyor?',
+        'area': 'Anladım, özellikle bel veya karın çevrenizle ilgileniyorsunuz. İlk görüşmede hekim ölçümlerinizi değerlendirip seçenekleri sizinle konuşur. İlk görüşmenin nasıl geçtiğini mi, randevu almayı mı anlatayım?',
+        'overall': 'Hedefiniz genel olarak kilo vermek. İlk görüşmede kilo geçmişinizi ve beslenme alışkanlıklarınızı konuşabilir, vücut analizinizi hekimle inceleyebilirsiniz. Görüşmenin adımlarını mı öğrenmek istersiniz, randevu mu almak istersiniz?',
+        'visit': 'Resepsiyonda ilk görüşme formunu doldurursunuz. Vücut analizinden sonra hekim sonuçları sizinle değerlendirir. Ardından danışman sonraki adımları anlatır. Randevu isterseniz tercih ettiğiniz şubeyi yazabilirsiniz.',
+        'symptom': 'Şikâyetlerinizi bir hekimle görüşebilirsiniz. Randevu için hangi şubeyi tercih edersiniz?',
+        'locations': 'Formda seçebileceğiniz şubeler: {cities}. Hangisinin adresini öğrenmek istersiniz?',
+    },
+}
+
 LEXICON = {
-    'en': 'i the is my a are weight lose services devices hours open prices clinic address located nutrition fees for what how can would please need want do you hi hello thanks appointment price address where book english much in branch can cost',
-    'tr': 'bir sube subeler subeniz fiyatlar saatlerde saat kacta beslenme cihazlar icin mi istiyorum istiyorum fiyat ne kadar merhaba selam randevu var hangi adres nerede nasil almak turkce musunuz alabilir miyim tesekkurler ucret ulasabilirim',
+    'en': 'i the is my a are weight lose services devices hours open prices clinic address located belly waist whole body assessment nutrition fees for what how can would please need want do you hi hello thanks appointment price address where book english much in branch can cost',
+    'tr': 'bir sube subeler subeniz fiyatlar saatlerde saat kacta beslenme cihazlar icin mi istiyorum istiyorum fiyat ne kadar merhaba selam gobek gobegim bolgesi kilo randevu var hangi adres nerede nasil almak turkce musunuz alabilir miyim tesekkurler ucret ulasabilirim',
 }
 WORDS = {
-    'fa': dict(greet='سلام، من دستیار پذیرش گرین‌لایفم. چه کمکی از دستم برمی‌آید؟ مثلاً می‌توانید بپرسید «پونک کجاست؟» یا بگویید «برای نیاوران نوبت می‌خواهم».',
+    'fa': dict(greet='سلام، به گرین‌لایف خوش آمدید. من دستیار پذیرشم. دوست دارید دربارهٔ روش‌های کاهش وزن بدانید، یا برای مراجعه راهنمایی می‌خواهید؟',
                choose='کدام شعبه را در نظر دارید؟ {cities}؟', address='{city} — نشانی ثبت‌شدهٔ مرکز:\n{address}',
                no_address='نشانی دقیق {city} در فهرست پذیرش من ثبت نشده. برای گرفتن لوکیشن می‌توانید درخواست تماس بگذارید.',
                price='تعرفهٔ قطعی {city} را اینجا ندارم. اگر درخواست تماس بگذارید، مشاور می‌تواند هزینهٔ خدمت موردنظرتان را پیش از رزرو بررسی کند.',
@@ -46,7 +80,7 @@ WORDS = {
                thanks='خواهش می‌کنم. اگر دربارهٔ نشانی شعبه یا گرفتن نوبت سؤالی دارید، همین‌جا بنویسید.',
                other='می‌توانید بگویید دقیقاً چه چیزی می‌خواهید بدانید؟ من دربارهٔ نشانی شعبه‌ها، تماس و مراحل نوبت‌گیری راهنمایی می‌کنم. برای سؤال شخصی هم می‌توانید درخواست تماس با مشاور بگذارید.',
                callback='درخواست تماس با مشاور', none='فعلاً شعبه‌ای برای ثبت درخواست در دسترس نیست.'),
-    'en': dict(greet="Hello! I’m Green Life’s virtual receptionist. How can I help? You can ask where a clinic is or tell me which branch you’d like to visit.",
+    'en': dict(greet="Hello! I’m Green Life’s virtual receptionist. How can I help? Would you like to hear how a weight-management visit works, or arrange a visit?",
                choose='Which clinic works for you: {cities}?', address='{city} — the address on file is:\n{address}',
                no_address="I don’t have a verified street address for {city}. Request a call and reception can share the location.",
                price="I don’t have a confirmed price list for {city}. A consultant can check the fee for the service you want before you book.",
@@ -59,7 +93,7 @@ WORDS = {
                thanks='You’re welcome. Let me know if you need a clinic address or help arranging a visit.',
                other='What would you like to find out? I can look up a clinic address, explain how to book, or help you request a call for a personal question.',
                callback='Request a call', none='No clinics are currently available for a callback request.'),
-    'tr': dict(greet='Merhaba! Ben Green Life’ın sanal danışma asistanıyım. Size nasıl yardımcı olabilirim? Bir şubenin adresini sorabilir veya hangi şubeden randevu almak istediğinizi yazabilirsiniz.',
+    'tr': dict(greet='Merhaba! Ben Green Life’ın sanal danışma asistanıyım. Size nasıl yardımcı olabilirim? Kilo yönetimi görüşmesinin nasıl geçtiğini mi öğrenmek istersiniz, yoksa randevu konusunda mı yardımcı olayım?',
                choose='Hangi şubeyi tercih edersiniz: {cities}?', address='{city} için kayıtlı adres:\n{address}',
                no_address='{city} için doğrulanmış bir sokak adresim yok. Aranma talebi bırakırsanız ekip konumu paylaşabilir.',
                price='{city} için elimde güncel bir fiyat listesi yok. Randevu almadan önce ilgilendiğiniz hizmetin ücretini danışmanımızdan öğrenebilirsiniz.',
@@ -96,6 +130,27 @@ def language_for(text, previous, locale):
     return previous or (locale if locale in WORDS else 'en')
 
 
+def conversation_topic(phrase, previous, branch):
+    intent = next((name for name, terms in INTENTS.items() if matches(phrase, terms)), '')
+    if matches(phrase, SYMPTOMS):
+        return 'symptom'
+    if matches(phrase, VISIT):
+        return 'visit'
+    if intent in ('address', 'price', 'phone', 'hours', 'booking'):
+        return intent
+    if matches(phrase, AREA):
+        return 'area'
+    if matches(phrase, OVERALL):
+        return 'overall'
+    if matches(phrase, METHODS) and not matches(phrase, 'دستگاه|رژیم|تغذیه|diet|device|cihaz|beslenme'):
+        return 'overview'
+    if previous in ('area', 'overall', 'overview') and matches(phrase, FOLLOW_UP):
+        return 'visit'
+    if branch and previous in ('visit', 'area', 'overall', 'overview', 'symptom'):
+        return 'booking'
+    return intent
+
+
 @transaction.atomic
 def answer(chat_id, message_id, text, locale):
     key = salted_hmac('telegram-consultation-context', str(chat_id), algorithm='sha256').hexdigest()
@@ -116,7 +171,7 @@ def answer(chat_id, message_id, text, locale):
     branch = next((slug for slug, aliases in ALIASES.items() if matches(phrase, aliases)), '')
     if branch:
         state.clinic = branch
-    topic = next((name for name, terms in INTENTS.items() if matches(phrase, terms)), '')
+    topic = conversation_topic(phrase, state.topic, branch)
     if branch and topic == 'greet':
         topic = ''
     if not topic and branch:
@@ -132,14 +187,16 @@ def answer(chat_id, message_id, text, locale):
             topic = 'diet'
         elif matches(phrase, 'device|cihazla'):
             topic = 'device'
-    if topic in ('booking', 'price', 'address', 'hours', 'diet', 'device', 'services'):
+    if topic in ('booking', 'price', 'address', 'hours', 'diet', 'device', 'services', 'area', 'overview', 'overall', 'visit', 'symptom'):
         state.topic = topic
     clinic = cities.get(state.clinic, '')
     label = topic or 'other'
     address = ''
     if not cities:
         label = 'none'
-    elif topic in ('booking', 'price', 'address', 'hours') and not clinic:
+    elif topic == 'address' and not clinic:
+        label = 'locations'
+    elif topic in ('booking', 'price', 'hours') and not clinic:
         label = 'choose'
     elif topic in ('diet', 'device') and clinic:
         label = 'booking'
@@ -151,7 +208,7 @@ def answer(chat_id, message_id, text, locale):
     if message_id:
         state.last_message_id = message_id
     state.save()
-    reply = words[label].format(city=clinic, cities=('، ' if lang == 'fa' else ', ').join(cities.values()), address=address)
+    reply = (GUIDE[lang][label] if label in GUIDE[lang] else words[label]).format(city=clinic, cities=('، ' if lang == 'fa' else ', ').join(cities.values()), address=address)
     params = {'lang': lang}
     if clinic:
         params['clinic'] = state.clinic
@@ -160,6 +217,6 @@ def answer(chat_id, message_id, text, locale):
     route = reverse('youtube_consultation' if state.video else 'telegram_consultation')
     button = {'text': words['callback'], 'url': 'https://app.greenlifeclinics.com' + route + '?' + urlencode(params)}
     result = {'method': 'sendMessage', 'chat_id': chat_id, 'text': reply}
-    if cities:
+    if cities and (entry or label not in ('overview', 'overall', 'area', 'locations', 'greet', 'thanks', 'choose')):
         result['reply_markup'] = {'inline_keyboard': [[button]]}
     return result
