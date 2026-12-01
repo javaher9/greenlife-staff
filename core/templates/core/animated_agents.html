@@ -58,6 +58,7 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 </style>
 <section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
 <div class="legend"><span><i></i>اتصال ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
+{% include "core/_animated_seo.html" %}
 <div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div></div>
 <footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
 <dialog class="source-detail" aria-labelledby="detail-title"><div class="detail-header"><h2 id="detail-title"></h2><button class="detail-close" type="button" aria-label="بستن">×</button></div><div class="detail-state"></div><div class="detail-body" aria-live="polite"></div></dialog>
@@ -130,6 +131,74 @@ dialog.querySelector('.detail-close').onclick=()=>dialog.close();
 dialog.addEventListener('close',()=>{controller?.abort();selected?.focus({preventScroll:true})});
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});
 
+ 
+const seoLabels={verified:'خواندن تأیید شده',registered:'اتصال ثبت‌شده',setup:'نیاز به راه‌اندازی پروژه',stale:'نیاز به تأیید دوباره'};
+function openSeoDetail(title,state,button){
+ controller?.abort();selected=button;
+ dialog.querySelector('h2').textContent=title;
+ dialog.querySelector('.detail-state').textContent=state;
+ body.replaceChildren();
+ if(!dialog.open)dialog.showModal();
+}
+function seoLink(url,label){
+ const a=element(body,'a',label,'detail-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+}
+function showSeoProvider(p,button){
+ openSeoDetail(p.name,seoLabels[p.state]||'تأیید نشده',button);
+ element(body,'p',p.summary);
+ element(body,'p','منبع تأیید: '+p.source);
+ element(body,'p','آخرین مشاهده: '+date.format(new Date(p.checked)));
+ element(body,'p','اتصال مستقیم و همگام‌سازی لحظه‌ای با سرور Staff هنوز برقرار نشده است.');
+ if(p.stats)metrics('داده‌های ثبت‌شده در زمان بررسی',p.stats);
+ element(body,'h3','دامنه‌های مرتبط');
+ element(body,'p',p.sites.length?p.sites.join(' · '):'اتصال اختصاصی دامنه هنوز تأیید نشده است.');
+ if(p.pending_sites?.length)element(body,'p','در انتظار بررسی: '+p.pending_sites.join(' · '));
+ if(p.url)seoLink(p.url,'باز کردن ابزار');
+}
+async function showSeoSite(s,button){
+ openSeoDetail(s.name,s.providers.length?'ابزار مرتبط ثبت شده':'اتصال سئو تأیید نشده',button);
+ element(body,'h3','ابزارهای ثبت‌شده برای این دامنه');
+ element(body,'p',s.providers.length?s.providers.join(' · '):'هنوز ابزار اختصاصی ثبت نشده است.');
+ if(s.pending.length)element(body,'p','در انتظار بررسی: '+s.pending.join(' · '));
+ const liveBox=element(body,'div','در حال دریافت اطلاعات واقعی Staff…');
+ seoLink(s.url,'باز کردن وب‌سایت');
+ const request=new AbortController();controller=request;
+ try{
+  const response=await fetch('?source='+encodeURIComponent(s.name),{cache:'no-store',signal:request.signal});
+  if(!response.ok)throw Error();
+  const d=await response.json();if(request.signal.aborted)return;
+  liveBox.replaceChildren();
+  if(d.crm){element(liveBox,'h3','لیدهای واقعی این دامنه در Staff');
+   const g=element(liveBox,'div',null,'detail-grid');
+   for(const [label,value] of Object.entries({'ثبت امروز':d.crm.today,'لید جدید':d.crm.new})){
+    const cell=element(g,'div',null,'detail-stat');element(cell,'b',numbers.format(value));element(cell,'small',label);
+   }
+   if(d.crm.last)element(liveBox,'p','آخرین ثبت · '+date.format(new Date(d.crm.last)));
+  }else element(liveBox,'p','آمار تفکیکی در دسترس نیست.');
+ }catch{if(!request.signal.aborted)liveBox.textContent='دریافت اطلاعات Staff ناموفق بود.'}
+}
+function renderSeo(data){
+ const nodes=root.querySelector('.seo-nodes'),sites=root.querySelector('.seo-sites');
+ nodes.replaceChildren();sites.replaceChildren();
+ if(!data)return;
+ for(const p of data.providers){
+  const row=element(nodes,'button',null,'seo-node');row.type='button';row.dataset.state=p.state;
+  row.style.setProperty('--seo-accent',p.color);row.setAttribute('aria-haspopup','dialog');
+  element(row,'span',p.short,'seo-mark');const label=element(row,'span',null,'seo-label');
+  element(label,'bdi',p.name);element(label,'small',seoLabels[p.state]||'تأیید نشده');
+  element(row,'i',null,'seo-dot');row.onclick=()=>showSeoProvider(p,row);
+ }
+ for(const s of data.sites){
+  const row=element(sites,'button',null,'seo-site');row.type='button';row.setAttribute('aria-haspopup','dialog');
+  row.dataset.state=s.providers.length?'covered':s.pending.length?'pending':'unknown';
+  const top=element(row,'span',null,'seo-site-top');element(top,'bdi',s.name);element(top,'i',null,'seo-dot');
+  element(row,'small',s.providers.length?numbers.format(s.providers.length)+' ابزار ثبت‌شده':s.pending.length?'در انتظار بررسی':'تأیید نشده');
+  row.onclick=()=>showSeoSite(s,row);
+ }
+ const fresh=data.providers.filter(p=>p.state==='verified'||p.state==='registered').length;
+ root.querySelector('.seo-summary').textContent=numbers.format(fresh)+' ابزار دارای تأیید یا ثبت اخیر · ورودی مشترک لید وب: '+(data.staffLeadEnabled?'فعال':'تأیید نشده');
+}
+
 function renderSources(groups){
  sources.replaceChildren();
  groups.forEach((group,index)=>{
@@ -167,6 +236,7 @@ function draw(){
 function paint(data){
  const incoming=current && data.newCount>current.newCount;
  if(!current||JSON.stringify(current.groups)!==JSON.stringify(data.groups))renderSources(data.groups);
+ if(!current||JSON.stringify(current.seo)!==JSON.stringify(data.seo))renderSeo(data.seo);
  current=data;
  stamp.textContent='آخرین دریافت از CRM · '+data.stamp;stamp.classList.remove('stale');
  renderHydro(machine,data,{onTank:()=>location.assign("{% url 'management_all_leads' %}?state=new"),onFlower:(name,id)=>{const f=data.flowers.find(row=>row.url===id);if(f)location.assign(f.url)}});
