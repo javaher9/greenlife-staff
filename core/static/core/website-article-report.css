@@ -1,0 +1,113 @@
+.website-article-report {
+  --report-panel: #15202b;
+  --report-border: #334353;
+  --report-text: #eef6fa;
+  --report-muted: #bdcbd5;
+  --report-accent: #92e4bf;
+  max-width: 1120px;
+  margin: 20px auto 48px;
+  padding-inline: 14px;
+  color: var(--report-text);
+}
+.website-article-report .article-report-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.website-article-report h1 {
+  margin: 0;
+  font-size: clamp(20px, 3vw, 28px);
+  line-height: 1.5;
+}
+.website-article-report h2 { margin: 0; font-size: 15px; line-height: 1.6; }
+.website-article-report p { margin: 6px 0 0; color: var(--report-muted); line-height: 1.75; }
+.website-article-report .article-report-link {
+  color: var(--report-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.website-article-report .article-report-heading .article-report-link { padding: 8px 0; }
+.website-article-report .article-report-filters,
+.website-article-report .article-report-metrics article,
+.website-article-report .article-report-table,
+.website-article-report .article-report-other {
+  border: 1px solid var(--report-border);
+  border-radius: 15px;
+  background: var(--report-panel);
+}
+.website-article-report .article-report-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 14px;
+}
+.website-article-report .article-report-filters label { display: grid; gap: 6px; font-size: 13px; }
+.website-article-report .article-report-filters input {
+  box-sizing: border-box;
+  width: 132px;
+  min-height: 42px;
+  padding: 6px 8px;
+  border: 1px solid #597083;
+  border-radius: 9px;
+  background: #101922;
+  color: var(--report-text);
+  text-align: center;
+}
+.website-article-report .article-report-filters input::placeholder { color: var(--report-muted); }
+.website-article-report .article-report-filters button {
+  min-height: 42px;
+  padding: 7px 13px;
+  border: 1px solid #6dc8a1;
+  border-radius: 9px;
+  background: #285c48;
+  color: #f6fffb;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.website-article-report .article-report-filters .article-report-link { align-self: end; min-height: 32px; font-size: 13px; }
+.website-article-report :is(input, button, a):focus-visible { outline: 2px solid #9af2c9; outline-offset: 3px; }
+.website-article-report .article-report-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 14px;
+}
+.website-article-report .article-report-metrics article { padding: 12px 14px; }
+.website-article-report .article-report-metrics h2 { color: var(--report-muted); font-weight: 600; font-size: 13px; }
+.website-article-report .article-report-metrics strong { display: block; margin-top: 4px; color: var(--report-accent); font-size: 25px; }
+.website-article-report .article-report-table,
+.website-article-report .article-report-other { padding: 14px; }
+.website-article-report .article-report-other { margin-top: 12px; }
+.website-article-report .article-report-table table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 9px 0 7px;
+  color: var(--report-text);
+}
+.website-article-report .article-report-table :is(td, th) {
+  padding: 8px 5px;
+  border-bottom: 1px solid var(--report-border);
+  text-align: center;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.website-article-report .article-report-table th:first-child { width: 52%; text-align: start; }
+.website-article-report .article-report-table thead th { background: #203241; color: #e1eef4; }
+.website-article-report .article-report-table th a { color: var(--report-text); line-height: 1.65; text-decoration: underline; text-underline-offset: 3px; }
+.website-article-report .article-report-detail { font-size: 12px; }
+.website-article-report .article-report-error { padding: 12px; color: #ffb4c0; }
+@media (max-width: 530px) {
+  .website-article-report { padding-inline: 5px; }
+  .website-article-report .article-report-metrics { gap: 6px; }
+  .website-article-report .article-report-metrics article,
+  .website-article-report .article-report-table,
+  .website-article-report .article-report-other { padding: 8px; }
+  .website-article-report .article-report-table th:first-child { width: 45%; }
+  .website-article-report .article-report-table :is(td, th) { font-size: 11px; }
+}

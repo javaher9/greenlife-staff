@@ -1,0 +1,64 @@
+{% extends 'core/base.html' %}
+{% load static %}
+{% block title %}گزارش مشاورهٔ مقاله‌ها | گرین‌لایف{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'core/website-article-report.css' %}?v=1">
+<section class="website-article-report" dir="rtl" aria-labelledby="website-article-report-title">
+  <header class="article-report-heading">
+    <div>
+      <h1 id="website-article-report-title">گزارش مشاورهٔ مقاله‌ها</h1>
+      <p>درخواست‌های فرم مشاورهٔ وب‌سایت و نوبت‌های مرتبط با آن‌ها</p>
+    </div>
+    <a class="article-report-link" href="{% url 'lead_management_dashboard' %}">بازگشت به لیدها</a>
+  </header>
+
+  <form class="article-report-filters" method="get" aria-label="بازهٔ ثبت درخواست">
+    <label for="article-from">از تاریخ شمسی
+      <input name="from" id="article-from" dir="ltr" value="{{ start_label }}" placeholder="1405/09/04" maxlength="10" required>
+    </label>
+    <label for="article-to">تا تاریخ شمسی
+      <input name="to" id="article-to" dir="ltr" value="{{ end_label }}" placeholder="1405/09/10" maxlength="10" required>
+    </label>
+    <button type="submit">نمایش گزارش</button>
+    <a class="article-report-link" href="{% url 'management_website_articles' %}">۷ روز کامل اخیر</a>
+    <a class="article-report-link" href="?from={{ recent_month|urlencode }}&amp;to={{ yesterday|urlencode }}">۲۸ روز کامل اخیر</a>
+  </form>
+
+  {% if error %}
+  <p class="article-report-error" role="alert">{{ error }}</p>
+  {% else %}
+  <div class="article-report-metrics">
+    <article><h2>درخواست از مقاله‌ها</h2><strong>{{ total_requests }}</strong></article>
+    <article><h2>درخواست دارای نوبت</h2><strong>{{ total_booked }}</strong></article>
+    <article><h2>نرخ رزرو نوبت</h2><strong>{% if total_rate is not None %}{{ total_rate|floatformat:1 }}٪{% else %}—{% endif %}</strong></article>
+  </div>
+
+  <section class="article-report-table" aria-labelledby="article-report-list">
+    <h2 id="article-report-list">به تفکیک مقاله</h2>
+    {% if not total_requests %}<p class="article-report-detail">در این بازه درخواستی برای مقاله‌های شناخته‌شده ثبت نشده است.</p>{% endif %}
+    <table>
+      <thead><tr><th scope="col">مقاله</th><th scope="col">درخواست</th><th scope="col">دارای نوبت</th><th scope="col">نرخ رزرو</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <th scope="row"><a href="{{ row.url }}">{{ row.title }}</a></th>
+          <td>{{ row.requests }}</td>
+          <td>{{ row.booked }}</td>
+          <td>{% if row.rate is not None %}{{ row.rate|floatformat:1 }}٪{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="article-report-detail">هر درخواست حداکثر یک بار در ستون «دارای نوبت» شمرده می‌شود، حتی اگر چند نوبت داشته باشد. نوبت‌های لغوشده و عدم مراجعه در این ستون حساب نمی‌شوند.</p>
+    <p class="article-report-detail">بازه بر اساس تاریخ ثبت درخواست است. وضعیت نوبت تا زمان مشاهدهٔ گزارش محاسبه می‌شود.</p>
+  </section>
+
+  {% if other_requests %}
+  <section class="article-report-other" aria-labelledby="article-report-other-heading">
+    <h2 id="article-report-other-heading">صفحات دیگر یا آدرس نامشخص</h2>
+    <p>{{ other_requests }} درخواست · {{ other_booked }} دارای نوبت. این عدد جدا از جمع مقاله‌هاست.</p>
+  </section>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
