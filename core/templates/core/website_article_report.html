@@ -4,13 +4,13 @@
 {% block content %}
 <link rel="stylesheet" href="{% static 'core/website-article-report.css' %}?v=1">
 <section class="website-article-report" dir="rtl" aria-labelledby="website-article-report-title">
-  <header class="article-report-heading">
+  <div class="article-report-heading">
     <div>
       <h1 id="website-article-report-title">گزارش مشاورهٔ مقاله‌ها</h1>
       <p>درخواست‌های فرم مشاورهٔ وب‌سایت و نوبت‌های مرتبط با آن‌ها</p>
     </div>
     <a class="article-report-link" href="{% url 'lead_management_dashboard' %}">بازگشت به لیدها</a>
-  </header>
+  </div>
 
   <form class="article-report-filters" method="get" aria-label="بازهٔ ثبت درخواست">
     <label for="article-from">از تاریخ شمسی
