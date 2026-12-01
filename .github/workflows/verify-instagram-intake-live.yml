@@ -1,0 +1,46 @@
+name: Verify deployed Instagram intake code
+on:
+  push:
+    branches: [diagnostics/instagram-live-20261202]
+    paths: ['.github/workflows/verify-instagram-intake-live.yml']
+permissions: {}
+jobs:
+  smoke:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Run release verification in production with a read-only transaction
+        shell: bash
+        run: |
+          set -eu
+          docker exec -i greenlife-staff-runtime-web-1 python - <<'PY'
+          import os, django, hashlib, json
+          from pathlib import Path
+          os.environ.setdefault('DJANGO_SETTINGS_MODULE','greenlife.settings')
+          django.setup()
+          from django.db import connection, transaction
+          from django.test import RequestFactory
+          from django.urls import reverse
+          from core.instagram_api_views import instagram_webhook
+          from core.instagram_dm_leads import process_dm_delivery, callback_phone
+          from core.models import InstagramIntegrationSettings
+          files = {
+              'core/instagram_api_views.py':'e8bf8ca97ddc6e0bc525fe40b8f271a01cba6cd0',
+              'core/instagram_dm_leads.py':'b5208032dabda6c5f6a8b9ef1fd16e06dde17354',
+              'greenlife/urls.py':'0b5d45216954d7d2fb8899f0b6006c4396ed22a2',
+          }
+          for path,expected in files.items():
+              data=Path(path).read_bytes()
+              assert hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()==expected,'release content mismatch'
+          assert reverse('instagram_message_subscription')=='/settings/instagram-ai/subscription/'
+          assert callable(process_dm_delivery)
+          assert callback_phone('Please call me back +1 212 555 0123')=='+12125550123'
+          assert not callback_phone("don't call me +1 212 555 0123")
+          with transaction.atomic():
+              with connection.cursor() as cursor:
+                  cursor.execute('SET TRANSACTION READ ONLY')
+              assert InstagramIntegrationSettings.objects.filter(pk=1).exists()
+              response=instagram_webhook(RequestFactory().post(reverse('instagram_webhook'),data='{}',content_type='application/json'))
+              assert response.status_code==403 and json.loads(response.content).get('error')=='invalid_signature'
+          print('PASS: verified production files, subscription route, phone parser, and rejection of unsigned events in a read-only transaction.')
+          PY
