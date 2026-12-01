@@ -1,0 +1,58 @@
+name: Staff Instagram connectivity comparison
+on:
+  push:
+    branches: [diagnostics/instagram-egress-20261202]
+permissions: {}
+jobs:
+  check:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - name: Compare container routing with host routing
+        shell: bash
+        run: |
+          set -eu
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          cd "$tmp"
+          cat > probe.py <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          import http.client, json, socket, ssl, sys
+          hosts = {
+              "api.instagram.com": "/oauth/access_token",
+              "graph.instagram.com": "/me?fields=id",
+              "greenlife-me-preview.vercel.app": "/",
+              "greenlifeclinics.com": "/",
+              "api.github.com": "/",
+          }
+          mode = sys.argv[1]
+          def attempt(item):
+              host, path = item
+              try:
+                  ip = (json.loads(sys.argv[2]).get(host) if mode == "WEB_HOST_DNS" else socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)[0][4][0])
+                  if not ip:
+                      return (host, "DNS_UNAVAILABLE")
+                  if mode == "DNS":
+                      return (host, ip)
+                  with socket.create_connection((ip, 443), timeout=6) as raw:
+                      with ssl.create_default_context().wrap_socket(raw, server_hostname=host) as link:
+                          link.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: GreenLife-Connection-Check\r\nConnection: close\r\n\r\n".encode("ascii"))
+                          resp=http.client.HTTPResponse(link)
+                          resp.begin()
+                          return (host, f"HTTP_{resp.status} meta_headers={bool(resp.getheader('x-fb-request-id') or resp.getheader('x-fb-trace-id'))}")
+              except (OSError, http.client.HTTPException) as err:
+                  return (host, None if mode=="DNS" else f"{type(err).__name__}:{getattr(err,'errno',None)}")
+          with ThreadPoolExecutor(max_workers=5) as pool:
+              results=dict(pool.map(attempt,hosts.items()))
+          if mode=="DNS":
+              print(json.dumps(results))
+          else:
+              for host,outcome in results.items():
+                  print(f"RESULT {mode} {host} {outcome}")
+          PY
+          host_dns=$(python3 probe.py DNS)
+          python3 probe.py HOST &
+          docker exec -i greenlife-staff-runtime-web-1 python - WEB < probe.py &
+          docker exec -i greenlife-staff-runtime-web-1 python - WEB_HOST_DNS "$host_dns" < probe.py &
+          docker exec -i greenlife-staff-runtime-web_lan-1 python - LAN < probe.py &
+          wait
