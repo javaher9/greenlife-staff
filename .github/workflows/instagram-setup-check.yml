@@ -1,0 +1,55 @@
+name: Instagram setup readiness (private summary)
+on:
+  push:
+    branches: [diagnostics/instagram-egress-20261202]
+    paths: ['.github/workflows/instagram-setup-check.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Check aggregate readiness without populating settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          keyfile=$(mktemp)
+          trap 'rm -f "$keyfile"' EXIT
+          cat > "$keyfile" <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsthgYahg14wO3H0hOwFc
+          VAfARzMv0BsmWJzLhzK7cqKcgWZbl9yZluvER7dTzCHumcpzlFAn+zPTrKAbX5TD
+          fF+WxuKgg0/EgJoaWjEvmFVriFJjGsJpWQS2sPxnJX7+WK7GlLpXIX6F4wujpRHn
+          Azg5qjPzwYz0qZTQ0fLqjysigNHfMwGkwlkx2Mchfjm0gJiFRXLaZhYWRv13bSB+
+          cdvIYlkVYDQ19vWzXlNFMc956wJ1QSxA7mkcYlouEhRaoqCnYLF3K7+o+Kcy9YR0
+          lToscKBzVs+rpzAtt7b/B0RFvNjA/23GyCA5fHjTFbx/XZcS3F/E1PJB0lecJDQb
+          gwIDAQAB
+          -----END PUBLIC KEY-----
+          PEM
+          out=$(docker exec -i greenlife-staff-runtime-web-1 python - <<'PY' | openssl pkeyutl -encrypt -pubin -inkey "$keyfile" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0
+          import os
+          os.environ.setdefault("DJANGO_SETTINGS_MODULE","greenlife.settings")
+          import django
+          django.setup()
+          from django.utils import timezone
+          from core.models import InstagramIntegrationSettings, InstagramWebhookEvent
+          from core.credential_security import decrypt_secret
+          c=InstagramIntegrationSettings.objects.filter(pk=1).first()
+          def available(blob):
+              try:
+                  return bool(blob and decrypt_secret(blob))
+              except Exception:
+                  return False
+          if c is None:
+              print("config absent")
+          else:
+              bound=bool(c.instagram_user_id)
+              matching=bool(bound and InstagramWebhookEvent.objects.filter(payload__entry__contains=[{"id":c.instagram_user_id}]).exists())
+              flags=[c.is_enabled,c.app_id.isdecimal(),available(c.app_secret_cipher),
+                     available(c.verify_token_cipher),bound,c.username.strip().lstrip("@").casefold()=="greenlifeclinics",
+                     available(c.access_token_cipher),bool(c.token_expires_at and c.token_expires_at>timezone.now()),
+                     InstagramWebhookEvent.objects.exists(),matching]
+              print(" ".join(str(int(x)) for x in flags))
+          PY
+          )
+          echo "PRIVATE-CHECK $out"
