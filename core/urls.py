@@ -3,6 +3,7 @@ from . import me_diet_views, me_meal_monitor
 from . import me_nutrition_views
 from . import me_sync_views
 from . import lead_contact_views, all_leads_views, follow_up_views
+from .website_article_report import website_article_report
 from . import call_plaque_views
 from django.urls import path, re_path
 from . import views
@@ -78,6 +79,7 @@ urlpatterns = [
 path('call-center/follow-ups/',follow_up_views.call_center_follow_up_agenda,name='call_center_follow_up_agenda'),
 path('lead-management/follow-ups/',follow_up_views.management_follow_up_agenda,name='management_follow_up_agenda'),
 path('management/all-leads/',all_leads_views.all_leads,name='management_all_leads'),
+path('management/website-articles/',website_article_report,name='management_website_articles'),
 path('management/all-leads/data/',all_leads_views.all_leads_data,name='management_all_leads_data'),
 path('api/leads/last-arrival/',lead_freshness_views.live_last_lead,name='live_last_lead'),
 path('skin-care/',skin_care_views.skin_care_home,name='skin_care_home'),
