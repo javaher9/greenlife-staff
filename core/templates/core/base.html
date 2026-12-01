@@ -563,6 +563,7 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
     {% endif %}
     {% if user.profile.role != 'employee' %}<a href="/action-center/"><span class="nav-ico">⚡</span><span>{% gl_t 'shell.action_center' %}</span></a>{% endif %}
     {% if user.profile.role == 'admin' or user.profile.role == 'internal_manager' or user.profile.role == 'manager' %}
+    <details class="gl-settings-menu" {% if request.resolver_match.url_name == 'animated_agents' %}open{% endif %}><summary><span class="nav-ico">◇</span><span>مدیریت</span><span class="settings-caret">⌄</span></summary><div class="gl-settings-submenu"><a href="{% url 'animated_agents' %}">ایجنتهای متحرک</a></div></details>
     <a href="{% url 'management_all_leads' %}" class="{% if request.resolver_match.url_name == 'management_all_leads' %}is-active{% endif %}"><span class="nav-ico">▦</span><span>همه لیدها</span></a>
     {% endif %}
     {% if user.profile.role == 'admin' %}

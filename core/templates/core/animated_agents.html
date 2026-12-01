@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}{% load static %}
+{% block title %}ایجنتهای متحرک{% endblock %}
+{% block content %}
+<style>
+#agents-room{background:radial-gradient(ellipse at 50% 35%,#173043,#0d1723 65%);border-radius:20px;padding:clamp(14px,3vw,36px);color:#e3f5f4;direction:rtl}#agents-room header,#agents-room footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#agents-room h1{color:#e6fff8}#agents-room small{color:#b3c5cb}.ar-sources{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.ar-group{background:#16232f;border:1px solid #40515a;border-radius:12px;padding:10px}.ar-group h3{color:#d0e4e7;font-size:14px}.ar-source{display:block;color:#abb1b8;font-size:13px;overflow-wrap:anywhere;padding:4px 0}.ar-source::before{content:'●';margin-inline-end:6px;color:#727984}.ar-source.on,.ar-source.on::before{color:#84edd5}.ar-stream{display:block;width:100%;height:60px}.ar-machine{width:min(100%,600px);margin:auto}.ar-flow{stroke-dasharray:3 10;animation:ar-drop 1.5s linear infinite}@keyframes ar-drop{to{stroke-dashoffset:-52}}#agents-room a{color:#99ead6}#agents-room .gh-caption{color:#eafafa}#agents-room .gh-hit{font:inherit}#agents-room .pour .gh-inlet-stream{display:block}@media(max-width:700px){.ar-sources{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(prefers-reduced-motion:reduce){.ar-flow{animation:none}}
+</style>
+<section id="agents-room"><header><h1>ایجنتهای متحرک</h1><small id="agents-stamp"></small></header><p>سبز · اتصال پیکربندی‌شده در استاف　 خاکستری · اتصال تأیید نشده</p><div class="ar-sources"></div><svg class="ar-stream" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"></svg><div class="ar-machine"></div><footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
+{{ room_data|json_script:"agents-data" }}
+<script src="{% static 'core/animated_hydro.js' %}"></script>
+<script>
+(()=>{
+const root=document.querySelector('#agents-room'),sources=root.querySelector('.ar-sources'),machine=root.querySelector('.ar-machine'),pipes=root.querySelector('.ar-stream'),stamp=root.querySelector('small');
+let current;
+function paint(data){
+ const incoming=current && data.newCount>current.newCount;current=data;sources.replaceChildren();
+ for(const group of data.groups){const box=document.createElement('section');box.className='ar-group';const title=document.createElement('h3');title.textContent=group.label;box.append(title);
+ for(const item of group.items){const el=document.createElement('span');el.className='ar-source'+(item.on?' on':'');el.textContent=item.name;el.title=item.on?'پیکربندی‌شده':'اتصال تأیید نشده';box.append(el)}sources.append(box)}
+ stamp.textContent='آخرین دریافت از CRM · '+data.stamp;
+ renderHydro(machine,data,{onTank:()=>location.assign("{% url 'management_all_leads' %}?state=new"),onFlower:name=>{const f=data.flowers.find(row=>row.name===name);if(f)location.assign(f.url)}});
+ machine.classList.toggle('pour',!!incoming);if(incoming)setTimeout(()=>machine.classList.remove('pour'),2500);draw();
+}
+function draw(){if(!current)return;pipes.replaceChildren();const rect=pipes.getBoundingClientRect();if(!rect.width)return;
+ [...sources.children].forEach((box,index)=>{const b=box.getBoundingClientRect(),x=100*(b.left+b.width/2-rect.left)/rect.width;
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M'+x+' 0 C'+x+' 30 50 12 50 60');path.setAttribute('fill','none');path.setAttribute('vector-effect','non-scaling-stroke');const active=current.groups[index].items.some(i=>i.on);path.setAttribute('stroke',active?'#72dddc':'#56606d');pipes.append(path);});}
+paint(JSON.parse(document.querySelector('#agents-data').textContent));new ResizeObserver(draw).observe(sources);
+async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();paint(await r.json())}catch{stamp.textContent='دریافت تازه انجام نشد · '+current.stamp}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+})();
+</script>{% endblock %}
