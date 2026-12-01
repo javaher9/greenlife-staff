@@ -1,3 +1,4 @@
+from core import consultation_bot, social_consultation
 from django.contrib import admin
 from django.urls import include, path
 from django.conf import settings
@@ -27,6 +28,9 @@ urlpatterns=[
     path('instagram/fast/',instagram_views.instagram_lead,name='instagram_fast_lead'),
     path('instagram/ads/',instagram_views.instagram_ads_lead,name='instagram_ads_lead'),
     path('instagram/ads/link-builder/',instagram_views.instagram_ads_link_builder,name='instagram_ads_link_builder'),
+    path('integrations/telegram/consultation/', consultation_bot.consultation_bot, name='telegram_consultation_webhook'),
+    path('youtube/consult/', social_consultation.consultation, {'source': 'youtube'}, name='youtube_consultation'),
+    path('telegram/consult/', social_consultation.consultation, {'source': 'telegram'}, name='telegram_consultation'),
     path('telegram/',instagram_views.telegram_lead,name='telegram_lead'),
     path('instagram/manual/',instagram_views.instagram_manual_lead,name='instagram_manual_lead'),
     path('instagram/entry/<slug:operator>/<str:token>/',instagram_views.instagram_operator_quick_lead,name='instagram_operator_quick_lead'),

@@ -462,6 +462,8 @@ def _pending_destination(lead):
         return 'کمپ', 'لید جدید تبلیغات'
     if 'اینستاگرام - دستی' in notes:
         return 'اینستاگرام', 'لید جدید اینستاگرام - دستی'
+    if '[channel:youtube]' in notes:
+        return 'وب سایت', 'لید جدید یوتیوب'
     if 'تلگرام' in notes or '/telegram/' in source_url:
         return 'وب سایت', 'لید جدید تلگرام'
     if 'بله' in notes or '[channel:bale]' in notes or '/bale/' in source_url:

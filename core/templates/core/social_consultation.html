@@ -1,0 +1,41 @@
+{% load static %}<!doctype html>
+<html lang="{{ lang }}" dir="{{ direction }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbf4eb">
+  <title>{{ words.title }} | Green Life Clinics</title>
+  <link rel="stylesheet" href="{% static 'core/website-consultation.css' %}">
+  <link rel="stylesheet" href="{% static 'core/social-consultation.css' %}">
+</head>
+<body>
+<main class="consultation">
+  <header class="consultation-brand"><span class="greenlife-mark" role="img" aria-label="Green Life Clinics"></span></header>
+  <div class="consultation-photo"><img src="{% static 'core/consultation/ghazal-niavaran.webp' %}" alt="" width="1198" height="1313"></div>
+  <section class="consultation-panel" dir="{{ direction }}" aria-labelledby="title">
+    <div class="consultation-content">
+      {% if completed %}
+        <div class="consultation-success" role="status"><span class="success-mark" aria-hidden="true">✓</span>
+          <h1 id="title">{{ words.done }}</h1><p>{{ words.received }}</p>
+        </div>
+      {% else %}
+        <nav class="languages" dir="ltr" aria-label="English · Türkçe · فارسی">
+          {% for code, label, url in choices %}<a href="{{ url }}" lang="{{ code }}" hreflang="{{ code }}"{% if code == lang %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+        </nav>
+        <h1 id="title">{{ words.title }}</h1><p class="consultation-intro">{{ words.intro }}</p>
+        <form method="post">
+          {% csrf_token %}
+          <div class="consultation-field"><label for="{{ form.full_name.id_for_label }}">{{ words.name }}</label>{{ form.full_name }}{{ form.full_name.errors }}</div>
+          <div class="consultation-field"><label for="{{ form.phone.id_for_label }}">{{ words.phone }}</label>{{ form.phone }}{{ form.phone.errors }}</div>
+          <div class="selection-row">
+            <div class="consultation-field"><label for="{{ form.clinic.id_for_label }}">{{ words.clinic }}</label>{{ form.clinic }}{{ form.clinic.errors }}</div>
+            <div class="consultation-field"><label for="{{ form.preferred_language.id_for_label }}">{{ words.language }}</label>{{ form.preferred_language }}{{ form.preferred_language.errors }}</div>
+          </div>
+          <label class="contact-consent">{{ form.consent }}<span>{{ words.consent }}</span></label>{{ form.consent.errors }}
+          <button type="submit" class="consultation-submit">{{ words.submit }}</button>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+</main>
+</body></html>

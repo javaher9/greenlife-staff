@@ -265,6 +265,8 @@ def normalize_lead_phone(raw_value):
     raw=str(raw_value or '').translate(_DIGIT_TRANSLATION).strip()
     compact=''.join(ch for ch in raw if ch.isdigit() or ch=='+')
     digits=''.join(ch for ch in compact if ch.isdigit())
+    if compact.startswith('+') and not digits.startswith('98') and 8 <= len(digits) <= 15:
+        return '+' + digits
     if len(digits)==11 and digits.startswith('09'):
         return digits
     if len(digits)==10 and digits.startswith('9'):

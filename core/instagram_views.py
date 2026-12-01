@@ -137,11 +137,12 @@ def _instagram_source_profile():
     return profile
 
 
-def _telegram_source_profile():
+def _social_source_profile(channel):
+    label = {'telegram': 'تلگرام', 'youtube': 'یوتیوب'}[channel]
     user, _ = User.objects.get_or_create(
-        username='telegram-lead-source',
+        username=f'{channel}-lead-source',
         defaults={
-            'first_name': 'تلگرام',
+            'first_name': label,
             'last_name': 'گرین‌لایف',
             'is_active': False,
         },
@@ -152,7 +153,7 @@ def _telegram_source_profile():
     profile, _ = ReferralProfile.objects.get_or_create(
         user=user,
         defaults={
-            'referral_code': 'GLTELEGRAM',
+            'referral_code': 'GL' + channel.upper(),
             'is_active': False,
             'created_by': None,
         },
@@ -285,7 +286,7 @@ def telegram_lead(request):
         data = form.cleaned_data
         try:
             lead = ReferralLead.objects.create(
-                referrer=_telegram_source_profile(),
+                referrer=_social_source_profile('telegram'),
                 full_name=data['full_name'].strip(),
                 phone=data['phone'],
                 interested_service=(data.get('interested_service') or '').strip(),

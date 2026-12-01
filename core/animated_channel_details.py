@@ -32,6 +32,8 @@ HANDLES = {'@' + value.lstrip('@'): key for key, value in INSTAGRAM_PAGE_SOURCES
 def detail(name, leads, now):
     receipt = PROVIDER_RECEIPTS.get(name)
     result = {'name': name, 'url': None, 'crm': None, 'receipt': receipt}
+    if name in ('یوتیوب', 'تلگرام'):
+        result['consultation_url'] = reverse('youtube_consultation' if name == 'یوتیوب' else 'telegram_consultation')
     if receipt:
         result['url'] = receipt['url']
     if name in SITES:
@@ -53,6 +55,9 @@ def detail(name, leads, now):
         if name in routes:
             result['url'] = reverse(routes[name])
         return result
+    if name in ('تلگرام', 'یوتیوب'):
+        source = 'telegram' if name == 'تلگرام' else 'youtube'
+        match |= Q(referrer__user__username=source + '-lead-source')
     result['crm'] = leads.filter(match).aggregate(
         today=Count('pk', filter=Q(created_at__gte=now.replace(hour=0, minute=0, second=0, microsecond=0))),
         new=Count('pk', filter=Q(status='new')),
