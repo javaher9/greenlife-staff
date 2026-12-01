@@ -1,28 +1,103 @@
 {% extends "core/base.html" %}{% load static %}
 {% block title %}ایجنتهای متحرک{% endblock %}
 {% block content %}
+<div id="agents-room">
+<template id="agents-layout">
 <style>
-#agents-room{background:radial-gradient(ellipse at 50% 35%,#173043,#0d1723 65%);border-radius:20px;padding:clamp(14px,3vw,36px);color:#e3f5f4;direction:rtl}#agents-room header,#agents-room footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#agents-room h1{color:#e6fff8}#agents-room small{color:#b3c5cb}.ar-sources{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.ar-group{background:#16232f;border:1px solid #40515a;border-radius:12px;padding:10px}.ar-group h3{color:#d0e4e7;font-size:14px}.ar-source{display:block;color:#abb1b8;font-size:13px;overflow-wrap:anywhere;padding:4px 0}.ar-source::before{content:'●';margin-inline-end:6px;color:#727984}.ar-source.on,.ar-source.on::before{color:#84edd5}.ar-stream{display:block;width:100%;height:60px}.ar-machine{width:min(100%,600px);margin:auto}.ar-flow{stroke-dasharray:3 10;animation:ar-drop 1.5s linear infinite}@keyframes ar-drop{to{stroke-dashoffset:-52}}#agents-room a{color:#99ead6}#agents-room .gh-caption{color:#eafafa}#agents-room .gh-hit{font:inherit}#agents-room .pour .gh-inlet-stream{display:block}@media(max-width:700px){.ar-sources{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(prefers-reduced-motion:reduce){.ar-flow{animation:none}}
+:host{display:block;min-width:0;max-width:100%;container-type:inline-size;direction:rtl;color-scheme:dark;font:inherit}
+*,*::after,*::before{box-sizing:border-box}
+.room{color:#edf5f7;background:radial-gradient(ellipse at 60% 42%,#132c39 0,transparent 44%),linear-gradient(145deg,#101c28,#09121c 72%);border:1px solid #364956;border-radius:18px;padding:clamp(12px,2.4cqw,28px);font-size:14px;line-height:1.6}
+h1,h2,p{margin:0}header,footer,.legend,.pod-title,.stamp{display:flex;align-items:center;gap:8px}
+header{justify-content:space-between;padding-bottom:17px;border-bottom:1px solid #344551;flex-wrap:wrap}
+h1{font-size:clamp(24px,4cqw,38px);line-height:1.5;font-weight:750;color:#f3f9f7}
+.stamp{font-size:12px;color:#b0c2cc}.stamp::before,.legend i{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#73d9c1}.stamp.stale::before{background:#d69b60}
+.legend{justify-content:flex-end;gap:15px;padding:12px 2px;color:#c8d2d9;font-size:12px}.legend span{display:flex;align-items:center;gap:5px}.legend .gray{background:#9caab6}
+.scene{position:relative;isolation:isolate;background-image:radial-gradient(#93bbcb1c .7px,transparent .8px);background-size:18px 18px;padding:0 10px 0}
+.sources{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;position:relative;z-index:2}
+.pod{background:linear-gradient(145deg,#1f303d,#14212d 70%);border:1px solid #3a4d59;border-top-color:#566976;border-radius:12px;padding:10px;min-width:0}
+.pod-title{font-size:14px;color:#e6edf0;line-height:1.4;margin-bottom:6px}.pod-title i{background:#98a8b4;width:3px;height:13px;border-radius:2px}.pod.online .pod-title i{background:#6fe2cb}
+.channels{display:grid;align-content:start}.channel{padding:5px 0;display:flex;align-items:center;gap:7px;color:#c0c9d1;border-top:1px solid #8198a21c;min-width:0;font-size:12px}.channel bdi{min-width:0;overflow-wrap:anywhere}.mark{flex:none;display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:linear-gradient(145deg,#384752,#25323c);color:#bbc4cb;box-shadow:inset 0 1px #ffffff17}.mark svg{width:18px;height:18px;fill:currentColor}.channel.on{color:#abf4e4}.channel.on .mark{color:#86f1d8;background:linear-gradient(140deg,#29685f,#213e40)}
+.machine{position:relative;width:min(100%,650px);margin:38px auto 0;z-index:1}
+.lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
+footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}footer a{color:#d3eee8;background:#1b3038;border:1px solid #39535c;padding:5px 12px;border-radius:7px;text-decoration:none;font-size:13px}
+.pour.gl-hydro .gh-inlet-stream{display:block}
+@container(max-width:850px){.sources{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}.pod{padding:9px 12px}.channels{column-gap:10px}.pod:nth-child(n+3) .channels{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:460px){.scene{padding:0 3px}.sources{gap:8px 9px}.pod{padding:8px}.channel{font-size:11px;gap:4px}.mark{width:18px;height:20px}.mark svg{width:15px;height:15px}.pod-title{font-size:12px}.pod:nth-child(n+3) .channels{grid-template-columns:1fr}.legend{font-size:11px;gap:8px;justify-content:start}.machine{margin-top:20px}.stamp{font-size:11px}}
 </style>
-<section id="agents-room"><header><h1>ایجنتهای متحرک</h1><small id="agents-stamp"></small></header><p>سبز · اتصال پیکربندی‌شده در استاف　 خاکستری · اتصال تأیید نشده</p><div class="ar-sources"></div><svg class="ar-stream" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"></svg><div class="ar-machine"></div><footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
+<section class="room"><header><h1>ایجنتهای متحرک</h1><span class="stamp"></span></header>
+<div class="legend"><span><i></i>اتصال پیکربندی‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
+<div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div></div>
+<footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
+</template></div>
 {{ room_data|json_script:"agents-data" }}
-<script src="{% static 'core/animated_hydro.js' %}"></script>
+<script src="{% static 'core/animated_hydro.js' %}?v=2"></script>
 <script>
 (()=>{
-const root=document.querySelector('#agents-room'),sources=root.querySelector('.ar-sources'),machine=root.querySelector('.ar-machine'),pipes=root.querySelector('.ar-stream'),stamp=root.querySelector('small');
+const host=document.getElementById('agents-room');
+const root=host.attachShadow({mode:'open'});
+root.append(host.querySelector('template').content.cloneNode(true));
+const sources=root.querySelector('.sources'),machine=root.querySelector('.machine'),lines=root.querySelector('.lines'),stamp=root.querySelector('.stamp');
+const ns='http://www.w3.org/2000/svg';
+  const brandPaths = {
+    youtube:'<path d="M21 8c-.3-1.6-1.1-2.4-2.6-2.6C16.4 5 7.8 5 5.7 5.4 4 5.6 3.3 6.6 3 8c-.4 2.4-.4 5.6 0 8 .3 1.4 1.2 2.4 2.7 2.6 2 .4 10.7.4 12.8 0 1.4-.2 2.2-1.1 2.5-2.6.5-2.5.5-5.5 0-8Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10 9 5 3-5 3z"/>',
+    instagram: '<rect x="4.5" y="4.5" width="15" height="15" rx="4.3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.8" cy="7.5" r="1.15"/>',
+    telegram: '<path d="M2.8 11.1 20.6 4.3c.9-.3 1.3.2 1.1 1.2l-3.1 14.1c-.2.9-.7 1.1-1.4.6l-5.2-3.9-2.4 2.4c-.3.3-.5.4-.8.4l.4-5.8 9.2-7.2c.4-.3.1-.5-.3-.3L6.7 12.4l-3.7-1c-.9-.2-.9-.8-.2-1Z"/>',
+    whatsapp: '<path d="M4.5 19.5l.9-3.2a8.4 8.4 0 1 1 3.1 3.1z" fill="none" stroke="currentColor" stroke-width="1.55"/><path d="M9.4 7.3c.3-.1.5.1.6.5l.8 1.8c.2.4.1.7-.2 1l-.5.6c.5 1 1.7 2.3 3.2 2.9l.8-1c.2-.2.4-.3.7-.2l1.8.9c.3.2.4.3.3.7-.2.9-.9 1.7-1.9 1.8-1.5.1-3.9-1.2-5.4-2.8C8.2 12 7.4 10.5 7.6 9c.1-.9.9-1.9 1.8-1.7Z"/>',
+    linkedin: '<circle cx="6.5" cy="6.8" r="1.6"/><path d="M5.1 9.4H8v9.4H5.1zM10.1 9.4h2.8v1.3c.6-1 1.8-1.6 3.1-1.6 2.6 0 3.6 1.5 3.6 4.3v5.4h-3v-5c0-1.5-.4-2.2-1.6-2.2-1.2 0-1.9.8-1.9 2.4v4.8h-3z"/>',
+    bale: '<path d="M3.8 5.8C7.7 1.8 15.4 2.6 18.3 6c2.4 2.6 1.6 5.1-1.4 6.5-3.4 1.6-9.3.7-11-1.9 2.4 1.1 6.3 1.2 8.3-.1 1.5-1 .9-2.6-.9-3.5-2.8-1.5-6.3-1.7-9.5-1.2Zm16.5 7.5c-1.5 5.3-7.6 7.8-13 5.7l-4 .8 1.2-3.4c-.8-1.2-1.1-2.7-1-4.2 3.6 4.7 12.8 5.6 16.8 1.1Z"/>',
+    sms: '<path d="M4.4 5.8h15.2v11H10l-4.3 3v-3H4.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.4 9.8h9.1M7.4 12.7h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+    web: '<g stroke="currentColor" fill="none" stroke-width="1.45" stroke-linejoin="round"><path d="m3 6.7 17.5-1 0 12.6-17.5 1.2Z"/><path d="m3 10.3 17.5-1.1M6 8.4l.2 0M8 8.3l.2 0M6.6 16.6l3-3 2.3 1.4 4.7-3" stroke-linecap="round"/></g>',
+    network: '<g fill="none" stroke="currentColor" stroke-width="1.35"><path d="m12 7-6 8m6-8 6 8M7 16h10"/><circle cx="12" cy="5.8" r="2.9"/><circle cx="5.5" cy="16.8" r="2.7"/><circle cx="18.6" cy="16.8" r="2.7"/></g>',
+    app: '<g stroke="currentColor" stroke-width="1.4" fill="none"><rect x="6.4" y="2" width="11.2" height="19.7" rx="2.7"/><path d="M10 4.5h4m-3 14.9h2"/><path d="M9.4 14.7c.2-3.7 1.6-5.4 5-6.3.2 3.7-1.2 5.7-5 6.3Z"/></g>',
+    school: '<g stroke="currentColor" fill="none" stroke-width="1.5" stroke-linejoin="round"><path d="m2.4 9.9 9.6-5 9.6 5-9.6 4.9Zm3.9 3.4v3.9c3.1 2.3 8.3 2.3 11.4 0v-3.9m3.4-2.2v6.5"/></g>',
+    camp: '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 19.5 9-15 9 15H3zM8.8 19.5l3.2-6 3.2 6M10.6 2.8l2.7 4.4m.1-4.4L11 6.9"/></g>'
+  };
+const channelMarks={'یوتیوب':'youtube','تلگرام':'telegram','واتساپ':'whatsapp','بله':'bale','لینکدین':'linkedin','پیامک':'sms','مدارس':'school','کمپ':'camp','GreenLife ME':'app'};
 let current;
+function renderSources(groups){
+ sources.replaceChildren();
+ groups.forEach((group,index)=>{
+  const box=document.createElement('article');box.className='pod';box.classList.toggle('online',group.items.some(i=>i.on));
+  const title=document.createElement('h2');title.className='pod-title';title.append(document.createElement('i'),group.label);
+  const list=document.createElement('div');list.className='channels';box.append(title,list);
+  for(const item of group.items){
+   const row=document.createElement('div');row.className='channel'+(item.on?' on':'');row.title=item.on?'اتصال پیکربندی‌شده':'اتصال تأیید نشده';
+   const mark=document.createElement('span');mark.className='mark';mark.setAttribute('aria-hidden','true');
+   const kind=channelMarks[item.name]||['web','instagram','network','network'][index];
+   mark.innerHTML='<svg viewBox="0 0 24 24">'+brandPaths[kind]+'</svg>';
+   const name=document.createElement('bdi');name.dir='auto';name.textContent=item.name;
+   row.append(mark,name);list.append(row);
+  }
+  sources.append(box);
+ });
+}
+function draw(){
+ const port=machine.querySelector('[data-inlet]');if(!port)return;
+ const rect=lines.getBoundingClientRect(),inlet=port.getBoundingClientRect();
+ const ex=inlet.left+inlet.width/2-rect.left,ey=inlet.top-rect.top;
+ const pods=[...sources.children],floor=sources.getBoundingClientRect().bottom-rect.top;
+ lines.replaceChildren();
+ for(const pod of pods){
+  const b=pod.getBoundingClientRect(),x=b.left+b.width/2-rect.left,y=b.bottom-rect.top;
+  let path='M '+x+' '+y, exitX=x;
+  if(y<floor-4){
+    const toward=x<ex?1:-1,gutter=(toward===1?b.right:b.left)-rect.left+toward*(sources.offsetWidth<460?2:4);
+    path+=' Q '+x+' '+(y+4)+' '+gutter+' '+(y+5)+' V '+(floor+2);exitX=gutter;
+  }
+  path+=' C '+exitX+' '+(floor+26)+' '+ex+' '+(ey-24)+' '+ex+' '+ey;
+  const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke',pod.classList.contains('online')?'#73d9c6':'#586c79');line.setAttribute('stroke-width','1.15');lines.append(line);
+ }
+}
 function paint(data){
- const incoming=current && data.newCount>current.newCount;current=data;sources.replaceChildren();
- for(const group of data.groups){const box=document.createElement('section');box.className='ar-group';const title=document.createElement('h3');title.textContent=group.label;box.append(title);
- for(const item of group.items){const el=document.createElement('span');el.className='ar-source'+(item.on?' on':'');el.textContent=item.name;el.title=item.on?'پیکربندی‌شده':'اتصال تأیید نشده';box.append(el)}sources.append(box)}
- stamp.textContent='آخرین دریافت از CRM · '+data.stamp;
- renderHydro(machine,data,{onTank:()=>location.assign("{% url 'management_all_leads' %}?state=new"),onFlower:name=>{const f=data.flowers.find(row=>row.name===name);if(f)location.assign(f.url)}});
+ const incoming=current && data.newCount>current.newCount;current=data;
+ renderSources(data.groups);
+ stamp.textContent='آخرین دریافت از CRM · '+data.stamp;stamp.classList.remove('stale');
+ renderHydro(machine,data,{onTank:()=>location.assign("{% url 'management_all_leads' %}?state=new"),onFlower:(name,id)=>{const f=data.flowers.find(row=>row.url===id);if(f)location.assign(f.url)}});
  machine.classList.toggle('pour',!!incoming);if(incoming)setTimeout(()=>machine.classList.remove('pour'),2500);draw();
 }
-function draw(){if(!current)return;pipes.replaceChildren();const rect=pipes.getBoundingClientRect();if(!rect.width)return;
- [...sources.children].forEach((box,index)=>{const b=box.getBoundingClientRect(),x=100*(b.left+b.width/2-rect.left)/rect.width;
- const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M'+x+' 0 C'+x+' 30 50 12 50 60');path.setAttribute('fill','none');path.setAttribute('vector-effect','non-scaling-stroke');const active=current.groups[index].items.some(i=>i.on);path.setAttribute('stroke',active?'#72dddc':'#56606d');pipes.append(path);});}
-paint(JSON.parse(document.querySelector('#agents-data').textContent));new ResizeObserver(draw).observe(sources);
-async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();paint(await r.json())}catch{stamp.textContent='دریافت تازه انجام نشد · '+current.stamp}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+function update(data){for(const flower of data.flowers)flower.id=flower.url;paint(data)}
+update(JSON.parse(document.getElementById('agents-data').textContent));
+new ResizeObserver(draw).observe(root.querySelector('.scene'));
+async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
 })();
 </script>{% endblock %}
