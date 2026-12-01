@@ -239,7 +239,6 @@ def instagram_settings(request):
             'response_type':'code',
             'scope':','.join(INSTAGRAM_SCOPES),
             'state':state,
-            'force_reauth':'true',
         })
 
     response=render(request,'core/instagram_settings.html',{
@@ -266,7 +265,6 @@ def instagram_oauth_health(request):
             'response_type':'code',
             'scope':','.join(INSTAGRAM_SCOPES),
             'state':state,
-            'force_reauth':'true',
         })
         parsed=urlsplit(auth_url)
         return JsonResponse({
@@ -292,6 +290,15 @@ def instagram_oauth_start(request):
         messages.error(request,'ابتدا App ID و App Secret را در تنظیمات Instagram ذخیره کنید.')
         return redirect('instagram_settings')
 
+    # Check the same primary bridge used for the token exchange before login.
+    try:
+        health = _get_json(INSTAGRAM_BRIDGE_BASE + '/health', {}, timeout=5)
+    except (OSError, ValueError, http.client.HTTPException):
+        health = {}
+    if not isinstance(health, dict) or health.get('ok') is not True or health.get('service') != 'greenlife-instagram-bridge':
+        messages.error(request, 'ارتباط استاف با سرویس اتصال اینستاگرام تأیید نشد. فعلاً نیازی به ورود یا وارد کردن رمز نیست.')
+        return redirect('instagram_settings')
+
     state=_issue_oauth_state(request)
     request.session['instagram_oauth_started_at']=timezone.now().isoformat()
     query={
@@ -300,7 +307,6 @@ def instagram_oauth_start(request):
         'response_type':'code',
         'scope':','.join(INSTAGRAM_SCOPES),
         'state':state,
-        'force_reauth':'true',
     }
     auth_url=INSTAGRAM_OAUTH_URL+'?'+urlencode(query)
     # Some reverse-proxy stacks rewrite external Location headers. Return a tiny
