@@ -1,0 +1,48 @@
+<style>
+.seo-engine{margin:0 0 18px;padding:clamp(12px,1.7cqw,22px);border:1px solid #365366;border-radius:16px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 53%,#17473f70,transparent 57%),linear-gradient(145deg,#172734,#0b1722);isolation:isolate}
+.seo-engine::before{content:"";position:absolute;inset:0;background-image:radial-gradient(#a6d5d31b .7px,transparent .8px);background-size:18px 18px;pointer-events:none;z-index:-1}
+.seo-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.seo-heading h2{font-size:clamp(17px,2.2cqw,24px);color:#eafbf6;font-weight:750}
+.seo-heading p,.seo-caption{font-size:12px;color:#adbec8;margin:3px 0}
+.seo-readonly{border:1px solid #4e7778;background:#173b3c;color:#b0e4dc;padding:4px 10px;border-radius:20px;font-size:11px}
+.seo-nodes,.seo-sites{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seo-node,.seo-site{min-width:0;appearance:none;font:inherit;cursor:pointer;position:relative;border:1px solid #415765;background:linear-gradient(145deg,#20323f,#14232e);color:#dfeaf0;border-radius:11px;padding:10px;display:flex;gap:8px;align-items:center;text-align:start}
+.seo-node:hover,.seo-site:hover,.seo-node:focus-visible,.seo-site:focus-visible{border-color:#a3eadc;outline:2px solid #76d6c480;outline-offset:1px}
+.seo-node .seo-mark{flex:none;display:grid;place-items:center;width:35px;height:35px;border-radius:10px;color:var(--seo-accent,#b8ccd2);background:#0e1b25;border:1px solid #52616b;font:700 12px system-ui;box-shadow:inset 0 1px #ffffff16}
+.seo-node[data-state=verified] .seo-mark,.seo-node[data-state=registered] .seo-mark{border-color:var(--seo-accent);box-shadow:0 0 11px color-mix(in srgb,var(--seo-accent) 25%,transparent)}
+.seo-node[data-state=stale] .seo-mark{color:#9ba7b2;border-color:#49545e}
+.seo-node[data-state=setup] .seo-mark{color:#ffd27d;border-color:#96794c}
+.seo-label{display:grid;min-width:0;gap:2px}.seo-label bdi{font-weight:650;font-size:12px;overflow-wrap:anywhere}.seo-label small{font-size:10px;color:#a8bac4;line-height:1.4}
+.seo-dot{width:8px;height:8px;border-radius:50%;background:#84949f;flex:none;margin-inline-start:auto}
+.seo-node[data-state=verified] .seo-dot{background:#63e5ba;box-shadow:0 0 9px #63e5ba70}
+.seo-node[data-state=registered] .seo-dot{background:#82b5ff}
+.seo-node[data-state=setup] .seo-dot{background:#efc275}
+.seo-site[data-state=covered] .seo-dot{background:#63e5ba}
+.seo-site[data-state=pending] .seo-dot{background:#efc275}
+.seo-core{position:relative;display:grid;place-items:center;min-height:128px}
+.seo-wiring{position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+.seo-core-ring{position:relative;display:grid;place-items:center;width:108px;height:108px;border-radius:50%;border:1px solid #67c6b8;background:radial-gradient(circle,#224e4a,#0d222c 70%);box-shadow:0 0 25px #48cbb33b,inset 0 0 15px #60d9ba24;color:#e0fff3;z-index:1}
+.seo-core-ring::after{content:"";position:absolute;inset:6px;border-radius:50%;border:1px dashed #75bfb66b;pointer-events:none}
+.seo-core-ring strong{font-size:12px;text-align:center;line-height:1.55}
+.seo-core-ring svg{width:28px;height:28px;stroke:#95e7ce;fill:none;stroke-width:1.5}
+.seo-sites{grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.seo-site{padding:8px;min-height:50px;flex-direction:column;align-items:flex-start;gap:3px}
+.seo-site .seo-site-top{display:flex;align-items:center;gap:5px;width:100%}
+.seo-site bdi{font-size:10px;overflow-wrap:anywhere;min-width:0}
+.seo-site small{color:#adc0c8;font-size:10px}
+.seo-bottom{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;margin-top:10px;border-top:1px solid #405462;padding-top:8px}
+@container(min-width:1050px){.seo-nodes{grid-template-columns:repeat(6,minmax(0,1fr))}.seo-node{padding:8px;gap:5px}.seo-mark{width:29px}}
+@container(max-width:750px){.seo-sites{grid-template-columns:repeat(3,minmax(0,1fr))}.seo-node{padding:8px;gap:6px}}
+@container(max-width:450px){.seo-nodes,.seo-sites{grid-template-columns:repeat(2,minmax(0,1fr))}.seo-core{min-height:105px}.seo-core-ring{width:85px;height:85px}.seo-core-ring svg{width:20px;height:20px}.seo-core-ring strong{font-size:11px}.seo-node .seo-mark{width:28px;height:28px}.seo-heading p,.seo-caption{font-size:11px}}
+@media(pointer:coarse){.seo-node,.seo-site{min-height:52px;touch-action:manipulation}}
+</style>
+<section class="seo-engine" aria-label="موتور وب‌سایت و سئو">
+ <div class="seo-heading"><div><h2>موتور وب‌سایت و سئو</h2><p>ابزارهای تحلیل، تولید محتوا و ارتباط با وب‌سایت‌ها</p></div><span class="seo-readonly">فقط خواندنی</span></div>
+ <div class="seo-nodes"></div>
+ <div class="seo-core" aria-hidden="true">
+  <svg class="seo-wiring" viewBox="0 0 600 130" preserveAspectRatio="none"><defs><linearGradient id="seo-wire"><stop stop-color="#518caa"/><stop offset=".5" stop-color="#6fd8be"/><stop offset="1" stop-color="#518caa"/></linearGradient></defs><g fill="none" stroke="url(#seo-wire)" stroke-width="1.2" opacity=".58"><path d="M 100 0 V 12 Q 100 28 145 28 H 255 Q 300 28 300 65 V 130"/><path d="M 300 0 V 130"/><path d="M 500 0 V 12 Q 500 28 455 28 H 345 Q 300 28 300 65"/><path d="M 300 65 Q 300 105 260 105 H 62 Q 60 105 60 130 M 300 65 Q 300 105 340 105 H 538 Q 540 105 540 130 M 180 130 V 112 M 420 130 V 112"/></g></svg>
+  <div class="seo-core-ring"><div style="text-align:center"><svg viewBox="0 0 32 32"><path d="M16 3v5m0 16v5M3 16h5m16 0h5M7 7l4 4m10 10 4 4M25 7l-4 4M7 25l4-4"/><circle cx="16" cy="16" r="8"/><path d="m17 10-5 7h5l-1 5 5-7h-5z"/></svg><strong style="display:block">SEO ENGINE<br>گرین‌لایف</strong></div></div>
+ </div>
+ <div class="seo-sites"></div>
+ <div class="seo-bottom"><span class="seo-caption seo-summary"></span><span class="seo-caption">وضعیت ابزارها: آخرین تأیید ثبت‌شده، نه اتصال لحظه‌ای Staff</span></div>
+</section>

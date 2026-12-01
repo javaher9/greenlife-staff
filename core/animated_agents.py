@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET
 from .all_leads_views import management_required
 from .call_center_identity import call_center_display_name
 from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SITES, detail
+from .animated_seo import seo_engine
 from .lead_management_views import _lead_hub_queryset
 from .models import Attendance, EmployeeProfile, InstagramIntegrationSettings, ReferralLead, WebsiteLeadIntegrationSettings
 
@@ -47,7 +48,7 @@ def room(request):
     group('شبکه‌ها و پیام‌رسان‌ها',['یوتیوب','تلگرام','بله','واتساپ','پیامک','لینکدین'], PROVIDER_RECEIPTS)
     group('ورودی‌های دیگر',['شبکه فروش','GreenLife ME','مدارس','کمپ'])
     data = dict(groups=groups,newCount=sum(counts.values()),unassigned=counts.get(None,0),flowers=flowers,
-                live=True,stamp=now.strftime('%H:%M:%S'))
+                live=True,stamp=now.strftime('%H:%M:%S'),seo=seo_engine(now, website))
     if request.GET.get('format') == 'json':
         return JsonResponse(data)
     return render(request,'core/animated_agents.html',{'room_data':data})
