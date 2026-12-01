@@ -75,3 +75,17 @@ class SocialConsultationTests(TestCase):
         msg['message']['chat']['type'] = 'group'
         self.assertEqual(post().content, b'')
         self.assertFalse(ReferralLead.objects.exists())
+
+    @patch.dict('os.environ', TELEGRAM_CONSULTATION_WEBHOOK_SECRET='testonly')
+    def test_private_text_guides_to_callback_without_recording_a_lead(self):
+        for text, locale, expected in [('سلام', 'en', 'پاسخ خودکار'), ('Merhaba', 'tr-TR', 'otomatik'),
+                                       ('Hello yt_PURjsP4zqs4', 'en', 'automatic')]:
+            msg = {'text': text, 'chat': {'type': 'private', 'id': 31}, 'from': {'language_code': locale}}
+            result = self.client.post(reverse('telegram_consultation_webhook'), {'message': msg},
+                                      content_type='application/json',
+                                      HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='testonly').json()
+            self.assertEqual((result['method'], result['chat_id']), ('sendMessage', 31))
+            self.assertIn(expected, result['text'])
+            self.assertTrue(all('/telegram/consult/' in row[0]['url']
+                                for row in result['reply_markup']['inline_keyboard']))
+        self.assertFalse(ReferralLead.objects.exists())

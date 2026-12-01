@@ -1,4 +1,4 @@
-"""Respond to private /start and /consult events through Telegram's webhook response."""
+"""Answer private consultation messages through Telegram's webhook response."""
 import json
 import os
 from secrets import compare_digest
@@ -12,6 +12,13 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .social_consultation import LANGUAGES, VIDEO_ID
+
+
+CALLBACK_GUIDE = {
+    'fa': 'سلام، به گرین‌لایف خوش آمدید. این پاسخ خودکار است. برای صحبت با مشاور، زبان فرم را از دکمه‌های زیر انتخاب کنید و درخواست تماس را بفرستید. تیم گرین‌لایف با شماره‌ای که در فرم می‌گذارید تماس می‌گیرد.',
+    'en': 'Hello from Green Life Clinics. This is an automatic reply. To speak with a consultant, choose a form language below and request a call. Our team will call the number you provide.',
+    'tr': 'Green Life Kliniklerine hoş geldiniz. Bu otomatik bir yanıttır. Bir danışmanla görüşmek için aşağıdan form dilini seçip aranma talebi gönderin. Ekibimiz formda verdiğiniz numaradan sizi arayacaktır.',
+}
 
 
 def webhook_secret():
@@ -37,15 +44,22 @@ def consultation_bot(request):
     msg = event.get('message') if isinstance(event, dict) else None
     if not isinstance(msg, dict) or msg.get('chat', {}).get('type') != 'private':
         return HttpResponse()
-    command, _, payload = str(msg.get('text', '')).strip().partition(' ')
-    if command.lower() not in ('/start', '/consult', '/start@greenlifeclinicsbot', '/consult@greenlifeclinicsbot'):
+    text = (msg.get('text') or '').strip()
+    if not text or msg.get('from', {}).get('is_bot'):
         return HttpResponse()
-    video = payload.removeprefix('yt_') if payload.startswith('yt_') else ''
+    command, _, payload = text.partition(' ')
+    is_entry = command.lower() in ('/start', '/consult', '/start@greenlifeclinicsbot', '/consult@greenlifeclinicsbot')
+    video = payload[3:] if is_entry and payload.startswith('yt_') else ''
+    language = (msg.get('from', {}).get('language_code') or 'fa').lower().split('-')[0]
+    if any('\u0600' <= char <= '\u06ff' for char in text):
+        language = 'fa'
+    reply = ('Choose your consultation language.\nGörüşme dilinizi seçin.\nزبان مشاوره را انتخاب کنید.'
+             if is_entry else CALLBACK_GUIDE.get(language, CALLBACK_GUIDE['en']))
     is_youtube = bool(VIDEO_ID.fullmatch(video))
     route = reverse('youtube_consultation' if is_youtube else 'telegram_consultation')
     endpoint = 'https://app.greenlifeclinics.com' + route
     keyboard = [[{'text': label, 'url': endpoint + '?' + urlencode(
         {'lang': code, **({'v': video} if is_youtube else {})})}] for code, label in LANGUAGES.items()]
     return JsonResponse({'method': 'sendMessage', 'chat_id': msg['chat']['id'],
-                         'text': 'Choose your consultation language.\nGörüşme dilinizi seçin.\nزبان مشاوره را انتخاب کنید.',
+                         'text': reply,
                          'reply_markup': {'inline_keyboard': keyboard}})
