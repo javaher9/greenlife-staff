@@ -23,11 +23,19 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .pour.gl-hydro .gh-inlet-stream{display:block}
 @container(max-width:850px){.sources{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}.pod{padding:9px 12px}.channels{column-gap:10px}.pod:nth-child(n+3) .channels{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:460px){.scene{padding:0 3px}.sources{gap:8px 9px}.pod{padding:8px}.channel{font-size:11px;gap:4px}.mark{width:18px;height:20px}.mark svg{width:15px;height:15px}.pod-title{font-size:12px}.pod:nth-child(n+3) .channels{grid-template-columns:1fr}.legend{font-size:11px;gap:8px;justify-content:start}.machine{margin-top:20px}.stamp{font-size:11px}}
+.channel{appearance:none;border:0;border-top:1px solid #8198a21c;background:transparent;font:inherit;font-size:12px;text-align:start;cursor:pointer;width:100%;transition:background .16s,color .16s}
+.channel:hover,.channel:focus-visible{background:#ffffff0c;color:#fff}.channel:focus-visible,.detail-close:focus-visible{outline:2px solid #8bdcc8;outline-offset:1px}
+.channel::after{content:'‹';margin-inline-start:auto;color:#8a9da9;font:16px Arial}.channel.on .mark{box-shadow:0 0 10px #53e9c727,inset 0 1px #ffffff28}
+.source-detail{box-sizing:border-box;width:min(430px,92vw);max-height:82vh;margin:auto;padding:21px;border:1px solid #527071;border-radius:16px;background:linear-gradient(150deg,#1e3541,#111f2e 70%);color:#ebf8f5;font:inherit;direction:rtl;box-shadow:0 18px 60px #030b13a3}
+.source-detail::backdrop{background:#040c16b8}.source-detail[open]{animation:inspect-in .19s ease-out}.detail-header{display:flex;align-items:center;justify-content:space-between;gap:8px}.detail-close{font:24px Arial;color:#def5ef;background:transparent;border:0;cursor:pointer;padding:5px}
+.detail-state,.detail-body p{color:#bccecf;font-size:13px;margin:10px 0}.detail-body h3{font-size:14px;margin:16px 0 6px}.detail-grid{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:6px}.detail-stat{background:#14252e;border:1px solid #364c57;border-radius:8px;padding:8px;display:grid}.detail-stat b{color:#b2f5e0;font:600 20px system-ui}.detail-stat small{color:#bbcbcf}.detail-link{display:inline-block;margin-top:13px;color:#102d27;background:#a9e7cf;border-radius:8px;padding:7px 15px;text-decoration:none}
+@keyframes inspect-in{from{opacity:.3;transform:translateY(10px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.source-detail[open]{animation:none}}
 </style>
 <section class="room"><header><h1>ایجنتهای متحرک</h1><span class="stamp"></span></header>
-<div class="legend"><span><i></i>اتصال پیکربندی‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
+<div class="legend"><span><i></i>اتصال ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
 <div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div></div>
 <footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
+<dialog class="source-detail" aria-labelledby="detail-title"><div class="detail-header"><h2 id="detail-title"></h2><button class="detail-close" type="button" aria-label="بستن">×</button></div><div class="detail-state"></div><div class="detail-body" aria-live="polite"></div></dialog>
 </template></div>
 {{ room_data|json_script:"agents-data" }}
 <script src="{% static 'core/animated_hydro.js' %}?v=2"></script>
@@ -53,7 +61,44 @@ const ns='http://www.w3.org/2000/svg';
     camp: '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 19.5 9-15 9 15H3zM8.8 19.5l3.2-6 3.2 6M10.6 2.8l2.7 4.4m.1-4.4L11 6.9"/></g>'
   };
 const channelMarks={'یوتیوب':'youtube','تلگرام':'telegram','واتساپ':'whatsapp','بله':'bale','لینکدین':'linkedin','پیامک':'sms','مدارس':'school','کمپ':'camp','GreenLife ME':'app'};
-let current;
+let current, selected, controller;
+const dialog=root.querySelector('.source-detail'), body=dialog.querySelector('.detail-body');
+const date=new Intl.DateTimeFormat('fa-IR-u-nu-latn',{timeZone:'Asia/Tehran',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const numbers=new Intl.NumberFormat('en-US');
+function element(parent,tag,value,cls){
+ const el=document.createElement(tag);if(value!=null)el.textContent=value;if(cls)el.className=cls;parent.append(el);return el;
+}
+function metrics(title,values){
+ element(body,'h3',title);
+ const grid=element(body,'div',null,'detail-grid');
+ for(const [label,value] of Object.entries(values)){const cell=element(grid,'div',null,'detail-stat');element(cell,'b',numbers.format(value));element(cell,'small',label)}
+}
+async function inspect(item,button){
+ controller?.abort();
+ const request=new AbortController();controller=request;selected=button;
+ dialog.querySelector('h2').textContent=item.name;
+ dialog.querySelector('.detail-state').textContent=item.on?'اتصال ثبت‌شده':'اتصال تأیید نشده';
+ body.textContent='در حال دریافت اطلاعات…';
+ if(!dialog.open)dialog.showModal();
+ try{
+  const r=await fetch('?source='+encodeURIComponent(item.name),{cache:'no-store',signal:request.signal});
+  if(!r.ok)throw Error();
+  const d=await r.json();if(request.signal.aborted)return;body.replaceChildren();
+  if(d.receipt){
+   element(body,'bdi',d.receipt.account);
+   element(body,'p','آخرین تأیید اتصال در Composio · '+date.format(new Date(d.receipt.checked)));
+   if(d.receipt.stats)metrics('آمار کانال در زمان تأیید',d.receipt.stats);
+  }
+  if(d.crm){metrics('لیدهای ثبت‌شده در Staff',{'ثبت امروز':d.crm.today,'با برچسب جدید':d.crm.new});
+   if(d.crm.last)element(body,'p','آخرین ثبت · '+date.format(new Date(d.crm.last)));
+  }else element(body,'p','آمار تفکیکی لید این منبع در Staff در دسترس نیست.');
+  if(d.url){const a=element(body,'a','باز کردن '+item.name,'detail-link');a.href=d.url;a.target='_blank';a.rel='noopener noreferrer'}
+ }catch(e){if(!request.signal.aborted)body.textContent='اطلاعات دریافت نشد. دوباره این کانال را باز کنید.'}
+}
+dialog.querySelector('.detail-close').onclick=()=>dialog.close();
+dialog.addEventListener('close',()=>{controller?.abort();selected?.focus({preventScroll:true})});
+dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});
+
 function renderSources(groups){
  sources.replaceChildren();
  groups.forEach((group,index)=>{
@@ -61,7 +106,7 @@ function renderSources(groups){
   const title=document.createElement('h2');title.className='pod-title';title.append(document.createElement('i'),group.label);
   const list=document.createElement('div');list.className='channels';box.append(title,list);
   for(const item of group.items){
-   const row=document.createElement('div');row.className='channel'+(item.on?' on':'');row.title=item.on?'اتصال پیکربندی‌شده':'اتصال تأیید نشده';
+   const row=document.createElement('button');row.type='button';row.setAttribute('aria-label',item.name);row.setAttribute('aria-haspopup','dialog');row.onclick=()=>inspect(item,row);row.className='channel'+(item.on?' on':'');row.title=item.on?'اتصال ثبت‌شده':'اتصال تأیید نشده';
    const mark=document.createElement('span');mark.className='mark';mark.setAttribute('aria-hidden','true');
    const kind=channelMarks[item.name]||['web','instagram','network','network'][index];
    mark.innerHTML='<svg viewBox="0 0 24 24">'+brandPaths[kind]+'</svg>';
@@ -89,8 +134,9 @@ function draw(){
  }
 }
 function paint(data){
- const incoming=current && data.newCount>current.newCount;current=data;
- renderSources(data.groups);
+ const incoming=current && data.newCount>current.newCount;
+ if(!current||JSON.stringify(current.groups)!==JSON.stringify(data.groups))renderSources(data.groups);
+ current=data;
  stamp.textContent='آخرین دریافت از CRM · '+data.stamp;stamp.classList.remove('stale');
  renderHydro(machine,data,{onTank:()=>location.assign("{% url 'management_all_leads' %}?state=new"),onFlower:(name,id)=>{const f=data.flowers.find(row=>row.url===id);if(f)location.assign(f.url)}});
  machine.classList.toggle('pour',!!incoming);if(incoming)setTimeout(()=>machine.classList.remove('pour'),2500);draw();

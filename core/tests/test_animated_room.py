@@ -17,7 +17,13 @@ class AnimatedRoomTests(TestCase):
         self.assertContains(self.client.get(url), 'ایجنتهای متحرک')
         def states():
             return {s['name']:s['on'] for g in self.client.get(url, {'format':'json'}).json()['groups'] for s in g['items']}
-        self.assertFalse(states()['یوتیوب'])
+        self.assertTrue(states()['یوتیوب'])
+        self.assertTrue(states()['تلگرام'])
+        self.assertFalse(states()['لینکدین'])
+        details = self.client.get(url, {'source':'تلگرام'}).json()
+        self.assertEqual(details['url'], 'https://t.me/Greenlifeclinicsbot')
+        self.assertEqual(details['crm']['today'], 0)
+        self.assertEqual(self.client.get(url, {'source':'unknown'}).status_code, 404)
         self.assertFalse(states()['ورودی مشترک وب'])
         WebsiteLeadIntegrationSettings.objects.update_or_create(pk=1, defaults={'is_enabled':True,'api_key_cipher':'test'})
         self.assertTrue(states()['ورودی مشترک وب'])

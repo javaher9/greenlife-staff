@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET
 
 from .all_leads_views import management_required
 from .call_center_identity import call_center_display_name
-from .instagram_views import INSTAGRAM_PAGE_SOURCES
+from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SITES, detail
 from .lead_management_views import _lead_hub_queryset
 from .models import Attendance, EmployeeProfile, InstagramIntegrationSettings, ReferralLead, WebsiteLeadIntegrationSettings
 
@@ -18,7 +18,13 @@ from .models import Attendance, EmployeeProfile, InstagramIntegrationSettings, R
 @management_required
 def room(request):
     now = timezone.localtime()
-    leads = _lead_hub_queryset(request, ReferralLead.objects.filter(status='new'))
+    leads = _lead_hub_queryset(request, ReferralLead.objects.all())
+    if 'source' in request.GET:
+        name = request.GET['source']
+        if name not in {*SITES, *HANDLES, 'ورودی مشترک وب', 'یوتیوب', 'تلگرام', 'بله', 'واتساپ', 'پیامک', 'لینکدین', 'شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'}:
+            return JsonResponse({'error': 'unknown source'}, status=404)
+        return JsonResponse(detail(name, leads, now))
+    leads = leads.filter(status='new')
     counts = dict(leads.order_by().values('assigned_to_id').annotate(n=Count('pk')).values_list('assigned_to_id', 'n'))
     staff = EmployeeProfile.objects.filter(role='call_center', is_active=True, user__is_active=True)
     if request.user.profile.role == 'manager':
@@ -33,12 +39,12 @@ def room(request):
     groups = []
     def group(label, names, enabled=()):
         groups.append({'label':label,'items':[{'name':n,'on':n in enabled} for n in names]})
-    sites = ['greenlifeclinics.com','drjavaherian.com','greenlife-international.com','rejim.ir','greenliferealstates.com']
+    sites = list(SITES)
     group('وب‌سایت‌ها', ['ورودی مشترک وب'] + sites, ['ورودی مشترک وب'] if website else [])
-    handles = ['@'+n.lstrip('@') for n in INSTAGRAM_PAGE_SOURCES.values()]
+    handles = list(HANDLES)
     enabled = ['@'+ig.lstrip('@').lower()] if ig else []
     group('اینستاگرام', handles, [n for n in handles if n.lower() in enabled])
-    group('شبکه‌ها و پیام‌رسان‌ها',['یوتیوب','تلگرام','بله','واتساپ','پیامک','لینکدین'])
+    group('شبکه‌ها و پیام‌رسان‌ها',['یوتیوب','تلگرام','بله','واتساپ','پیامک','لینکدین'], PROVIDER_RECEIPTS)
     group('ورودی‌های دیگر',['شبکه فروش','GreenLife ME','مدارس','کمپ'])
     data = dict(groups=groups,newCount=sum(counts.values()),unassigned=counts.get(None,0),flowers=flowers,
                 live=True,stamp=now.strftime('%H:%M:%S'))
