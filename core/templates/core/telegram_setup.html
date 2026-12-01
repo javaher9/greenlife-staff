@@ -1,0 +1,19 @@
+{% load static %}<!doctype html><html lang="fa" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فعال‌سازی ربات تلگرام | گرین‌لایف</title>
+<link rel="stylesheet" href="{% static 'core/telegram-setup.css' %}">
+<script src="{% static 'core/telegram-setup.js' %}" defer></script></head>
+<body><main>
+<a href="{% url 'animated_agents' %}">اتاق ایجنت‌ها</a>
+<h1>فعال‌سازی پاسخ ربات تلگرام</h1><bdi>@Greenlifeclinicsbot</bdi>
+<p>با فعال‌سازی، مخاطب با زدن Start در تلگرام زبان فرم مشاوره را انتخاب می‌کند.</p>
+<p role="status" id="status">در حال بررسی دسترسی این مرورگر به تلگرام…</p>
+<button type="button" id="retry" hidden>بررسی دوبارهٔ اتصال</button>
+<section id="credentials" hidden>
+{% csrf_token %}<label for="bot-token">توکن فعلی ربات از BotFather</label>
+<input type="password" id="bot-token" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false">
+<small>مرورگر شما توکن را مستقیم به تلگرام می‌فرستد.</small>
+<button type="button" id="activate">فعال‌سازی پاسخ خودکار</button>
+</section>
+<a id="test" href="https://t.me/Greenlifeclinicsbot" rel="noreferrer" hidden>تست Start در ربات گرین‌لایف</a>
+</main></body></html>

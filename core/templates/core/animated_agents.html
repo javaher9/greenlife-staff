@@ -123,6 +123,7 @@ async function inspect(item,button){
   if(d.crm){metrics('لیدهای ثبت‌شده در Staff',{'ثبت امروز':d.crm.today,'با برچسب جدید':d.crm.new});
    if(d.crm.last)element(body,'p','آخرین ثبت · '+date.format(new Date(d.crm.last)));
   }else element(body,'p','آمار تفکیکی لید این منبع در Staff در دسترس نیست.');
+  if(d.setup_url){const a=element(body,'a','فعال‌سازی پاسخ خودکار تلگرام','detail-link');a.href=d.setup_url}
   if(d.consultation_url){const a=element(body,'a','فرم مشاوره چندزبانه','detail-link');a.href=d.consultation_url;a.target='_blank';a.rel='noopener noreferrer'}
   if(d.url){const a=element(body,'a','باز کردن '+item.name,'detail-link');a.href=d.url;a.target='_blank';a.rel='noopener noreferrer'}
  }catch(e){if(!request.signal.aborted)body.textContent='اطلاعات دریافت نشد. دوباره این کانال را باز کنید.'}

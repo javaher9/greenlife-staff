@@ -1,4 +1,4 @@
-from core import consultation_bot, social_consultation
+from core import consultation_bot, social_consultation, telegram_setup
 from django.contrib import admin
 from django.urls import include, path
 from django.conf import settings
@@ -28,6 +28,7 @@ urlpatterns=[
     path('instagram/fast/',instagram_views.instagram_lead,name='instagram_fast_lead'),
     path('instagram/ads/',instagram_views.instagram_ads_lead,name='instagram_ads_lead'),
     path('instagram/ads/link-builder/',instagram_views.instagram_ads_link_builder,name='instagram_ads_link_builder'),
+    path('management/animated-agents/telegram/setup/', telegram_setup.setup, name='telegram_bot_setup'),
     path('integrations/telegram/consultation/', consultation_bot.consultation_bot, name='telegram_consultation_webhook'),
     path('youtube/consult/', social_consultation.consultation, {'source': 'youtube'}, name='youtube_consultation'),
     path('telegram/consult/', social_consultation.consultation, {'source': 'telegram'}, name='telegram_consultation'),

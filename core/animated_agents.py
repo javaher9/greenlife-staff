@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from .views import _is_executive_user
 from .all_leads_views import management_required
 from .call_center_identity import call_center_display_name
 from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SITES, detail
@@ -23,7 +24,10 @@ def room(request):
         name = request.GET['source']
         if name not in {*SITES, *HANDLES, 'ورودی مشترک وب', 'یوتیوب', 'تلگرام', 'بله', 'واتساپ', 'پیامک', 'لینکدین', 'شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'}:
             return JsonResponse({'error': 'unknown source'}, status=404)
-        return JsonResponse(detail(name, leads, now))
+        data = detail(name, leads, now)
+        if name == 'تلگرام' and (request.user.is_superuser or _is_executive_user(request.user)):
+            data['setup_url'] = reverse('telegram_bot_setup')
+        return JsonResponse(data)
     leads = leads.filter(status='new')
     counts = dict(leads.order_by().values('assigned_to_id').annotate(n=Count('pk')).values_list('assigned_to_id', 'n'))
     staff = EmployeeProfile.objects.filter(role='call_center', is_active=True, user__is_active=True)
