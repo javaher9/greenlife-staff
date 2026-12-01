@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from core.animated_channel_details import detail
 from core.lead_routing import _pending_destination
-from core.models import Country, ReferralLead
+from core.models import Branch, Country, ReferralLead
 from django.utils import timezone
 
 
@@ -64,13 +64,14 @@ class SocialConsultationTests(TestCase):
     @patch.dict('os.environ', TELEGRAM_CONSULTATION_WEBHOOK_SECRET='testonly')
     def test_bot_links_keep_attribution(self):
         endpoint = reverse('telegram_consultation_webhook')
-        msg = {'message': {'text': '/start yt_PURjsP4zqs4', 'chat': {'type': 'private', 'id': 12}}}
+        msg = {'message': {'from': {'language_code': 'tr'}, 'text': '/start yt_PURjsP4zqs4', 'chat': {'type': 'private', 'id': 12}}}
         self.assertEqual(self.client.post(endpoint, msg, content_type='application/json').status_code, 403)
         def post():
             return self.client.post(endpoint, json.dumps(msg), content_type='application/json',
                                     HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='testonly')
-        self.assertIn('/youtube/consult/?lang=tr&v=PURjsP4zqs4', post().json()['reply_markup']['inline_keyboard'][1][0]['url'])
+        self.assertIn('/youtube/consult/?lang=tr&v=PURjsP4zqs4', post().json()['reply_markup']['inline_keyboard'][0][0]['url'])
         msg['message']['text'] = '/consult'
+        msg['message']['from']['language_code'] = 'en'
         self.assertIn('/telegram/consult/?lang=en', post().json()['reply_markup']['inline_keyboard'][0][0]['url'])
         msg['message']['chat']['type'] = 'group'
         self.assertEqual(post().content, b'')
@@ -78,8 +79,8 @@ class SocialConsultationTests(TestCase):
 
     @patch.dict('os.environ', TELEGRAM_CONSULTATION_WEBHOOK_SECRET='testonly')
     def test_private_text_guides_to_callback_without_recording_a_lead(self):
-        for text, locale, expected in [('سلام', 'en', 'پاسخ خودکار'), ('Merhaba', 'tr-TR', 'otomatik'),
-                                       ('Hello yt_PURjsP4zqs4', 'en', 'automatic')]:
+        for text, locale, expected in [('سلام', 'en', 'پذیرش'), ('Merhaba', 'en', 'Merhaba'),
+                                       ('Hello yt_PURjsP4zqs4', 'fa', 'receptionist')]:
             msg = {'text': text, 'chat': {'type': 'private', 'id': 31}, 'from': {'language_code': locale}}
             result = self.client.post(reverse('telegram_consultation_webhook'), {'message': msg},
                                       content_type='application/json',
@@ -88,4 +89,26 @@ class SocialConsultationTests(TestCase):
             self.assertIn(expected, result['text'])
             self.assertTrue(all('/telegram/consult/' in row[0]['url']
                                 for row in result['reply_markup']['inline_keyboard']))
+        self.assertFalse(ReferralLead.objects.exists())
+
+    @patch.dict('os.environ', TELEGRAM_CONSULTATION_WEBHOOK_SECRET='testonly')
+    def test_conversation_keeps_branch_language_and_source(self):
+        def ask(text, seq, who=41, locale='fa'):
+            msg = {'text': text, 'message_id': seq, 'chat': {'type': 'private', 'id': who},
+                   'from': {'language_code': locale}}
+            return self.client.post(reverse('telegram_consultation_webhook'), {'message': msg},
+                                    content_type='application/json', HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='testonly')
+        Branch.objects.create(name='مرکز پونک', country=Country.objects.get(code='IR'), address='نشانی آزمایشی')
+        ask('/start yt_PURjsP4zqs4', 1)
+        self.assertIn('کدام شعبه', ask('وقت میخوام', 2).json()['text'])
+        reply = ask('پونک', 3).json()
+        self.assertIn('پونک', reply['text'])
+        form = reply['reply_markup']['inline_keyboard'][0][0]['url']
+        self.assertIn('/youtube/consult/?lang=fa&clinic=pounak&v=PURjsP4zqs4', form)
+        self.assertContains(self.client.get(form), '<option value="pounak" selected>')
+        self.assertEqual(ask('پونک', 3).content, b'')
+        self.assertIn('نشانی آزمایشی', ask('آدرسش کجاست؟', 4).json()['text'])
+        self.assertIn('تعرفه', ask('قیمتش چنده؟', 5).json()['text'])
+        self.assertIn('Which clinic', ask('Where are you located?', 1, 42).json()['text'])
+        self.assertIn('Hangi', ask('Randevu almak istiyorum', 1, 43, 'en').json()['text'])
         self.assertFalse(ReferralLead.objects.exists())

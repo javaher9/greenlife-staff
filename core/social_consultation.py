@@ -97,8 +97,11 @@ def consultation(request, source):
     video = request.GET.get('v', '') if source == 'youtube' else ''
     video = video if VIDEO_ID.fullmatch(video) else ''
     countries = Country.objects.filter(is_active=True, code__in=MARKETS.values()).in_bulk(field_name='code')
+    clinic_hint = request.GET.get('clinic', '')
+    if MARKETS.get(clinic_hint) not in countries:
+        clinic_hint = ''
     form = ConsultationForm(request.POST if request.method == 'POST' else None, lang=lang,
-                            countries=countries, initial={'preferred_language': lang})
+                            countries=countries, initial={'preferred_language': lang, 'clinic': clinic_hint})
     completed = False
     if request.method == 'POST' and form.is_valid():
         data = form.cleaned_data
@@ -122,7 +125,7 @@ def consultation(request, source):
             pass  # The existing request is already in Staff. Keep the public response identical.
         completed = True
     route = reverse(source + '_consultation')
-    choices = [(code, label, route + '?' + urlencode(dict(lang=code, **({'v': video} if video else {}))))
+    choices = [(code, label, route + '?' + urlencode(dict(lang=code, **({'v': video} if video else {}), **({'clinic': clinic_hint} if clinic_hint else {}))))
                for code, label in LANGUAGES.items()]
     response = render(request, 'core/social_consultation.html', {
         'words': words, 'lang': lang, 'direction': 'rtl' if lang == 'fa' else 'ltr',

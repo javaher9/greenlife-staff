@@ -2320,3 +2320,13 @@ from .phone_call_metric_models import PhoneCallMetric
 class PhoneVoiceSample(models.Model):
     assistant = models.SlugField(max_length=12, primary_key=True)
     contents = models.BinaryField(max_length=128 * 1024)
+
+
+class TelegramConsultationContext(models.Model):
+    chat_key = models.CharField(max_length=64, primary_key=True)
+    language = models.CharField(max_length=2, blank=True)
+    topic = models.CharField(max_length=16, blank=True)
+    clinic = models.CharField(max_length=16, blank=True)
+    video = models.CharField(max_length=11, blank=True)
+    last_message_id = models.BigIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
