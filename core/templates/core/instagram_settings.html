@@ -11,17 +11,59 @@
 .ig-btn.secondary{background:#334155}.ig-status{display:flex;gap:8px;align-items:center;font-weight:800;margin-top:12px}.dot{width:10px;height:10px;border-radius:50%;background:#94a3b8}.dot.ok{background:#16a34a}
 .ig-note{font-size:13px;color:#64748b;line-height:1.9}.ig-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 @media(max-width:700px){.ig-grid{grid-template-columns:1fr}}
+.ig-card{color:#edf5fb;background:#12212e;border-color:#354855}.ig-note,.ig-sub{color:#bdccd5}.ig-code,.ig-field input,.ig-field select{background:#0b1721;border:1px solid #466073;color:#edf5fb}.ig-field select{padding:10px;min-height:44px;width:100%;border-radius:10px}.ig-card summary{cursor:pointer}.ig-btn{margin-block:4px}.ig-card h2{margin-block:0 12px}
 </style>
 <div class="ig-wrap">
   <div class="ig-card">
-    <h1 class="ig-title">Instagram AI — Green Life</h1>
-    <p class="ig-sub">اتصال رسمی Meta به Staff App؛ Secret و Access Token به‌صورت رمزنگاری‌شده ذخیره می‌شوند.</p>
+    <h1 class="ig-title">اتصال اینستاگرام گرین‌لایف</h1>
+    <p class="ig-sub">برای دریافت دایرکت، برنامهٔ متا را باز کنید و شناسهٔ حساب حرفه‌ای پیج را در این صفحه ثبت کنید.</p>
     <div class="ig-status"><span class="dot {% if config.is_connected %}ok{% endif %}"></span>
-      {% if config.is_connected %}متصل به @{{ config.username|default:"Instagram" }}{% else %}هنوز به اکانت Instagram متصل نشده{% endif %}
+      {% if config.is_connected %}متصل به @{{ config.username|default:"Instagram" }}{% else %}دسترسی API پیج تأیید نشده{% endif %}
     </div>
   </div>
 
   <div class="ig-card">
+    <h2>دریافت مستقیم دایرکت</h2>
+    {% if meta_app_url %}<a class="ig-btn secondary" href="{{ meta_app_url }}" target="_blank" rel="noopener noreferrer">باز کردن همین برنامه در Meta</a>{% endif %}
+    {% if not config.is_enabled %}<p>دریافت غیرفعال است.</p>
+    {% elif last_inbound %}<p>آخرین پیام ورودی امضاشده برای @{{ config.username }} در {{ last_inbound|date:"Y-m-d H:i" }} دریافت شد.</p>
+    {% elif config.instagram_user_id %}<p>در انتظار اولین پیام ورودی برای @{{ config.username }}</p>
+    {% else %}<p>برای دریافت، حساب حرفه‌ای را مشخص کنید.</p>{% endif %}
+    {% if config.is_configured and not config.access_token_cipher %}
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="bind_inbound">
+      <div class="ig-grid">
+        <div class="ig-field"><label for="ig-page">پیج</label>
+          <select id="ig-page" name="page" required><option value="">انتخاب پیج</option>
+            {% for key, handle in page_choices %}<option value="{{ key }}" {% if config.username == handle %}selected{% endif %}>@{{ handle }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="ig-field"><label for="ig-id">Instagram Professional Account ID</label>
+          <input id="ig-id" name="instagram_user_id" value="{{ config.instagram_user_id }}" inputmode="numeric" pattern="[1-9][0-9]{5,29}" required>
+        </div>
+      </div>
+      <div class="ig-actions"><button type="submit" class="ig-btn">ثبت پیج و فعال‌کردن دریافت پیام</button></div>
+    </form>
+    {% endif %}
+
+    {% if config.is_enabled and config.instagram_user_id %}<a class="ig-btn secondary" href="{% url 'instagram_message_subscription' %}">فعال‌کردن دریافت پیام در متا</a>{% endif %}
+    <p class="ig-note">در داشبورد برنامهٔ Meta، برای Instagram نشانی Webhook و Verify Token زیر را ثبت کنید. فیلد <bdi>messages</bdi> را انتخاب کنید و اشتراک همین حساب حرفه‌ای را برای دریافت پیام‌ها فعال کنید.</p>
+  </div>
+
+  <div class="ig-card">
+    <h2 style="margin-top:0">آدرس‌هایی که در Meta وارد می‌شوند</h2>
+    <p class="ig-note">OAuth Redirect URL</p>
+    <div class="ig-code">{{ redirect_uri }}</div>
+    <p class="ig-note" style="margin-top:14px">Webhook Callback URL</p>
+    <div class="ig-code">{{ webhook_uri }}</div>
+    {% if verify_token %}
+    <p>کد تأیید وب‌هوک برای ثبت در Meta</p><div class="ig-code">{{ verify_token }}</div>
+    {% elif has_verify_token %}
+    <form method="post" class="ig-actions">{% csrf_token %}
+      <button type="submit" name="action" value="show_verify_token" class="ig-btn secondary">نمایش Verify Token برای مدیر</button>
+    </form>{% endif %}
+  </div>
+  <details class="ig-card"><summary>تنظیمات برنامه و ورود با اینستاگرام</summary>
     <form method="post">{% csrf_token %}
       <div class="ig-grid">
         <div class="ig-field">
@@ -41,15 +83,7 @@
         {% if config.is_configured %}<a class="ig-btn secondary" href="{% url 'instagram_oauth_start' %}" rel="noreferrer">اتصال / ورود با Instagram</a>{% endif %}
       </div>
     </form>
-  </div>
+  </details>
 
-  <div class="ig-card">
-    <h2 style="margin-top:0">آدرس‌هایی که در Meta وارد می‌شوند</h2>
-    <p class="ig-note">OAuth Redirect URL</p>
-    <div class="ig-code">{{ redirect_uri }}</div>
-    <p class="ig-note" style="margin-top:14px">Webhook Callback URL</p>
-    <div class="ig-code">{{ webhook_uri }}</div>
-    <p class="ig-note">Verify Token داخل Staff App ساخته و رمزنگاری شده و در صفحه عمومی نمایش داده نمی‌شود.</p>
-  </div>
 </div>
 {% endblock %}

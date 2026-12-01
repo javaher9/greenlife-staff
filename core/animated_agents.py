@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from .instagram_inbound_setup import last_inbound_message
 from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
@@ -37,12 +38,16 @@ def room_connections(now):
     if datetime.fromisoformat(SEARCH_REPORT['checked']) >= recent:
         states['greenlifeclinics.com'] = 'آمار جست‌وجو'
     website = WebsiteLeadIntegrationSettings.objects.filter(pk=1, is_enabled=True).exclude(api_key_cipher='').exists()
-    ig = InstagramIntegrationSettings.objects.filter(pk=1, is_enabled=True, connected_at__isnull=False).filter(
-        Q(token_expires_at__isnull=True) | Q(token_expires_at__gt=now)).exclude(access_token_cipher='').exclude(instagram_user_id='').values_list('username', flat=True).first()
-    if ig:
+    ig = InstagramIntegrationSettings.objects.filter(pk=1, is_enabled=True).first()
+    if ig and ig.is_configured and ig.instagram_user_id:
+        inbound = last_inbound_message(ig.instagram_user_id)
+        token_valid = ig.connected_at and ig.is_connected and (not ig.token_expires_at or ig.token_expires_at > now)
         for handle in HANDLES:
-            if handle.lstrip('@').casefold() == ig.lstrip('@').casefold():
-                states[handle] = 'حساب پیکربندی‌شده'
+            if handle.lstrip('@').casefold() == ig.username.lstrip('@').casefold():
+                if inbound and inbound >= recent:
+                    states[handle] = 'دایرکت دریافتی'
+                elif token_valid:
+                    states[handle] = 'حساب پیکربندی‌شده'
     if website:
         states['ورودی مشترک وب'] = 'ورودی پیکربندی‌شده'
     return states

@@ -102,7 +102,7 @@ def payment_approved_sms(sender,instance,created,**kwargs):
 
 @receiver(post_save,sender=ReferralLead)
 def lead_new_sms(sender,instance,created,**kwargs):
-    if not created:
+    if not created or getattr(instance, 'skip_new_lead_sms', False):
         return
     schedule_sms_event('lead_new',instance.pk,patient_number=instance.phone,
         staff_number=getattr(instance.assigned_to,'phone','') if instance.assigned_to_id else '',

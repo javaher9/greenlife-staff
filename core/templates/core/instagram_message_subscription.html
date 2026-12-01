@@ -1,0 +1,13 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>فعال‌کردن دریافت پیام در متا</title>
+<style>
+body{background:#101e29;color:#eef8f8;font:16px/1.85 system-ui;margin:0;padding:5vw}main{max-width:36rem;margin:auto}
+input,button{font:inherit;box-sizing:border-box;width:100%;padding:.65rem;border-radius:.5rem}button{background:#8be3c2;color:#11261f;margin-top:1rem;cursor:pointer}a{color:#8be3c2}
+</style><main><h1>دریافت پیام‌های <bdi>@{{ username }}</bdi></h1>
+<p>بعد از ثبت نشانی وب‌هوک و انتخاب رویداد <bdi>messages</bdi> در داشبورد متا، توکن دسترسی همین حساب حرفه‌ای را وارد کنید. اگر اشتراک این حساب را قبلاً در متا فعال کرده‌اید، این مرحله را رد کنید.</p>
+<form method="post" action="{{ endpoint }}" autocomplete="off">
+<label for="token">توکن دسترسی حساب اینستاگرام</label>
+<input type="password" dir="ltr" name="access_token" id="token" required autocomplete="off" spellcheck="false">
+<input type="hidden" name="subscribed_fields" value="messages"><button type="submit">ارسال مستقیم به متا و فعال‌کردن پیام‌ها</button>
+</form><p>توکن از همین مرورگر مستقیم به متا ارسال می‌شود. بعد از پاسخ <bdi>«success»: true</bdi>، از یک حساب دیگر به پیج پیام بدهید و دریافت آن را در استاف بررسی کنید.</p>
+<a href="{% url 'instagram_settings' %}">بازگشت به تنظیمات اینستاگرام</a></main></html>

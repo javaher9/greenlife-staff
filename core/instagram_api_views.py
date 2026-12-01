@@ -2,13 +2,12 @@ import hashlib
 import hmac
 import http.client
 import json
+import os
 import secrets
-import socket
-import ssl
 from datetime import timedelta
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -23,8 +22,10 @@ from django.utils.html import escape
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods
 
+from .instagram_inbound_setup import INSTAGRAM_PAGE_SOURCES, bind_inbound, last_inbound_message, secure_token_request
 from .credential_security import decrypt_secret, encrypt_secret
 from .models import InstagramIntegrationSettings, InstagramWebhookEvent
+from .instagram_dm_leads import process_dm_delivery
 from .views import _is_executive_user
 
 
@@ -33,7 +34,6 @@ INSTAGRAM_OAUTH_URL='https://www.instagram.com/oauth/authorize'
 INSTAGRAM_TOKEN_URL='https://api.instagram.com/oauth/access_token'
 INSTAGRAM_GRAPH_BASE='https://graph.instagram.com'
 INSTAGRAM_BRIDGE_BASE='https://instagram-bridge-v2-production.up.railway.app'
-INSTAGRAM_BRIDGE_FALLBACK='https://instagram-bridge-production-e356.up.railway.app'
 INSTAGRAM_SCOPES=(
     'instagram_business_basic',
     'instagram_business_manage_messages',
@@ -65,11 +65,12 @@ def _webhook_uri(request):
     return _public_base_url(request)+reverse('instagram_webhook')
 
 
-def _issue_oauth_state(request):
+def _issue_oauth_state(request, route='bridge'):
     # Use a signed, time-limited state so OAuth validation does not depend on
     # the browser preserving the Django session cookie across Instagram.
     payload={
         'nonce':secrets.token_urlsafe(24),
+        'route':route,
         'uid':request.user.pk if getattr(request,'user',None) and request.user.is_authenticated else None,
     }
     return signing.dumps(payload,salt='instagram-oauth-state',compress=True)
@@ -87,132 +88,113 @@ def _consume_oauth_state(request, supplied):
         return False
     expected_uid=payload.get('uid')
     if expected_uid is not None and getattr(request,'user',None) and request.user.is_authenticated:
-        return str(request.user.pk)==str(expected_uid)
-    return True
+        if str(request.user.pk) != str(expected_uid):
+            return False
+    return payload
 
 
-def _post_form(url,data,timeout=20):
-    body=urlencode(data).encode('utf-8')
-    req=Request(url,data=body,headers={'Content-Type':'application/x-www-form-urlencoded'},method='POST')
-    with urlopen(req,timeout=timeout) as response:
-        return json.loads(response.read().decode('utf-8') or '{}')
+class _NoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-def _post_json(url,data,timeout=25):
-    body=json.dumps(data).encode('utf-8')
-    req=Request(url,data=body,headers={'Content-Type':'application/json','Accept':'application/json'},method='POST')
-    with urlopen(req,timeout=timeout) as response:
-        return json.loads(response.read().decode('utf-8') or '{}')
+def _read_json(url, *, form=None, timeout=12):
+    # Refuse redirects so a token or app secret cannot leave the chosen host.
+    data = urlencode(form).encode('utf-8') if form is not None else None
+    request = Request(url, data=data, headers={'Accept': 'application/json'})
+    with build_opener(_NoRedirects()).open(request, timeout=timeout) as response:
+        return json.load(response)
 
 
-def _resolve_a_via_doh(host, timeout=8):
-    # Resolve through Cloudflare by connecting to its IP directly.  Using
-    # urllib against https://1.1.1.1 can still fail in some proxy/DNS stacks;
-    # this path never invokes the system resolver and preserves TLS SNI.
-    path='/dns-query?'+urlencode({'name':host,'type':'A'})
-    conn=_PinnedHTTPSConnection('cloudflare-dns.com','1.1.1.1',timeout=timeout)
+def _meta_reachable(url, *, form=None):
+    # Neither request contains credentials. Meta returns a structured error
+    # for a token exchange with no fields and for a profile with no token.
     try:
-        conn.request('GET',path,headers={
-            'Host':'cloudflare-dns.com',
-            'Accept':'application/dns-json',
-            'Connection':'close',
-        })
-        response=conn.getresponse()
-        raw=response.read()
-        if response.status<200 or response.status>=300:
-            raise URLError(f'DoH HTTP {response.status}')
-        payload=json.loads(raw.decode('utf-8') or '{}')
-    finally:
-        conn.close()
-    answers=payload.get('Answer') or []
-    ips=[str(row.get('data') or '').strip() for row in answers if row.get('type')==1]
-    if not ips:
-        raise URLError(socket.gaierror(-3,'DoH returned no A record'))
-    return ips
+        reply = _read_json(url, form=form, timeout=4)
+    except HTTPError as exc:
+        with exc:
+            if exc.code not in (400, 401, 403, 405):
+                return False
+            try:
+                reply = json.load(exc)
+            except (OSError, ValueError, http.client.HTTPException):
+                return False
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    if not isinstance(reply, dict):
+        return False
+    return isinstance(reply.get('error'), dict) or (
+        'error_type' in reply and 'error_message' in reply
+    )
 
 
-class _PinnedHTTPSConnection(http.client.HTTPSConnection):
-    def __init__(self, host, ip, timeout=20):
-        super().__init__(host,timeout=timeout,context=ssl.create_default_context())
-        self._pinned_ip=ip
-
-    def connect(self):
-        self.sock=socket.create_connection((self._pinned_ip,self.port),self.timeout,self.source_address)
-        if self._tunnel_host:
-            self._tunnel()
-        self.sock=self._context.wrap_socket(self.sock,server_hostname=self.host)
-
-
-def _post_json_with_pinned_ip(url,data,ip,timeout=25):
-    parsed=urlsplit(url)
-    if parsed.scheme!='https' or not parsed.hostname:
-        raise ValueError('Pinned HTTPS helper requires an https URL.')
-    path=parsed.path or '/'
-    if parsed.query:
-        path += '?'+parsed.query
-    body=json.dumps(data).encode('utf-8')
-    conn=_PinnedHTTPSConnection(parsed.hostname,ip,timeout=timeout)
+def _available_oauth_route():
+    if (_meta_reachable(INSTAGRAM_TOKEN_URL, form={})
+            and _meta_reachable(INSTAGRAM_GRAPH_BASE + '/me')):
+        return 'direct'
+    if os.getenv('INSTAGRAM_ENABLE_BRIDGE') != '1':
+        return None
     try:
-        conn.request('POST',path,body=body,headers={
-            'Host':parsed.hostname,
-            'Content-Type':'application/json',
-            'Accept':'application/json',
-            'Connection':'close',
-        })
-        response=conn.getresponse()
-        raw=response.read()
-        if response.status<200 or response.status>=300:
-            raise HTTPError(url,response.status,response.reason,response.headers,None)
-        return json.loads(raw.decode('utf-8') or '{}')
-    finally:
-        conn.close()
+        receipt = _read_json(INSTAGRAM_BRIDGE_BASE + '/health', timeout=4)
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    if isinstance(receipt, dict) and receipt.get('ok') is True and receipt.get('service') == 'greenlife-instagram-bridge':
+        return 'bridge'
+    return None
 
 
-def _complete_instagram_oauth(data):
-    # First try normal DNS. If the on-prem resolver fails for both Railway
-    # hostnames, resolve the bridge with DNS-over-HTTPS and connect directly
-    # to that IP while preserving TLS SNI/Host verification.
-    last_dns_error=None
-    for base in (INSTAGRAM_BRIDGE_BASE,INSTAGRAM_BRIDGE_FALLBACK):
-        try:
-            return _post_json(base+'/meta/oauth-complete',data)
-        except URLError as exc:
-            reason=getattr(exc,'reason',None)
-            if isinstance(reason,socket.gaierror):
-                last_dns_error=exc
-                continue
-            raise
-
-    for base in (INSTAGRAM_BRIDGE_BASE,INSTAGRAM_BRIDGE_FALLBACK):
-        host=urlsplit(base).hostname
-        if not host:
-            continue
-        try:
-            for ip in _resolve_a_via_doh(host):
-                try:
-                    return _post_json_with_pinned_ip(base+'/meta/oauth-complete',data,ip)
-                except (OSError,ssl.SSLError,TimeoutError):
-                    continue
-        except URLError:
-            continue
-
-    if last_dns_error is not None:
-        raise last_dns_error
-    raise RuntimeError('No Instagram OAuth bridge is reachable')
-
-
-def _get_json(url,params,timeout=20):
-    full=url+'?'+urlencode(params)
-    req=Request(full,headers={'Accept':'application/json'})
-    with urlopen(req,timeout=timeout) as response:
-        return json.loads(response.read().decode('utf-8') or '{}')
+def _complete_instagram_oauth(data, route):
+    if route == 'bridge' and os.getenv('INSTAGRAM_ENABLE_BRIDGE') == '1':
+        request = Request(INSTAGRAM_BRIDGE_BASE + '/meta/oauth-complete',
+                          data=json.dumps(data).encode('utf-8'),
+                          headers={'Content-Type': 'application/json', 'Accept': 'application/json'})
+        with build_opener(_NoRedirects()).open(request, timeout=25) as response:
+            return json.load(response)
+    if route != 'direct':
+        raise ValueError('Invalid Instagram OAuth route.')
+    short = _read_json(INSTAGRAM_TOKEN_URL, form={
+        'client_id': data['app_id'], 'client_secret': data['app_secret'],
+        'grant_type': 'authorization_code', 'redirect_uri': data['redirect_uri'],
+        'code': data['code'],
+    })
+    if isinstance(short, dict) and isinstance(short.get('data'), list) and len(short['data']) == 1:
+        short = short['data'][0]
+    if not isinstance(short, dict) or not short.get('access_token'):
+        raise ValueError('Missing Instagram token.')
+    # Save the actual lifetime even if Meta issues only a short-lived token.
+    token = short['access_token']
+    lifetime = int(short.get('expires_in') or 3600)
+    try:
+        extended = _read_json(INSTAGRAM_GRAPH_BASE + '/access_token?' + urlencode({
+            'grant_type': 'ig_exchange_token', 'client_secret': data['app_secret'],
+            'access_token': token,
+        }))
+        if isinstance(extended, dict) and extended.get('access_token') and extended.get('expires_in'):
+            token = extended['access_token']
+            lifetime = int(extended['expires_in'])
+    except (OSError, ValueError, http.client.HTTPException):
+        pass
+    profile = _read_json(INSTAGRAM_GRAPH_BASE + '/me?' + urlencode({
+        'fields': 'user_id,username', 'access_token': token,
+    }))
+    if not isinstance(profile, dict) or not profile.get('username'):
+        raise ValueError('Instagram account identity unavailable.')
+    return {'ok': True, 'access_token': token, 'expires_in': lifetime,
+            'user_id': profile.get('user_id') or profile.get('id') or short.get('user_id'),
+            'username': profile['username']}
 
 
 @_executive_required
 @require_http_methods(['GET','POST'])
 def instagram_settings(request):
     config=InstagramIntegrationSettings.load()
-    if request.method=='POST':
+    action = request.POST.get('action', '') if request.method == 'POST' else ''
+    if action == 'bind_inbound':
+        return bind_inbound(request, config)
+    if action == 'show_verify_token' and not secure_token_request(request):
+        messages.error(request, 'برای نمایش کد تأیید، تنظیمات استاف را از نشانی عمومی HTTPS باز کنید.')
+        return redirect('instagram_settings')
+    if request.method=='POST' and action != 'show_verify_token':
         app_id=(request.POST.get('app_id') or '').strip()
         app_secret=(request.POST.get('app_secret') or '').strip()
         if not app_id.isdigit():
@@ -225,31 +207,44 @@ def instagram_settings(request):
             config.verify_token_cipher=encrypt_secret(secrets.token_urlsafe(32))
         config.is_enabled=request.POST.get('is_enabled')=='on'
         config.updated_by=request.user
-        config.save()
+        config.save(update_fields=['app_id', 'app_secret_cipher', 'verify_token_cipher', 'is_enabled', 'updated_by', 'updated_at'])
         messages.success(request,'تنظیمات Instagram با امنیت ذخیره شد.')
         return redirect('instagram_settings')
-
-    direct_auth_url=''
-    if config.is_configured:
-        state=_issue_oauth_state(request)
-        request.session['instagram_oauth_started_at']=timezone.now().isoformat()
-        direct_auth_url=INSTAGRAM_OAUTH_URL+'?'+urlencode({
-            'client_id':config.app_id,
-            'redirect_uri':_redirect_uri(request),
-            'response_type':'code',
-            'scope':','.join(INSTAGRAM_SCOPES),
-            'state':state,
-        })
 
     response=render(request,'core/instagram_settings.html',{
         'config':config,
         'redirect_uri':_redirect_uri(request),
-        'webhook_uri':INSTAGRAM_BRIDGE_BASE+'/meta/webhook',
-        'direct_auth_url':direct_auth_url,
+        'webhook_uri':_webhook_uri(request),
+        'meta_app_url': f'https://developers.facebook.com/apps/{config.app_id}/' if config.app_id.isascii() and config.app_id.isdigit() else '',
+        'page_choices': INSTAGRAM_PAGE_SOURCES.items(),
+        'last_inbound': last_inbound_message(config.instagram_user_id),
+        'verify_token': decrypt_secret(config.verify_token_cipher) if action == 'show_verify_token' else '',
         'has_app_secret':bool(config.app_secret_cipher),
         'has_verify_token':bool(config.verify_token_cipher),
     })
     response['Cache-Control']='no-store, private'
+    response['Referrer-Policy']='no-referrer'
+    return response
+
+
+@_executive_required
+@require_GET
+def instagram_message_subscription(request):
+    config = InstagramIntegrationSettings.load()
+    account_id = config.instagram_user_id
+    if not (request.is_secure() and config.is_enabled and config.is_configured and
+            account_id.isascii() and account_id.isdigit() and len(account_id) <= 30):
+        return redirect('instagram_settings')
+    response = render(request, 'core/instagram_message_subscription.html', {
+        'endpoint': f'https://graph.instagram.com/v27.0/{account_id}/subscribed_apps',
+        'username': config.username,
+    })
+    response['Cache-Control'] = 'private, no-store'
+    response['Referrer-Policy'] = 'no-referrer'
+    response['Content-Security-Policy'] = (
+        "default-src 'none'; style-src 'unsafe-inline'; form-action https://graph.instagram.com; "
+        "frame-ancestors 'none'; base-uri 'none'"
+    )
     return response
 
 
@@ -272,7 +267,8 @@ def instagram_oauth_health(request):
             'configured':bool(config.is_configured),
             'authorize_host':parsed.hostname,
             'redirect_uri':_redirect_uri(request),
-            'state_valid':_consume_oauth_state(request,state),
+            'state_valid':bool(_consume_oauth_state(request,state)),
+            'oauth_route':_available_oauth_route(),
         })
     except Exception as exc:
         return JsonResponse({
@@ -290,16 +286,16 @@ def instagram_oauth_start(request):
         messages.error(request,'ابتدا App ID و App Secret را در تنظیمات Instagram ذخیره کنید.')
         return redirect('instagram_settings')
 
-    # Check the same primary bridge used for the token exchange before login.
-    try:
-        health = _get_json(INSTAGRAM_BRIDGE_BASE + '/health', {}, timeout=5)
-    except (OSError, ValueError, http.client.HTTPException):
-        health = {}
-    if not isinstance(health, dict) or health.get('ok') is not True or health.get('service') != 'greenlife-instagram-bridge':
-        messages.error(request, 'ارتباط استاف با سرویس اتصال اینستاگرام تأیید نشد. فعلاً نیازی به ورود یا وارد کردن رمز نیست.')
+    if config.is_enabled and config.is_connected and config.token_expires_at and config.token_expires_at > timezone.now():
+        messages.info(request, 'پیج متصل است و توکن آن هنوز اعتبار دارد. برای بررسی دایرکت نیازی به ورود مجدد نیست.')
         return redirect('instagram_settings')
 
-    state=_issue_oauth_state(request)
+    route = _available_oauth_route()
+    if not route:
+        messages.error(request, 'مسیر اتصال استاف به اینستاگرام در دسترس نیست. فعلاً نیازی به ورود یا وارد کردن رمز نیست.')
+        return redirect('instagram_settings')
+
+    state=_issue_oauth_state(request, route)
     request.session['instagram_oauth_started_at']=timezone.now().isoformat()
     query={
         'client_id':config.app_id,
@@ -315,7 +311,7 @@ def instagram_oauth_start(request):
     script_url=json.dumps(auth_url)
     return HttpResponse(
         '<!doctype html><html><head><meta charset="utf-8">'
-        f'<meta http-equiv="refresh" content="0;url={safe_url}">'
+        f'<noscript><meta http-equiv="refresh" content="0;url={safe_url}"></noscript>'
         '<title>Instagram Login</title></head><body>'
         f'<p><a href="{safe_url}" rel="noreferrer">Continue to Instagram</a></p>'
         f'<script>window.location.replace({script_url});</script>'
@@ -327,12 +323,12 @@ def instagram_oauth_start(request):
 def instagram_oauth_callback(request):
     config=InstagramIntegrationSettings.load()
     state=request.GET.get('state')
-    if not _consume_oauth_state(request,state):
+    payload = _consume_oauth_state(request, state)
+    if not payload:
         return HttpResponse('Instagram OAuth state validation failed.',status=400)
 
     if request.GET.get('error'):
-        detail=request.GET.get('error_description') or request.GET.get('error_reason') or request.GET.get('error')
-        return HttpResponse(f'Instagram authorization was not completed: {detail}',status=400)
+        return HttpResponse('مجوز اتصال از اینستاگرام دریافت نشد.', status=400)
 
     code=(request.GET.get('code') or '').strip()
     if not code:
@@ -348,7 +344,7 @@ def instagram_oauth_callback(request):
             'app_secret':app_secret,
             'redirect_uri':_redirect_uri(request),
             'code':code,
-        })
+        }, payload.get('route', 'bridge'))
         if not bridge.get('ok'):
             raise ValueError('Instagram bridge did not complete OAuth.')
 
@@ -356,8 +352,10 @@ def instagram_oauth_callback(request):
         user_id=str(bridge.get('user_id') or '')
         username=str(bridge.get('username') or '')
         expires_in=int(bridge.get('expires_in') or 0)
-        if not token:
-            raise ValueError('Instagram bridge did not return an access token.')
+        expected = config.username or os.environ.get('INSTAGRAM_EXPECTED_USERNAME', 'greenlifeclinics')
+        if not token or not user_id.isascii() or not user_id.isdecimal() or username.casefold() != expected.lstrip('@').casefold():
+            return HttpResponse('هویت پیج انتخاب‌شده با پیج مورد انتظار استاف مطابقت ندارد.',
+                                status=400, content_type='text/plain; charset=utf-8')
 
         config.access_token_cipher=encrypt_secret(token)
         config.instagram_user_id=user_id
@@ -369,60 +367,32 @@ def instagram_oauth_callback(request):
             'access_token_cipher','instagram_user_id','username','token_expires_at',
             'connected_at','is_enabled','updated_at',
         ])
-    except HTTPError as exc:
-        detail=''
-        try:
-            raw=exc.read().decode('utf-8','replace')
-            parsed=json.loads(raw or '{}')
-            error=parsed.get('error') if isinstance(parsed,dict) else None
-            if isinstance(error,dict):
-                detail=str(error.get('message') or error.get('error_user_msg') or error)
-                code=error.get('code')
-                error_type=error.get('type')
-                extras=[]
-                if error_type:
-                    extras.append(str(error_type))
-                if code is not None:
-                    extras.append(f'code {code}')
-                if extras:
-                    detail += ' ('+', '.join(extras)+')'
-            elif isinstance(parsed,dict):
-                detail=str(parsed.get('error_message') or parsed.get('message') or raw)
-            else:
-                detail=raw
-        except Exception:
-            detail=str(exc)
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        # Provider errors may echo credentials or the callback URL.
         return HttpResponse(
-            'Instagram token exchange failed: '+(detail or f'HTTP {getattr(exc,"code","error")}'),
-            status=502,
-        )
-    except URLError as exc:
-        reason=getattr(exc,'reason',None)
-        detail=repr(reason) if reason is not None else repr(exc)
-        return HttpResponse(
-            f'Instagram token exchange failed [network]: {detail}',
-            status=502,
-        )
-    except TimeoutError as exc:
-        return HttpResponse(
-            f'Instagram token exchange failed [timeout]: {repr(exc)}',
-            status=502,
-        )
-    except (ValueError,KeyError,json.JSONDecodeError) as exc:
-        return HttpResponse(
-            f'Instagram token exchange failed [response]: {repr(exc)}',
-            status=502,
-        )
-    except Exception as exc:
-        return HttpResponse(
-            f'Instagram token exchange failed [{type(exc).__name__}]: {repr(exc)}',
-            status=502,
+            'استاف نتوانست اتصال اینستاگرام را تکمیل کند. رمز را دوباره وارد نکنید. مسیر سرور باید بررسی شود.',
+            status=502, content_type='text/plain; charset=utf-8',
         )
 
+    subscribed = False
+    if payload.get('route') == 'direct':
+        try:
+            result = _read_json(INSTAGRAM_GRAPH_BASE + '/' + user_id + '/subscribed_apps', form={
+                'access_token': token, 'subscribed_fields': 'messages',
+            })
+            subscribed = isinstance(result, dict) and result.get('success') is True
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
     if request.user.is_authenticated:
+        if not subscribed:
+            messages.warning(request, 'دسترسی حساب ذخیره شد. فعال شدن دریافت دایرکت هنوز تأیید نشده است. ورود مجدد لازم نیست.')
         messages.success(request,f'Instagram @{config.username or "account"} با موفقیت متصل شد.')
         return redirect('instagram_settings')
-    return HttpResponse('Instagram connected successfully. You may close this page.')
+    return HttpResponse(
+        'حساب متصل شد. اشتراک دایرکت ثبت شد.' if subscribed else
+        'حساب متصل شد. اشتراک دایرکت هنوز تأیید نشده است. ورود مجدد لازم نیست.',
+        content_type='text/plain; charset=utf-8',
+    )
 
 
 @csrf_exempt
@@ -442,19 +412,23 @@ def instagram_webhook(request):
     raw=request.body or b''
     app_secret=decrypt_secret(config.app_secret_cipher)
     signature=request.headers.get('X-Hub-Signature-256','')
-    if app_secret:
-        expected_sig='sha256='+hmac.new(app_secret.encode('utf-8'),raw,hashlib.sha256).hexdigest()
-        if not signature or not hmac.compare_digest(signature,expected_sig):
-            return JsonResponse({'ok':False,'error':'invalid_signature'},status=403)
+    if not app_secret:
+        return JsonResponse({'ok':False,'error':'integration_unavailable'},status=503)
+    expected_sig='sha256='+hmac.new(app_secret.encode('utf-8'),raw,hashlib.sha256).hexdigest()
+    if not signature or not hmac.compare_digest(signature,expected_sig):
+        return JsonResponse({'ok':False,'error':'invalid_signature'},status=403)
 
     try:
         payload=json.loads(raw.decode('utf-8') or '{}')
     except (UnicodeDecodeError,json.JSONDecodeError):
         return JsonResponse({'ok':False,'error':'invalid_json'},status=400)
 
+    if not isinstance(payload, dict):
+        return JsonResponse({'ok':False,'error':'invalid_json'},status=400)
     digest=hashlib.sha256(raw).hexdigest()
     event,created=InstagramWebhookEvent.objects.get_or_create(
         event_hash=digest,
         defaults={'payload':payload,'status':'received'},
     )
+    process_dm_delivery(event, config)
     return JsonResponse({'ok':True,'event_id':event.id,'duplicate':not created},status=200)
