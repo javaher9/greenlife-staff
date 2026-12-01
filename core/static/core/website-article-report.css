@@ -85,6 +85,7 @@
 .website-article-report .article-report-other { margin-top: 12px; }
 .website-article-report .article-report-table table {
   width: 100%;
+  min-width: 0;
   border-collapse: collapse;
   table-layout: fixed;
   margin: 9px 0 7px;
@@ -95,6 +96,7 @@
   border-bottom: 1px solid var(--report-border);
   text-align: center;
   font-size: 13px;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .website-article-report .article-report-table th:first-child { width: 52%; text-align: start; }
