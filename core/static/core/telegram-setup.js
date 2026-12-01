@@ -73,5 +73,9 @@
   retry.onclick = probe; button.onclick = activate;
   field.onkeydown = e => { if (e.key === 'Enter' && !button.disabled) activate(); };
   window.addEventListener('pagehide', () => { field.value = ''; });
-  probe();
+  if (window.isSecureContext && ['https://app.greenlifeclinics.com', 'https://staff.greenlifeclinics.com'].includes(location.origin)) {
+    probe();
+  } else {
+    location.replace('https://app.greenlifeclinics.com/management/animated-agents/telegram/setup/');
+  }
 })();
