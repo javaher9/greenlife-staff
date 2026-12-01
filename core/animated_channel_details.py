@@ -15,14 +15,20 @@ PROVIDER_RECEIPTS = {
     'تلگرام': {
         'account': '@Greenlifeclinicsbot',
         'url': 'https://t.me/Greenlifeclinicsbot',
-        'checked': '2026-12-01T18:13:00Z',
+        'checked': '2026-12-01T21:59:00Z',
     },
     'یوتیوب': {
         'account': '@greenlifeclinic',
         'url': 'https://www.youtube.com/channel/UCJ3k_fXz6dW82EIvRxJUoSQ',
-        'checked': '2026-12-01T18:13:00Z',
-        'stats': {'مشترک': 175, 'ویدیو': 47, 'بازدید کانال': 26808},
+        'checked': '2026-12-01T21:59:00Z',
+        'stats': {'مشترک': 175, 'ویدیو': 47, 'بازدید کانال': 26809},
     },
+}
+SEARCH_REPORT = {
+    'provider': 'Google Search Console · Windsor.ai',
+    'period': '2026-11-28',
+    'checked': '2026-12-01T22:00:00Z',
+    'stats': {'کلیک جست‌وجو': 46, 'نمایش در جست‌وجو': 325},
 }
 SITES = ('greenlifeclinics.com', 'drjavaherian.com', 'greenlife-international.com',
          'rejim.ir', 'greenliferealstates.com')
@@ -36,6 +42,8 @@ def detail(name, leads, now):
         result['consultation_url'] = reverse('youtube_consultation' if name == 'یوتیوب' else 'telegram_consultation')
     if receipt:
         result['url'] = receipt['url']
+    if name == 'greenlifeclinics.com':
+        result['search_report'] = SEARCH_REPORT
     if name in SITES:
         result['url'] = 'https://' + name
         match = Q(source_url__iregex=r'^https?://(www\.)?' + re.escape(name) + r'([/?#:]|$)')

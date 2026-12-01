@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -10,9 +12,40 @@ from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
 from .call_center_identity import call_center_display_name
-from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SITES, detail
+from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SEARCH_REPORT, SITES, detail
 from .lead_management_views import _lead_hub_queryset
-from .models import Attendance, EmployeeProfile, InstagramIntegrationSettings, ReferralLead, WebsiteLeadIntegrationSettings
+from .models import (
+    ApiServerSettings, Attendance, EmployeeProfile, InstagramIntegrationSettings, ReferralLead,
+    SmsMessageLog, TelegramConsultationContext, WebsiteLeadIntegrationSettings, WhatsAppNumber,
+)
+
+
+def room_connections(now):
+    # A dated receipt proves a capability at that time. Old receipts stay in details.
+    recent = now - timedelta(days=7)
+    states = {}
+    for name, receipt in PROVIDER_RECEIPTS.items():
+        if datetime.fromisoformat(receipt['checked']) >= recent:
+            states[name] = 'حساب تأییدشده'
+    if TelegramConsultationContext.objects.filter(updated_at__gte=recent).exists():
+        states['تلگرام'] = 'دریافت پیام'
+    if WhatsAppNumber.objects.filter(is_active=True, connection_status='connected', last_webhook_at__gte=recent).exists():
+        states['واتساپ'] = 'رویداد دریافتی'
+    if (ApiServerSettings.objects.filter(pk=1, is_enabled=True).exclude(api_key_cipher='').exists()
+            and SmsMessageLog.objects.filter(status='accepted', created_at__gte=recent).exclude(provider_ids=[]).exists()):
+        states['پیامک'] = 'ارسال پذیرفته‌شده'
+    if datetime.fromisoformat(SEARCH_REPORT['checked']) >= recent:
+        states['greenlifeclinics.com'] = 'آمار جست‌وجو'
+    website = WebsiteLeadIntegrationSettings.objects.filter(pk=1, is_enabled=True).exclude(api_key_cipher='').exists()
+    ig = InstagramIntegrationSettings.objects.filter(pk=1, is_enabled=True, connected_at__isnull=False).filter(
+        Q(token_expires_at__isnull=True) | Q(token_expires_at__gt=now)).exclude(access_token_cipher='').exclude(instagram_user_id='').values_list('username', flat=True).first()
+    if ig:
+        for handle in HANDLES:
+            if handle.lstrip('@').casefold() == ig.lstrip('@').casefold():
+                states[handle] = 'حساب پیکربندی‌شده'
+    if website:
+        states['ورودی مشترک وب'] = 'ورودی پیکربندی‌شده'
+    return states
 
 
 @never_cache
@@ -21,11 +54,13 @@ from .models import Attendance, EmployeeProfile, InstagramIntegrationSettings, R
 def room(request):
     now = timezone.localtime()
     leads = _lead_hub_queryset(request, ReferralLead.objects.all())
+    states = room_connections(now)
     if 'source' in request.GET:
         name = request.GET['source']
         if name not in {*SITES, *HANDLES, 'ورودی مشترک وب', 'یوتیوب', 'تلگرام', 'بله', 'واتساپ', 'پیامک', 'لینکدین', 'شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'}:
             return JsonResponse({'error': 'unknown source'}, status=404)
         data = detail(name, leads, now)
+        data['status_label'] = states.get(name, 'تأیید نشده')
         if name == 'تلگرام' and (request.user.is_superuser or _is_executive_user(request.user)):
             data['setup_url'] = public_setup_url()
         return JsonResponse(data)
@@ -38,19 +73,15 @@ def room(request):
     flowers = [dict(name=call_center_display_name(f), online=f.user_id in present, assigned=counts.get(f.pk, 0),
                     held=None, url=reverse('management_all_leads') + '?state=open&flower=' + str(f.pk))
                for f in staff.select_related('user').order_by('pk')]
-    website = WebsiteLeadIntegrationSettings.objects.filter(pk=1, is_enabled=True).exclude(api_key_cipher='').exists()
-    ig = InstagramIntegrationSettings.objects.filter(pk=1, is_enabled=True, connected_at__isnull=False).filter(
-        Q(token_expires_at__isnull=True) | Q(token_expires_at__gt=now)).exclude(access_token_cipher='').exclude(instagram_user_id='').values_list('username', flat=True).first()
     groups = []
-    def group(label, names, enabled=()):
-        groups.append({'label':label,'items':[{'name':n,'on':n in enabled} for n in names]})
-    sites = list(SITES)
-    group('وب‌سایت‌ها', ['ورودی مشترک وب'] + sites, ['ورودی مشترک وب'] if website else [])
-    handles = list(HANDLES)
-    enabled = ['@'+ig.lstrip('@').lower()] if ig else []
-    group('اینستاگرام', handles, [n for n in handles if n.lower() in enabled])
-    group('شبکه‌ها و پیام‌رسان‌ها',['یوتیوب','تلگرام','بله','واتساپ','پیامک','لینکدین'], PROVIDER_RECEIPTS)
-    group('ورودی‌های دیگر',['شبکه فروش','GreenLife ME','مدارس','کمپ'])
+    def group(label, names):
+        items = [{'name': name, 'on': name in states, 'status_label': states.get(name, 'تأیید نشده')}
+                 for name in names]
+        groups.append({'label': label, 'items': items})
+    group('وب‌سایت‌ها', ['ورودی مشترک وب', *SITES])
+    group('اینستاگرام', HANDLES)
+    group('شبکه‌ها و پیام‌رسان‌ها', ['یوتیوب', 'تلگرام', 'بله', 'واتساپ', 'پیامک', 'لینکدین'])
+    group('ورودی‌های دیگر', ['شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'])
     data = dict(groups=groups,newCount=sum(counts.values()),unassigned=counts.get(None,0),flowers=flowers,
                 live=True,stamp=now.strftime('%H:%M:%S'))
     if request.GET.get('format') == 'json':

@@ -1,11 +1,16 @@
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-from core.models import EmployeeProfile, WebsiteLeadIntegrationSettings
+from core.animated_agents import room_connections
+from core.models import ApiServerSettings, EmployeeProfile, SmsMessageLog, WebsiteLeadIntegrationSettings, WhatsAppNumber
 
 
 class AnimatedRoomTests(TestCase):
-    def test_management_view_and_connection_states(self):
+    @patch('core.animated_agents.timezone.localtime', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc))
+    def test_management_view_and_connection_states(self, _localtime):
         url = reverse('animated_agents')
         self.assertEqual(self.client.get(url).status_code, 302)
         user = User.objects.create_user('agent-room-test')
@@ -27,3 +32,20 @@ class AnimatedRoomTests(TestCase):
         self.assertFalse(states()['ورودی مشترک وب'])
         WebsiteLeadIntegrationSettings.objects.update_or_create(pk=1, defaults={'is_enabled':True,'api_key_cipher':'test'})
         self.assertTrue(states()['ورودی مشترک وب'])
+
+    def test_evidence_expires_and_configured_sms_requires_a_provider_receipt(self):
+        now = datetime(2026, 12, 2, tzinfo=timezone.utc)
+        ApiServerSettings.objects.create(pk=1, is_enabled=True, api_key_cipher='test')
+        number = WhatsAppNumber.objects.create(label='test', phone_number='fixture', connection_status='connected')
+        self.assertNotIn('واتساپ', room_connections(now))
+        self.assertNotIn('پیامک', room_connections(now))
+        number.last_webhook_at = now
+        number.save()
+        log = SmsMessageLog.objects.create(number='fixture', body='', status='accepted', provider_ids=['fixture'])
+        SmsMessageLog.objects.filter(pk=log.pk).update(created_at=now)
+        states = room_connections(now)
+        self.assertEqual(states['پیامک'], 'ارسال پذیرفته‌شده')
+        self.assertEqual(states['واتساپ'], 'رویداد دریافتی')
+        self.assertEqual(states['greenlifeclinics.com'], 'آمار جست‌وجو')
+        for channel in ('واتساپ', 'پیامک', 'یوتیوب', 'greenlifeclinics.com'):
+            self.assertNotIn(channel, room_connections(now + timedelta(days=8)))
