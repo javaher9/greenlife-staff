@@ -4,7 +4,11 @@ on:
     branches: [main]
     paths:
       - core/templatetags/finance_intelligence.py
+      - core/finance_reporting.py
       - core/templates/core/finance_dashboard.html
+      - core/views.py
+      - core/tests/test_finance_reporting_scope.py
+      - core/tests/test_finance_dashboard_view.py
       - core/tests/test_finance_daily_revenue_curve.py
       - core/tests/test_finance_afsariyeh_channel.py
       - core/tests/test_finance_payment_method_card.py
@@ -48,4 +52,4 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python manage.py check
-      - run: python manage.py test core.tests.test_finance_daily_revenue_curve core.tests.test_finance_afsariyeh_channel core.tests.test_finance_flower_matrix core.tests.test_finance_payment_method_card core.tests.test_finance_fixed_branch_chart core.tests.test_finance_ccg_correction --verbosity 2
+      - run: python manage.py test core.tests.test_finance_daily_revenue_curve core.tests.test_finance_afsariyeh_channel core.tests.test_finance_flower_matrix core.tests.test_finance_payment_method_card core.tests.test_finance_fixed_branch_chart core.tests.test_finance_ccg_correction core.tests.test_finance_reporting_scope core.tests.test_finance_dashboard_view core.tests.test_internal_manager_role.InternalManagerRoleTests.test_finance_routes_and_queries_are_denied --verbosity 2
