@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags finance_intelligence call_center_names %}{% block content %}
+{% extends 'core/base.html' %}{% load static jalali_tags finance_intelligence call_center_names %}{% block content %}
 {% finance_intelligence as intel %}
 <style>
 /* GreenLife Finance Intelligence v47 — finance page only. */
@@ -157,58 +157,87 @@ body.gl-page-finance_dashboard .msg.warning{
   }
 }
 </style>
+<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261202">
 
-<div class="fin44 fin-page">
+<div class="fin44 fin-page" data-finance-report="20261202" data-finance-report-version="20261202">
   <div class="fin44-head">
-    <div class="fin44-title"><span class="fin44-logo"><i></i><i></i><i></i></span><div><h1>مالی و درآمد</h1><div class="fin44-sub">FINANCE | REVENUE INTELLIGENCE</div></div></div>
-    {% if user.profile.role == 'admin' %}<form method="post" action="/finance/sync/">{% csrf_token %}<button class="fin44-sync">↻ همگام‌سازی CRM</button></form>{% endif %}
+    <div class="fin44-title"><span class="fin44-logo" aria-hidden="true"><i></i><i></i><i></i></span><div><h1>مالی و درآمد</h1><p class="fin48-subtitle">دید روشن به دریافت‌ها، عملکرد شعب و کارهای مالی</p></div></div>
+    <div class="fin48-header-actions"><a class="fin48-button" href="#finance-ledger">مشاهده تراکنش‌ها</a>{% if user.profile.role == 'admin' %}<form method="post" action="/finance/sync/">{% csrf_token %}<button class="fin44-sync">↻ همگام‌سازی CRM</button></form>{% endif %}</div>
   </div>
 
-  <a href="{% url 'skin_care_home' %}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 11px;padding:12px 17px;border:1px solid rgba(50,206,143,.38);border-radius:13px;background:linear-gradient(110deg,rgba(21,85,62,.55),rgba(16,43,45,.62));color:#dcffec;text-decoration:none">
-    <span style="font:900 13px Tahoma">اسکین‌کر <small style="display:block;margin-top:5px;font-size:10px;font-weight:650;color:#add0c0">سهم ۵۰٪ گرین‌لایف · ثبت مستقل واریز · تجمیع خودکار پس از تأیید مالی</small></span>
-    <span style="display:flex;gap:12px;align-items:center"><span style="font:900 17px Arial,Tahoma;color:#9becbe">{{ skin_care_month_rial|million_toman }} <small style="font:10px Tahoma">میلیون تومان در ماه</small></span><b>بازکردن ←</b></span>
-  </a>
-  <form method="get" class="fin44-filter">
-    <div class="fin44-field"><label>تاریخ شمسی</label><input name="date" value="{{ summary.date }}"></div>
-    <div class="fin44-field"><label>شعبه</label><select name="branch" {% if user.profile.role == 'manager' %}disabled{% endif %}><option value="">همه شعب</option>{% if user.profile.role != 'manager' %}<option value="afsariyeh" {% if intel.afsariyeh_only %}selected{% endif %}>افسریه</option>{% endif %}{% for b in intel.branches %}<option value="{{ b.id }}" {% if intel.branch.id == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>{% if user.profile.role == 'manager' %}<input type="hidden" name="branch" value="{{ intel.branch.id }}">{% endif %}</div>
-    <div class="fin44-field"><label>گل کال‌سنتر</label><select name="flower"><option value="">همه گل‌ها</option>{% for f in intel.flowers %}<option value="{{ f.user_id }}" {% if intel.flower_id == f.user_id %}selected{% endif %}>گل {{ f|flower_name }}</option>{% endfor %}</select></div>
-    <div class="fin44-field"><label>منشأ لید</label><select name="source"><option value="">همه منشأها</option>{% for code,label in intel.source_options %}<option value="{{ code }}" {% if intel.source == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-    <div class="fin44-field"><label>خدمت</label><select name="service"><option value="">همه خدمات</option>{% for code,label in intel.service_options %}<option value="{{ code }}" {% if intel.service == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-    <div class="fin44-field"><label>نمای فعال</label><input value="{{ intel.period_label }}" readonly></div>
-    <div class="fin44-periods"><button name="period" value="today" class="{% if intel.period == 'today' %}active{% endif %}">امروز</button><button name="period" value="yesterday" class="{% if intel.period == 'yesterday' %}active{% endif %}">دیروز</button><button name="period" value="week" class="{% if intel.period == 'week' %}active{% endif %}">هفته</button><button name="period" value="month" class="{% if intel.period == 'month' %}active{% endif %}">ماه</button><button name="period" value="year" class="{% if intel.period == 'year' %}active{% endif %}">سال</button><button class="apply" name="period" value="{{ intel.period }}">اعمال فیلترها</button></div>
+  <form method="get" class="fin44-filter" id="finance-report-filters" aria-label="انتخاب بازه و فیلتر مالی">
+    <div class="fin48-filter-main">
+      <div class="fin44-field"><label for="finance-date">تاریخ مبنا · شمسی</label><input id="finance-date" name="date" value="{{ intel.date_value }}" dir="ltr" inputmode="numeric" placeholder="1405/09/11" autocomplete="off"></div>
+      <div class="fin44-field"><label for="finance-period">بازه گزارش</label><select id="finance-period" name="period">
+        <option value="today" {% if intel.period == 'today' %}selected{% endif %}>روز انتخابی</option><option value="yesterday" {% if intel.period == 'yesterday' %}selected{% endif %}>روز قبل</option><option value="week" {% if intel.period == 'week' %}selected{% endif %}>۷ روز منتهی به تاریخ مبنا</option><option value="month_to_date" {% if intel.period == 'month_to_date' %}selected{% endif %}>ابتدای ماه تا تاریخ مبنا</option><option value="month" {% if intel.period == 'month' %}selected{% endif %}>ماه کاملِ تاریخ مبنا</option><option value="previous_month" {% if intel.period == 'previous_month' %}selected{% endif %}>ماه قبلِ تاریخ مبنا</option><option value="year" {% if intel.period == 'year' %}selected{% endif %}>سالِ تاریخ مبنا</option><option value="custom" {% if intel.period == 'custom' %}selected{% endif %}>بازه دلخواه</option>
+      </select></div>
+      <div class="fin44-field"><label for="finance-comparison">مقایسه با</label><select id="finance-comparison" name="compare">
+        <option value="none" {% if intel.comparison.mode == 'none' %}selected{% endif %}>بدون مقایسه</option><option value="same_month_days" {% if intel.comparison.mode == 'same_month_days' %}selected{% endif %}>روزهای مشابه ماه قبل</option><option value="previous_month" {% if intel.comparison.mode == 'previous_month' %}selected{% endif %}>ماه کامل قبل</option><option value="previous_period" {% if intel.comparison.mode == 'previous_period' %}selected{% endif %}>بازه هم‌طول قبلی</option><option value="custom" {% if intel.comparison.mode == 'custom' %}selected{% endif %}>بازه مستقل دلخواه</option>
+      </select></div>
+      <div class="fin44-field"><label for="finance-branch">شعبه</label><select id="finance-branch" name="branch" {% if user.profile.role == 'manager' %}disabled{% endif %}><option value="">همه شعب</option>{% if user.profile.role != 'manager' %}<option value="afsariyeh" {% if intel.afsariyeh_only %}selected{% endif %}>کال‌سنتر · افسریه</option>{% endif %}{% for b in intel.branches %}<option value="{{ b.id }}" {% if intel.branch.id == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>{% if user.profile.role == 'manager' %}<input type="hidden" name="branch" value="{{ intel.branch.id }}">{% endif %}</div>
+    </div>
+    <div class="fin48-date-panels">
+      <fieldset class="fin48-date-panel" id="finance-custom-range" {% if intel.period != 'custom' %}hidden{% endif %}><legend>بازه گزارش · A</legend><div class="fin44-field"><label for="finance-start">از تاریخ شمسی</label><input id="finance-start" name="start_date" value="{{ intel.query_values.start_date }}" dir="ltr" inputmode="numeric" placeholder="1405/09/01" autocomplete="off"></div><div class="fin44-field"><label for="finance-end">تا تاریخ شمسی · شامل این روز</label><input id="finance-end" name="end_date" value="{{ intel.query_values.end_date }}" dir="ltr" inputmode="numeric" placeholder="1405/09/11" autocomplete="off"></div></fieldset>
+      <fieldset class="fin48-date-panel" id="finance-comparison-range" {% if intel.comparison.mode != 'custom' %}hidden{% endif %}><legend>بازه مقایسه · B</legend><div class="fin44-field"><label for="finance-compare-start">از تاریخ شمسی</label><input id="finance-compare-start" name="compare_start" value="{{ intel.query_values.compare_start }}" dir="ltr" inputmode="numeric" placeholder="1405/08/01" autocomplete="off"></div><div class="fin44-field"><label for="finance-compare-end">تا تاریخ شمسی · شامل این روز</label><input id="finance-compare-end" name="compare_end" value="{{ intel.query_values.compare_end }}" dir="ltr" inputmode="numeric" placeholder="1405/08/11" autocomplete="off"></div></fieldset>
+    </div>
+    <details class="fin48-dimensions" {% if intel.flower_id or intel.source or intel.service or request.GET.payment_method %}open{% endif %}><summary>فیلترهای بیشتر <span>گل کال‌سنتر، منشأ، خدمت و روش پرداخت</span></summary><div class="fin48-filter-main">
+      <div class="fin44-field"><label for="finance-flower">گل کال‌سنتر</label><select id="finance-flower" name="flower"><option value="">همه گل‌ها</option>{% for f in intel.flowers %}<option value="{{ f.user_id }}" {% if intel.flower_id == f.user_id %}selected{% endif %}>گل {{ f|flower_name }}</option>{% endfor %}</select></div>
+      <div class="fin44-field"><label for="finance-source">منشأ لید</label><select id="finance-source" name="source"><option value="">همه منشأها</option>{% for code,label in intel.source_options %}<option value="{{ code }}" {% if intel.source == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="fin44-field"><label for="finance-service">خدمت</label><select id="finance-service" name="service"><option value="">همه خدمات</option>{% for code,label in intel.service_options %}<option value="{{ code }}" {% if intel.service == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="fin44-field"><label for="finance-payment">روش پرداخت</label><input id="finance-payment" name="payment_method" value="{{ request.GET.payment_method }}" placeholder="همه روش‌ها · مثال: POS-S" maxlength="60" dir="auto"></div>
+    </div></details>
+    <div class="fin44-periods"><button name="period" value="today" class="{% if intel.period == 'today' %}active{% endif %}">روز انتخابی</button><button name="period" value="month_to_date" class="{% if intel.period == 'month_to_date' %}active{% endif %}">ماه تا تاریخ مبنا</button><button name="period" value="previous_month" class="{% if intel.period == 'previous_month' %}active{% endif %}">ماه قبل</button><button class="apply" type="submit">اعمال و مقایسه</button><a class="fin48-reset" href="?period=month_to_date">پاک‌کردن فیلترها</a></div>
   </form>
 
-  <section class="fin44-kpis stats fin-kpis">
-    <article class="fin44-kpi green"><div class="fin44-kpi-top"><span class="fin44-kpi-icon">💰</span><span class="fin44-kpi-name">درآمد کل</span></div><b>{{ intel.total|million_toman }}</b><small>میلیون تومان</small><span class="fin44-chip">{{ intel.period_label }}</span></article>
-    <article class="fin44-kpi blue"><div class="fin44-kpi-top"><span class="fin44-kpi-icon">🛒</span><span class="fin44-kpi-name">تعداد فروش</span></div><b>{{ intel.count|en_number }}</b><small>فاکتور تأییدشده</small><span class="fin44-chip">فروش واقعی</span></article>
-    <article class="fin44-kpi purple"><div class="fin44-kpi-top"><span class="fin44-kpi-icon">▰</span><span class="fin44-kpi-name">میانگین فاکتور</span></div><b>{{ intel.avg_invoice|million_toman }}</b><small>میلیون تومان</small><span class="fin44-chip">ارزش هر فروش</span></article>
-    <article class="fin44-kpi cyan"><div class="fin44-kpi-top"><span class="fin44-kpi-icon">👥</span><span class="fin44-kpi-name">تعداد لید</span></div><b>{{ intel.lead_count|en_number }}</b><small>لید جدید در بازه</small><span class="fin44-chip">{{ intel.appointment_count|en_number }} نوبت</span></article>
-    <article class="fin44-kpi orange"><div class="fin44-kpi-top"><span class="fin44-kpi-icon">▼</span><span class="fin44-kpi-name">نرخ تبدیل</span></div><b>{% if intel.lead_count >= 3 and intel.conversion <= 100 %}{{ intel.conversion }}%{% else %}—{% endif %}</b><small>{% if intel.lead_count >= 3 and intel.conversion <= 100 %}فروش منتسب ÷ لید{% else %}داده کافی برای نرخ معتبر نیست{% endif %}</small><span class="fin44-chip">{{ intel.lead_count|en_number }} لید</span></article>
-    <article class="fin44-kpi pink"><div class="fin44-kpi-top"><span class="fin44-kpi-icon">◎</span><span class="fin44-kpi-name">درآمد به ازای لید</span></div><b>{% if intel.lead_count >= 3 %}{{ intel.revenue_per_lead|million_toman }}{% else %}—{% endif %}</b><small>{% if intel.lead_count >= 3 %}میلیون تومان{% else %}داده کافی نیست{% endif %}</small><span class="fin44-chip">بهره‌وری لید</span></article>
+  {% if intel.report_errors %}<div class="fin48-errors" role="alert"><strong>گزارش نیاز به اصلاح فیلتر دارد</strong><ul>{% for error in intel.report_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if intel.scope_valid %}
+  <div class="fin48-scope" aria-label="محدوده گزارش"><div><span class="fin48-status-dot" aria-hidden="true"></span><strong>{{ intel.range_label }}</strong><span>{{ intel.day_count }} روز · {% if intel.afsariyeh_only %}کال‌سنتر · افسریه{% elif intel.branch %}{{ intel.branch.name }}{% else %}همه شعب{% endif %}</span></div><span>تمام مبالغ: میلیون تومان{% if intel.latest_record_at %} <span class="fin48-last-record">· آخرین تراکنش این بازه: {{ intel.latest_record_at|jdatetime_en }}</span>{% endif %}</span></div>
+
+  {% if intel.has_future_days %}<div class="fin48-comparison-note fin48-future-note">بخشی از این بازه هنوز نگذشته است؛ روزهای آینده در نمودار خالی می‌مانند. <button type="submit" form="finance-report-filters" name="period" value="month_to_date">نمایش ماه تا تاریخ مبنا</button></div>{% endif %}
+
+  <section class="fin44-kpis stats fin-kpis" aria-label="خلاصه مالی بازه انتخابی">
+    <a href="{{ intel.approved_url }}" class="fin44-kpi green"><div class="fin44-kpi-top"><span class="fin44-kpi-name">دریافتی تأییدشده</span><span class="fin44-kpi-icon" aria-hidden="true">✓</span></div><b>{{ intel.total|million_toman }}</b><small>میلیون تومان · {{ intel.count|en_number }} ثبت تأییدشده</small><span class="fin44-chip">مشاهده دریافت‌ها ←</span></a>
+    <a href="{{ intel.pending_url }}" class="fin44-kpi orange"><div class="fin44-kpi-top"><span class="fin44-kpi-name">در انتظار تأیید</span><span class="fin44-kpi-icon" aria-hidden="true">◷</span></div><b>{{ intel.pending_total|million_toman }}</b><small>میلیون تومان · {{ intel.pending_count|en_number }} ثبت</small><span class="fin44-chip">بازکردن موارد بررسی ←</span></a>
+    <a href="{{ intel.approved_url }}" class="fin44-kpi blue"><div class="fin44-kpi-top"><span class="fin44-kpi-name">تعداد دریافت تأییدشده</span><span class="fin44-kpi-icon" aria-hidden="true">▤</span></div><b>{{ intel.count|en_number }}</b><small>ثبت مالی در بازه انتخابی</small><span class="fin44-chip">مشاهده جزئیات ←</span></a>
+    <a href="{{ intel.approved_url }}" class="fin44-kpi purple"><div class="fin44-kpi-top"><span class="fin44-kpi-name">میانگین هر دریافت</span><span class="fin44-kpi-icon" aria-hidden="true">≈</span></div><b>{% if intel.count %}{{ intel.avg_invoice|million_toman }}{% else %}—{% endif %}</b><small>میلیون تومان · ثبت‌های تأییدشده</small><span class="fin44-chip">مبنای محاسبه ←</span></a>
   </section>
 
+  <section class="fin48-attention fin44-panel" aria-label="کارهای مالی نیازمند بررسی"><div class="fin48-attention-title"><h2>نیاز به بررسی</h2><p>بر اساس بازه و فیلترهای همین گزارش</p></div><div class="fin48-attention-items"><a class="fin48-action-item {% if intel.pending_count %}has-items{% endif %}" href="{{ intel.pending_url }}"><span>در انتظار تأیید</span><b>{{ intel.pending_count|en_number }}</b><span aria-hidden="true">←</span></a><a class="fin48-action-item {% if intel.correction_count %}has-items{% endif %}" href="{{ intel.correction_url }}"><span>نیازمند اصلاح</span><b>{{ intel.correction_count|en_number }}</b><span aria-hidden="true">←</span></a></div></section>
+
+  {% if intel.comparison.enabled and intel.comparison.valid %}
+  <section class="fin44-panel fin48-comparison" aria-labelledby="finance-comparison-heading">
+    <div class="fin44-card-head"><div><h2 id="finance-comparison-heading">مقایسه عملکرد مالی</h2><p class="fin48-hint">دریافت‌های تأییدشده با فیلترهای یکسان · {{ intel.comparison.label }}</p></div><span class="fin44-pill">میلیون تومان</span></div>
+    <div class="fin48-comparison-summary"><div><span class="fin48-period-mark">A</span><span>بازه گزارش <small>{{ intel.start_date }} تا {{ intel.end_date }} · {{ intel.day_count }} روز</small></span><b class="fin44-money">{{ intel.total|million_toman }}</b><small>{{ intel.count|en_number }} ثبت تأییدشده</small></div><div><span class="fin48-period-mark secondary">B</span><span>بازه مقایسه <small>{{ intel.comparison.start_date }} تا {{ intel.comparison.end_date }} · {{ intel.comparison.day_count }} روز</small></span><b class="fin44-money">{{ intel.comparison.total|million_toman }}</b><small>{{ intel.comparison.count|en_number }} ثبت تأییدشده</small></div><div class="fin48-change {% if intel.comparison.delta > 0 %}positive{% elif intel.comparison.delta < 0 %}negative{% endif %}"><span>تغییر مبلغ</span><b class="fin44-money">{% if intel.comparison.delta > 0 %}+{% endif %}{{ intel.comparison.delta|million_toman }}</b><small>{% if intel.comparison.baseline_zero %}مبنای دوره مقایسه صفر است{% else %}<bdi dir="ltr">{% if intel.comparison.percent_change > 0 %}+{% endif %}{{ intel.comparison.percent_change|floatformat:1 }}٪</bdi> نسبت به دوره مقایسه{% endif %}</small></div></div>
+    {% if intel.day_count != intel.comparison.day_count %}<p class="fin48-comparison-note">طول دو بازه متفاوت است؛ مبلغ کل هر بازه نمایش داده می‌شود و برحسب تعداد روز تعدیل نشده است.</p>{% endif %}
+    <div class="fin48-comparison-tables">
+      <div><h3>مقایسه شعب</h3><div class="fin48-compare-scroll"><table class="fin48-compare-table"><thead><tr><th scope="col">شعبه</th><th scope="col">بازه A</th><th scope="col">بازه B</th><th scope="col">تغییر</th></tr></thead><tbody>{% for row in intel.comparison.branch_rows %}<tr><th scope="row"><a href="{{ row.url }}"><i style="--row-color:{{ row.color }}" aria-hidden="true"></i>{{ row.label }}</a></th><td class="fin44-money">{{ row.current_total|million_toman }}</td><td class="fin44-money">{{ row.previous_total|million_toman }}</td><td class="fin48-change {% if row.delta > 0 %}positive{% elif row.delta < 0 %}negative{% endif %}"><span dir="ltr">{% if row.delta > 0 %}+{% endif %}{{ row.delta|million_toman }}</span><small>{% if row.baseline_zero %}مبنای صفر{% else %}<bdi dir="ltr">{% if row.percent_change > 0 %}+{% endif %}{{ row.percent_change|floatformat:1 }}٪</bdi>{% endif %}</small></td></tr>{% empty %}<tr><td colspan="4">در دو بازه دریافت تأییدشده‌ای ثبت نشده است.</td></tr>{% endfor %}</tbody></table></div></div>
+      <div><h3>مقایسه روش‌های پرداخت</h3><div class="fin48-compare-scroll"><table class="fin48-compare-table"><thead><tr><th scope="col">روش پرداخت</th><th scope="col">بازه A</th><th scope="col">بازه B</th><th scope="col">تغییر</th></tr></thead><tbody>{% for row in intel.comparison.payment_rows %}<tr><th scope="row"><a href="{{ row.url }}"><i style="--row-color:{{ row.color }}" aria-hidden="true"></i>{{ row.label }}</a></th><td class="fin44-money">{{ row.current_total|million_toman }}</td><td class="fin44-money">{{ row.previous_total|million_toman }}</td><td class="fin48-change {% if row.delta > 0 %}positive{% elif row.delta < 0 %}negative{% endif %}"><span dir="ltr">{% if row.delta > 0 %}+{% endif %}{{ row.delta|million_toman }}</span><small>{% if row.baseline_zero %}مبنای صفر{% else %}<bdi dir="ltr">{% if row.percent_change > 0 %}+{% endif %}{{ row.percent_change|floatformat:1 }}٪</bdi>{% endif %}</small></td></tr>{% empty %}<tr><td colspan="4">در دو بازه دریافت تأییدشده‌ای ثبت نشده است.</td></tr>{% endfor %}</tbody></table></div></div>
+    </div>
+  </section>
+  {% endif %}
+
   <div class="fin44-command">
-    <section class="fin44-panel fin44-ai"><div class="fin44-ai-title">✦ <b>AI</b> تحلیل هوشمند مالی</div><div class="fin44-ai-summary">{% if ai_insight %}{{ ai_insight }}{% else %}در بازه {{ intel.period_label }}، درآمد ثبت‌شده {{ intel.total|million_toman }} میلیون تومان از {{ intel.count|en_number }} فروش است. تحلیل هوشمند تغییرات شعب، منشأ لید، خدمات و مغایرت‌های مالی را بررسی می‌کند.{% endif %}</div><div class="fin44-alerts">{% if intel.lead_count < 3 %}<div class="fin44-alert info">تعداد لید این بازه فقط {{ intel.lead_count|en_number }} است؛ نرخ تبدیل و درآمد به ازای لید برای جلوگیری از برداشت اشتباه نمایش داده نمی‌شود.</div>{% endif %}{% for a in intel.alerts %}<div class="fin44-alert {{ a.level }}">{{ a.text }}</div>{% empty %}<div class="fin44-alert ok">در حال حاضر هشدار بحرانی جدیدی برای فیلتر انتخاب‌شده ثبت نشده است.</div>{% endfor %}{% if summary.expense_total %}<div class="fin44-alert info">هزینه ثبت‌شده روز انتخابی: {{ summary.expense_total|million_toman }} میلیون تومان؛ خالص: {{ summary.net_total|million_toman }} میلیون تومان.</div>{% endif %}</div><span class="fin44-ai-mode">{% if ai_live %}AI ANALYSIS · داده تجمیعی{% else %}SMART ANALYTICS · تحلیل داخلی{% endif %}</span></section>
-    {% if intel.external_revenue.available %}<section class="fin44-panel fin44-real"><div class="fin44-real-head"><div class="fin44-real-title"><span class="fin44-real-badge">فروش ثبت‌شده App</span><h2>{{ intel.external_revenue.period_label }}</h2></div><div class="fin44-real-total"><b>{{ intel.external_revenue.grand_total_display }}</b><small>میلیون تومان · {{ intel.external_revenue.record_count }} رکورد</small></div></div><div class="fin44-real-bars">{% for r in intel.external_revenue.branches %}<div class="fin44-real-row" style="--rc:{% if r.name == 'نیاوران' %}#8b5cf6{% elif r.name == 'پونک' %}#3b82f6{% elif r.name == 'اصفهان' %}#20dc91{% elif r.name == 'ارومیه' %}#f59e0b{% elif r.name == 'افسریه' %}#ec4899{% else %}#22d3ee{% endif %}"><div class="fin44-real-row-top"><strong>{{ r.name }}</strong><b>{{ r.total_display }}</b></div><div class="fin44-real-track"><i style="width:{{ r.relative }}%"></i></div><div class="fin44-real-meta"><span>{{ r.pct }}٪ سهم</span><span>{{ intel.external_revenue.start_label }}–{{ intel.external_revenue.end_label }}</span></div></div>{% endfor %}</div></section>{% else %}<section class="fin44-panel fin44-real"><div class="fin44-real-head"><div class="fin44-real-title"><span class="fin44-real-badge">فروش ثبت‌شده App</span><h2>هنوز فروش تأییدشده‌ای در App ثبت نشده</h2></div></div></section>{% endif %}
+    <section class="fin44-panel fin44-ai"><div class="fin44-ai-title"><span aria-hidden="true">✦</span> خلاصه مدیریتی</div><div class="fin44-ai-summary">{{ intel.narrative }}</div><div class="fin44-alerts">{% for a in intel.alerts|slice:':3' %}<div class="fin44-alert {{ a.level }}">{{ a.text }}</div>{% endfor %}</div><span class="fin44-ai-mode">تحلیل بر پایه ثبت‌های همین بازه</span></section>
+    {% if intel.external_revenue.available %}<section class="fin44-panel fin44-real"><div class="fin44-real-head"><div class="fin44-real-title"><span class="fin44-real-badge">ثبت مالی استاف</span><h2>دریافت‌های تأییدشده در اپ</h2></div><a class="fin44-real-total" href="{{ intel.manual_url }}"><b>{{ intel.external_revenue.grand_total_display }}</b><small>میلیون تومان · {{ intel.external_revenue.record_count }} رکورد ←</small></a></div><div class="fin44-real-bars">{% for r in intel.external_revenue.branches %}<a href="{{ r.url }}" class="fin44-real-row" style="--rc:{% if r.name == 'نیاوران' %}#8b5cf6{% elif r.name == 'پونک' %}#3b82f6{% elif r.name == 'اصفهان' %}#20dc91{% elif r.name == 'ارومیه' %}#f59e0b{% elif r.name == 'افسریه' %}#ec4899{% else %}#22d3ee{% endif %}"><div class="fin44-real-row-top"><strong>{{ r.name }}</strong><b>{{ r.total_display }}</b></div><div class="fin44-real-track"><i style="width:{{ r.relative }}%"></i></div><div class="fin44-real-meta"><span>{{ r.pct }}٪ سهم</span></div></a>{% endfor %}</div><p class="fin48-hint">{{ intel.range_label }} · بخشی از جمع دریافتی تأییدشده</p></section>{% else %}<section class="fin44-panel fin44-real"><div class="fin44-real-head"><div class="fin44-real-title"><span class="fin44-real-badge">ثبت مالی استاف</span><h2>در این بازه دریافت تأییدشده‌ای در اپ ثبت نشده است.</h2></div></div><p class="fin48-hint">{{ intel.range_label }}</p></section>{% endif %}
   </div>
 
   <section class="fin44-panel fin44-chart-card">
-    <div class="fin44-chart-head"><div class="fin44-chart-title"><h2>منحنی درآمد روزانه شعب · غیرتجمعی</h2><small>مبلغ فروش هر روز، مستقل از روزهای قبل · فقط دریافت‌های تأییدشده App · نیاوران بنفش · پونک آبی · اصفهان سبز · ارومیه نارنجی · افسریه صورتی · بیعانه‌های تأییدشده</small></div>{% if intel.external_revenue.available %}<div class="fin44-branch-legend" id="fin44BranchLegend"></div>{% endif %}</div>
-    {% if intel.external_revenue.available %}<div class="fin44-chart-wrap"><svg id="fin44BranchChart" viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" aria-label="منحنی فروش روزانه شعب، بدون جمع تجمعی"></svg></div>{{ intel.external_revenue.chart_data|json_script:"fin44-branch-chart-data" }}{% else %}<div class="fin44-chart-empty"><b>هنوز فروش تأییدشده‌ای در ثبت مالی App برای این ماه وجود ندارد.</b><span>با ثبت و تأیید فروش جدید، منحنی شعب به‌صورت خودکار تا روز جاری ادامه پیدا می‌کند.</span></div>{% endif %}
+    <div class="fin44-chart-head"><div class="fin44-chart-title"><h2>منحنی دریافت روزانه شعب · غیرتجمعی</h2><small>دریافت هر روز در بازه انتخابی · میلیون تومان · فقط ثبت‌های تأییدشده اپ · با لمس نام هر شعبه، نمایش آن را تغییر دهید.</small></div>{% if intel.external_revenue.available %}<div class="fin44-branch-legend" id="fin44BranchLegend"></div>{% endif %}</div>
+    {% if intel.external_revenue.available %}<div class="fin44-chart-wrap"><svg id="fin44BranchChart" viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" aria-label="منحنی فروش روزانه شعب، بدون جمع تجمعی"></svg></div>{{ intel.external_revenue.chart_data|json_script:"fin44-branch-chart-data" }}{% else %}<div class="fin44-chart-empty"><b>در این بازه، دریافت تأییدشده‌ای در ثبت مالی اپ وجود ندارد.</b><span>بازه یا فیلترها را تغییر دهید؛ نبود رکورد در این گزارش به معنای تأیید کامل‌بودن اطلاعات شعبه نیست.</span></div>{% endif %}
   </section>
 
   <div class="fin44-grid3">
     <section class="fin44-panel fin44-card fin44-branch-card">
-      <div class="fin44-card-head"><h2>درآمد بر اساس شعبه</h2><span class="fin44-pill">میلیون تومان</span></div>
+      <div class="fin44-card-head"><h2>دریافت تأییدشده شعب</h2><span class="fin44-pill">میلیون تومان</span></div>
       <div class="fin44-revenue-chart" role="group" aria-label="نمودار چهار واحد ثابت درآمد تأییدشده">
         {% for r in intel.branch_chart_rows %}
-        <div class="fin44-revenue-col{% if not r.total %} is-zero{% endif %}" aria-label="{{ r.label }}{% if r.total %}: {{ r.total|million_toman }} میلیون تومان{% else %}: بدون درآمد تأییدشده{% endif %}">
+        <a href="{{ r.url }}" class="fin44-revenue-col{% if not r.total %} is-zero{% endif %}" aria-label="{{ r.label }}{% if r.total %}: {{ r.total|million_toman }} میلیون تومان{% else %}: بدون درآمد تأییدشده{% endif %}">
           <div class="fin44-revenue-barzone">
             {% if r.total %}<div class="fin44-revenue-bar" style="height:{{ r.height }}%;--col:{{ r.color }}"><span class="fin44-revenue-percent">{{ r.pct }}٪</span></div>{% endif %}
           </div>
           <strong class="fin44-revenue-amount">{% if r.total %}{{ r.total|million_toman }}{% else %}—{% endif %}</strong>
           <span class="fin44-revenue-label">{{ r.label }}</span>
-        </div>
+        </a>
         {% endfor %}
       </div>
       {% if intel.branch_chart_other_total %}
@@ -220,17 +249,17 @@ body.gl-page-finance_dashboard .msg.warning{
       {% if intel.payment_method_rows %}
       <div class="fin44-payment-list">
         {% for p in intel.payment_method_rows %}
-        <div class="fin44-payment-row{% if p.is_zero %} fin44-payment-zero{% endif %}" title="{{ p.label }} · {{ p.count }} دریافت · {{ p.pct }} درصد">
+        <a href="{{ p.url }}" class="fin44-payment-row{% if p.is_zero %} fin44-payment-zero{% endif %}" title="{{ p.label }} · {{ p.count }} دریافت · {{ p.pct }} درصد">
           <div class="fin44-payment-info"><span>{% if p.code == 'CC G' %}CC G · حساب شرکت{% else %}{{ p.label }}{% endif %}</span><strong>{{ p.total|million_toman }} <small>· {{ p.pct }}٪</small></strong></div>
           <div class="fin44-payment-track"><i style="width:{{ p.relative }}%;--payment-color:{{ p.color }}"></i></div>
-        </div>
+        </a>
         {% endfor %}
       </div>
-      <div class="fin44-payment-note">فقط وصول‌های تأییدشده · بر اساس همان فیلترهای صفحه</div>
+      <div class="fin44-payment-note">فقط دریافت‌های تأییدشده · با لمس هر روش، جزئیات آن باز می‌شود.</div>
       {% else %}<div class="fin44-empty"><i>▤</i><span>دریافت تأییدشده‌ای برای نمایش روش پرداخت وجود ندارد.</span></div>{% endif %}
     </section>
-    <section class="fin44-panel fin44-card"><div class="fin44-card-head"><h2>درآمد بر اساس خدمت</h2><span class="fin44-pill">میلیون تومان</span></div><div class="fin44-services">{% for s in intel.service_rows|slice:':7' %}<div class="fin44-service"><span>{{ s.label }}</span><div class="fin44-track"><i style="width:{{ s.pct }}%;--service-color:{{ s.color }}"></i></div><strong>{{ s.total|million_toman }} · {{ s.pct }}%</strong></div>{% endfor %}</div>{% if intel.uncategorized_count %}<div class="fin44-service-note">⚠ {{ intel.uncategorized_count }} فروش هنوز «علت فروش» مشخص ندارد؛ برای گزارش دقیق‌تر باید دسته‌بندی شود.</div>{% endif %}</section>
-    <section class="fin44-panel fin44-card"><div class="fin44-card-head"><h2>درآمد بر اساس منشأ لید</h2><span class="fin44-pill">میلیون تومان</span></div>{% if intel.source_rows %}<div class="fin44-donut-wrap"><div class="fin44-donut" style="--gradient:{{ intel.source_gradient }}"><div class="fin44-donut-center"><b>{{ intel.total|million_toman }}</b><span>میلیون تومان</span></div></div><div class="fin44-legend">{% for r in intel.source_rows|slice:':6' %}<div class="fin44-legend-row"><i style="background:{{ r.color }};color:{{ r.color }}"></i><span>{{ r.label }}</span><b>{{ r.total|million_toman }} · {{ r.pct }}%</b></div>{% endfor %}</div></div>{% else %}<div class="fin44-empty"><i>◎</i><span>منشأ لید برای فروش‌های این بازه ثبت نشده است.</span></div>{% endif %}</section>
+    <section class="fin44-panel fin44-card"><div class="fin44-card-head"><h2>دریافت بر اساس خدمت</h2><span class="fin44-pill">میلیون تومان</span></div><div class="fin44-services">{% for s in intel.service_rows|slice:':7' %}<a href="{{ s.url }}" class="fin44-service"><span>{{ s.label }}</span><div class="fin44-track"><i style="width:{{ s.pct }}%;--service-color:{{ s.color }}"></i></div><strong>{{ s.total|million_toman }} · {{ s.pct }}%</strong></a>{% endfor %}</div>{% if intel.uncategorized_count %}<div class="fin44-service-note">⚠ {{ intel.uncategorized_count }} فروش هنوز «علت فروش» مشخص ندارد؛ برای گزارش دقیق‌تر باید دسته‌بندی شود.</div>{% endif %}</section>
+    <section class="fin44-panel fin44-card"><div class="fin44-card-head"><h2>دریافت بر اساس منشأ لید</h2><span class="fin44-pill">میلیون تومان</span></div>{% if intel.source_rows %}<div class="fin44-donut-wrap"><div class="fin44-donut" style="--gradient:{{ intel.source_gradient }}"><div class="fin44-donut-center"><b>{{ intel.total|million_toman }}</b><span>میلیون تومان</span></div></div><div class="fin44-legend">{% for r in intel.source_rows|slice:':6' %}<div class="fin44-legend-row"><i style="background:{{ r.color }};color:{{ r.color }}"></i><span>{{ r.label }}</span><b>{{ r.total|million_toman }} · {{ r.pct }}%</b></div>{% endfor %}</div></div>{% else %}<div class="fin44-empty"><i>◎</i><span>منشأ لید برای فروش‌های این بازه ثبت نشده است.</span></div>{% endif %}</section>
   </div>
 
   <div class="fin44-mid">
@@ -243,11 +272,13 @@ body.gl-page-finance_dashboard .msg.warning{
       </tbody></table></div>
       {% if intel.matrix_unassigned_total %}<div class="fin44-matrix-note">فروش‌های بدون مالک معتبر در ردیف جدا نمایش داده شده‌اند؛ هیچ مبلغی به‌صورت حدسی به گل‌ها نسبت داده نشده است.</div>{% endif %}
     </section>
-    <section class="fin44-panel fin44-card"><div class="fin44-card-head"><h2>قیف فروش</h2><span class="fin44-pill">{{ intel.period_label }}</span></div><div class="fin44-funnel"><div class="fin44-funnel-row"><span>لید</span><b>{{ intel.lead_count|en_number }}</b></div><div class="fin44-funnel-row"><span>نوبت</span><b>{{ intel.appointment_count|en_number }}</b></div><div class="fin44-funnel-row"><span>مراجعه</span><b>{{ intel.visit_count|en_number }}</b></div><div class="fin44-funnel-row"><span>فروش ثبت‌شده</span><b>{{ intel.registered_count|en_number }}</b></div><div class="fin44-funnel-row"><span>در انتظار تأیید</span><b>{{ intel.pending_count|en_number }}</b></div><div class="fin44-funnel-row"><span>وصول تأییدشده</span><b>{{ intel.total|million_toman }}</b></div></div><div class="fin44-funnel-foot"><span>نرخ تبدیل به فروش ثبت‌شده: <strong>{% if intel.lead_count >= 3 and intel.conversion <= 100 %}{{ intel.conversion }}٪{% else %}داده ناکافی{% endif %}</strong></span><span>ثبت‌شده: <strong>{{ intel.registered_total|million_toman }}</strong> · در انتظار تأیید: <strong>{{ intel.pending_total|million_toman }}</strong> · وصول قطعی: <strong>{{ intel.total|million_toman }}</strong> میلیون تومان</span></div></section>
-    <section class="fin44-panel fin44-card"><div class="fin44-card-head"><h2>تحلیل تصمیم‌ساز</h2><span class="fin44-pill">AI</span></div><div class="fin44-alerts">{% for a in intel.alerts|slice:':5' %}<div class="fin44-alert {{ a.level }}">{{ a.text }}</div>{% empty %}<div class="fin44-alert ok">ساختار داده این بازه بدون هشدار بحرانی است.</div><div class="fin44-alert info">برای تحلیل دقیق‌تر، منشأ لید و خدمت هر فروش کامل ثبت شود.</div>{% endfor %}</div></section>
+    <section class="fin44-panel fin44-card"><div class="fin44-card-head"><h2>فعالیت و ثبت‌های مالی</h2><span class="fin44-pill">{{ intel.period_label }}</span></div>{% if intel.funnel_available %}<div class="fin44-funnel"><div class="fin44-funnel-row"><span>لید</span><b>{{ intel.lead_count|en_number }}</b></div><div class="fin44-funnel-row"><span>نوبت</span><b>{{ intel.appointment_count|en_number }}</b></div><div class="fin44-funnel-row"><span>مراجعه</span><b>{{ intel.visit_count|en_number }}</b></div><div class="fin44-funnel-row"><span>ثبت مالی فعال</span><b>{{ intel.registered_count|en_number }}</b></div><div class="fin44-funnel-row"><span>در انتظار تأیید</span><b>{{ intel.pending_count|en_number }}</b></div><div class="fin44-funnel-row"><span>وصول تأییدشده</span><b>{{ intel.total|million_toman }}</b></div></div><div class="fin44-funnel-foot"><span>تعداد ثبت دریافت با تعداد مشتری یا قرارداد یکسان نیست.</span><span>ثبت‌های فعال: <strong>{{ intel.registered_total|million_toman }}</strong> · در انتظار تأیید: <strong>{{ intel.pending_total|million_toman }}</strong> · دریافت تأییدشده: <strong>{{ intel.total|million_toman }}</strong> میلیون تومان</span></div>{% else %}<p class="fin48-hint">برای فیلتر خدمت، روش پرداخت یا کانال کال‌سنتر، تعداد لید و مراجعه مبنای قابل مقایسه‌ای ندارد. جمع دریافت‌ها در پلاک‌های بالای صفحه نمایش داده شده است.</p>{% endif %}</section>
+    <section class="fin44-panel fin44-card"><div class="fin44-card-head"><h2>کیفیت ثبت‌های مالی</h2><span class="fin44-pill">همین بازه</span></div><div class="fin44-alerts">{% for a in intel.alerts|slice:':5' %}<div class="fin44-alert {{ a.level }}">{{ a.text }}</div>{% empty %}<div class="fin44-alert ok">برای این بازه هشدار محاسباتی نمایش داده نشده است.</div><div class="fin44-alert info">برای تحلیل دقیق‌تر، منشأ لید و خدمت هر فروش کامل ثبت شود.</div>{% endfor %}</div></section>
   </div>
 
-  <section class="fin44-panel fin44-ledger"><div class="fin44-ledger-head"><h2>آخرین تراکنش‌ها</h2><span class="fin44-note">کنترل سند، تحلیل و تأیید مالی</span></div><div class="fin44-table-wrap"><table class="fin44-table fin-table"><thead><tr><th>تاریخ</th><th>نام</th><th>شعبه</th><th>گل</th><th>منشأ لید</th><th>خدمت</th><th>مبلغ (میلیون تومان)</th><th>روش پرداخت</th><th>سند</th><th>تحلیل</th><th>وضعیت / اقدام</th></tr></thead><tbody>{% for x in intel.entries %}<tr><td>{{ x.occurred_at|jdate }}</td><td><strong>{{ x.person_name|default:'—' }}</strong></td><td>{{ x.branch|default:'—' }}</td><td>{% if x.call_center_owner %}✦ گل {{ x.call_center_owner|flower_name }}{% elif x.appointment.lead.first_appointment_by %}✦ گل {{ x.appointment.lead.first_appointment_by|flower_name }}{% else %}بدون گل{% endif %}</td><td>{% if x.appointment.lead %}{{ x.appointment.lead.get_source_display }}{% else %}مراجعه مستقیم{% endif %}</td><td>{{ x.get_sale_reason_display|default:x.service|default:'—' }}</td><td><span class="fin44-money">{{ x.amount|million_toman }}</span></td><td>{{ x.payment_method|default:'—' }}{% if x.payment_method == 'Cash' %}<small style="display:block;margin-top:4px;color:#90a8b9">{{ x.get_cash_currency_display|default:'—' }}{% if x.cash_amount %} · {{ x.cash_amount|floatformat:2 }}{% endif %}{% if x.cash_exchange_rate %} · نرخ {{ x.cash_exchange_rate|floatformat:0 }}{% endif %}</small>{% endif %}</td><td>{% if x.receipt_image %}<a class="fin44-receipt" href="{{ x.receipt_image.url }}" target="_blank" rel="noopener">◈ مشاهده سند</a>{% else %}—{% endif %}</td><td><span class="fin44-badge {{ x.analysis_status }}">{{ x.get_analysis_status_display }}</span>{% if x.receipt_analysis.detected_amount %}<small style="display:block;margin-top:4px;color:#7f96a8">خوانده‌شده: {{ x.receipt_analysis.detected_amount|en_number }}</small>{% endif %}{% if x.receipt_analysis.manual_amount_match == False %}<span class="fin44-warn">⚠ اختلاف با مبلغ دستی</span>{% elif x.receipt_analysis.manual_amount_match == True %}<span class="fin44-ok">✓ مطابق مبلغ دستی</span>{% endif %}{% if x.analysis_status == 'failed' or x.analysis_status == 'skipped' %}<form method="post" action="{% url 'finance_entry_analyze' x.pk %}" style="margin-top:4px">{% csrf_token %}<button class="fin44-btn fin-btn analyze">تحلیل دوباره</button></form>{% endif %}</td><td><span class="fin44-badge {{ x.review_status }}">{{ x.get_review_status_display }}</span>{% if x.review_status == 'pending' or x.review_status == 'needs_correction' %}<div class="fin44-actions fin-actions"><form method="post" action="{% url 'finance_entry_review' x.pk 'approve' %}">{% csrf_token %}<button class="fin44-btn fin-btn approve">✓ تأیید</button></form><form method="post" action="{% url 'finance_entry_review' x.pk 'correction' %}">{% csrf_token %}<button class="fin44-btn fin-btn correction">✎ اصلاح</button></form><form method="post" action="{% url 'finance_entry_review' x.pk 'cancel' %}">{% csrf_token %}<button class="fin44-btn fin-btn cancel">× ابطال</button></form></div>{% endif %}{% if user.profile.role == 'admin' %}<form method="post" action="{% url 'finance_entry_delete' x.pk %}" onsubmit="return confirm('این تراکنش برای همیشه حذف شود؟');" style="margin-top:4px">{% csrf_token %}<button class="fin44-btn delete">⌫ حذف</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="11">برای فیلتر انتخاب‌شده تراکنشی وجود ندارد.</td></tr>{% endfor %}</tbody></table></div></section>
+  <section class="fin44-panel fin44-ledger" id="finance-ledger" tabindex="-1"><div class="fin44-ledger-head"><div><h2>تراکنش‌های همین گزارش</h2><p class="fin48-hint">{{ intel.range_label }} · {{ intel.ledger.total_count|en_number }} رکورد · کنترل سند و تأیید مالی</p></div><span class="fin44-pill">میلیون تومان</span></div>{% if intel.ledger.filter_label %}<div class="fin48-ledger-context"><span>جزئیات: {{ intel.ledger.filter_label }}</span><a href="{{ intel.ledger.reset_url }}">نمایش همه دریافت‌های گزارش</a></div>{% endif %}<nav class="fin48-ledger-modes" aria-label="فیلتر وضعیت تراکنش">{% for mode in intel.ledger.modes %}<a href="{{ mode.url }}" class="{% if mode.code == intel.ledger.mode %}active{% endif %}" {% if mode.code == intel.ledger.mode %}aria-current="true"{% endif %}>{{ mode.label }} <b>{{ mode.count|en_number }}</b></a>{% endfor %}</nav><div class="fin44-table-wrap"><table class="fin44-table fin-table"><thead><tr><th>تاریخ</th><th>نام</th><th>شعبه</th><th>گل</th><th>منشأ لید</th><th>خدمت</th><th>مبلغ (میلیون تومان)</th><th>روش پرداخت</th><th>سند</th><th>تحلیل</th><th>وضعیت / اقدام</th></tr></thead><tbody>{% for x in intel.entries %}<tr><td>{{ x.occurred_at|jdate }}</td><td><strong>{{ x.person_name|default:'—' }}</strong></td><td>{{ x.branch|default:'—' }}</td><td>{% if x.call_center_owner %}✦ گل {{ x.call_center_owner|flower_name }}{% elif x.appointment.lead.first_appointment_by %}✦ گل {{ x.appointment.lead.first_appointment_by|flower_name }}{% else %}بدون گل{% endif %}</td><td>{% if x.appointment.lead %}{{ x.appointment.lead.get_source_display }}{% else %}مراجعه مستقیم{% endif %}</td><td>{{ x.get_sale_reason_display|default:x.service|default:'—' }}</td><td><span class="fin44-money">{{ x.amount|million_toman }}</span></td><td>{{ x.payment_method|default:'—' }}{% if x.payment_method == 'Cash' %}<small style="display:block;margin-top:4px;color:#90a8b9">{{ x.get_cash_currency_display|default:'—' }}{% if x.cash_currency != 'IRR' and x.cash_currency != 'IRT' %}{% if x.cash_amount %} · {{ x.cash_amount|floatformat:2 }}{% endif %}{% endif %}</small>{% endif %}</td><td>{% if x.receipt_image %}<a class="fin44-receipt" href="{{ x.receipt_image.url }}" target="_blank" rel="noopener">◈ مشاهده سند</a>{% else %}—{% endif %}</td><td><span class="fin44-badge {{ x.analysis_status }}">{{ x.get_analysis_status_display }}</span>{% if x.receipt_analysis.normalized_amount_rial %}<small style="display:block;margin-top:4px;color:#bdd1df">خوانده‌شده: {{ x.receipt_analysis.normalized_amount_rial|million_toman }} میلیون تومان</small>{% elif x.receipt_analysis.detected_amount %}<small style="display:block;margin-top:4px;color:#bdd1df">واحد مبلغ سند نیازمند بررسی است.</small>{% endif %}{% if x.receipt_analysis.manual_amount_match == False %}<span class="fin44-warn">⚠ اختلاف با مبلغ دستی</span>{% elif x.receipt_analysis.manual_amount_match == True %}<span class="fin44-ok">✓ مطابق مبلغ دستی</span>{% endif %}{% if x.source == 'manual' %}{% if x.analysis_status == 'failed' or x.analysis_status == 'skipped' %}<form method="post" action="{% url 'finance_entry_analyze' x.pk %}" style="margin-top:4px">{% csrf_token %}<button class="fin44-btn fin-btn analyze">تحلیل دوباره</button></form>{% endif %}{% endif %}</td><td><span class="fin44-badge {{ x.review_status }}">{{ x.get_review_status_display }}</span>{% if x.source == 'manual' %}{% if x.review_status == 'pending' or x.review_status == 'needs_correction' %}<div class="fin44-actions fin-actions"><form method="post" action="{% url 'finance_entry_review' x.pk 'approve' %}">{% csrf_token %}<button class="fin44-btn fin-btn approve">✓ تأیید</button></form><form method="post" action="{% url 'finance_entry_review' x.pk 'correction' %}">{% csrf_token %}<button class="fin44-btn fin-btn correction">✎ اصلاح</button></form><form method="post" action="{% url 'finance_entry_review' x.pk 'cancel' %}">{% csrf_token %}<button class="fin44-btn fin-btn cancel">× ابطال</button></form></div>{% endif %}{% if user.profile.role == 'admin' %}<form method="post" action="{% url 'finance_entry_delete' x.pk %}" onsubmit="return confirm('این تراکنش برای همیشه حذف شود؟');" style="margin-top:4px">{% csrf_token %}<button class="fin44-btn delete">⌫ حذف</button></form>{% endif %}{% endif %}</td></tr>{% empty %}<tr><td colspan="11">برای فیلتر انتخاب‌شده تراکنشی وجود ندارد.</td></tr>{% endfor %}</tbody></table></div><nav class="fin48-pagination" aria-label="صفحه‌بندی تراکنش‌ها"><span>صفحه {{ intel.ledger.page|en_number }} از {{ intel.ledger.num_pages|en_number }}</span><div>{% if intel.ledger.has_previous %}<a class="fin48-button" href="{{ intel.ledger.previous_url }}">صفحه قبل</a>{% endif %}{% if intel.ledger.has_next %}<a class="fin48-button" href="{{ intel.ledger.next_url }}">صفحه بعد</a>{% endif %}</div></nav></section>
+  <a class="fin48-skin-link" href="{% url 'skin_care_home' %}"><span><strong>اسکین‌کر</strong><small>سهم گرین‌لایف از دریافت‌های تأییدشده در بازه انتخابی · در جمع بالا لحاظ شده است</small></span><span><b class="fin44-money">{{ intel.skin_care_total|million_toman }}</b> میلیون تومان <span aria-hidden="true">←</span></span></a>
+  {% else %}<section class="fin44-panel fin48-invalid"><h2>ابتدا بازه معتبر را انتخاب کنید</h2><p>پس از اصلاح فیلترها، جمع دریافت‌ها و جزئیات همان گزارش نمایش داده می‌شوند.</p></section>{% endif %}
 
   <details class="fin44-panel fin44-crm"><summary>وضعیت اتصال CRM و گزارش همگام‌سازی</summary>{% for x in logs %}<div class="fin44-crm-row"><strong>{{ x.get_status_display }}</strong><span>{{ x.message }} · جدید {{ x.imported|fa }} / بروزرسانی {{ x.updated|fa }}</span></div>{% empty %}<div class="fin44-crm-row"><strong>بدون اجرا</strong><span>هنوز همگام‌سازی ثبت نشده است.</span></div>{% endfor %}</details>
 
@@ -255,67 +286,9 @@ body.gl-page-finance_dashboard .msg.warning{
 </div>
 
 
-<style id="finance-readability-patch-v45">
-/* Readability patch for service revenue + funnel footer */
-.fin44-services{gap:13px!important;padding-top:10px!important}
-.fin44-service{
-  grid-template-columns:118px minmax(0,1fr) 118px!important;
-  gap:12px!important;
-  min-height:30px!important
-}
-.fin44-service>span{
-  font-size:12px!important;
-  color:#f4f8fb!important;
-  font-weight:900!important;
-  line-height:1.5!important
-}
-.fin44-service>strong{
-  font-size:11px!important;
-  color:#f7fbff!important;
-  font-weight:950!important;
-  direction:ltr!important;
-  text-align:left!important;
-  letter-spacing:.1px!important
-}
-.fin44-track{
-  height:16px!important;
-  border-radius:8px!important;
-  background:#173044!important;
-  box-shadow:inset 0 1px 2px rgba(0,0,0,.28)!important
-}
-.fin44-track i{
-  border-radius:8px!important;
-  box-shadow:0 0 14px color-mix(in srgb,var(--service-color,#3b9dff) 42%,transparent)!important
-}
-.fin44-funnel-foot{
-  margin-top:14px!important;
-  padding:12px 14px!important;
-  border-radius:11px!important;
-  background:#0d2232!important;
-  border:1px solid rgba(116,161,192,.26)!important;
-  color:#d6e3ec!important;
-  font-size:12px!important;
-  font-weight:850!important;
-  line-height:1.65!important
-}
-.fin44-funnel-foot span{
-  color:#d6e3ec!important;
-  font-size:12px!important;
-  opacity:1!important
-}
-.fin44-funnel-foot strong{
-  color:#ffffff!important;
-  font-size:13px!important;
-  font-weight:950!important
-}
-@media(min-width:700px) and (max-width:1180px){
-  .fin44-service{grid-template-columns:108px minmax(0,1fr) 110px!important}
-  .fin44-service>span{font-size:11px!important}
-  .fin44-service>strong{font-size:10.5px!important}
-  .fin44-funnel-foot,.fin44-funnel-foot span{font-size:11.5px!important}
-  .fin44-funnel-foot strong{font-size:12.5px!important}
-}
-</style>
+
+
+<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261202"></script>
 
 <script>
 (function(){
@@ -341,21 +314,4 @@ body.gl-page-finance_dashboard .msg.warning{
 })();
 </script>
 
-{% if intel.external_revenue.available %}<script>
-(function(){
-  const node=document.getElementById('fin44-branch-chart-data'),svg=document.getElementById('fin44BranchChart'),legend=document.getElementById('fin44BranchLegend');
-  if(!node||!svg||!legend)return;
-  let data;try{data=JSON.parse(node.textContent)}catch(e){return}
-  const timeline=data.timeline||[],branches=data.branches||[];
-  const fixed={'نیاوران':'#8b5cf6','پونک':'#3b82f6','اصفهان':'#20dc91','ارومیه':'#f59e0b','افسریه':'#ec4899'};
-  const colors=['#8b5cf6','#3b82f6','#20dc91','#f59e0b','#ec4899','#22d3ee','#a3e635'];
-  const names=branches.map((b,i)=>b.name); const W=1000,H=240,L=58,R=20,T=18,B=40;
-  let max=0; timeline.forEach(t=>names.forEach(n=>{max=Math.max(max,Number((t.values||{})[n]||0))})); if(max<=0)max=1;
-  const x=i=>timeline.length<=1?W/2:L+i*((W-L-R)/(timeline.length-1)); const y=v=>T+(H-T-B)*(1-(Number(v||0)/max));
-  const ns='http://www.w3.org/2000/svg'; const add=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);Object.entries(attrs||{}).forEach(([k,v])=>el.setAttribute(k,v));if(text!=null)el.textContent=text;svg.appendChild(el);return el};
-  for(let g=0;g<=4;g++){const gy=T+g*(H-T-B)/4;add('line',{x1:L,y1:gy,x2:W-R,y2:gy,stroke:'rgba(120,158,186,.16)','stroke-width':1}); const val=Math.round((max*(4-g)/4)/10000000);add('text',{x:L-10,y:gy+3,fill:'#7991a5','font-size':10,'text-anchor':'end'},val+'M')}
-  timeline.forEach((t,i)=>{add('text',{x:x(i),y:H-12,fill:'#8197a9','font-size':9,'text-anchor':'middle'},t.label||'')});
-  names.forEach((name,idx)=>{const c=fixed[name]||colors[idx%colors.length];const points=timeline.map((t,i)=>x(i)+','+y((t.values||{})[name]||0)).join(' ');add('polyline',{points,fill:'none',stroke:c,'stroke-width':3.2,'stroke-linecap':'round','stroke-linejoin':'round'});timeline.forEach((t,i)=>{const v=Number((t.values||{})[name]||0);const dot=add('circle',{cx:x(i),cy:y(v),r:4.3,fill:c,stroke:'#07131e','stroke-width':2});const title=document.createElementNS(ns,'title');title.textContent=name+' · '+(v/10000000).toFixed(v%10000000?1:0)+' میلیون تومان · '+(t.label||'');dot.appendChild(title)});const item=document.createElement('span');item.innerHTML='<i style="background:'+c+';color:'+c+'"></i>'+name;legend.appendChild(item)});
-})();
-</script>{% endif %}
 {% endblock %}

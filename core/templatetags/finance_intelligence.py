@@ -1,15 +1,15 @@
-import json
 from datetime import datetime, time, timedelta
 from decimal import Decimal
-from pathlib import Path
 
 from django import template
-from django.conf import settings
-from django.db.models import Count, Sum, Q, Case, When, Value, CharField, IntegerField
-from django.db.models.functions import Coalesce, Cast
+from django.core.paginator import Paginator
+from django.db.models import Count, Sum, Max, Q, Case, When, Value, CharField, IntegerField
+from django.db.models.functions import Coalesce, Cast, TruncDate
+from django.http import QueryDict
 from django.utils import timezone
 
-from core.jalali import gregorian_to_jalali, jalali_to_gregorian
+from core.jalali import LATIN_DIGITS
+from core.finance_reporting import jalali_label, period_days, resolve_reporting_scope
 from core.models import Branch, EmployeeProfile, FinancialTransaction, ReferralLead, VisitAppointment
 
 register = template.Library()
@@ -107,23 +107,8 @@ def _aware_start(day):
 
 
 def _period_bounds(day, period):
-    if period == 'yesterday':
-        start_day = day - timedelta(days=1)
-        return _aware_start(start_day), _aware_start(day), 'دیروز'
-    if period == 'week':
-        start_day = day - timedelta(days=6)
-        return _aware_start(start_day), _aware_start(day + timedelta(days=1)), '۷ روز اخیر'
-    jy, jm, _ = gregorian_to_jalali(day.year, day.month, day.day)
-    if period == 'month':
-        start_day = datetime(*jalali_to_gregorian(jy, jm, 1)).date()
-        ny, nm = (jy + 1, 1) if jm == 12 else (jy, jm + 1)
-        end_day = datetime(*jalali_to_gregorian(ny, nm, 1)).date()
-        return _aware_start(start_day), _aware_start(end_day), 'ماه جاری'
-    if period == 'year':
-        start_day = datetime(*jalali_to_gregorian(jy, 1, 1)).date()
-        end_day = datetime(*jalali_to_gregorian(jy + 1, 1, 1)).date()
-        return _aware_start(start_day), _aware_start(end_day), 'سال جاری'
-    return _aware_start(day), _aware_start(day + timedelta(days=1)), 'امروز'
+    start_day, end_day, label = period_days(day, period)
+    return _aware_start(start_day), _aware_start(end_day), label
 
 
 def _pct(value, total):
@@ -142,113 +127,71 @@ def _million_toman_display(value):
     return rendered or '0'
 
 
-def _app_revenue_snapshot(day, branch=None, afsariyeh_only=False):
-    """Build the current Jalali-month branch curve from finance entries recorded in Staff App.
+def _app_revenue_snapshot(day, branch=None, afsariyeh_only=False, *,
+                          queryset=None, start=None, end=None, period_label=None):
+    """Manual approved receipts, using the report's exact scope when supplied.
 
-    The legacy JSON snapshot stopped updating mid-month. From this point onward the
-    finance dashboard's monthly branch card and line chart are driven only by
-    approved manual FinancialTransaction rows, so the chart advances as staff
-    register and finance approves new sales in the App.
+    Direct callers retain the historical selected-month default. The dashboard
+    passes its already-filtered approved queryset and explicit report bounds.
     """
-    empty = {
-        'available': False, 'grand_total': 0, 'branches': [], 'timeline': [],
-        'record_count': 0, 'period_label': 'ماه جاری', 'start_label': '', 'end_label': '',
-        'source_label': 'ثبت مالی App',
-    }
-
-    jy, jm, _ = gregorian_to_jalali(day.year, day.month, day.day)
-    month_start = datetime(*jalali_to_gregorian(jy, jm, 1)).date()
-    next_jy, next_jm = (jy + 1, 1) if jm == 12 else (jy, jm + 1)
-    month_end = datetime(*jalali_to_gregorian(next_jy, next_jm, 1)).date()
-    start = _aware_start(month_start)
-    end = _aware_start(month_end)
-
-    qs = FinancialTransaction.objects.filter(
-        source='manual',
-        review_status='approved',
-        entry_type='inc',
-        occurred_at__gte=start,
-        occurred_at__lt=end,
-    )
-    if branch:
-        qs = qs.filter(branch=branch)
-    if afsariyeh_only:
-        qs = qs.filter(raw_data__payment_kind=DEPOSIT_KIND)
-
-    grouped = list(
-        qs.annotate(finance_branch_name=_finance_branch_name()).values('finance_branch_name', 'occurred_at__date')
-        .annotate(total=Sum('amount'), count=Count('id'))
-        .order_by('occurred_at__date', 'branch__name')
-    )
-    if not grouped:
-        return empty
-
-    totals = {}
-    date_values = {}
-    record_count = 0
+    if start is None or end is None:
+        start, end, default_label = _period_bounds(day, 'month')
+        period_label = period_label or default_label
+    if queryset is None:
+        queryset = FinancialTransaction.objects.filter(
+            review_status='approved', entry_type='inc',
+            occurred_at__gte=start, occurred_at__lt=end,
+        )
+        if branch:
+            queryset = queryset.filter(branch=branch)
+        if afsariyeh_only:
+            queryset = queryset.filter(raw_data__payment_kind=DEPOSIT_KIND)
+    qs = queryset.filter(source='manual')
+    grouped = list(qs.annotate(
+        finance_branch_name=_finance_branch_name(),
+        record_day=TruncDate('occurred_at', tzinfo=timezone.get_current_timezone()),
+    ).values('finance_branch_name', 'record_day').annotate(
+        total=Sum('amount'), count=Count('id'),
+    ).order_by('record_day', 'finance_branch_name'))
+    totals, date_values, record_count = {}, {}, 0
     for row in grouped:
-        clinic = row.get('finance_branch_name') or 'بدون شعبه'
-        row_day = row.get('occurred_at__date')
-        amount = _money(row.get('total'))
-        count = int(row.get('count') or 0)
-        if not row_day:
-            continue
-        totals[clinic] = totals.get(clinic, ZERO) + amount
-        date_values.setdefault(row_day, {})[clinic] = amount
-        record_count += count
-
-    if not totals:
-        return empty
-
-    palette = BRANCH_PALETTE
-    fallback_colors = FALLBACK_CHART_COLORS
+        name = row['finance_branch_name'] or 'بدون شعبه'
+        record_day = row['record_day']
+        amount = _money(row['total'])
+        totals[name] = totals.get(name, ZERO) + amount
+        day_values = date_values.setdefault(record_day, {})
+        day_values[name] = day_values.get(name, ZERO) + amount
+        record_count += row['count']
     grand_total = sum(totals.values(), ZERO)
-    max_branch_total = max(totals.values()) or Decimal('1')
+    max_total = max(totals.values(), default=ZERO) or Decimal('1')
     branches = []
-    for idx, (name, total) in enumerate(sorted(totals.items(), key=lambda item: item[1], reverse=True)):
+    for idx, (name, total) in enumerate(sorted(totals.items(), key=lambda row: row[1], reverse=True)):
         branches.append({
-            'name': name,
-            'total': total,
-            'total_display': _million_toman_display(total),
-            'pct': round((float(total) * 100 / float(grand_total)), 1) if grand_total else 0,
-            'relative': round((float(total) * 100 / float(max_branch_total)), 1),
-            'color': palette.get(name, fallback_colors[idx % len(fallback_colors)]),
+            'name': name, 'total': total, 'total_display': _million_toman_display(total),
+            'pct': round(float(total * 100 / grand_total), 1) if grand_total else 0,
+            'relative': round(float(total * 100 / max_total), 1),
+            'color': BRANCH_PALETTE.get(name, FALLBACK_CHART_COLORS[idx % len(FALLBACK_CHART_COLORS)]),
         })
-
-    # Daily points are not cumulative. Each point contains only that day's sales.
-    # Keep every calendar day from month start through the selected day on the
-    # X axis. Missing days are explicit zeros, so new App entries extend the
-    # existing curve instead of replacing sparse historical points.
-    last_visible_day = min(day, month_end - timedelta(days=1))
-    timeline = []
-    cursor = month_start
-    while cursor <= last_visible_day:
-        _, rjm, rjd = gregorian_to_jalali(cursor.year, cursor.month, cursor.day)
+    timeline, cursor = [], start.date()
+    today = timezone.localdate()
+    while cursor < end.date():
         timeline.append({
-            'date': cursor.isoformat(),
-            'label': f'{rjm:02d}/{rjd:02d}',
-            'values': date_values.get(cursor, {}),
+            'date': cursor.isoformat(), 'label': jalali_label(cursor)[5:],
+            'values': date_values.get(cursor, {}), 'is_future': cursor > today,
+            'has_records': cursor in date_values,
         })
         cursor += timedelta(days=1)
-
-    active_days = sorted(date_values)
-    first_day = active_days[0]
-    last_day = active_days[-1]
-    _, first_month, first_dom = gregorian_to_jalali(first_day.year, first_day.month, first_day.day)
-    _, last_month, last_dom = gregorian_to_jalali(last_day.year, last_day.month, last_day.day)
     return {
-        'available': True,
-        'grand_total': grand_total,
+        'available': bool(record_count), 'grand_total': grand_total,
         'grand_total_display': _million_toman_display(grand_total),
-        'branches': branches,
-        'timeline': timeline,
+        'branches': branches, 'timeline': timeline,
         'chart_data': {'branches': branches, 'timeline': timeline},
-        'record_count': record_count,
-        'period_label': f'{jy}/{jm:02d}',
-        'start_label': f'{first_month:02d}/{first_dom:02d}',
-        'end_label': f'{last_month:02d}/{last_dom:02d}',
-        'source_label': 'ثبت مالی App',
+        'record_count': record_count, 'period_label': period_label or '',
+        'start_label': jalali_label(start.date()),
+        'end_label': jalali_label(end.date() - timedelta(days=1)),
+        'source_label': 'دریافت تأییدشده ثبت‌شده در App',
     }
+
 
 def _transaction_source(source):
     recorded_lead = Q(
@@ -276,62 +219,172 @@ def _apply_transaction_filters(qs, branch, flower_id, source, service):
     if source:
         qs = qs.filter(_transaction_source(source))
     if service:
-        qs = qs.filter(sale_reason=service)
+        qs = qs.filter(_effective_service_q(service))
     return qs
+
+
+PAYMENT_ALIASES = {
+    'Pos S': ('Pos S', 'POS-S', 'POSS'),
+    'Pos H': ('Pos H', 'POS-H', 'POSH'),
+    'CC G': ('CC G', 'CC-G', 'CCG'),
+    'CC S': ('CC S', 'CC-S', 'CCS'),
+    'CC P': ('CC P', 'CC-P', 'CCP'),
+    'CC D': ('CC D', 'CC-D', 'CCD'),
+}
+PAYMENT_LABELS = {
+    'Pos H': 'POS-H', 'Pos S': 'POS-S', 'CC S': 'CC-S', 'CC G': 'CC G',
+    'CC P': 'CC-P', 'CC D': 'CC-D', 'LINK': 'لینک پرداخت',
+    'Cash': 'نقدی', 'Bank Transfer': 'حواله بانکی', 'TRANSFER': 'کارت‌به‌کارت / حواله',
+}
+PAYMENT_COLORS = ('#23c7bb', '#638bff', '#ad7bf5', '#f7b34b', '#ed779f', '#69d88f', '#45a8de')
+
+
+def _payment_q(code):
+    condition = Q()
+    for alias in PAYMENT_ALIASES.get(code, (code,)):
+        condition |= Q(payment_method__iexact=alias)
+    return condition
+
+
+def _canonical_payment(code):
+    code = str(code or '').strip()[:80]
+    for canonical, aliases in PAYMENT_ALIASES.items():
+        if code.casefold() in {alias.casefold() for alias in aliases}:
+            return canonical
+    return code
+
+
+def _payment_channel():
+    return Case(*[
+        When(_payment_q(canonical), then=Value(canonical))
+        for canonical in PAYMENT_ALIASES
+    ], default='payment_method', output_field=CharField())
+
+
+def _payment_rows(queryset, total, pin_company=True):
+    grouped = list(queryset.annotate(payment_channel=_payment_channel()).values(
+        'payment_channel',
+    ).annotate(total=Sum('amount'), count=Count('id')).order_by('-total', 'payment_channel'))
+    if pin_company and not any(row['payment_channel'] == 'CC G' for row in grouped):
+        grouped.insert(0, {'payment_channel': 'CC G', 'total': ZERO, 'count': 0})
+    grouped.sort(key=lambda row: row['payment_channel'] != 'CC G')
+    highest = max((row['total'] or ZERO for row in grouped), default=ZERO)
+    result = []
+    for idx, row in enumerate(grouped):
+        code = row['payment_channel'] or ''
+        amount = _money(row['total'])
+        result.append({
+            'code': code, 'label': PAYMENT_LABELS.get(code, code) or 'روش نامشخص',
+            'total': amount, 'count': row['count'], 'is_zero': amount == ZERO,
+            'pct': round(float(amount * 100 / total), 1) if total else 0,
+            'relative': _pct(amount, highest), 'color': PAYMENT_COLORS[idx % len(PAYMENT_COLORS)],
+        })
+    return result
+
+
+def _branch_rows(queryset, total):
+    rows = list(queryset.annotate(
+        finance_branch_name=_finance_branch_name(), finance_branch_key=_finance_branch_key(),
+    ).values('finance_branch_name', 'finance_branch_key').annotate(
+        total=Sum('amount'), count=Count('id'),
+    ).order_by('-total', 'finance_branch_name', 'finance_branch_key'))
+    for idx, row in enumerate(rows):
+        row['total'] = _money(row['total'])
+        row['pct'] = _pct(row['total'], total)
+        row['label'] = row['finance_branch_name'] or 'بدون شعبه'
+        row['key'] = row['finance_branch_key'] if row['finance_branch_key'] is not None else 'unassigned'
+        row['color'] = BRANCH_PALETTE.get(row['label'], FALLBACK_CHART_COLORS[idx % len(FALLBACK_CHART_COLORS)])
+    return rows
+
+
+def _report_url(request, **changes):
+    params = request.GET.copy() if request is not None else QueryDict('', mutable=True)
+    for key, value in changes.items():
+        if value is None or value == '':
+            params.pop(key, None)
+        else:
+            params[key] = str(value)
+    return '/finance/?' + params.urlencode() + '#finance-ledger'
+
+
+def _growth(current, previous):
+    return {
+        'delta': current - previous,
+        'percent_change': ((current - previous) * 100 / abs(previous)).quantize(Decimal('0.1')) if previous else None,
+        'baseline_zero': previous == ZERO,
+    }
 
 
 @register.simple_tag(takes_context=True)
 def finance_intelligence(context):
+    if context.get('finance_report') is not None:
+        return context['finance_report']
     request = context.get('request')
+    params = request.GET if request is not None else {}
     user = getattr(request, 'user', None)
-    day = context.get('selected') or timezone.localdate()
-    period = (request.GET.get('period') if request else '') or 'today'
-    if period not in {'today', 'yesterday', 'week', 'month', 'year'}:
-        period = 'today'
-    start, end, period_label = _period_bounds(day, period)
+    scope = resolve_reporting_scope(params, context.get('selected'))
+    day, period = scope['day'], scope['period']
+    start, end, period_label = scope['start'], scope['end'], scope['label']
+    errors = list(scope['report_errors'])
+    scope_valid = scope['valid']
 
     role = getattr(getattr(user, 'profile', None), 'role', '')
     branch = None
-    requested_branch = (request.GET.get('branch') if request else '') or ''
+    requested_branch = str(params.get('branch') or '').translate(LATIN_DIGITS)
     if role == 'manager':
         branch = getattr(user.profile, 'branch', None)
+        if branch is None:
+            scope_valid = False
+            errors.append('برای مشاهده گزارش، شعبه مدیر باید مشخص باشد.')
     elif requested_branch.isdigit():
         branch = Branch.objects.filter(pk=int(requested_branch), is_active=True).first()
+        if branch is None:
+            scope_valid = False
+            errors.append('شعبه انتخاب‌شده یافت نشد.')
+    elif requested_branch and requested_branch != AFSARIYEH_CODE:
+        scope_valid = False
+        errors.append('شعبه انتخاب‌شده معتبر نیست.')
     afsariyeh_only = requested_branch == AFSARIYEH_CODE and role != 'manager'
 
-    flower_raw = (request.GET.get('flower') if request else '') or ''
+    flower_raw = str(params.get('flower') or '').translate(LATIN_DIGITS)
     flower_id = int(flower_raw) if flower_raw.isdigit() else None
-    source = (request.GET.get('source') if request else '') or ''
+    if flower_raw and flower_id is None:
+        scope_valid = False
+        errors.append('گل انتخاب‌شده معتبر نیست.')
+    source = params.get('source') or ''
     valid_sources = {code for code, _ in ReferralLead.SOURCE} | {'direct'}
     if source not in valid_sources:
+        if source:
+            scope_valid = False
+            errors.append('منشأ لید انتخاب‌شده معتبر نیست.')
         source = ''
-    service = (request.GET.get('service') if request else '') or ''
+    service = params.get('service') or ''
     valid_services = {code for code, _ in FinancialTransaction.SALE_REASON}
     if service not in valid_services:
+        if service:
+            scope_valid = False
+            errors.append('خدمت انتخاب‌شده معتبر نیست.')
         service = ''
+    payment_method = _canonical_payment(params.get('payment_method'))
 
-    income = FinancialTransaction.objects.filter(
-        review_status='approved', entry_type='inc', occurred_at__gte=start, occurred_at__lt=end,
-    ).select_related('branch', 'call_center_owner', 'appointment__lead')
-    income = _apply_transaction_filters(income, branch, flower_id, source, service)
-    if afsariyeh_only:
-        income = income.filter(raw_data__payment_kind=DEPOSIT_KIND)
+    def scoped_receipts(scope_start, scope_end):
+        qs = FinancialTransaction.objects.filter(
+            entry_type='inc', occurred_at__gte=scope_start, occurred_at__lt=scope_end,
+        )
+        if not scope_valid:
+            return qs.none()
+        qs = _apply_transaction_filters(qs, branch, flower_id, source, service)
+        if afsariyeh_only:
+            qs = qs.filter(raw_data__payment_kind=DEPOSIT_KIND)
+        if payment_method:
+            qs = qs.filter(_payment_q(payment_method))
+        return qs
 
-    # Operational sales spectrum: a staff-recorded income is visible immediately
-    # as a sale candidate while finance approval remains the source of truth for
-    # confirmed revenue. Correction/cancelled rows never count as active sales.
-    registered_income = FinancialTransaction.objects.filter(
-        review_status__in=('pending','approved'),
-        entry_type='inc',
-        occurred_at__gte=start,
-        occurred_at__lt=end,
-    ).select_related('branch', 'call_center_owner', 'appointment__lead')
-    registered_income = _apply_transaction_filters(
-        registered_income, branch, flower_id, source, service,
-    )
-    if afsariyeh_only:
-        registered_income = registered_income.filter(raw_data__payment_kind=DEPOSIT_KIND)
-    pending_income = registered_income.filter(review_status='pending')
+    scoped = scoped_receipts(start, end)
+    income = scoped.filter(review_status='approved')
+    registered_income = scoped.filter(review_status__in=('pending', 'approved'))
+    pending_income = scoped.filter(review_status='pending')
+    correction_income = scoped.filter(review_status='needs_correction')
 
     total = _money(income.aggregate(v=Sum('amount'))['v'])
     count = income.count()
@@ -339,6 +392,8 @@ def finance_intelligence(context):
     registered_count = registered_income.count()
     pending_total = _money(pending_income.aggregate(v=Sum('amount'))['v'])
     pending_count = pending_income.count()
+    correction_total = _money(correction_income.aggregate(v=Sum('amount'))['v'])
+    correction_count = correction_income.count()
     avg_invoice = (total / count) if count else ZERO
 
     # Leads and appointments use the same visible dimensions where the relation exists.
@@ -349,6 +404,9 @@ def finance_intelligence(context):
         leads = leads.filter(first_appointment_by_id=flower_id)
     if branch:
         leads = leads.filter(appointments__branch=branch).distinct()
+    funnel_available = scope_valid and not (service or payment_method or afsariyeh_only)
+    if not funnel_available:
+        leads = leads.none()
     lead_count = leads.count() if source != 'direct' else 0
 
     appointments = VisitAppointment.objects.filter(
@@ -360,37 +418,28 @@ def finance_intelligence(context):
         appointments = appointments.filter(Q(lead__first_appointment_by_id=flower_id) | Q(created_by_id=flower_id))
     if source and source != 'direct':
         appointments = appointments.filter(lead__source=source)
+    if not funnel_available:
+        appointments = appointments.none()
     appointment_count = appointments.count()
     visit_count = appointments.filter(status__in=('arrived', 'completed')).count()
     conversion = round((registered_count * 100 / lead_count), 1) if lead_count else 0
     revenue_per_lead = (total / lead_count) if lead_count else ZERO
 
-    # Last 7 calendar days, retaining all selected non-date dimensions.
-    trend = []
-    trend_max = ZERO
-    for offset in range(6, -1, -1):
-        d = day - timedelta(days=offset)
-        ds, de = _aware_start(d), _aware_start(d + timedelta(days=1))
-        q = FinancialTransaction.objects.filter(
-            review_status='approved', entry_type='inc', occurred_at__gte=ds, occurred_at__lt=de,
-        )
-        q = _apply_transaction_filters(q, branch, flower_id, source, service)
-        if afsariyeh_only:
-            q = q.filter(raw_data__payment_kind=DEPOSIT_KIND)
-        amount = _money(q.aggregate(v=Sum('amount'))['v'])
-        trend_max = max(trend_max, amount)
-        trend.append({'date': d, 'amount': amount, 'count': q.count()})
-    trend_den = trend_max or Decimal('1')
-    for row in trend:
-        row['height'] = max(3, _pct(row['amount'], trend_den)) if row['amount'] else 2
+    # One aggregate for daily points, retaining the exact primary report scope.
+    day_rows = list(income.annotate(record_day=TruncDate(
+        'occurred_at', tzinfo=timezone.get_current_timezone(),
+    )).values('record_day').annotate(amount=Sum('amount'), count=Count('id')).order_by('record_day'))
+    day_values = {row['record_day']: row for row in day_rows}
+    trend, cursor = [], start.date()
+    trend_max = max((_money(row['amount']) for row in day_rows), default=ZERO) or Decimal('1')
+    while cursor < end.date():
+        row = day_values.get(cursor, {})
+        amount = _money(row.get('amount'))
+        trend.append({'date': cursor, 'amount': amount, 'count': row.get('count', 0),
+                      'height': _pct(amount, trend_max), 'is_future': cursor > timezone.localdate()})
+        cursor += timedelta(days=1)
 
-    # Branch distribution: fixed branch colors everywhere, independent of ranking.
-    branch_rows = list(income.annotate(finance_branch_name=_finance_branch_name()).values('finance_branch_name').annotate(total=Sum('amount'), count=Count('id')).order_by('-total'))
-    for idx, row in enumerate(branch_rows):
-        row['total'] = _money(row['total'])
-        row['pct'] = _pct(row['total'], total)
-        row['label'] = row['finance_branch_name'] or 'بدون شعبه'
-        row['color'] = BRANCH_PALETTE.get(row['label'], FALLBACK_CHART_COLORS[idx % len(FALLBACK_CHART_COLORS)])
+    branch_rows = _branch_rows(income, total)
     branch_donut = branch_rows[0]['pct'] if branch_rows else 0
     branch_gradient = _conic_gradient(branch_rows, total)
 
@@ -439,45 +488,8 @@ def finance_intelligence(context):
     source_donut = source_rows[0]['pct'] if source_rows else 0
     source_gradient = _conic_gradient(source_rows, total)
 
-    # Payment channel distribution is the same approved, filtered income queryset
-    # as the headline KPI; every transaction contributes exactly once.
-    payment_palette=('#23c7bb','#638bff','#ad7bf5','#f7b34b','#ed779f','#69d88f','#45a8de')
-    # Legacy card-to-card company spellings are one financial channel.
-    payment_totals=list(
-        income.annotate(
-            payment_channel=Case(
-                When(payment_method__in=('CC G', 'CC-G', 'CCG'),then=Value('CC G')),
-                default='payment_method',output_field=CharField(),
-            ),
-        ).values('payment_channel').annotate(
-            total=Sum('amount'),count=Count('id'),
-        ).order_by('-total','payment_channel')
-    )
-    # Pin CC G even with no approved entries, so the company receipt
-    # route is always visible without fabricating financial income.
-    if not any(row['payment_channel']=='CC G' for row in payment_totals):
-        payment_totals.insert(0,{'payment_channel':'CC G','total':ZERO,'count':0})
-    else:
-        payment_totals.sort(key=lambda row:row['payment_channel']!='CC G')
-    payment_method_rows=[]
-    payment_max=max((row['total'] or ZERO for row in payment_totals),default=ZERO)
-    payment_labels={
-        'Pos H':'POS-H', 'Pos S':'POS-S', 'CC S':'CC-S', 'CC G':'CC G',
-        'CC P':'CC-P', 'CC D':'CC-D', 'LINK':'لینک پرداخت',
-        'Cash':'نقدی', 'Bank Transfer':'حواله بانکی',
-        'TRANSFER':'کارت‌به‌کارت / حواله',
-    }
-    for idx,row in enumerate(payment_totals):
-        method=(row['payment_channel'] or '').strip()
-        amount=_money(row['total'])
-        payment_method_rows.append({
-            'code':method,
-            'label':payment_labels.get(method,method) if method else 'روش نامشخص',
-            'total':amount,'count':row['count'],'is_zero':amount==ZERO,
-            'pct':round(float(amount * 100 / total),1) if total else 0,
-            'relative':_pct(amount,payment_max),
-            'color':payment_palette[idx % len(payment_palette)],
-        })
+    # Payment rows use the same approved receipts and canonical legacy aliases.
+    payment_method_rows = _payment_rows(income, total)
 
     # Service distribution. Keep all configured categories visible so a zero
     # clearly means "not recorded" rather than "missing from the system".
@@ -516,7 +528,7 @@ def finance_intelligence(context):
     }
     active_flowers = list(EmployeeProfile.objects.filter(
         role='call_center', is_active=True, user__is_active=True,
-    ).select_related('user').order_by('user__first_name', 'user__last_name'))
+    ).select_related('user').order_by('user__first_name', 'user__last_name')) if scope_valid else []
     grouped_owner_ids = {
         r['effective_flower_id'] for r in matrix_grouped
         if r['effective_flower_id'] is not None
@@ -531,7 +543,7 @@ def finance_intelligence(context):
     known_flower_ids = {f.user_id for f in flowers}
     branches = list(Branch.objects.filter(
         Q(is_active=True) | Q(pk__in=income.values('branch_id'))
-    ).distinct().order_by('name'))
+    ).distinct().order_by('name')) if scope_valid else []
     if branch:
         branches = [b for b in branches if b.pk == branch.pk]
     if any(row['finance_branch_key'] == AFSARIYEH_CODE for row in matrix_grouped):
@@ -594,29 +606,163 @@ def finance_intelligence(context):
     if not alerts:
         alerts.append({'level': 'ok', 'text': 'در داده‌های این بازه تمرکز یا ناهنجاری برجسته‌ای دیده نشد.'})
 
-    # Recent filtered transactions for the lower ledger/card.
-    entries = FinancialTransaction.objects.filter(source='manual').select_related(
-        'branch', 'recorded_by', 'call_center_owner', 'appointment__lead__group',
-    )
-    if branch:
-        entries = entries.filter(branch=branch)
-    if flower_id:
-        entries = entries.filter(
-            Q(call_center_owner_id=flower_id)
-            | Q(call_center_owner_id__isnull=True,appointment__lead__first_appointment_by_id=flower_id)
-        )
-    if source:
-        entries = entries.filter(_transaction_source(source))
-    if service:
-        entries = entries.filter(sale_reason=service)
+    # Every drilldown starts from the same scoped income records. Ledger-only
+    # dimensions narrow the exact constituent rows without changing the totals.
+    reset_ledger = {
+        'ledger_page': 1, 'ledger_source': None, 'ledger_branch': None,
+        'ledger_branch_label': None, 'ledger_branch_group': None,
+        'ledger_payment': None, 'ledger_service': None, 'ledger_registered': None,
+    }
+    approved_url = _report_url(request, **reset_ledger, ledger='approved')
+    pending_url = _report_url(request, **reset_ledger, ledger='pending')
+    correction_url = _report_url(request, **reset_ledger, ledger='correction')
+    manual_url = _report_url(request, **{**reset_ledger, 'ledger_source': 'manual'}, ledger='approved')
+    for row in branch_rows:
+        row['url'] = _report_url(request, **{**reset_ledger, 'ledger_branch': row['key']}, ledger='approved')
+    for row in branch_chart_rows:
+        extra = {'ledger_branch_group': 'call_center'} if row['label'] == 'کال‌سنتر' else {'ledger_branch_label': row['label']}
+        row['url'] = _report_url(request, **{**reset_ledger, **extra}, ledger='approved')
+    for row in payment_method_rows:
+        row['url'] = _report_url(request, **{**reset_ledger, 'ledger_payment': row['code'] or '__blank__'}, ledger='approved')
+    for row in service_rows:
+        row['url'] = _report_url(request, **{**reset_ledger, 'ledger_service': row['code']}, ledger='approved')
 
-    external_revenue = _app_revenue_snapshot(day, branch=branch, afsariyeh_only=afsariyeh_only)
+    comparison = dict(scope['comparison'])
+    comparison.update(total=ZERO, count=0, average=ZERO, delta=ZERO,
+                      percent_change=None, baseline_zero=True, branch_rows=[], payment_rows=[])
+    if not scope_valid:
+        comparison['valid'] = False
+    if comparison['enabled'] and comparison['valid']:
+        previous = scoped_receipts(comparison['start'], comparison['end']).filter(review_status='approved')
+        previous_total = _money(previous.aggregate(v=Sum('amount'))['v'])
+        previous_count = previous.count()
+        comparison.update(total=previous_total, count=previous_count,
+                          average=previous_total / previous_count if previous_count else ZERO,
+                          **_growth(total, previous_total))
+        previous_branches = {row['key']: row for row in _branch_rows(previous, previous_total)}
+        current_branches = {row['key']: row for row in branch_rows}
+        for key in sorted(set(previous_branches) | set(current_branches)):
+            current_row, previous_row = current_branches.get(key, {}), previous_branches.get(key, {})
+            descriptor = current_row or previous_row
+            current_amount, previous_amount = current_row.get('total', ZERO), previous_row.get('total', ZERO)
+            comparison['branch_rows'].append({
+                'key': key, 'label': descriptor['label'], 'color': descriptor['color'],
+                'current_total': current_amount, 'previous_total': previous_amount,
+                'current_count': current_row.get('count', 0), 'previous_count': previous_row.get('count', 0),
+                'url': _report_url(request, **{**reset_ledger, 'ledger_branch': key}, ledger='approved'),
+                **_growth(current_amount, previous_amount),
+            })
+        comparison['branch_rows'].sort(key=lambda row: (row['current_total'], row['previous_total']), reverse=True)
+        old_payments = {row['code']: row for row in _payment_rows(previous, previous_total)}
+        current_payments = {row['code']: row for row in payment_method_rows}
+        for code in sorted(set(old_payments) | set(current_payments)):
+            current_row, previous_row = current_payments.get(code, {}), old_payments.get(code, {})
+            descriptor = current_row or previous_row
+            current_amount, previous_amount = current_row.get('total', ZERO), previous_row.get('total', ZERO)
+            comparison['payment_rows'].append({
+                'code': code, 'label': descriptor['label'], 'color': descriptor['color'],
+                'current_total': current_amount, 'previous_total': previous_amount,
+                'url': _report_url(request, **{**reset_ledger, 'ledger_payment': code or '__blank__'}, ledger='approved'),
+                **_growth(current_amount, previous_amount),
+            })
+        comparison['unequal_days'] = comparison['day_count'] != scope['day_count']
+
+    ledger_base = scoped
+    ledger_filters = []
+    if params.get('ledger_registered') == '1':
+        ledger_base = ledger_base.filter(review_status__in=('pending', 'approved'))
+        ledger_filters.append('ثبت‌های تأییدشده و در انتظار تأیید')
+    if params.get('ledger_source') == 'manual':
+        ledger_base = ledger_base.filter(source='manual')
+        ledger_filters.append('ثبت مالی App')
+    if params.get('ledger_branch'):
+        key = params['ledger_branch']
+        ledger_base = ledger_base.annotate(ledger_branch_key=_finance_branch_key())
+        if key == 'unassigned':
+            ledger_base = ledger_base.filter(ledger_branch_key__isnull=True)
+            ledger_filters.append('بدون شعبه')
+        else:
+            ledger_base = ledger_base.filter(ledger_branch_key=key)
+            label = next((row['label'] for row in branch_rows if row['key'] == key), key)
+            ledger_filters.append('شعبه گزارش: ' + label)
+    if params.get('ledger_branch_label'):
+        ledger_base = ledger_base.annotate(ledger_branch_name=_finance_branch_name()).filter(
+            ledger_branch_name=params['ledger_branch_label'],
+        )
+        ledger_filters.append('شعبه گزارش: ' + params['ledger_branch_label'])
+    if params.get('ledger_branch_group') == 'call_center':
+        ledger_base = ledger_base.annotate(ledger_branch_name=_finance_branch_name()).filter(
+            ledger_branch_name__in=call_center_aliases,
+        )
+        ledger_filters.append('کال‌سنتر')
+    if params.get('ledger_payment'):
+        code = _canonical_payment(params['ledger_payment'])
+        ledger_base = ledger_base.filter(_payment_q('' if code == '__blank__' else code))
+        ledger_filters.append(PAYMENT_LABELS.get(code, code) if code != '__blank__' else 'روش نامشخص')
+    if params.get('ledger_service') in valid_services:
+        code = params['ledger_service']
+        ledger_base = ledger_base.filter(_effective_service_q(code))
+        ledger_filters.append(dict(FinancialTransaction.SALE_REASON).get(code, code))
+
+    mode = params.get('ledger') or 'all'
+    status_codes = {'approved': 'approved', 'pending': 'pending', 'correction': 'needs_correction'}
+    if mode not in {'all', *status_codes}:
+        mode = 'all'
+    ledger_modes = []
+    for code, label in [('all', 'همه ثبت‌های دریافت'), ('approved', 'تأییدشده'),
+                        ('pending', 'در انتظار تأیید'), ('correction', 'نیازمند اصلاح')]:
+        rows = ledger_base if code == 'all' else ledger_base.filter(review_status=status_codes[code])
+        ledger_modes.append({'code': code, 'label': label, 'count': rows.count(),
+                             'url': _report_url(request, ledger=code, ledger_page=1)})
+    ledger_query = ledger_base.filter(review_status=status_codes[mode]) if mode != 'all' else ledger_base
+    ledger_total = _money(ledger_query.aggregate(v=Sum('amount'))['v'])
+    ledger_query = ledger_query.select_related(
+        'branch', 'recorded_by', 'call_center_owner', 'appointment__lead__group',
+    ).order_by('-occurred_at', '-id')
+    paginator = Paginator(ledger_query, 60)
+    page = paginator.get_page(str(params.get('ledger_page') or '1').translate(LATIN_DIGITS))
+    ledger = {
+        'mode': mode, 'modes': ledger_modes, 'total_count': paginator.count,
+        'page': page.number, 'num_pages': paginator.num_pages, 'total': ledger_total,
+        'has_previous': page.has_previous(), 'has_next': page.has_next(),
+        'previous_url': _report_url(request, ledger_page=page.previous_page_number()) if page.has_previous() else '',
+        'next_url': _report_url(request, ledger_page=page.next_page_number()) if page.has_next() else '',
+        'start_index': page.start_index(), 'end_index': page.end_index(),
+        'filter_label': ' · '.join(ledger_filters) or 'همان بازه و فیلترهای گزارش',
+        'reset_url': _report_url(request, **reset_ledger, ledger=mode),
+    }
+    external_revenue = _app_revenue_snapshot(
+        day, queryset=income, start=start, end=end, period_label=scope['range_label'],
+    )
+    for row in external_revenue['branches']:
+        row['url'] = _report_url(request, **{**reset_ledger, 'ledger_source': 'manual',
+                               'ledger_branch_label': row['name']}, ledger='approved')
+    external_revenue['url'] = manual_url
+    narrative = (
+        f"در بازه {scope['range_label']}، {count} ثبت دریافت تأییدشده به مبلغ "
+        f"{_million_toman_display(total)} میلیون تومان وجود دارد. "
+        f"{pending_count} ثبت به مبلغ {_million_toman_display(pending_total)} میلیون تومان در انتظار تأیید است."
+    )
+    if comparison['enabled'] and comparison['valid']:
+        if comparison['baseline_zero']:
+            narrative += ' مبلغ ثبت‌های تأییدشده در بازه مقایسه صفر است؛ درصد تغییر محاسبه نمی‌شود.'
+        else:
+            direction = 'بیشتر' if total >= comparison['total'] else 'کمتر'
+            narrative += f" مبلغ تأییدشده {abs(comparison['percent_change'])}٪ از بازه مقایسه {direction} است."
+    if not scope_valid:
+        narrative = 'برای مشاهده گزارش، خطاهای تاریخ یا دسترسی شعبه را اصلاح کنید.'
+    query_values = {
+        'start_date': str(params.get('start_date') or scope['start_date']),
+        'end_date': str(params.get('end_date') or scope['end_date']),
+        'compare_start': str(params.get('compare_start') or comparison.get('start_date', '')),
+        'compare_end': str(params.get('compare_end') or comparison.get('end_date', '')),
+    }
 
     return {
         'period': period, 'period_label': period_label, 'start': start, 'end': end,
         'branch': branch, 'flower_id': flower_id, 'source': source, 'service': service,
-        'branches': Branch.objects.filter(is_active=True).order_by('name'),
-        'flowers': EmployeeProfile.objects.filter(role='call_center', is_active=True, user__is_active=True).select_related('user').order_by('user__first_name', 'user__last_name'),
+        'branches': Branch.objects.filter(is_active=True).order_by('name') if scope_valid else Branch.objects.none(),
+        'flowers': EmployeeProfile.objects.filter(role='call_center', is_active=True, user__is_active=True).select_related('user').order_by('user__first_name', 'user__last_name') if scope_valid else EmployeeProfile.objects.none(),
         'source_options': source_defs, 'service_options': FinancialTransaction.SALE_REASON,
         'total': total, 'count': count, 'avg_invoice': avg_invoice,
         'registered_total': registered_total, 'registered_count': registered_count,
@@ -635,6 +781,20 @@ def finance_intelligence(context):
         'matrix_attributed_total': matrix_attributed_total,
         'matrix_total_cells': matrix_total_cells,
         'matrix_reconciled_total': matrix_reconciled_total,
-        'alerts': alerts, 'entries': entries.order_by('-occurred_at', '-id')[:60],
+        'alerts': alerts, 'entries': page.object_list,
         'external_revenue': external_revenue,
+        'errors': errors, 'report_errors': errors, 'scope_valid': scope_valid,
+        'date_value': scope['date_value'], 'start_date': scope['start_date'],
+        'end_date': scope['end_date'], 'range_label': scope['range_label'],
+        'day_count': scope['day_count'], 'comparison': comparison, 'query_values': query_values,
+        'ledger': ledger, 'approved_url': approved_url, 'pending_url': pending_url,
+        'correction_url': correction_url, 'manual_url': manual_url,
+        'registered_url': _report_url(request, **{**reset_ledger, 'ledger_registered': '1'}, ledger='all'),
+        'correction_total': correction_total, 'correction_count': correction_count,
+        'payment_method': payment_method,
+        'payment_options': [{'code': code, 'label': label} for code, label in PAYMENT_LABELS.items()],
+        'narrative': narrative, 'latest_record_at': scoped.aggregate(v=Max('occurred_at'))['v'],
+        'generated_at': timezone.now(), 'funnel_available': funnel_available,
+        'has_future_days': end.date() - timedelta(days=1) > timezone.localdate(),
+        'skin_care_total': _money(income.filter(sale_reason='skin_care').aggregate(v=Sum('amount'))['v']),
     }

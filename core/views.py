@@ -1662,49 +1662,26 @@ def management_query_api(request):
 
 @finance_required
 def finance_dashboard(request):
-    from .finance import finance_summary, flower_sales_summary, finance_visual_analytics
-    from .ai import analyze_finance_dashboard
     from .models import IntegrationSyncLog
+    from .templatetags.finance_intelligence import finance_intelligence
+
     day=timezone.localdate(); raw=request.GET.get('date')
     if raw:
         try: day=parse_jalali(raw)
-        except ValueError: messages.error(request,'تاریخ شمسی نامعتبر است.')
-    branch=None
-    if role_of(request.user)=='manager': branch=request.user.profile.branch
-    summary=finance_summary(day,branch)
-    flower_sales=flower_sales_summary(timezone.localdate(),branch)
-    visual_analytics=finance_visual_analytics(timezone.localdate(),branch)
-    # Same approved finance rows as the grand total; this is a breakdown,
-    # never an additional amount to sum on top of finance_summary.
-    jy,jm,_=gregorian_to_jalali(day.year,day.month,day.day)
-    start_skin=timezone.make_aware(datetime.combine(date(*jalali_to_gregorian(jy,jm,1)),datetime.min.time()))
-    next_year,next_month=(jy+1,1) if jm==12 else (jy,jm+1)
-    end_skin=timezone.make_aware(datetime.combine(date(*jalali_to_gregorian(next_year,next_month,1)),datetime.min.time()))
-    skin_qs=FinancialTransaction.objects.filter(
-        entry_type='inc',sale_reason='skin_care',
-        review_status='approved',occurred_at__gte=start_skin,occurred_at__lt=end_skin,
-    )
-    if branch:
-        skin_qs=skin_qs.filter(branch=branch)
-    skin_care_month_rial=skin_qs.aggregate(value=Sum('amount'))['value'] or 0
-    ai_payload={
-        'period':f"{visual_analytics['jalali_year']}/{visual_analytics['jalali_month']}",
-        'branches':[{'name':x['branch__name'] or 'بدون شعبه','today':str(x['today']),'month':str(x['month']),'year':str(x['year']),'expense_month':str(x['expense_month'])} for x in visual_analytics['branches']],
-        'flowers':[{'name':x['flower_name'],'today':str(x['today']),'month':str(x['month']),'year':str(x['year'])} for x in flower_sales['rows']],
-        'categories':[{'name':x['label'],'today':str(x['today']),'month':str(x['month']),'year':str(x['year']),'expense_month':str(x['expense_month'])} for x in visual_analytics['categories']],
-        'lead_sources':[{'name':x['label'],'today':str(x['today']),'month':str(x['month']),'year':str(x['year'])} for x in visual_analytics['sources']],
-    }
-    ai_insight,ai_live=analyze_finance_dashboard(ai_payload)
+        except (ValueError, TypeError, OverflowError):
+            # The report validates the original input and renders its error;
+            # do not silently present today's figures as the requested date.
+            pass
+
+    # One validated reporting scope drives the cards, chart, narrative and
+    # ledger. Cache it in the template context so it is not queried twice.
+    report=finance_intelligence({'request':request,'selected':day})
     logs=IntegrationSyncLog.objects.all()[:5]
-    entries=FinancialTransaction.objects.filter(source='manual').select_related(
-        'branch','recorded_by','call_center_owner','appointment__lead__referrer__user','appointment__lead__group',
-    )
-    if role_of(request.user)=='manager': entries=entries.filter(branch=request.user.profile.branch)
     return render(request,'core/finance_dashboard.html',{
-        'summary':summary,'flower_sales':flower_sales,'visual_analytics':visual_analytics,
-        'ai_insight':ai_insight,'ai_live':ai_live,
-        'logs':logs,'selected':day,'manual_entries':entries[:100],
-        'skin_care_month_rial':skin_care_month_rial,
+        'finance_report':report,'summary':{'date':report['date_value']},
+        'ai_insight':report['narrative'],'ai_live':False,
+        'logs':logs,'selected':day,
+        'skin_care_month_rial':report['skin_care_total'],
     })
 
 @finance_entry_required

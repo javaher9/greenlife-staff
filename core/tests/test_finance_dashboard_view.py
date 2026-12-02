@@ -1,0 +1,100 @@
+"""The rendered dashboard must use the same period and access scope as its data."""
+from datetime import datetime, time
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.utils import timezone
+
+from core.jalali import parse_jalali
+from core.models import Branch, EmployeeProfile, FinancialTransaction
+
+
+class FinanceDashboardViewTests(TestCase):
+    def setUp(self):
+        self.branch = Branch.objects.create(name="نیاوران")
+        self.other_branch = Branch.objects.create(name="پونک")
+        self.admin = self.user("finance-view-admin", "admin", self.branch)
+        self.client.force_login(self.admin)
+
+    def user(self, username, role, branch=None):
+        user = User.objects.create_user(username)
+        EmployeeProfile.objects.update_or_create(
+            user=user, defaults={"role": role, "branch": branch, "is_active": True},
+        )
+        return User.objects.get(pk=user.pk)
+
+    def receipt(self, jalali_day, amount, **fields):
+        values = {
+            "source": "manual", "branch": self.branch,
+            "review_status": "approved", "entry_type": "inc",
+            "occurred_at": timezone.make_aware(
+                datetime.combine(parse_jalali(jalali_day), time(13)),
+            ),
+            "amount": Decimal(amount), "payment_method": "Pos S",
+        }
+        values.update(fields)
+        return FinancialTransaction.objects.create(**values)
+
+    def test_rendered_comparison_and_narrative_use_the_selected_scope(self):
+        self.receipt("1405/09/05", "10000000")
+        self.receipt("1405/08/05", "5000000")
+        self.receipt("1405/09/05", "90000000", branch=self.other_branch)
+        with patch(
+            "core.ai.analyze_finance_dashboard",
+            side_effect=AssertionError("Dashboard must not request an unrelated monthly AI report"),
+        ):
+            response = self.client.get("/finance/", {
+                "date": "۱۴۰۵/۰۹/۱۱", "period": "custom",
+                "start_date": "1405/09/01", "end_date": "1405/09/11",
+                "branch": self.branch.pk, "compare": "custom",
+                "compare_start": "1405/08/01", "compare_end": "1405/08/11",
+                "ledger": "approved",
+            })
+        self.assertEqual(response.status_code, 200)
+        report = response.context["finance_report"]
+        self.assertTrue(report["scope_valid"])
+        self.assertEqual(report["total"], Decimal("10000000"))
+        self.assertEqual(report["comparison"]["total"], Decimal("5000000"))
+        self.assertEqual(report["ledger"]["total_count"], 1)
+        self.assertContains(response, report["narrative"])
+        self.assertEqual(FinancialTransaction.objects.count(), 3)
+
+    def test_invalid_anchor_never_displays_today_as_the_requested_report(self):
+        FinancialTransaction.objects.create(
+            source="manual", branch=self.branch, review_status="approved",
+            entry_type="inc", amount=Decimal("80000000"), occurred_at=timezone.now(),
+        )
+        response = self.client.get("/finance/", {"date": "1405/13/01"})
+        self.assertEqual(response.status_code, 200)
+        report = response.context["finance_report"]
+        self.assertFalse(report["scope_valid"])
+        self.assertTrue(report["errors"])
+        self.assertEqual(report["total"], Decimal("0"))
+        self.assertEqual(report["ledger"]["total_count"], 0)
+
+    def test_branch_manager_cannot_select_another_branch(self):
+        self.receipt("1405/09/11", "10000000")
+        self.receipt("1405/09/11", "90000000", branch=self.other_branch)
+        manager = self.user("finance-view-manager", "manager", self.branch)
+        self.client.force_login(manager)
+        response = self.client.get("/finance/", {
+            "date": "1405/09/11", "branch": self.other_branch.pk,
+        })
+        self.assertEqual(response.status_code, 200)
+        report = response.context["finance_report"]
+        self.assertEqual(report["total"], Decimal("10000000"))
+        self.assertEqual({row.branch_id for row in report["entries"]}, {self.branch.pk})
+
+    def test_skin_care_banner_uses_the_same_date_and_branch_filters(self):
+        self.receipt("1405/09/11", "20000000", sale_reason="skin_care")
+        self.receipt("1405/09/10", "70000000", sale_reason="skin_care")
+        self.receipt("1405/09/11", "90000000", sale_reason="skin_care", branch=self.other_branch)
+        response = self.client.get("/finance/", {
+            "date": "1405/09/11", "branch": self.branch.pk,
+        })
+        self.assertEqual(response.status_code, 200)
+        report = response.context["finance_report"]
+        self.assertEqual(report["skin_care_total"], Decimal("20000000"))
+        self.assertEqual(response.context["skin_care_month_rial"], report["skin_care_total"])
