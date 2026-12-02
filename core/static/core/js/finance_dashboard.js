@@ -239,9 +239,11 @@
   });
 
   function draw() {
-    const width = Math.max(320, Math.round(svg.getBoundingClientRect().width || 1000));
-    const height = Math.max(210, Math.round(svg.getBoundingClientRect().height || 270));
-    const left = 62, right = 14, top = 18, bottom = 38;
+    const bounds = svg.getBoundingClientRect();
+    // Use the compact plot's actual size so SVG labels keep their readable
+    // pixel size instead of scaling a taller viewBox into a smaller card.
+    const width = Math.max(240, Math.round(bounds.width || 700));
+    const height = Math.max(140, Math.round(bounds.height || 160));
     const active = names.filter(function (name) { return !hidden.has(name); });
     svg.replaceChildren();
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -258,19 +260,26 @@
       active.forEach(function (name) { maximum = Math.max(maximum, Number((day.values || {})[name] || 0)); });
     });
     maximum = maximum || 10000000;
+    const gridSteps = height < 180 ? 3 : 4;
+    const tickLabels = Array.from({length: gridSteps + 1}, function (_, index) {
+      return million(maximum * (gridSteps - index) / gridSteps);
+    });
+    const longestTick = Math.max.apply(null, tickLabels.map(function (label) { return label.length; }));
+    const left = Math.min(90, Math.max(48, Math.ceil(longestTick * 6.3 + 12)));
+    const right = 20, top = 12, bottom = 28;
     const x = function (index) { return timeline.length <= 1 ? (left + width - right) / 2 : left + index * (width - left - right) / (timeline.length - 1); };
     const y = function (value) { return top + (height - top - bottom) * (1 - Number(value || 0) / maximum); };
-    for (let grid = 0; grid <= 4; grid++) {
-      const gy = top + grid * (height - top - bottom) / 4;
+    for (let grid = 0; grid <= gridSteps; grid++) {
+      const gy = top + grid * (height - top - bottom) / gridSteps;
       add('line', {x1: left, y1: gy, x2: width - right, y2: gy, stroke: 'rgba(148,180,203,.17)', 'stroke-width': 1});
-      add('text', {x: left - 9, y: gy + 4, fill: '#b4cbdc', 'font-size': 11, 'text-anchor': 'end', direction: 'ltr'}, million(maximum * (4 - grid) / 4));
+      add('text', {x: left - 9, y: gy + 4, fill: '#b4cbdc', 'font-size': 11, 'text-anchor': 'end', direction: 'ltr'}, tickLabels[grid]);
     }
     const tickCount = Math.max(2, Math.floor((width - left - right) / 85));
     const tickStep = Math.max(1, Math.ceil((timeline.length - 1) / tickCount));
     timeline.forEach(function (day, index) {
       if (index % tickStep === 0 || index === timeline.length - 1) {
         if (index !== timeline.length - 1 && timeline.length - 1 - index < tickStep * .55) return;
-        add('text', {x: x(index), y: height - 12, fill: '#b4cbdc', 'font-size': 11, 'text-anchor': 'middle'}, day.label || '');
+        add('text', {x: x(index), y: height - 9, fill: '#b4cbdc', 'font-size': 11, 'text-anchor': 'middle'}, day.label || '');
       }
     });
     active.forEach(function (name) {
