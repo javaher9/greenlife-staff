@@ -1,5 +1,7 @@
+import hashlib
+import json
 from datetime import datetime, time, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django import template
 from django.core.paginator import Paginator
@@ -123,7 +125,7 @@ def _money(value):
 
 def _million_toman_display(value):
     millions = Decimal(str(value or 0)) / Decimal('10000000')
-    rendered = f'{millions.quantize(Decimal("0.001")):f}'.rstrip('0').rstrip('.')
+    rendered = f'{millions.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP):f}'.rstrip('0').rstrip('.')
     return rendered or '0'
 
 
@@ -315,16 +317,16 @@ def _growth(current, previous):
     }
 
 
-@register.simple_tag(takes_context=True)
-def finance_intelligence(context):
-    if context.get('finance_report') is not None:
-        return context['finance_report']
-    request = context.get('request')
+def receipt_report_context(request, selected=None):
+    """Validated shared receipt scope for the full report and its live cards.
+
+    The returned queryset has no date bound so the full report can also use it
+    for an independent comparison. No summary/ledger-only query parameters can
+    widen the financial or manager scope.
+    """
     params = request.GET if request is not None else {}
     user = getattr(request, 'user', None)
-    scope = resolve_reporting_scope(params, context.get('selected'))
-    day, period = scope['day'], scope['period']
-    start, end, period_label = scope['start'], scope['end'], scope['label']
+    scope = resolve_reporting_scope(params, selected)
     errors = list(scope['report_errors'])
     scope_valid = scope['valid']
 
@@ -367,34 +369,100 @@ def finance_intelligence(context):
         service = ''
     payment_method = _canonical_payment(params.get('payment_method'))
 
-    def scoped_receipts(scope_start, scope_end):
-        qs = FinancialTransaction.objects.filter(
-            entry_type='inc', occurred_at__gte=scope_start, occurred_at__lt=scope_end,
-        )
-        if not scope_valid:
-            return qs.none()
+    qs = FinancialTransaction.objects.filter(entry_type='inc')
+    if not scope_valid:
+        qs = qs.none()
+    else:
         qs = _apply_transaction_filters(qs, branch, flower_id, source, service)
         if afsariyeh_only:
             qs = qs.filter(raw_data__payment_kind=DEPOSIT_KIND)
         if payment_method:
             qs = qs.filter(_payment_q(payment_method))
-        return qs
+    return {
+        'scope': scope, 'scope_valid': scope_valid, 'errors': errors,
+        'branch': branch, 'afsariyeh_only': afsariyeh_only,
+        'flower_id': flower_id, 'source': source, 'service': service,
+        'payment_method': payment_method, 'valid_services': valid_services,
+        'receipts': qs,
+    }
+
+
+def receipt_summary_totals(queryset):
+    """One aggregate query, with mutually exclusive active receipt states."""
+    values = queryset.aggregate(
+        approved_total=Sum('amount', filter=Q(review_status='approved')),
+        approved_count=Count('id', filter=Q(review_status='approved')),
+        pending_total=Sum('amount', filter=Q(review_status='pending')),
+        pending_count=Count('id', filter=Q(review_status='pending')),
+        correction_total=Sum('amount', filter=Q(review_status='needs_correction')),
+        correction_count=Count('id', filter=Q(review_status='needs_correction')),
+        row_count=Count('id'), latest_id=Max('id'),
+        latest_synced=Max('synced_at'), latest_reviewed=Max('reviewed_at'),
+    )
+    for key in ('approved_total', 'pending_total', 'correction_total'):
+        values[key] = _money(values[key])
+    values['unapproved_total'] = values['pending_total'] + values['correction_total']
+    values['unapproved_count'] = values['pending_count'] + values['correction_count']
+    values['average'] = values['approved_total'] / values['approved_count'] if values['approved_count'] else ZERO
+    # These aggregate values contain no patient names or receipt details. The
+    # fingerprint lets an open page detect registration, review and corrections
+    # without loading the full report or rewriting historical transactions.
+    values['revision'] = hashlib.sha256(json.dumps(
+        values, sort_keys=True, default=str, separators=(',', ':'),
+    ).encode('utf-8')).hexdigest()
+    return values
+
+
+def finance_live_summary(request):
+    resolved = receipt_report_context(request)
+    scope = resolved['scope']
+    receipts = resolved['receipts'].filter(
+        occurred_at__gte=scope['start'], occurred_at__lt=scope['end'],
+    )
+    values = receipt_summary_totals(receipts)
+    return {
+        'ok': resolved['scope_valid'], 'scope_valid': resolved['scope_valid'],
+        'generated_at': timezone.now().isoformat(), 'revision': values['revision'],
+        'errors': resolved['errors'],
+        'date_value': scope['date_value'], 'range_label': scope['range_label'],
+        'totals': {
+            'approved_amount': _million_toman_display(values['approved_total']),
+            'approved_count': values['approved_count'],
+            'unapproved_amount': _million_toman_display(values['unapproved_total']),
+            'unapproved_count': values['unapproved_count'],
+            'average_amount': _million_toman_display(values['average']),
+            'pending_count': values['pending_count'],
+            'correction_count': values['correction_count'],
+        },
+    }
+
+
+@register.simple_tag(takes_context=True)
+def finance_intelligence(context):
+    if context.get('finance_report') is not None:
+        return context['finance_report']
+    request = context.get('request')
+    params = request.GET if request is not None else {}
+    resolved = receipt_report_context(request, context.get('selected'))
+    scope = resolved['scope']
+    day, period = scope['day'], scope['period']
+    start, end, period_label = scope['start'], scope['end'], scope['label']
+    errors, scope_valid = resolved['errors'], resolved['scope_valid']
+    branch, afsariyeh_only = resolved['branch'], resolved['afsariyeh_only']
+    flower_id, source, service = resolved['flower_id'], resolved['source'], resolved['service']
+    payment_method, valid_services = resolved['payment_method'], resolved['valid_services']
+
+    def scoped_receipts(scope_start, scope_end):
+        return resolved['receipts'].filter(occurred_at__gte=scope_start, occurred_at__lt=scope_end)
 
     scoped = scoped_receipts(start, end)
     income = scoped.filter(review_status='approved')
-    registered_income = scoped.filter(review_status__in=('pending', 'approved'))
-    pending_income = scoped.filter(review_status='pending')
-    correction_income = scoped.filter(review_status='needs_correction')
-
-    total = _money(income.aggregate(v=Sum('amount'))['v'])
-    count = income.count()
-    registered_total = _money(registered_income.aggregate(v=Sum('amount'))['v'])
-    registered_count = registered_income.count()
-    pending_total = _money(pending_income.aggregate(v=Sum('amount'))['v'])
-    pending_count = pending_income.count()
-    correction_total = _money(correction_income.aggregate(v=Sum('amount'))['v'])
-    correction_count = correction_income.count()
-    avg_invoice = (total / count) if count else ZERO
+    summary_totals = receipt_summary_totals(scoped)
+    total, count = summary_totals['approved_total'], summary_totals['approved_count']
+    pending_total, pending_count = summary_totals['pending_total'], summary_totals['pending_count']
+    correction_total, correction_count = summary_totals['correction_total'], summary_totals['correction_count']
+    registered_total, registered_count = total + pending_total, count + pending_count
+    avg_invoice = summary_totals['average']
 
     # Leads and appointments use the same visible dimensions where the relation exists.
     leads = ReferralLead.objects.filter(created_at__gte=start, created_at__lt=end)
@@ -614,6 +682,7 @@ def finance_intelligence(context):
         'ledger_payment': None, 'ledger_service': None, 'ledger_registered': None,
     }
     approved_url = _report_url(request, **reset_ledger, ledger='approved')
+    unapproved_url = _report_url(request, **reset_ledger, ledger='unapproved')
     pending_url = _report_url(request, **reset_ledger, ledger='pending')
     correction_url = _report_url(request, **reset_ledger, ledger='correction')
     manual_url = _report_url(request, **{**reset_ledger, 'ledger_source': 'manual'}, ledger='approved')
@@ -705,16 +774,18 @@ def finance_intelligence(context):
         ledger_filters.append(dict(FinancialTransaction.SALE_REASON).get(code, code))
 
     mode = params.get('ledger') or 'all'
-    status_codes = {'approved': 'approved', 'pending': 'pending', 'correction': 'needs_correction'}
+    status_codes = {'approved': ('approved',), 'unapproved': ('pending', 'needs_correction'),
+                    'pending': ('pending',), 'correction': ('needs_correction',)}
     if mode not in {'all', *status_codes}:
         mode = 'all'
     ledger_modes = []
     for code, label in [('all', 'همه ثبت‌های دریافت'), ('approved', 'تأییدشده'),
+                        ('unapproved', 'تأییدنشده'),
                         ('pending', 'در انتظار تأیید'), ('correction', 'نیازمند اصلاح')]:
-        rows = ledger_base if code == 'all' else ledger_base.filter(review_status=status_codes[code])
+        rows = ledger_base if code == 'all' else ledger_base.filter(review_status__in=status_codes[code])
         ledger_modes.append({'code': code, 'label': label, 'count': rows.count(),
                              'url': _report_url(request, ledger=code, ledger_page=1)})
-    ledger_query = ledger_base.filter(review_status=status_codes[mode]) if mode != 'all' else ledger_base
+    ledger_query = ledger_base.filter(review_status__in=status_codes[mode]) if mode != 'all' else ledger_base
     ledger_total = _money(ledger_query.aggregate(v=Sum('amount'))['v'])
     ledger_query = ledger_query.select_related(
         'branch', 'recorded_by', 'call_center_owner', 'appointment__lead__group',
@@ -765,6 +836,9 @@ def finance_intelligence(context):
         'flowers': EmployeeProfile.objects.filter(role='call_center', is_active=True, user__is_active=True).select_related('user').order_by('user__first_name', 'user__last_name') if scope_valid else EmployeeProfile.objects.none(),
         'source_options': source_defs, 'service_options': FinancialTransaction.SALE_REASON,
         'total': total, 'count': count, 'avg_invoice': avg_invoice,
+        'unapproved_total': summary_totals['unapproved_total'],
+        'unapproved_count': summary_totals['unapproved_count'],
+        'unapproved_url': unapproved_url, 'live_revision': summary_totals['revision'],
         'registered_total': registered_total, 'registered_count': registered_count,
         'pending_total': pending_total, 'pending_count': pending_count,
         'lead_count': lead_count, 'appointment_count': appointment_count, 'visit_count': visit_count,

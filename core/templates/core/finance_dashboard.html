@@ -157,13 +157,27 @@ body.gl-page-finance_dashboard .msg.warning{
   }
 }
 </style>
-<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261202">
+<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261202-compact">
 
-<div class="fin44 fin-page" data-finance-report="20261202" data-finance-report-version="20261202">
+<div class="fin44 fin-page" data-finance-report="20261202-compact" data-finance-report-version="20261202-compact">
   <div class="fin44-head">
-    <div class="fin44-title"><span class="fin44-logo" aria-hidden="true"><i></i><i></i><i></i></span><div><h1>مالی و درآمد</h1><p class="fin48-subtitle">دید روشن به دریافت‌ها، عملکرد شعب و کارهای مالی</p></div></div>
-    <div class="fin48-header-actions"><a class="fin48-button" href="#finance-ledger">مشاهده تراکنش‌ها</a>{% if user.profile.role == 'admin' %}<form method="post" action="/finance/sync/">{% csrf_token %}<button class="fin44-sync">↻ همگام‌سازی CRM</button></form>{% endif %}</div>
+    <div class="fin44-title"><span class="fin44-logo" aria-hidden="true"><i></i><i></i><i></i></span><h1>مالی و درآمد</h1></div>
+    <div class="fin48-header-actions"><a class="fin48-button" href="#finance-ledger">مشاهده تراکنش‌ها</a></div>
   </div>
+
+  {% if intel.scope_valid %}
+  <section class="fin49-live-summary" id="finance-live-summary" data-summary-url="{% url 'finance_dashboard_summary' %}" data-live-revision="{{ intel.live_revision }}" data-report-date="{{ intel.date_value }}" data-generated-at="{{ intel.generated_at|date:'c' }}" aria-label="خلاصه زنده مالی بازه انتخابی">
+    <div class="fin48-scope" aria-label="محدوده گزارش"><div><span class="fin48-status-dot" aria-hidden="true"></span><strong>{{ intel.range_label }}</strong><span>{% if intel.afsariyeh_only %}کال‌سنتر · افسریه{% elif intel.branch %}{{ intel.branch.name }}{% else %}همه شعب{% endif %}</span></div><span>میلیون تومان · {{ intel.day_count }} روز</span></div>
+    <div class="fin44-kpis stats fin-kpis">
+      <a href="{{ intel.unapproved_url }}" class="fin44-kpi orange" title="ثبت‌های در انتظار تأیید و نیازمند اصلاح؛ ثبت‌های باطل‌شده محاسبه نمی‌شوند."><div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدنشده</span><span class="fin44-kpi-icon" aria-hidden="true">◷</span></div><b data-finance-value="unapproved_amount">{{ intel.unapproved_total|million_toman }}</b><small><span data-finance-value="unapproved_count">{{ intel.unapproved_count|en_number }}</span> ثبت</small></a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi green"><div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدشده</span><span class="fin44-kpi-icon" aria-hidden="true">✓</span></div><b data-finance-value="approved_amount">{{ intel.total|million_toman }}</b><small><span data-finance-value="approved_count">{{ intel.count|en_number }}</span> ثبت</small></a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi blue fin49-secondary"><div class="fin44-kpi-top"><span class="fin44-kpi-name">تعداد دریافت</span><span class="fin44-kpi-icon" aria-hidden="true">▤</span></div><b data-finance-value="approved_count">{{ intel.count|en_number }}</b><small>ثبت‌های تأییدشده</small></a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi purple fin49-secondary"><div class="fin44-kpi-top"><span class="fin44-kpi-name">میانگین دریافت</span><span class="fin44-kpi-icon" aria-hidden="true">≈</span></div><b data-finance-value="average_amount">{% if intel.count %}{{ intel.avg_invoice|million_toman }}{% else %}—{% endif %}</b><small>تأییدشده‌ها</small></a>
+    </div>
+    <div class="fin49-live-toolbar"><span id="finance-live-status" role="status" aria-live="polite">به‌روزرسانی خودکار هر ۱۵ ثانیه</span><button type="button" id="finance-live-refresh" class="fin49-refresh" title="به‌روزرسانی مبالغ" aria-label="به‌روزرسانی مبالغ">↻</button><span class="fin49-live-note">با لمس هر پلاک، ثبت‌های همان مبلغ را ببینید.</span></div>
+    <div id="finance-report-changed" class="fin49-report-changed" hidden><span>پلاک‌ها به‌روز شدند؛ نمودارها و جزئیات را تازه کنید</span><a href="{{ request.get_full_path }}" id="finance-report-reload">تازه‌سازی گزارش</a></div>
+  </section>
+  {% endif %}
 
   <form method="get" class="fin44-filter" id="finance-report-filters" aria-label="انتخاب بازه و فیلتر مالی">
     <div class="fin48-filter-main">
@@ -191,28 +205,24 @@ body.gl-page-finance_dashboard .msg.warning{
 
   {% if intel.report_errors %}<div class="fin48-errors" role="alert"><strong>گزارش نیاز به اصلاح فیلتر دارد</strong><ul>{% for error in intel.report_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
   {% if intel.scope_valid %}
-  <div class="fin48-scope" aria-label="محدوده گزارش"><div><span class="fin48-status-dot" aria-hidden="true"></span><strong>{{ intel.range_label }}</strong><span>{{ intel.day_count }} روز · {% if intel.afsariyeh_only %}کال‌سنتر · افسریه{% elif intel.branch %}{{ intel.branch.name }}{% else %}همه شعب{% endif %}</span></div><span>تمام مبالغ: میلیون تومان{% if intel.latest_record_at %} <span class="fin48-last-record">· آخرین تراکنش این بازه: {{ intel.latest_record_at|jdatetime_en }}</span>{% endif %}</span></div>
+
 
   {% if intel.has_future_days %}<div class="fin48-comparison-note fin48-future-note">بخشی از این بازه هنوز نگذشته است؛ روزهای آینده در نمودار خالی می‌مانند. <button type="submit" form="finance-report-filters" name="period" value="month_to_date">نمایش ماه تا تاریخ مبنا</button></div>{% endif %}
 
-  <section class="fin44-kpis stats fin-kpis" aria-label="خلاصه مالی بازه انتخابی">
-    <a href="{{ intel.approved_url }}" class="fin44-kpi green"><div class="fin44-kpi-top"><span class="fin44-kpi-name">دریافتی تأییدشده</span><span class="fin44-kpi-icon" aria-hidden="true">✓</span></div><b>{{ intel.total|million_toman }}</b><small>میلیون تومان · {{ intel.count|en_number }} ثبت تأییدشده</small><span class="fin44-chip">مشاهده دریافت‌ها ←</span></a>
-    <a href="{{ intel.pending_url }}" class="fin44-kpi orange"><div class="fin44-kpi-top"><span class="fin44-kpi-name">در انتظار تأیید</span><span class="fin44-kpi-icon" aria-hidden="true">◷</span></div><b>{{ intel.pending_total|million_toman }}</b><small>میلیون تومان · {{ intel.pending_count|en_number }} ثبت</small><span class="fin44-chip">بازکردن موارد بررسی ←</span></a>
-    <a href="{{ intel.approved_url }}" class="fin44-kpi blue"><div class="fin44-kpi-top"><span class="fin44-kpi-name">تعداد دریافت تأییدشده</span><span class="fin44-kpi-icon" aria-hidden="true">▤</span></div><b>{{ intel.count|en_number }}</b><small>ثبت مالی در بازه انتخابی</small><span class="fin44-chip">مشاهده جزئیات ←</span></a>
-    <a href="{{ intel.approved_url }}" class="fin44-kpi purple"><div class="fin44-kpi-top"><span class="fin44-kpi-name">میانگین هر دریافت</span><span class="fin44-kpi-icon" aria-hidden="true">≈</span></div><b>{% if intel.count %}{{ intel.avg_invoice|million_toman }}{% else %}—{% endif %}</b><small>میلیون تومان · ثبت‌های تأییدشده</small><span class="fin44-chip">مبنای محاسبه ←</span></a>
-  </section>
 
-  <section class="fin48-attention fin44-panel" aria-label="کارهای مالی نیازمند بررسی"><div class="fin48-attention-title"><h2>نیاز به بررسی</h2><p>بر اساس بازه و فیلترهای همین گزارش</p></div><div class="fin48-attention-items"><a class="fin48-action-item {% if intel.pending_count %}has-items{% endif %}" href="{{ intel.pending_url }}"><span>در انتظار تأیید</span><b>{{ intel.pending_count|en_number }}</b><span aria-hidden="true">←</span></a><a class="fin48-action-item {% if intel.correction_count %}has-items{% endif %}" href="{{ intel.correction_url }}"><span>نیازمند اصلاح</span><b>{{ intel.correction_count|en_number }}</b><span aria-hidden="true">←</span></a></div></section>
+  <section class="fin48-attention fin44-panel" aria-label="کارهای مالی نیازمند بررسی"><div class="fin48-attention-title"><h2>پیگیری مالی</h2></div><div class="fin48-attention-items"><a class="fin48-action-item {% if intel.pending_count %}has-items{% endif %}" href="{{ intel.pending_url }}"><span>در انتظار تأیید</span><b data-finance-value="pending_count">{{ intel.pending_count|en_number }}</b><span aria-hidden="true">←</span></a><a class="fin48-action-item {% if intel.correction_count %}has-items{% endif %}" href="{{ intel.correction_url }}"><span>نیازمند اصلاح</span><b data-finance-value="correction_count">{{ intel.correction_count|en_number }}</b><span aria-hidden="true">←</span></a></div></section>
 
   {% if intel.comparison.enabled and intel.comparison.valid %}
   <section class="fin44-panel fin48-comparison" aria-labelledby="finance-comparison-heading">
     <div class="fin44-card-head"><div><h2 id="finance-comparison-heading">مقایسه عملکرد مالی</h2><p class="fin48-hint">دریافت‌های تأییدشده با فیلترهای یکسان · {{ intel.comparison.label }}</p></div><span class="fin44-pill">میلیون تومان</span></div>
     <div class="fin48-comparison-summary"><div><span class="fin48-period-mark">A</span><span>بازه گزارش <small>{{ intel.start_date }} تا {{ intel.end_date }} · {{ intel.day_count }} روز</small></span><b class="fin44-money">{{ intel.total|million_toman }}</b><small>{{ intel.count|en_number }} ثبت تأییدشده</small></div><div><span class="fin48-period-mark secondary">B</span><span>بازه مقایسه <small>{{ intel.comparison.start_date }} تا {{ intel.comparison.end_date }} · {{ intel.comparison.day_count }} روز</small></span><b class="fin44-money">{{ intel.comparison.total|million_toman }}</b><small>{{ intel.comparison.count|en_number }} ثبت تأییدشده</small></div><div class="fin48-change {% if intel.comparison.delta > 0 %}positive{% elif intel.comparison.delta < 0 %}negative{% endif %}"><span>تغییر مبلغ</span><b class="fin44-money">{% if intel.comparison.delta > 0 %}+{% endif %}{{ intel.comparison.delta|million_toman }}</b><small>{% if intel.comparison.baseline_zero %}مبنای دوره مقایسه صفر است{% else %}<bdi dir="ltr">{% if intel.comparison.percent_change > 0 %}+{% endif %}{{ intel.comparison.percent_change|floatformat:1 }}٪</bdi> نسبت به دوره مقایسه{% endif %}</small></div></div>
-    {% if intel.day_count != intel.comparison.day_count %}<p class="fin48-comparison-note">طول دو بازه متفاوت است؛ مبلغ کل هر بازه نمایش داده می‌شود و برحسب تعداد روز تعدیل نشده است.</p>{% endif %}
+    {% if intel.day_count != intel.comparison.day_count %}<p class="fin48-comparison-note">طول دو بازه متفاوت است؛ مبلغ کل هر بازه نمایش داده می‌شود و برحسب تعداد روز تعدیل نشده است.{% if intel.comparison.note %} {{ intel.comparison.note }}{% endif %}</p>{% elif intel.comparison.note %}<p class="fin48-comparison-note">{{ intel.comparison.note }}</p>{% endif %}
+    <details class="fin49-comparison-details"><summary>جزئیات مقایسه شعب و روش‌های پرداخت</summary>
     <div class="fin48-comparison-tables">
       <div><h3>مقایسه شعب</h3><div class="fin48-compare-scroll"><table class="fin48-compare-table"><thead><tr><th scope="col">شعبه</th><th scope="col">بازه A</th><th scope="col">بازه B</th><th scope="col">تغییر</th></tr></thead><tbody>{% for row in intel.comparison.branch_rows %}<tr><th scope="row"><a href="{{ row.url }}"><i style="--row-color:{{ row.color }}" aria-hidden="true"></i>{{ row.label }}</a></th><td class="fin44-money">{{ row.current_total|million_toman }}</td><td class="fin44-money">{{ row.previous_total|million_toman }}</td><td class="fin48-change {% if row.delta > 0 %}positive{% elif row.delta < 0 %}negative{% endif %}"><span dir="ltr">{% if row.delta > 0 %}+{% endif %}{{ row.delta|million_toman }}</span><small>{% if row.baseline_zero %}مبنای صفر{% else %}<bdi dir="ltr">{% if row.percent_change > 0 %}+{% endif %}{{ row.percent_change|floatformat:1 }}٪</bdi>{% endif %}</small></td></tr>{% empty %}<tr><td colspan="4">در دو بازه دریافت تأییدشده‌ای ثبت نشده است.</td></tr>{% endfor %}</tbody></table></div></div>
       <div><h3>مقایسه روش‌های پرداخت</h3><div class="fin48-compare-scroll"><table class="fin48-compare-table"><thead><tr><th scope="col">روش پرداخت</th><th scope="col">بازه A</th><th scope="col">بازه B</th><th scope="col">تغییر</th></tr></thead><tbody>{% for row in intel.comparison.payment_rows %}<tr><th scope="row"><a href="{{ row.url }}"><i style="--row-color:{{ row.color }}" aria-hidden="true"></i>{{ row.label }}</a></th><td class="fin44-money">{{ row.current_total|million_toman }}</td><td class="fin44-money">{{ row.previous_total|million_toman }}</td><td class="fin48-change {% if row.delta > 0 %}positive{% elif row.delta < 0 %}negative{% endif %}"><span dir="ltr">{% if row.delta > 0 %}+{% endif %}{{ row.delta|million_toman }}</span><small>{% if row.baseline_zero %}مبنای صفر{% else %}<bdi dir="ltr">{% if row.percent_change > 0 %}+{% endif %}{{ row.percent_change|floatformat:1 }}٪</bdi>{% endif %}</small></td></tr>{% empty %}<tr><td colspan="4">در دو بازه دریافت تأییدشده‌ای ثبت نشده است.</td></tr>{% endfor %}</tbody></table></div></div>
     </div>
+    </details>
   </section>
   {% endif %}
 
@@ -280,7 +290,7 @@ body.gl-page-finance_dashboard .msg.warning{
   <a class="fin48-skin-link" href="{% url 'skin_care_home' %}"><span><strong>اسکین‌کر</strong><small>سهم گرین‌لایف از دریافت‌های تأییدشده در بازه انتخابی · در جمع بالا لحاظ شده است</small></span><span><b class="fin44-money">{{ intel.skin_care_total|million_toman }}</b> میلیون تومان <span aria-hidden="true">←</span></span></a>
   {% else %}<section class="fin44-panel fin48-invalid"><h2>ابتدا بازه معتبر را انتخاب کنید</h2><p>پس از اصلاح فیلترها، جمع دریافت‌ها و جزئیات همان گزارش نمایش داده می‌شوند.</p></section>{% endif %}
 
-  <details class="fin44-panel fin44-crm"><summary>وضعیت اتصال CRM و گزارش همگام‌سازی</summary>{% for x in logs %}<div class="fin44-crm-row"><strong>{{ x.get_status_display }}</strong><span>{{ x.message }} · جدید {{ x.imported|fa }} / بروزرسانی {{ x.updated|fa }}</span></div>{% empty %}<div class="fin44-crm-row"><strong>بدون اجرا</strong><span>هنوز همگام‌سازی ثبت نشده است.</span></div>{% endfor %}</details>
+  <details class="fin44-panel fin44-crm"><summary>وضعیت اتصال CRM و گزارش همگام‌سازی</summary><div class="fin49-crm-action">{% if user.profile.role == 'admin' %}<form method="post" action="/finance/sync/">{% csrf_token %}<button class="fin44-sync">↻ همگام‌سازی CRM</button></form>{% endif %}</div>{% for x in logs %}<div class="fin44-crm-row"><strong>{{ x.get_status_display }}</strong><span>{{ x.message }} · جدید {{ x.imported|fa }} / بروزرسانی {{ x.updated|fa }}</span></div>{% empty %}<div class="fin44-crm-row"><strong>بدون اجرا</strong><span>هنوز همگام‌سازی ثبت نشده است.</span></div>{% endfor %}</details>
 
   <span class="fin-compat-a" hidden></span><span class="fin-compat-b" hidden></span><div hidden aria-hidden="true"><span class="fin-page"></span><span class="stats fin-kpis"></span><table class="fin-table"></table><div class="fin-actions"></div><button class="fin-btn approve"></button><button class="fin-btn correction"></button><button class="fin-btn cancel"></button><button class="fin-btn analyze"></button><span>عملکرد گل‌های کال‌سنتر</span><span>عملکرد شعب</span><span>دستگاه و خدمات</span><span>فروش بر اساس منشأ لید</span><span>مراجعه مستقیم شعبه</span><span>تحلیل هوشمند مالی</span></div>
 </div>
@@ -288,7 +298,7 @@ body.gl-page-finance_dashboard .msg.warning{
 
 
 
-<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261202"></script>
+<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261202-compact"></script>
 
 <script>
 (function(){

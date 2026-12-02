@@ -18,7 +18,8 @@ from django.db.models.functions import TruncDate
 from .personnel_access import revoke_staff_sessions
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
 from .forms import ReportForm, TaskStatusForm, TaskForm, LeaveRequestForm, LeaveReviewForm, AnnouncementForm, BlackboardMessageForm, EmployeeCreateForm, EmployeeEditForm, AttendanceManualForm, KPIRecordForm, ScoreEventForm, WorkShiftForm, ShiftAssignmentForm, AttendanceCorrectionForm, AttendanceCorrectionReviewForm, EmployeeAvatarForm, EmployeeDocumentForm, ChecklistTemplateForm, ChecklistItemForm, PersonnelActionForm, PerformanceGoalForm, InternalRequestForm, ManagementEventForm, ManagerReportCommentForm, JobDutyTemplateForm, GuidelineForm, DeviceIssueForm, DeviceIssueReviewForm, ConsultantFinanceEntryForm, StaffLoginForm, StaffCredentialUpdateForm
 from .patient_ui import attach_patient_photos
 from .device_pricing import to_toman_from_million, from_toman_to_million
@@ -1683,6 +1684,18 @@ def finance_dashboard(request):
         'logs':logs,'selected':day,
         'skin_care_month_rial':report['skin_care_total'],
     })
+
+@never_cache
+@finance_required
+@require_GET
+def finance_dashboard_summary(request):
+    """Refresh the top receipt cards without querying/rendering the full report."""
+    from .templatetags.finance_intelligence import finance_live_summary
+
+    data = finance_live_summary(request)
+    return JsonResponse(data, status=200 if data['scope_valid'] else 400,
+                        json_dumps_params={'ensure_ascii': False})
+
 
 @finance_entry_required
 def finance_entry(request):

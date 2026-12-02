@@ -25,6 +25,182 @@
     updateDates();
   }
 
+  // Refresh only the small live summary. Keep the selected report and any
+  // unsaved form input stable; changed detail rows can be opened explicitly.
+  const liveSummary = document.getElementById('finance-live-summary');
+  if (liveSummary && liveSummary.dataset.summaryUrl) {
+    const endpoint = new URL(liveSummary.dataset.summaryUrl, window.location.origin);
+    if (endpoint.origin === window.location.origin) {
+      endpoint.search = window.location.search;
+      if (!endpoint.searchParams.has('date') && liveSummary.dataset.reportDate) {
+        endpoint.searchParams.set('date', liveSummary.dataset.reportDate);
+      }
+      const status = document.getElementById('finance-live-status');
+      const refreshButton = document.getElementById('finance-live-refresh');
+      const reportNotice = document.getElementById('finance-report-changed');
+      const reloadButton = document.getElementById('finance-report-reload');
+      const initialRevision = liveSummary.dataset.liveRevision || '';
+      const moneyKeys = ['approved_amount', 'unapproved_amount', 'average_amount'];
+      const countKeys = ['approved_count', 'unapproved_count', 'pending_count', 'correction_count'];
+      let lastUpdated = liveSummary.dataset.generatedAt || '';
+      let lastRevision = initialRevision;
+      let timer = null;
+      let controller = null;
+      let inFlight = false;
+      let suspended = false;
+      let accessStopped = false;
+      let failures = 0;
+      let lastAttempt = 0;
+
+      const clockText = function (value) {
+        const parsed = new Date(value);
+        if (!Number.isFinite(parsed.getTime())) return '';
+        return new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit'
+        }).format(parsed);
+      };
+      const showState = function (state, message) {
+        liveSummary.dataset.liveState = state;
+        if (status) status.textContent = message;
+      };
+      const clearTimer = function () {
+        window.clearTimeout(timer);
+        timer = null;
+      };
+      const schedule = function () {
+        clearTimer();
+        if (suspended || document.hidden || navigator.onLine === false || accessStopped) return;
+        timer = window.setTimeout(function () { refresh(false); }, Math.min(60000, 15000 * Math.pow(2, failures)));
+      };
+      const formatAmount = function (value) {
+        const parts = value.split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        return parts.join('.');
+      };
+      const validPayload = function (data) {
+        return data && data.ok === true && data.scope_valid === true &&
+          typeof data.revision === 'string' && data.revision.length > 0 &&
+          typeof data.generated_at === 'string' && Number.isFinite(new Date(data.generated_at).getTime()) &&
+          data.totals && moneyKeys.every(function (key) {
+            return typeof data.totals[key] === 'string' && /^-?\d+(?:\.\d{1,3})?$/.test(data.totals[key]);
+          }) && countKeys.every(function (key) {
+            return Number.isSafeInteger(data.totals[key]) && data.totals[key] >= 0;
+          });
+      };
+      const render = function (data) {
+        let changed = false;
+        moneyKeys.concat(countKeys).forEach(function (key) {
+          const value = key === 'average_amount' && data.totals.approved_count === 0 ? '—' :
+            (moneyKeys.includes(key) ? formatAmount(data.totals[key]) : data.totals[key].toLocaleString('en-US'));
+          document.querySelectorAll('[data-finance-value="' + key + '"]').forEach(function (element) {
+            if (element.textContent.trim() !== value) changed = true;
+            element.textContent = value;
+            const action = element.closest('.fin48-action-item');
+            if (action) action.classList.toggle('has-items', data.totals[key] > 0);
+          });
+        });
+        if (reportNotice && ((initialRevision && data.revision !== initialRevision) || (!lastRevision && changed))) {
+          reportNotice.hidden = false;
+        }
+        lastRevision = data.revision;
+        lastUpdated = data.generated_at;
+        liveSummary.dataset.liveRevision = data.revision;
+        showState('current', 'به‌روز: ' + clockText(lastUpdated) + ' · هر ۱۵ ثانیه');
+      };
+
+      async function refresh(manual) {
+        if (inFlight || suspended || document.hidden || (accessStopped && !manual)) return;
+        if (!manual && Date.now() - lastAttempt < 2000) {
+          schedule();
+          return;
+        }
+        clearTimer();
+        if (navigator.onLine === false) {
+          showState('offline', 'ارتباط قطع است؛ آخرین اعداد نمایش داده می‌شوند.');
+          return;
+        }
+        accessStopped = false;
+        inFlight = true;
+        lastAttempt = Date.now();
+        controller = new AbortController();
+        liveSummary.setAttribute('aria-busy', 'true');
+        if (refreshButton) refreshButton.disabled = true;
+        if (manual) showState('loading', 'در حال به‌روزرسانی…');
+        const timeout = window.setTimeout(function () { if (controller) controller.abort(); }, 12000);
+        try {
+          const response = await fetch(endpoint.href, {
+            method: 'GET', credentials: 'same-origin', cache: 'no-store',
+            headers: {'Accept': 'application/json'}, signal: controller.signal
+          });
+          if (response.redirected || response.status === 401 || response.status === 403) {
+            accessStopped = true;
+            throw new Error('access');
+          }
+          if (response.status === 400) {
+            accessStopped = true;
+            throw new Error('scope');
+          }
+          if (!response.ok || !(response.headers.get('Content-Type') || '').includes('application/json')) {
+            throw new Error('response');
+          }
+          const data = await response.json();
+          if (!validPayload(data)) throw new Error('payload');
+          failures = 0;
+          render(data);
+        } catch (error) {
+          if (!suspended && !document.hidden) {
+            failures = Math.min(failures + 1, 2);
+            if (error.message === 'access') {
+              showState('error', 'دسترسی را بررسی کنید؛ اعداد به‌روز نشده‌اند.');
+            } else if (error.message === 'scope') {
+              showState('error', 'فیلتر گزارش را بررسی کنید؛ اعداد به‌روز نشده‌اند.');
+            } else {
+              const last = clockText(lastUpdated);
+              showState(navigator.onLine === false ? 'offline' : 'error',
+                'به‌روزرسانی انجام نشد' + (last ? ' · آخرین بررسی: ' + last : '') + '؛ تلاش دوباره خودکار است.');
+            }
+          }
+        } finally {
+          window.clearTimeout(timeout);
+          controller = null;
+          inFlight = false;
+          liveSummary.setAttribute('aria-busy', 'false');
+          if (refreshButton) refreshButton.disabled = false;
+          schedule();
+        }
+      }
+      if (refreshButton) refreshButton.addEventListener('click', function () { refresh(true); });
+      if (reloadButton) reloadButton.addEventListener('click', function (event) {
+        event.preventDefault();
+        window.location.reload();
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          clearTimer();
+          if (controller) controller.abort();
+          liveSummary.dataset.liveState = 'paused';
+        } else refresh(false);
+      });
+      window.addEventListener('focus', function () { refresh(false); });
+      window.addEventListener('online', function () { refresh(false); });
+      window.addEventListener('offline', function () {
+        clearTimer();
+        if (controller) controller.abort();
+        showState('offline', 'ارتباط قطع است؛ آخرین اعداد نمایش داده می‌شوند.');
+      });
+      window.addEventListener('pagehide', function () {
+        suspended = true;
+        clearTimer();
+        if (controller) controller.abort();
+      });
+      window.addEventListener('pageshow', function () {
+        suspended = false;
+        refresh(false);
+      });
+      refresh(false);
+    }
+  }
+
   const node = document.getElementById('fin44-branch-chart-data');
   const svg = document.getElementById('fin44BranchChart');
   const legend = document.getElementById('fin44BranchLegend');
