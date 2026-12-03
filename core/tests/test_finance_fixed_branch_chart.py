@@ -65,6 +65,16 @@ class FinanceFourBranchCardTests(TestCase):
         self.assertEqual(rows["نیاوران"]["height"],100)
         self.assertEqual(rows["اصفهان"]["height"],0)
 
+    def test_small_receipts_keep_their_proportional_height(self):
+        self.receipt("100000000", self.niyavaran)
+        self.receipt("250000", self.ponak)
+        rows = {row["label"]: row for row in self.report()["branch_chart_rows"]}
+        self.assertEqual(rows["پونک"]["height"], Decimal("0.25"))
+        self.client.force_login(self.admin)
+        page = self.client.get("/finance/")
+        self.assertContains(page, "height:0.25%;")
+        self.assertContains(page, "&lt;1٪")
+
     def test_old_closed_branch_is_not_hidden_from_reconciliation(self):
         self.receipt("60000000",self.other)
         report=self.report()

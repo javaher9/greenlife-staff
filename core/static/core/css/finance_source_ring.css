@@ -1,0 +1,56 @@
+.fin50-source-card .finance-source-ring {
+  position:relative;
+  isolation:isolate;
+  container-type:inline-size;
+  flex:0 0 auto;
+  width:clamp(112px,10.1vw,162px);
+  aspect-ratio:1.45;
+}
+.finance-source-ring::before {
+  content:""; position:absolute; inset:43% 3% -3% 2%; border-radius:50%;
+  background:radial-gradient(closest-side,#01070cbf 37%,#01070c50 72%,transparent);
+}
+.finance-source-solid {position:absolute; inset:0; pointer-events:none}
+.finance-source-slice,.finance-source-face,.finance-source-solid::before {
+  position:absolute; display:block; left:2%; width:96%; aspect-ratio:1;
+  top:calc(38% + var(--layer,0) * 1%);
+  transform:translateY(-50%) scaleY(.54);
+  border-radius:50%;
+  /* Project a circular gradient onto an ellipse, preserving the actual share angles. */
+  mask-image:radial-gradient(closest-side,transparent 58%,#000 59% 99%,transparent);
+}
+.finance-source-solid::before {
+  content:"";
+  background:var(--source-segments);
+  mask-image:radial-gradient(closest-side,transparent 52%,#000 61% 92%,transparent 100%);
+  transform:translateY(-50%) scale(1.045,.575);
+  filter:blur(3px);
+  opacity:.32;
+}
+.finance-source-slice {
+  background:linear-gradient(92deg,#060e25be 0%,#16203085 14%,#040b2345 30%,#ffffff1c 37%,#07132c8a 55%,#071525bd 82%,#24364470 97%),
+    var(--source-segments);
+}
+.finance-source-face {
+  background:
+    radial-gradient(closest-side,transparent 57%,#1214278c 59.5%,#fcf4ffac 60.5%,#ffffff12 63%,transparent 69% 86%,#f4e7ff20 93%,#ffffff95 97.4%,#192333dc 100%),
+    linear-gradient(116deg,#07142b45 6%,#fff1fa62 25%,#fff2fb14 39%,#0d15333a 67%,#ffedff40 86%,#10182c40 100%),
+    var(--source-segments);
+}
+.finance-source-reading {
+  position:absolute; inset:0; line-height:1;
+  text-align:center; pointer-events:none;
+}
+.finance-source-reading bdi {
+  position:absolute; top:40%; left:50%; transform:translate(-50%,-50%);
+  font:750 clamp(9px,calc(83cqi / max(4,var(--digits))),23px)/1 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  color:#edf5f4; text-shadow:0 1px 3px #020910;
+}
+.finance-source-reading small {
+  position:absolute; right:0; left:0; bottom:0;
+  font:inherit; font-size:clamp(8px,6.6cqi,10px); line-height:1.3; color:#b8cbd2;
+}
+@media print {
+  .finance-source-solid {print-color-adjust:exact}
+}

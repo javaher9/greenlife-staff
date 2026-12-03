@@ -535,7 +535,7 @@ def finance_intelligence(context):
         {
             'label':name, 'total':branch_chart_amounts[name], 'color':color,
             'pct':_pct(branch_chart_amounts[name],total),
-            'height':_pct(branch_chart_amounts[name],max_chart_amount),
+            'height': 100 * max(ZERO, branch_chart_amounts[name]) / max_chart_amount,
         }
         for name,color in chart_branches
     ]
