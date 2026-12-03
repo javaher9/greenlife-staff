@@ -1,0 +1,46 @@
+.fin44 .finance-sales-funnel {
+  container-type:inline-size;
+  min-width:0;
+  background:radial-gradient(ellipse at 28% 27%,#34304450,transparent 49%),
+    linear-gradient(145deg,#142832,#0d1f28 67%)!important;
+}
+.fin44 .finance-sales-funnel .fin44-card-head {margin:0 0 3px}
+.finance-funnel-figure {margin:0}
+.finance-funnel-plot {
+  display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);
+  align-items:stretch; direction:ltr; max-width:440px; margin-inline:auto;
+}
+.finance-funnel-sculpture {align-self:center; display:block; width:100%; height:auto}
+.finance-funnel-readings {
+  display:grid; grid-template-rows:17fr repeat(3,36fr) 26fr; align-items:center;
+  padding:0; margin:0; list-style:none; /* leader centres at y = 35, 71, 107 */
+}
+.finance-funnel-stage {
+  --metal:#dfc8ee; display:flex; justify-content:space-between; align-items:center; gap:5px;
+  width:100%; min-width:0; padding:2px 7px; border-inline-end:2px solid var(--metal);
+  background:linear-gradient(to right,color-mix(in srgb,var(--metal) 10%,transparent),transparent 82%);
+  border-radius:0 4px 4px 0; color:#e4edef; font:inherit; font-size:12px; line-height:1.4;
+}
+.finance-funnel-stage:first-child {grid-row:2}
+.finance-funnel-stage:nth-child(2) {grid-row:3; --metal:#9ed8e9}
+.finance-funnel-stage:nth-child(3) {grid-row:4; --metal:#9edec7}
+.finance-funnel-stage bdi {
+  color:var(--metal); min-width:0; overflow-wrap:anywhere; font:700 clamp(15px,5cqi,22px)/1.08 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums; letter-spacing:-.035em; text-shadow:0 1px #02070b,0 2px 3px #020b104a;
+}
+.finance-funnel-figure figcaption {margin:0 0 5px; color:#b4c5cb; font-size:10px; line-height:1.6}
+.fin44 .finance-funnel-ledger {
+  width:100%; min-width:0; table-layout:fixed; border-spacing:0; border-collapse:collapse; text-align:start; color:#dceaf0;
+  font:inherit; font-size:11px; font-variant-numeric:tabular-nums; line-height:1.4;
+}
+.fin44 .finance-funnel-ledger :is(th,td) {height:auto; padding:3px 5px; text-align:start; border:0; background:transparent!important}
+.fin44 .finance-funnel-ledger thead th:first-child {width:44%}
+.fin44 .finance-funnel-ledger thead th:nth-child(2) {width:23%}
+.fin44 .finance-funnel-ledger tbody bdi {overflow-wrap:anywhere}
+.fin44 .finance-funnel-ledger thead {border-block:1px solid #405763; background:#172c35}
+.fin44 .finance-funnel-ledger thead th {font-size:10px; font-weight:500; color:#b6c9ce}
+.fin44 .finance-funnel-ledger tbody th {font-weight:520}
+.fin44 .finance-funnel-ledger tbody tr+tr {border-top:1px solid #6b8b9524}
+.fin44 .finance-funnel-ledger tbody :last-child {font-weight:680}
+.fin44 .finance-funnel-ledger tr>:not(:first-child) {text-align:end}
+.fin44 .finance-funnel-ledger tbody tr:last-child {color:#a4e6c8}

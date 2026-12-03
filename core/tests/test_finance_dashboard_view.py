@@ -61,6 +61,24 @@ class FinanceDashboardViewTests(TestCase):
         self.assertContains(response, report["narrative"])
         self.assertEqual(FinancialTransaction.objects.count(), 3)
 
+    def test_sales_funnel_separates_activity_counts_from_receipt_values(self):
+        self.receipt("1405/09/11", "1550000000", sale_reason="device_package")
+        self.receipt("1405/09/11", "50000000", review_status="pending")
+        response = self.client.get("/finance/", {"date": "1405/09/11"})
+        self.assertTemplateUsed(response, "core/_finance_sales_funnel.html")
+        self.assertContains(response, 'class="finance-funnel-stage"', count=3)
+        self.assertContains(response, """
+            <tr><th scope="row">وصول تأییدشده</th><td><bdi>1</bdi></td>
+            <td class="finance-funnel-amount"><bdi>155</bdi></td></tr>
+        """, html=True)
+
+        filtered = self.client.get("/finance/", {
+            "date": "1405/09/11", "service": "device_package",
+        })
+        self.assertContains(filtered, "قیف فروش")
+        self.assertNotContains(filtered, 'class="finance-funnel-stage"')
+        self.assertContains(filtered, "مبنای قابل مقایسه‌ای ندارد")
+
     def test_invalid_anchor_never_displays_today_as_the_requested_report(self):
         FinancialTransaction.objects.create(
             source="manual", branch=self.branch, review_status="approved",

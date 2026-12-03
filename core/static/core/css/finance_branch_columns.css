@@ -1,0 +1,68 @@
+/* A single measured height sets each column. The top and heel are painted
+   inside it, so perspective never adds height to a small or empty receipt. */
+.fin44 .fin50-charts .fin44-branch-card {
+  background:radial-gradient(ellipse at 48% 72%,#25444d4d,transparent 71%),
+    linear-gradient(145deg,#142832,#0d202a 72%)!important;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-chart {
+  --column-width:clamp(24px,3.1vw,45px);
+  --ruler:#9ab9cc29;
+  column-gap:0;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-col {
+  border-radius:6px;
+  text-decoration:none;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-col:focus-visible {
+  outline:2px solid #bbe8de;
+  outline-offset:-1px;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-barzone {
+  isolation:isolate;
+  border-bottom:1px solid #89a7ae80;
+  background:repeating-linear-gradient(to top, transparent 0,
+    transparent calc(25% - 1px), var(--ruler) calc(25% - 1px), var(--ruler) 25%);
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-barzone::after {
+  z-index:-1; bottom:-2px; width:68%; height:9px;
+  border-radius:50%;
+  background:radial-gradient(ellipse,#020b12 0%,#0a1727b5 44%,transparent 73%);
+}
+.fin44 .fin50-charts .fin44-branch-card .is-zero .fin44-revenue-barzone::after {
+  display:none;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-bar {
+  --gem:var(--col,#5bcdb3);
+  --glint:color-mix(in srgb,var(--gem),#eaf7ff 68%);
+  --shade:color-mix(in srgb,var(--gem) 48%,#14202c);
+  width:var(--column-width); max-width:59%; min-height:0;
+  border:0; border-radius:50% / min(5px,23%);
+  background:
+    linear-gradient(to top,#03151f36,transparent 36%,#ffffff09),
+    linear-gradient(90deg,var(--shade),var(--gem) 11%,var(--glint) 28%,
+      color-mix(in srgb,var(--gem),white 22%) 36%,var(--gem) 50%,
+      var(--shade) 87%,color-mix(in srgb,var(--gem),#fcffff 19%) 98%,var(--shade))!important;
+  box-shadow:inset 1px 0 #effaff59,inset -1px 0 #09172555,
+    0 0 2px color-mix(in srgb,var(--gem) 36%,transparent),
+    0 0 6px color-mix(in srgb,var(--gem) 19%,transparent);
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-bar::before,
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-bar::after {
+  content:""; position:absolute; inset-inline:0; border-radius:50%; pointer-events:none;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-bar::before {
+  top:0; height:min(10px,53%);
+  background:linear-gradient(153deg,var(--glint),color-mix(in srgb,var(--gem),#efffff 35%) 56%,var(--gem));
+  box-shadow:inset 0 1px #f6faffc7,inset 0 -1px #13233458;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-bar::after {
+  bottom:0; height:min(9px,30%);
+  box-shadow:inset 0 -1px #ccecf069;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-percent {
+  bottom:calc(100% + 4px); line-height:1.15;
+  text-shadow:0 1px 2px #061218; font-variant-numeric:tabular-nums;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-col:is(:hover,:focus-visible) .fin44-revenue-bar {
+  filter:brightness(1.11);
+}

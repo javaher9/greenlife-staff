@@ -1,0 +1,31 @@
+{% load jalali_tags %}
+<section class="fin44-panel fin44-card fin50-source-card" aria-labelledby="finance-source-heading">
+  <div class="fin44-card-head"><h2 id="finance-source-heading">دریافت بر اساس منشأ لید</h2></div>
+  {% if intel.source_rows %}
+    {% with amount=intel.total|million_toman %}
+      <div class="fin44-donut-wrap">
+        <div class="finance-source-ring" role="img"
+             aria-label="مجموع دریافت تأییدشده {{ amount }} میلیون تومان؛ سهم هر منشأ در راهنما آمده است."
+             style="--source-segments:{{ intel.source_gradient }};--digits:{{ amount|length }}">
+          <span class="finance-source-solid" aria-hidden="true">
+            {% comment %}Closely spaced cross-sections extrude the very same data face. Render back to front.{% endcomment %}
+            {% for layer in '987654321' %}<i class="finance-source-slice" style="--layer:{{ layer }}"></i>{% endfor %}
+            <i class="finance-source-face"></i>
+          </span>
+          <span class="finance-source-reading" aria-hidden="true"><bdi>{{ amount }}</bdi><small>میلیون تومان</small></span>
+        </div>
+        <div class="fin44-legend">
+          {% for r in intel.source_rows %}
+            <div class="fin44-legend-row">
+              <i style="background:{{ r.color }};color:{{ r.color }}" aria-hidden="true"></i>
+              <span>{{ r.label }}</span>
+              <b>{{ r.total|million_toman }} <small>· {{ r.pct }}٪</small></b>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endwith %}
+  {% else %}
+    <p class="fin50-empty-note">منشأ لید برای دریافت‌های این بازه ثبت نشده است.</p>
+  {% endif %}
+</section>
