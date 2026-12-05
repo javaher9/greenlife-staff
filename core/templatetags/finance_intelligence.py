@@ -242,20 +242,28 @@ PAYMENT_FAMILIES = {
     'CC G': 0,
     'Pos H': 1, 'Pos S': 1, 'POS': 1,
     'CC S': 2, 'CC P': 2, 'CC D': 2, 'CC': 2,
-    'LINK': 3, 'Cash': 4, 'Bank Transfer': 5, 'TRANSFER': 5,
+    'Bank Transfer': 2, 'TRANSFER': 2,
+    'LINK': 3, 'Cash': 4,
 }
 # Stable display slots for supported payment methods. Legacy unresolved
 # destinations are only shown when a record exists; they are not valid
 # destinations for new payments.
 FIXED_PAYMENT_CARD_CODES = (
     'CC G', 'Pos H', 'Pos S', 'CC S', 'CC P', 'CC D',
-    'LINK', 'Cash', 'Bank Transfer',
+    'LINK', 'Cash',
 )
 FIXED_APP_BRANCH_NAMES = ('نیاوران', 'پونک', 'اصفهان', 'کال‌سنتر')
 
 PAYMENT_UNRESOLVED = {
     'POS': 'نوع S یا H در اطلاعات این دریافت مشخص نشده است؛ برای مشاهده ثبت‌ها کلیک کنید.',
     'CC': 'مقصد S، P، G یا D در اطلاعات این دریافت مشخص نشده است؛ برای مشاهده ثبت‌ها کلیک کنید.',
+    'Bank Transfer': 'حواله بانکی ثبت شده اما مقصد CC مشخص نیست؛ برای مشاهده ثبت‌ها کلیک کنید.',
+    'TRANSFER': 'انتقال ثبت شده اما مقصد CC مشخص نیست؛ برای مشاهده ثبت‌ها کلیک کنید.',
+}
+
+LEGACY_TRANSFER_DISPLAY_LABELS = {
+    'Bank Transfer': 'CC · حواله با مقصد نامشخص',
+    'TRANSFER': 'CC · انتقال با مقصد نامشخص',
 }
 
 
@@ -287,7 +295,7 @@ def _payment_rows(queryset, total, pin_company=True):
         code = row['payment_channel'] or ''
         amount = _money(row['total'])
         result.append({
-            'code': code, 'label': finance_payment_label(code),
+            'code': code, 'label': LEGACY_TRANSFER_DISPLAY_LABELS.get(code, finance_payment_label(code)),
             'total': amount, 'count': row['count'], 'is_zero': amount == ZERO,
             'is_unresolved': code in PAYMENT_UNRESOLVED,
             'detail': PAYMENT_UNRESOLVED.get(code, ''),

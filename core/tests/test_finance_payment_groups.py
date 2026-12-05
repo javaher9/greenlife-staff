@@ -236,3 +236,24 @@ class FinancePaymentGroupTests(TestCase):
         scoped_branches = {row['name']: row for row in scoped['external_revenue']['card_branches']}
         self.assertEqual(scoped_branches['پونک']['total'], 0)
         self.assertEqual(self.follow(scoped_branches['پونک']['url'], user=manager)['ledger']['total_count'], 0)
+
+    def test_bank_transfer_is_not_a_fixed_slot_but_real_receipts_remain_visible(self):
+        empty = self.report()
+        self.assertNotIn('Bank Transfer', [row['code'] for row in empty['payment_card_rows']])
+        self.assertNotIn('TRANSFER', [row['code'] for row in empty['payment_card_rows']])
+        known = self.receipt('20', 'CC S')
+        wire = self.receipt('12', 'Bank Transfer')
+        legacy = self.receipt('5', 'TRANSFER')
+        report = self.report()
+        rows = report['payment_card_rows']
+        codes = [row['code'] for row in rows]
+        by_code = {row['code']: row for row in rows}
+        self.assertLess(codes.index('CC D'), codes.index('Bank Transfer'))
+        self.assertLess(codes.index('Bank Transfer'), codes.index('LINK'))
+        self.assertLess(codes.index('TRANSFER'), codes.index('LINK'))
+        self.assertEqual(by_code['Bank Transfer']['label'], 'CC · حواله با مقصد نامشخص')
+        self.assertTrue(by_code['Bank Transfer']['is_unresolved'])
+        self.assertEqual(sum(row['total'] for row in rows), report['total'])
+        for code, receipt in [('CC S', known), ('Bank Transfer', wire), ('TRANSFER', legacy)]:
+            self.assertEqual({row.pk for row in self.follow(by_code[code]['url'])['entries']},
+                             {receipt.pk})
