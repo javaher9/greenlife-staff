@@ -187,3 +187,52 @@ class FinancePaymentGroupTests(TestCase):
                 self.assertEqual({row.pk for row in self.follow(rows[code]['url'])['entries']}, {receipt.pk})
         self.assertEqual(list(FinancialTransaction.objects.values()), before)
 
+    def test_fixed_payment_card_has_all_supported_methods_on_empty_day(self):
+        from core.templatetags.finance_intelligence import FIXED_PAYMENT_CARD_CODES
+        report = self.report()
+        rows = report['payment_card_rows']
+        self.assertEqual(tuple(row['code'] for row in rows), FIXED_PAYMENT_CARD_CODES)
+        self.assertTrue(all(row['total'] == 0 and row['count'] == 0
+                            and row['relative'] == 0 and row['is_zero'] for row in rows))
+        for row in rows:
+            self.assertEqual(self.follow(row['url'])['ledger']['total_count'], 0)
+        self.client.force_login(self.admin)
+        page = self.client.get('/finance/', {'date': jalali_label(self.day), 'period': 'today'})
+        self.assertEqual(page.status_code, 200)
+        for code in FIXED_PAYMENT_CARD_CODES:
+            self.assertContains(page, f'data-payment-code="{code}"')
+        for name in ('نیاوران', 'پونک', 'اصفهان', 'کال‌سنتر'):
+            self.assertContains(page, f'data-app-branch="{name}"')
+
+    def test_fixed_cards_preserve_exact_totals_and_call_center_drilldown(self):
+        from core.templatetags.finance_intelligence import FIXED_PAYMENT_CARD_CODES
+        pos = self.receipt('12', 'Pos S', branch=self.other_branch)
+        deposit = self.receipt('3', 'Cash', raw_data={'payment_kind': 'call_center_deposit'})
+        pending = self.receipt('100', 'Pos H', review_status='pending')
+        legacy = self.receipt('2', 'کارتخوان')
+        report = self.report()
+        rows = {row['code']: row for row in report['payment_card_rows']}
+        self.assertEqual(set(rows), set(FIXED_PAYMENT_CARD_CODES) | {'POS'})
+        self.assertEqual(rows['Pos H']['total'], 0)
+        self.assertEqual(rows['Pos H']['relative'], 0)
+        self.assertEqual(self.follow(rows['Pos H']['url'])['ledger']['total_count'], 0)
+        self.assertEqual(sum(row['total'] for row in rows.values()), report['total'])
+        branches = report['external_revenue']['card_branches']
+        self.assertEqual([row['name'] for row in branches],
+                         ['نیاوران', 'پونک', 'اصفهان', 'کال‌سنتر'])
+        self.assertEqual(sum(row['total'] for row in branches),
+                         report['external_revenue']['grand_total'])
+        self.assertEqual(branches[2]['total'], 0)
+        self.assertEqual(branches[2]['relative'], 0)
+        self.assertEqual({row.pk for row in self.follow(branches[3]['url'])['entries']},
+                         {deposit.pk})
+        self.assertEqual({row.pk for row in self.follow(branches[1]['url'])['entries']},
+                         {pos.pk})
+        self.assertEqual({row.pk for row in self.follow(branches[0]['url'])['entries']},
+                         {legacy.pk})
+        self.assertEqual(report['unapproved_total'], pending.amount)
+        manager = self.user('zero-slot-manager', 'manager', self.branch)
+        scoped = self.report(user=manager)
+        scoped_branches = {row['name']: row for row in scoped['external_revenue']['card_branches']}
+        self.assertEqual(scoped_branches['پونک']['total'], 0)
+        self.assertEqual(self.follow(scoped_branches['پونک']['url'], user=manager)['ledger']['total_count'], 0)
