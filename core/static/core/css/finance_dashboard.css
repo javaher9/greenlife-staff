@@ -188,6 +188,7 @@ body.gl-page-finance_dashboard .app-main,body.gl-page-finance_dashboard main,bod
 .fin44 .fin44-payment-row{display:grid;align-content:center;gap:2px;min-height:30px;padding:2px 0 3px}
 .fin44 .fin44-payment-info{display:flex;align-items:center;justify-content:space-between;gap:7px;margin:0;min-width:0;min-height:20px}
 .fin44 .fin44-payment-info span{font-size:12px;line-height:1.5;font-weight:650;color:#e5edf0!important;min-width:0;overflow-wrap:anywhere}
+.fin44 .fin44-payment-unresolved .fin44-payment-info span{color:#d7c99d!important}
 .fin44 .fin44-payment-info strong{font-size:13px;line-height:1.5;white-space:nowrap;font-variant-numeric:tabular-nums;direction:ltr}
 .fin44 .fin44-payment-info small,.fin44 .fin44-service strong small,.fin44 .fin44-legend-row b small{font-size:11px;font-weight:500;color:#aabfc9}
 .fin44 .fin44-services{display:grid;gap:0!important;padding-top:0}

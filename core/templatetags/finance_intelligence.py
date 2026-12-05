@@ -11,6 +11,12 @@ from django.http import QueryDict
 from django.utils import timezone
 
 from core.jalali import LATIN_DIGITS
+from core.finance_payment_methods import (
+    PAYMENT_LABELS,
+    canonical_payment_method as _canonical_payment,
+    payment_channel_expression as _payment_channel,
+    payment_method_q as _payment_q,
+)
 from core.finance_reporting import jalali_label, period_days, resolve_reporting_scope
 from core.models import Branch, EmployeeProfile, FinancialTransaction, ReferralLead, VisitAppointment
 
@@ -225,42 +231,32 @@ def _apply_transaction_filters(qs, branch, flower_id, source, service):
     return qs
 
 
-PAYMENT_ALIASES = {
-    'Pos S': ('Pos S', 'POS-S', 'POSS'),
-    'Pos H': ('Pos H', 'POS-H', 'POSH'),
-    'CC G': ('CC G', 'CC-G', 'CCG'),
-    'CC S': ('CC S', 'CC-S', 'CCS'),
-    'CC P': ('CC P', 'CC-P', 'CCP'),
-    'CC D': ('CC D', 'CC-D', 'CCD'),
-}
-PAYMENT_LABELS = {
-    'Pos H': 'POS-H', 'Pos S': 'POS-S', 'CC S': 'CC-S', 'CC G': 'CC G',
-    'CC P': 'CC-P', 'CC D': 'CC-D', 'LINK': 'لینک پرداخت',
-    'Cash': 'نقدی', 'Bank Transfer': 'حواله بانکی', 'TRANSFER': 'کارت‌به‌کارت / حواله',
-}
 PAYMENT_COLORS = ('#23c7bb', '#638bff', '#ad7bf5', '#f7b34b', '#ed779f', '#69d88f', '#45a8de')
+PAYMENT_CHANNEL_COLORS = {
+    'CC G': '#23c7bb', 'Pos H': '#638bff', 'Pos S': '#ad7bf5',
+    'LINK': '#f7b34b', 'CC S': '#ed779f', 'CC P': '#69d88f',
+    'CC D': '#45a8de', 'Cash': '#23c7bb', 'Bank Transfer': '#c084fc',
+    'POS': '#8496ae', 'CC': '#8496ae', 'TRANSFER': '#8496ae',
+}
+PAYMENT_FAMILIES = {
+    'CC G': 0,
+    'Pos H': 1, 'Pos S': 1, 'POS': 1,
+    'CC S': 2, 'CC P': 2, 'CC D': 2, 'CC': 2,
+    'LINK': 3, 'Cash': 4, 'Bank Transfer': 5, 'TRANSFER': 5,
+}
+PAYMENT_UNRESOLVED = {
+    'POS': 'نوع S یا H در اطلاعات این دریافت مشخص نشده است؛ برای مشاهده ثبت‌ها کلیک کنید.',
+    'CC': 'مقصد S، P، G یا D در اطلاعات این دریافت مشخص نشده است؛ برای مشاهده ثبت‌ها کلیک کنید.',
+}
 
 
-def _payment_q(code):
-    condition = Q()
-    for alias in PAYMENT_ALIASES.get(code, (code,)):
-        condition |= Q(payment_method__iexact=alias)
-    return condition
+@register.filter
+def finance_payment_label(value):
+    code = _canonical_payment(value)
+    return PAYMENT_LABELS.get(code, code) or 'روش نامشخص'
 
 
-def _canonical_payment(code):
-    code = str(code or '').strip()[:80]
-    for canonical, aliases in PAYMENT_ALIASES.items():
-        if code.casefold() in {alias.casefold() for alias in aliases}:
-            return canonical
-    return code
-
-
-def _payment_channel():
-    return Case(*[
-        When(_payment_q(canonical), then=Value(canonical))
-        for canonical in PAYMENT_ALIASES
-    ], default='payment_method', output_field=CharField())
+register.filter('finance_payment_code', _canonical_payment)
 
 
 def _payment_rows(queryset, total, pin_company=True):
@@ -269,17 +265,26 @@ def _payment_rows(queryset, total, pin_company=True):
     ).annotate(total=Sum('amount'), count=Count('id')).order_by('-total', 'payment_channel'))
     if pin_company and not any(row['payment_channel'] == 'CC G' for row in grouped):
         grouped.insert(0, {'payment_channel': 'CC G', 'total': ZERO, 'count': 0})
-    grouped.sort(key=lambda row: row['payment_channel'] != 'CC G')
+    # Keep each method family together. Generic legacy POS/CC records belong
+    # beside that family's qualified rows, without inventing a destination.
+    grouped.sort(key=lambda row: (
+        PAYMENT_FAMILIES.get(row['payment_channel'], 6),
+        row['payment_channel'] in PAYMENT_UNRESOLVED,
+        -(row['total'] or ZERO), row['payment_channel'] or '',
+    ))
     highest = max((row['total'] or ZERO for row in grouped), default=ZERO)
     result = []
     for idx, row in enumerate(grouped):
         code = row['payment_channel'] or ''
         amount = _money(row['total'])
         result.append({
-            'code': code, 'label': PAYMENT_LABELS.get(code, code) or 'روش نامشخص',
+            'code': code, 'label': finance_payment_label(code),
             'total': amount, 'count': row['count'], 'is_zero': amount == ZERO,
+            'is_unresolved': code in PAYMENT_UNRESOLVED,
+            'detail': PAYMENT_UNRESOLVED.get(code, ''),
             'pct': round(float(amount * 100 / total), 1) if total else 0,
-            'relative': _pct(amount, highest), 'color': PAYMENT_COLORS[idx % len(PAYMENT_COLORS)],
+            'relative': _pct(amount, highest),
+            'color': PAYMENT_CHANNEL_COLORS.get(code, PAYMENT_COLORS[idx % len(PAYMENT_COLORS)]),
         })
     return result
 
