@@ -157,12 +157,12 @@ body.gl-page-finance_dashboard .msg.warning{
   }
 }
 </style>
-<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261205-payment-groups">
+<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261205-fixed-zero">
 <link rel="stylesheet" href="{% static 'core/css/finance_sales_funnel.css' %}?v=20261202-funnel">
 <link rel="stylesheet" href="{% static 'core/css/finance_source_ring.css' %}?v=20261202-glow">
 <link rel="stylesheet" href="{% static 'core/css/finance_branch_columns.css' %}?v=20261202-glow">
 
-<div class="fin44 fin-page" data-finance-report="20261205-payment-groups" data-finance-report-version="20261205-payment-groups">
+<div class="fin44 fin-page" data-finance-report="20261205-fixed-zero" data-finance-report-version="20261205-fixed-zero">
   <div class="fin44-head">
     <div class="fin44-title"><span class="fin44-logo" aria-hidden="true"><i></i><i></i><i></i></span><h1>مالی و درآمد</h1></div>
     {% if intel.scope_valid %}<div class="fin48-attention" aria-label="کارهای مالی نیازمند بررسی"><div class="fin48-attention-items"><a class="fin48-action-item {% if intel.pending_count %}has-items{% endif %}" href="{{ intel.pending_url }}"><span>در انتظار تأیید</span><b data-finance-value="pending_count">{{ intel.pending_count|en_number }}</b><span aria-hidden="true">←</span></a><a class="fin48-action-item {% if intel.correction_count %}has-items{% endif %}" href="{{ intel.correction_url }}"><span>نیازمند اصلاح</span><b data-finance-value="correction_count">{{ intel.correction_count|en_number }}</b><span aria-hidden="true">←</span></a></div></div>{% endif %}
@@ -220,24 +220,24 @@ body.gl-page-finance_dashboard .msg.warning{
   <div class="fin50-breakdowns" aria-label="تفکیک دریافت‌های تأییدشده؛ مبالغ به میلیون تومان">
     <section class="fin44-panel fin44-real" aria-labelledby="finance-app-heading">
       <div class="fin44-real-head"><h2 id="finance-app-heading">دریافت‌های تأییدشده در اپ</h2><a class="fin44-real-total" href="{{ intel.manual_url }}" title="مشاهده همه دریافت‌های تأییدشده ثبت‌شده در اپ"><b>{{ intel.external_revenue.grand_total_display }}</b><small>{{ intel.external_revenue.record_count }} ثبت</small></a></div>
-      {% if intel.external_revenue.available %}
-      <div class="fin44-real-bars">{% for r in intel.external_revenue.branches %}
-        <a href="{{ r.url }}" class="fin44-real-row" style="--rc:{% if r.name == 'نیاوران' %}#8b5cf6{% elif r.name == 'پونک' %}#3b82f6{% elif r.name == 'اصفهان' %}#20dc91{% elif r.name == 'ارومیه' %}#f59e0b{% elif r.name == 'افسریه' %}#ec4899{% else %}#22d3ee{% endif %}" title="{{ r.name }} · {{ r.pct }} درصد از دریافت‌های تأییدشده اپ"><span class="fin50-branch-label"><i aria-hidden="true"></i>{{ r.name }}</span><b>{{ r.total_display }}</b><small>{{ r.pct }}٪</small><div class="fin44-real-track" aria-hidden="true"><i style="width:{{ r.relative }}%"></i></div></a>
+      {% if intel.external_revenue.card_branches %}
+      <div class="fin44-real-bars">{% for r in intel.external_revenue.card_branches %}
+        <a href="{{ r.url }}" class="fin44-real-row" data-app-branch="{{ r.name }}" style="--rc:{% if r.total %}{{ r.color }}{% else %}#607482{% endif %}" title="{{ r.name }} · {{ r.pct }} درصد از دریافت‌های تأییدشده اپ"><span class="fin50-branch-label"><i aria-hidden="true"></i>{{ r.name }}</span><b>{{ r.total_display }}</b><small>{{ r.pct }}٪</small><div class="fin44-real-track" aria-hidden="true">{% if r.relative %}<i style="width:{{ r.relative }}%"></i>{% endif %}</div></a>
       {% endfor %}</div>
       {% else %}<p class="fin50-empty-note">در این بازه دریافت تأییدشده‌ای در اپ ثبت نشده است.</p>{% endif %}
     </section>
     <section class="fin44-panel fin44-card fin44-payment-card" aria-label="درآمد تأییدشده بر اساس روش دریافت">
       <div class="fin44-card-head"><h2>پول از کجا آمده؟</h2></div>
-      {% if intel.payment_method_rows %}<div class="fin44-payment-list">
-        {% for p in intel.payment_method_rows %}<a href="{{ p.url }}" class="fin44-payment-row{% if p.is_zero %} fin44-payment-zero{% endif %}{% if p.is_unresolved %} fin44-payment-unresolved{% endif %}" data-payment-code="{{ p.code }}" title="{{ p.label }} · {{ p.count }} دریافت · {{ p.pct }} درصد{% if p.detail %} · {{ p.detail }}{% endif %}">
+      {% if intel.payment_card_rows %}<div class="fin44-payment-list">
+        {% for p in intel.payment_card_rows %}<a href="{{ p.url }}" class="fin44-payment-row{% if p.is_zero %} fin44-payment-zero{% endif %}{% if p.is_unresolved %} fin44-payment-unresolved{% endif %}" data-payment-code="{{ p.code }}" title="{{ p.label }} · {{ p.count }} دریافت · {{ p.pct }} درصد{% if p.detail %} · {{ p.detail }}{% endif %}">
           <div class="fin44-payment-info"><span>{% if p.code == 'CC G' %}CC G · شرکت{% else %}{{ p.label }}{% endif %}</span><strong>{{ p.total|million_toman }} <small>· {{ p.pct }}٪</small></strong></div>
-          <div class="fin44-payment-track" aria-hidden="true"><i style="width:{{ p.relative }}%;--payment-color:{{ p.color }}"></i></div>
+          <div class="fin44-payment-track" aria-hidden="true">{% if p.relative and not p.is_zero %}<i style="width:{{ p.relative }}%;--payment-color:{{ p.color }}"></i>{% endif %}</div>
         </a>{% endfor %}
       </div>{% else %}<p class="fin50-empty-note">دریافت تأییدشده‌ای برای این بازه ثبت نشده است.</p>{% endif %}
     </section>
     <section class="fin44-panel fin44-card fin50-service-card" aria-label="دریافت تأییدشده بر اساس خدمت">
       <div class="fin44-card-head"><h2>دریافت بر اساس خدمت</h2>{% if intel.uncategorized_count %}<span class="fin50-note" title="{{ intel.uncategorized_count }} ثبت هنوز دسته‌بندی خدمت ندارد">{{ intel.uncategorized_count }} نامشخص</span>{% endif %}</div>
-      <div class="fin44-services">{% for s in intel.service_rows|slice:':7' %}<a href="{{ s.url }}" class="fin44-service" title="{{ s.label }} · {{ s.pct }} درصد"><span>{{ s.label }}</span><strong>{{ s.total|million_toman }} <small>· {{ s.pct }}٪</small></strong><div class="fin44-track" aria-hidden="true"><i style="width:{{ s.pct }}%;--service-color:{{ s.color }}"></i></div></a>{% endfor %}</div>
+      <div class="fin44-services">{% for s in intel.service_rows|slice:':7' %}<a href="{{ s.url }}" class="fin44-service" title="{{ s.label }} · {{ s.pct }} درصد"><span>{{ s.label }}</span><strong>{{ s.total|million_toman }} <small>· {{ s.pct }}٪</small></strong><div class="fin44-track" aria-hidden="true">{% if s.pct %}<i style="width:{{ s.pct }}%;--service-color:{{ s.color }}"></i>{% endif %}</div></a>{% endfor %}</div>
     </section>
   </div>
 

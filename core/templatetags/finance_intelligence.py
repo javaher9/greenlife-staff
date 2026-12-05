@@ -244,6 +244,15 @@ PAYMENT_FAMILIES = {
     'CC S': 2, 'CC P': 2, 'CC D': 2, 'CC': 2,
     'LINK': 3, 'Cash': 4, 'Bank Transfer': 5, 'TRANSFER': 5,
 }
+# Stable display slots for supported payment methods. Legacy unresolved
+# destinations are only shown when a record exists; they are not valid
+# destinations for new payments.
+FIXED_PAYMENT_CARD_CODES = (
+    'CC G', 'Pos H', 'Pos S', 'CC S', 'CC P', 'CC D',
+    'LINK', 'Cash', 'Bank Transfer',
+)
+FIXED_APP_BRANCH_NAMES = ('نیاوران', 'پونک', 'اصفهان', 'کال‌سنتر')
+
 PAYMENT_UNRESOLVED = {
     'POS': 'نوع S یا H در اطلاعات این دریافت مشخص نشده است؛ برای مشاهده ثبت‌ها کلیک کنید.',
     'CC': 'مقصد S، P، G یا D در اطلاعات این دریافت مشخص نشده است؛ برای مشاهده ثبت‌ها کلیک کنید.',
@@ -287,6 +296,48 @@ def _payment_rows(queryset, total, pin_company=True):
             'color': PAYMENT_CHANNEL_COLORS.get(code, PAYMENT_COLORS[idx % len(PAYMENT_COLORS)]),
         })
     return result
+
+
+def _fixed_payment_card_rows(rows):
+    """Fill zero slots for display only; no new transactions or totals."""
+    by_code = {row['code']: row for row in rows}
+    for code in FIXED_PAYMENT_CARD_CODES:
+        if code not in by_code:
+            by_code[code] = {
+                'code': code, 'label': finance_payment_label(code),
+                'total': ZERO, 'count': 0, 'is_zero': True,
+                'is_unresolved': False, 'detail': '',
+                'pct': 0, 'relative': 0, 'color': PAYMENT_CHANNEL_COLORS[code],
+            }
+    order = {code: index for index, code in enumerate(FIXED_PAYMENT_CARD_CODES)}
+    return sorted(by_code.values(), key=lambda row: (
+        PAYMENT_FAMILIES.get(row['code'], 6),
+        row['is_unresolved'], order.get(row['code'], len(order)), row['code'],
+    ))
+
+
+def _fixed_app_card_branches(snapshot, call_center_aliases):
+    """Fixed branch slots, retaining real receipts from any additional units."""
+    grouped = {}
+    for row in snapshot['branches']:
+        name = 'کال‌سنتر' if row['name'] in call_center_aliases else row['name']
+        grouped[name] = grouped.get(name, ZERO) + row['total']
+    names = list(FIXED_APP_BRANCH_NAMES)
+    names.extend(sorted(set(grouped) - set(names)))
+    highest = max(grouped.values(), default=ZERO) or Decimal('1')
+    total = snapshot['grand_total']
+    return [
+        {
+            'name': name, 'total': grouped.get(name, ZERO),
+            'total_display': _million_toman_display(grouped.get(name, ZERO)),
+            'pct': round(float(grouped.get(name, ZERO) * 100 / total), 1) if total else 0,
+            'relative': round(float(max(ZERO, grouped.get(name, ZERO)) * 100 / highest), 1)
+                        if highest > ZERO else 0,
+            'color': BRANCH_PALETTE.get('افسریه' if name == 'کال‌سنتر' else name,
+                                        FALLBACK_CHART_COLORS[idx % len(FALLBACK_CHART_COLORS)]),
+        }
+        for idx, name in enumerate(names)
+    ]
 
 
 def _branch_rows(queryset, total):
@@ -696,7 +747,8 @@ def finance_intelligence(context):
     for row in branch_chart_rows:
         extra = {'ledger_branch_group': 'call_center'} if row['label'] == 'کال‌سنتر' else {'ledger_branch_label': row['label']}
         row['url'] = _report_url(request, **{**reset_ledger, **extra}, ledger='approved')
-    for row in payment_method_rows:
+    payment_card_rows = _fixed_payment_card_rows(payment_method_rows)
+    for row in payment_card_rows:
         row['url'] = _report_url(request, **{**reset_ledger, 'ledger_payment': row['code'] or '__blank__'}, ledger='approved')
     for row in service_rows:
         row['url'] = _report_url(request, **{**reset_ledger, 'ledger_service': row['code']}, ledger='approved')
@@ -813,6 +865,18 @@ def finance_intelligence(context):
     for row in external_revenue['branches']:
         row['url'] = _report_url(request, **{**reset_ledger, 'ledger_source': 'manual',
                                'ledger_branch_label': row['name']}, ledger='approved')
+    external_revenue['card_branches'] = _fixed_app_card_branches(
+        external_revenue, call_center_aliases,
+    )
+    for row in external_revenue['card_branches']:
+        if row['name'] == 'کال‌سنتر':
+            extra = {'ledger_branch_group': 'call_center'}
+        elif row['name'] == 'بدون شعبه':
+            extra = {'ledger_branch': 'unassigned'}
+        else:
+            extra = {'ledger_branch_label': row['name']}
+        row['url'] = _report_url(request, **{**reset_ledger, 'ledger_source': 'manual',
+                                            **extra}, ledger='approved')
     external_revenue['url'] = manual_url
     narrative = (
         f"در بازه {scope['range_label']}، {count} ثبت دریافت تأییدشده به مبلغ "
@@ -853,6 +917,7 @@ def finance_intelligence(context):
         'branch_gradient': branch_gradient, 'afsariyeh_only': afsariyeh_only,
         'source_rows': source_rows, 'source_donut': source_donut, 'source_gradient': source_gradient,
         'payment_method_rows': payment_method_rows,
+        'payment_card_rows': payment_card_rows,
         'service_rows': service_rows, 'uncategorized_count': uncategorized_count,
         'matrix_branches': branches, 'matrix_rows': matrix_rows,
         'matrix_unassigned_cells': matrix_unassigned_cells,
