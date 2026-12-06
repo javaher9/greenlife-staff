@@ -107,6 +107,7 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
     <a class="ag-card ag-live ag-leads" href="{% url 'management_all_leads' %}?state=new"><strong>ایجنت صف لید</strong><span class="ag-badge">استاف</span><small class="ag-leads-summary"></small><span class="ag-steps">ورودی ← تخصیص ← پیگیری</span></a>
     <div class="ag-card ag-live"><strong>ایجنت ارجاع به تیم</strong><span class="ag-badge">استاف</span><small class="ag-handoff-summary"></small><span class="ag-steps">بدون مسئول و منتظر اقدام تیم</span></div>
     <a class="ag-card ag-live" href="{% url 'appointment_schedule' %}"><strong>ایجنت نوبت و مطب</strong><span class="ag-badge">استاف</span><small>صف‌های امروز هر شعبه در بالا</small><span class="ag-steps">پذیرش ← اسکن ← پزشک ← مشاور ← پرداخت</span></a>
+    <div class="ag-card ag-live ag-pressure"><strong>ایجنت شلوغ‌ترین ایستگاه</strong><span class="ag-badge">صف امروز</span><small class="ag-pressure-summary"></small><div class="ag-pressure-list ag-recovery-list"></div><span class="ag-steps">تعداد صف؛ نه زمان انتظار</span></div>
     <a class="ag-card ag-live ag-recovery" href="{% url 'appointment_schedule' %}"><strong>ایجنت فرصت‌های از دست‌رفته</strong><span class="ag-badge">پیگیری تیم</span><small class="ag-recovery-summary"></small><div class="ag-recovery-list"></div><span class="ag-steps">عدم مراجعه ← بررسی تیم ← امکان نوبت مجدد</span></a>
     <div class="ag-card unwired"><strong>ایجنت مدیریت پیام‌ها</strong><span class="ag-badge">آمار وصل نیست</span><small>وضعیت اتصال حساب‌ها در ردیف ورودی بالاست</small><span class="ag-steps">پیام‌ها ← پاسخ ← ارجاع به تیم</span></div>
     <div class="ag-card unwired"><strong>ایجنت محتوای شبکه‌ها</strong><span class="ag-badge">هنوز متصل نیست</span><small>صف انتشار از این پنل فعال نشده</small><span class="ag-steps">ایده ← پیش‌نویس ← تأیید ← انتشار</span></div>
@@ -243,6 +244,17 @@ function renderAgentExtensions(data,previous){
  agentArea.querySelector('.ag-handoff-summary').textContent=data.unassigned+' لید جدید بدون مسئول';
  const branches=data.clinic?.branches || [];
  const old=previous?.clinic?.branches;
+ const pressure=agentArea.querySelector('.ag-pressure');
+ pressure.classList.toggle('unwired',!branches.length);
+ pressure.querySelector('.ag-pressure-summary').textContent=branches.length
+   ? 'پرصف‌ترین مرحلهٔ باز در هر شعبه'
+   : 'دادهٔ صف برای این حساب در دسترس نیست';
+ pressure.querySelector('.ag-pressure-list').replaceChildren(...branches.map(branch=>{
+   const queues=branch.stages.filter(item=>['scan','doctor','consultant','payment'].includes(item.key));
+   const peak=Math.max(0,...queues.map(item=>item.count));
+   const names=queues.filter(item=>item.count===peak).map(item=>item.label).join('، ');
+   return agentNode('small','',branch.name+'؛ '+(peak?names+' ('+peak+')':'صف ثبت‌شده ندارد'));
+ }));
  const recovery=agentArea.querySelector('.ag-recovery');
  recovery.classList.toggle('unwired',!branches.length);
  recovery.classList.toggle('attention',branches.some(branch=>branch.no_shows_today>0));

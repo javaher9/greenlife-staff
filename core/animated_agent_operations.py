@@ -73,7 +73,7 @@ def clinic_snapshot(user, now):
             totals[(branch, bucket)] += 1
     return {"available": True, "branches": [
         {"name": name, "no_shows_today": today_no_shows[pk],
-         "no_shows_previous_week": previous_no_shows.get(pk, 0), "stages": [{"label": label, "count": totals[(pk, stage)]}
+         "no_shows_previous_week": previous_no_shows.get(pk, 0), "stages": [{"key": stage, "label": label, "count": totals[(pk, stage)]}
                                     for stage, label in CLINIC_STAGES]}
         for pk, name in selected
     ]}
