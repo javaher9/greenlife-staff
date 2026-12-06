@@ -33,7 +33,7 @@ body{background:linear-gradient(180deg,#eef7f0,#f8faf7 720px)}
 @media(max-width:400px){.meal-copy{padding:17px 14px}.log-form{margin:0 9px 9px;padding:11px;gap:8px}.log-form .btn{padding:9px 12px}.light-picker-trigger{padding:9px 10px;font-size:12px}}
 </style>
 {% if not demo %}<link rel="stylesheet" href="{% static 'core/customer-portal-navigation.css' %}?v=1">{% endif %}
-<link rel="stylesheet" href="{% static 'core/diet-companion-edition.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'core/diet-companion-edition.css' %}?v=2">
 {% include 'core/diet_ui/head.html' %}
 </head><body class="gl-diet"><main class="gl-shell">
 {% if demo %}{% include 'core/diet_ui/masthead.html' %}{% else %}
@@ -42,6 +42,29 @@ body{background:linear-gradient(180deg,#eef7f0,#f8faf7 720px)}
 {% endif %}
 {% include 'core/diet_ui/hero.html' with cover_url=content.cover_url title=title subtitle=content.hero_subtitle eyebrow="برنامه غذایی" %}
 {% if program %}<p class="companion-owner">{{ program.patient.full_name }} · {{ program.get_status_display }}</p>{% endif %}
+{% if content.slogan %}<div class="panel slogan">{{ content.slogan }}</div>{% endif %}
+{% if content.intro_warning %}<section class="panel extra"><p>{{ content.intro_warning }}</p></section>{% endif %}
+<section class="panel" id="companion-audio" {% if not days.0.audio %}hidden{% endif %}><h2>صدای برنامه</h2><p class="muted">🎧 با هدفون گوش دهید</p><audio id="plan-voice" controls preload="none" style="width:100%" {% if days.0.audio %}src="{{ days.0.audio }}"{% else %}hidden{% endif %}></audio><p id="audio-empty" class="muted" {% if days.0.audio %}hidden{% endif %}>برای این روز فایل صوتی ثبت نشده است.</p></section>
+<section class="panel" id="tracker" aria-label="پیشرفت ثبت برنامه"><div class="dashboard"><div class="ring" id="day-ring"><span id="ring-label">۰٪</span></div><div class="copy"><h2>ثبت وعده‌ها</h2><b id="day-heading"></b><p id="day-count" role="status" aria-live="polite"></p><p class="muted" id="course-count"></p></div></div><div id="badges" aria-label="نشان‌های پیگیری"></div></section>
+{% if content.presentation_template == 'thirteen' %}<section class="panel"><p class="muted">لازم نیست شماره روزها را به‌ترتیب پیش ببرید؛ مثلاً می‌توانید روز ۵، سپس ۴ و بعد ۱۳ را انتخاب کنید. برنامه هر روز را کامل و وضعیت واقعی وعده‌ها را ثبت کنید.</p><div class="day-grid" role="tablist" aria-label="انتخاب روز">{% for day in days %}<button class="day-tab" id="tab-{{ day.number }}" data-day="{{ day.number }}" role="tab" aria-controls="panel-{{ day.number }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ day.label }}</button>{% endfor %}</div></section>{% endif %}
+<nav class="nav" aria-label="انتخاب روز برنامه" {% if days|length == 1 %}hidden{% endif %}><button type="button" id="next-day" aria-label="روز بعد"><i class="chevron right" aria-hidden="true"></i></button><select id="day-select" aria-label="روز برنامه">{% for day in days %}<option value="{{ day.number }}">{{ day.label }}</option>{% endfor %}</select><button type="button" id="prev-day" aria-label="روز قبل"><i class="chevron left" aria-hidden="true"></i></button></nav>
+{% for day in days %}<section class="day-panel" id="panel-{{ day.number }}" data-day="{{ day.number }}" data-audio="{{ day.audio }}" {% if not forloop.first %}hidden{% endif %} aria-label="{{ day.label }}"><h2>{{ day.label }}</h2>{% for card in day.cards %}<article class="meal">
+{% if card.source_section %}
+  {% include 'core/diet_ui/companion_source.html' with source=card.source_section %}
+{% else %}
+  {% if card.photo %}
+    <figure class="companion-figure"><img src="{{ card.photo }}" alt="" loading="lazy"><figcaption>{{ card.label }}</figcaption></figure>
+    <p class="meal-copy">{{ card.body }}</p>
+  {% else %}
+    <div class="meal-main"><div class="meal-picture"><img src="{{ card.icon }}?v=2" alt=""><span>{{ card.label }}</span></div><p class="meal-copy">{{ card.body }}</p></div>
+  {% endif %}
+{% endif %}
+<form class="log-form" data-day="{{ day.number }}" data-key="{{ card.key }}"><div><label for="meal-{{ day.number }}-{{ card.key }}">وضعیت این وعده</label><select id="meal-{{ day.number }}-{{ card.key }}" name="status" {% if not can_record %}disabled{% endif %}><option value="">هنوز ثبت نکرده‌ام</option><option value="planned">✅ طبق برنامه خوردم</option><option value="replacement">🔄 جایگزین خوردم</option><option value="partial">🍽 بخشی را خوردم</option><option value="skipped">این وعده را نخوردم</option></select></div><button class="btn" {% if not can_record %}disabled{% endif %}>{% if content.presentation_template == 'text' %}ثبت اجرای این بخش{% else %}ثبت وعده{% endif %}</button><details class="detail"><summary>جایگزین یا توضیح · اختیاری</summary><label hidden for="note-{{ day.number }}-{{ card.key }}">جایگزین یا توضیح · اختیاری</label><input id="note-{{ day.number }}-{{ card.key }}" name="note" maxlength="600" autocomplete="off" {% if not can_record %}disabled{% endif %}></details><span class="save-state" aria-live="polite"></span></form></article>{% empty %}{% if not day.media_only %}<p class="panel muted">برای این روز وعده‌ای ثبت نشده است.</p>{% endif %}{% endfor %}{% for source in day.media_only %}<article class="meal">{% include 'core/diet_ui/companion_source.html' with source=source %}</article>{% endfor %}</section>{% endfor %}
+<section class="panel change-panel"><details><summary>امروز چه تغییری پیش آمد؟</summary><p class="muted">اگر چیزی اضافه یا متفاوت خوردید، اینجا بنویسید. ثبت صادقانه کمک می‌کند روند برنامه‌تان بهتر شناخته شود؛ نشان‌های قبلی شما حذف نمی‌شوند.</p><form id="change-form" class="change-form"><label for="change-food">چه خوردید؟</label><input id="change-food" name="food" maxlength="400" required {% if not can_record %}disabled{% endif %}><label for="change-amount">حدوداً چقدر؟ · اختیاری</label><input id="change-amount" name="amount" maxlength="120" {% if not can_record %}disabled{% endif %}><label for="change-reason">چه چیزی باعثش شد؟ · اختیاری</label><select id="change-reason" name="reason" {% if not can_record %}disabled{% endif %}><option value="">انتخاب نکرده‌ام</option><option value="hunger">گرسنگی</option><option value="craving">هوس</option><option value="party">مهمانی</option><option value="stress">استرس</option><option value="other">دلیل دیگر</option></select><button class="btn" {% if not can_record %}disabled{% endif %}>ثبت تغییر برنامه</button></form></details><div id="changes"></div></section>
+{% for extra in extras %}<section class="panel extra"><h2>{{ extra.title }}</h2><p>{{ extra.body }}</p></section>{% endfor %}
+{% if program.note %}<section class="panel extra"><h2>توضیح پزشک برای شما</h2><p>{{ program.note }}</p></section>{% endif %}
+{% if content.presentation_template == 'thirteen' %}<section class="panel"><h2>پیگیری پایان دوره</h2><p>پس از پایان دوره، برای بررسی نتیجه و مرحله بعد با مرکز هماهنگ کنید.</p><a href="{% url 'customer_request' 'visit' %}">درخواست ویزیت</a></section>{% endif %}
+{% if not demo %}<a class="report-journal" href="{% url 'customer_diets' %}">بازگشت به برنامه‌های من</a>{% endif %}
 <section class="panel report-summary" id="adherence" aria-labelledby="adherence-title">
   <h2 id="adherence-title">میزان رعایت رژیم</h2>
   {% if demo %}
@@ -59,29 +82,6 @@ body{background:linear-gradient(180deg,#eef7f0,#f8faf7 720px)}
   {% endif %}
   {% endif %}
 </section>
-{% if content.slogan %}<div class="panel slogan">{{ content.slogan }}</div>{% endif %}
-{% if content.intro_warning %}<section class="panel extra"><p>{{ content.intro_warning }}</p></section>{% endif %}
-<section class="panel" id="companion-audio" {% if not days.0.audio %}hidden{% endif %}><h2>صدای برنامه</h2><p class="muted">🎧 با هدفون گوش دهید</p><audio id="plan-voice" controls preload="none" style="width:100%" {% if days.0.audio %}src="{{ days.0.audio }}"{% else %}hidden{% endif %}></audio><p id="audio-empty" class="muted" {% if days.0.audio %}hidden{% endif %}>برای این روز فایل صوتی ثبت نشده است.</p></section>
-<section class="panel" id="tracker" aria-label="پیشرفت ثبت برنامه"><div class="dashboard"><div class="ring" id="day-ring"><span id="ring-label">۰٪</span></div><div class="copy"><h2>ثبت وعده‌ها</h2><b id="day-heading"></b><p id="day-count" role="status" aria-live="polite"></p><p class="muted" id="course-count"></p></div></div><div id="badges" aria-label="نشان‌های پیگیری"></div></section>
-{% if content.presentation_template == 'thirteen' %}<section class="panel"><p class="muted">لازم نیست شماره روزها را به‌ترتیب پیش ببرید؛ مثلاً می‌توانید روز ۵، سپس ۴ و بعد ۱۳ را انتخاب کنید. برنامه هر روز را کامل و وضعیت واقعی وعده‌ها را ثبت کنید.</p><div class="day-grid" role="tablist" aria-label="انتخاب روز">{% for day in days %}<button class="day-tab" id="tab-{{ day.number }}" data-day="{{ day.number }}" role="tab" aria-controls="panel-{{ day.number }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ day.label }}</button>{% endfor %}</div></section>{% endif %}
-<nav class="nav" aria-label="انتخاب روز برنامه" {% if days|length == 1 %}hidden{% endif %}><button type="button" id="next-day" aria-label="روز بعد"><i class="chevron right" aria-hidden="true"></i></button><select id="day-select" aria-label="روز برنامه">{% for day in days %}<option value="{{ day.number }}">{{ day.label }}</option>{% endfor %}</select><button type="button" id="prev-day" aria-label="روز قبل"><i class="chevron left" aria-hidden="true"></i></button></nav>
-{% for day in days %}<section class="day-panel" id="panel-{{ day.number }}" data-day="{{ day.number }}" data-audio="{{ day.audio }}" {% if not forloop.first %}hidden{% endif %} aria-label="{{ day.label }}"><h2>{{ day.label }}</h2>{% for card in day.cards %}<article class="meal">
-{% if card.source_section %}
-  {% include 'core/diet_ui/companion_source.html' with source=card.source_section %}
-{% else %}
-  {% if card.photo %}
-    <figure class="companion-figure"><img src="{{ card.photo }}" alt="" loading="lazy"><figcaption>{{ card.label }}</figcaption></figure>
-    <p class="meal-copy">{{ card.body }}</p>
-  {% else %}
-    <div class="meal-main"><div class="meal-picture"><img src="{{ card.icon }}" alt=""><span>{{ card.label }}</span></div><p class="meal-copy">{{ card.body }}</p></div>
-  {% endif %}
-{% endif %}
-<form class="log-form" data-day="{{ day.number }}" data-key="{{ card.key }}"><div><label for="meal-{{ day.number }}-{{ card.key }}">وضعیت این وعده</label><select id="meal-{{ day.number }}-{{ card.key }}" name="status" {% if not can_record %}disabled{% endif %}><option value="">هنوز ثبت نکرده‌ام</option><option value="planned">✅ طبق برنامه خوردم</option><option value="replacement">🔄 جایگزین خوردم</option><option value="partial">🍽 بخشی را خوردم</option><option value="skipped">این وعده را نخوردم</option></select></div><button class="btn" {% if not can_record %}disabled{% endif %}>{% if content.presentation_template == 'text' %}ثبت اجرای این بخش{% else %}ثبت وعده{% endif %}</button><details class="detail"><summary>جایگزین یا توضیح · اختیاری</summary><label hidden for="note-{{ day.number }}-{{ card.key }}">جایگزین یا توضیح · اختیاری</label><input id="note-{{ day.number }}-{{ card.key }}" name="note" maxlength="600" autocomplete="off" {% if not can_record %}disabled{% endif %}></details><span class="save-state" aria-live="polite"></span></form></article>{% empty %}{% if not day.media_only %}<p class="panel muted">برای این روز وعده‌ای ثبت نشده است.</p>{% endif %}{% endfor %}{% for source in day.media_only %}<article class="meal">{% include 'core/diet_ui/companion_source.html' with source=source %}</article>{% endfor %}</section>{% endfor %}
-<section class="panel change-panel"><details><summary>امروز چه تغییری پیش آمد؟</summary><p class="muted">اگر چیزی اضافه یا متفاوت خوردید، اینجا بنویسید. ثبت صادقانه کمک می‌کند روند برنامه‌تان بهتر شناخته شود؛ نشان‌های قبلی شما حذف نمی‌شوند.</p><form id="change-form" class="change-form"><label for="change-food">چه خوردید؟</label><input id="change-food" name="food" maxlength="400" required {% if not can_record %}disabled{% endif %}><label for="change-amount">حدوداً چقدر؟ · اختیاری</label><input id="change-amount" name="amount" maxlength="120" {% if not can_record %}disabled{% endif %}><label for="change-reason">چه چیزی باعثش شد؟ · اختیاری</label><select id="change-reason" name="reason" {% if not can_record %}disabled{% endif %}><option value="">انتخاب نکرده‌ام</option><option value="hunger">گرسنگی</option><option value="craving">هوس</option><option value="party">مهمانی</option><option value="stress">استرس</option><option value="other">دلیل دیگر</option></select><button class="btn" {% if not can_record %}disabled{% endif %}>ثبت تغییر برنامه</button></form></details><div id="changes"></div></section>
-{% for extra in extras %}<section class="panel extra"><h2>{{ extra.title }}</h2><p>{{ extra.body }}</p></section>{% endfor %}
-{% if program.note %}<section class="panel extra"><h2>توضیح پزشک برای شما</h2><p>{{ program.note }}</p></section>{% endif %}
-{% if content.presentation_template == 'thirteen' %}<section class="panel"><h2>پیگیری پایان دوره</h2><p>پس از پایان دوره، برای بررسی نتیجه و مرحله بعد با مرکز هماهنگ کنید.</p><a href="{% url 'customer_request' 'visit' %}">درخواست ویزیت</a></section>{% endif %}
-{% if not demo %}<a class="report-journal" href="{% url 'customer_diets' %}">بازگشت به برنامه‌های من</a>{% endif %}
 {% include 'core/diet_ui/tools.html' %}
 <div id="notice" class="toast" role="status" hidden></div><form hidden id="csrf-form">{% csrf_token %}</form>
 {{ initial|json_script:'initial-progress' }}

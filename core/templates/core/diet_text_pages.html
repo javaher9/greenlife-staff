@@ -6,13 +6,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>{{ title }} | برنامه غذایی گرین‌لایف</title>
   {% include 'core/diet_ui/head.html' %}
-  <link rel="stylesheet" href="{% static 'core/css/diet-sections.css' %}">
+  <link rel="stylesheet" href="{% static 'core/css/diet-sections.css' %}?v=2">
 </head>
 <body class="gl-diet gl-reader">
 <main class="gl-shell gl-book">
   {% include 'core/diet_ui/masthead.html' %}
   {% include 'core/diet_ui/hero.html' with cover_url=content.cover_url eyebrow='برنامه غذایی' subtitle=content.hero_subtitle %}
-  {% include 'core/diet_ui/adherence_link.html' %}
   {% if content.intro_warning %}<aside class="gl-warning">{{ content.intro_warning }}</aside>{% endif %}
   {% if content.audio_url %}<section class="gl-audio"><b>صدای برنامه</b><audio controls preload="none" src="{{ content.audio_url }}"></audio></section>{% endif %}
   {% if pages %}
@@ -42,7 +41,7 @@
   {% if content.quota_text %}<section class="gl-text-sheet"><h2>سهمیه</h2><p class="gl-reading-copy">{{ content.quota_text }}</p></section>{% endif %}
   {% if content.free_foods_text %}<section class="gl-text-sheet"><h2>مواد غذایی آزاد</h2><p class="gl-reading-copy">{{ content.free_foods_text }}</p></section>{% endif %}
   {% if content.diet_notes_text %}<section class="gl-text-sheet"><h2>توضیحات</h2><p class="gl-reading-copy">{{ content.diet_notes_text }}</p></section>{% endif %}
-  {% include 'core/diet_ui/tools.html' %}
+  {% include 'core/diet_ui/reader_footer.html' %}
   <footer class="gl-reading-foot">
     {% if can_manage %}<a href="{% url 'treatment_content_manage' content.master_item_id %}">ویرایش این برنامه</a>{% endif %}
     <button type="button" onclick="window.print()">چاپ برنامه</button>

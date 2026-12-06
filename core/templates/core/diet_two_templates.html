@@ -6,14 +6,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>{{ title }} | {{ template_name }} | گرین‌لایف</title>
   {% include 'core/diet_ui/head.html' %}
-  <link rel="stylesheet" href="{% static 'core/css/diet-week.css' %}">
-  <link rel="stylesheet" href="{% static 'core/css/diet-sections.css' %}">
+  <link rel="stylesheet" href="{% static 'core/css/diet-week.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'core/css/diet-sections.css' %}?v=2">
 </head>
 <body class="gl-diet gl-reader">
 <main class="gl-shell gl-book">
   {% include 'core/diet_ui/masthead.html' %}
   {% include 'core/diet_ui/hero.html' with cover_url=content.cover_url eyebrow=template_name subtitle=content.hero_subtitle %}
-  {% include 'core/diet_ui/adherence_link.html' %}
   {% if content.intro_warning %}<aside class="gl-warning">{{ content.intro_warning }}</aside>{% endif %}
   {% if content.audio_url %}<section class="gl-audio"><b>صدای برنامه</b><audio controls preload="none" src="{{ content.audio_url }}"></audio></section>{% endif %}
   <nav class="gl-reader-pager day-nav" aria-label="انتخاب روز هفته">
@@ -34,7 +33,7 @@
     {% endfor %}
   </div>
   {% for section in extras %}<section class="gl-text-sheet"><h2>{{ section.title }}</h2><p class="gl-reading-copy">{{ section.body }}</p></section>{% endfor %}
-  {% include 'core/diet_ui/tools.html' %}
+  {% include 'core/diet_ui/reader_footer.html' %}
   {% if can_manage %}<footer class="gl-reading-foot"><a href="{% url 'treatment_content_manage' content.master_item_id %}">ویرایش برنامه و سهمیه‌ها</a></footer>{% endif %}
 </main>
 <script>

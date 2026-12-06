@@ -2,18 +2,18 @@
   <title id="title">قبل از سحری - سپیده پیش از طلوع</title>
   <defs>
     <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#253a4a"/>
-      <stop offset="1" stop-color="#8a8468"/>
+      <stop stop-color="#a7b0b3"/>
+      <stop offset="1" stop-color="#d8c8ad"/>
     </linearGradient>
     <linearGradient id="brass" x2=".8" y2="1">
-      <stop stop-color="#ffedbf"/>
-      <stop offset=".57" stop-color="#e8bd7f"/>
-      <stop offset="1" stop-color="#c7905b"/>
+      <stop stop-color="#fff0d4"/>
+      <stop offset=".57" stop-color="#e1b776"/>
+      <stop offset="1" stop-color="#ae845a"/>
     </linearGradient>
     <linearGradient id="glass" x2="1" y2=".6">
-      <stop stop-color="#477966"/>
-      <stop offset=".58" stop-color="#223e37"/>
-      <stop offset="1" stop-color="#8e9d78"/>
+      <stop stop-color="#91a695"/>
+      <stop offset=".58" stop-color="#778e80"/>
+      <stop offset="1" stop-color="#bac3a2"/>
     </linearGradient>
     <clipPath id="window">
       <path d="M16 85V58a48 48 0 0 1 96 0v27Z"/>
@@ -21,21 +21,21 @@
   </defs>
   <g clip-path="url(#window)">
     <rect x="15" y="9" width="98" height="78" fill="url(#sky)"/>
-    <path transform="translate(62 38) scale(8)" d="M0-1C.08-.25.25-.08 1 0C.25.08.08.25 0 1C-.08.25-.25.08-1 0C-.25-.08-.08-.25 0-1Z" fill="#ffdda7"/>
-    <path transform="translate(43 45) scale(3.5)" d="M0-1C.08-.25.25-.08 1 0C.25.08.08.25 0 1C-.08.25-.25.08-1 0C-.25-.08-.08-.25 0-1Z" fill="#ffdda7"/>
-    <circle cx="76" cy="34" r="0.95" fill="#eac68f"/>
+    <path transform="translate(62 38) scale(8)" d="M0-1C.08-.25.25-.08 1 0C.25.08.08.25 0 1C-.08.25-.25.08-1 0C-.25-.08-.08-.25 0-1Z" fill="#fff2cf"/>
+    <path transform="translate(43 45) scale(3.5)" d="M0-1C.08-.25.25-.08 1 0C.25.08.08.25 0 1C-.08.25-.25.08-1 0C-.25-.08-.08-.25 0-1Z" fill="#fff2cf"/>
+    <circle cx="76" cy="34" r="0.95" fill="#baa47b"/>
     <g transform="translate(61 54)">
-      <path d="M0 0H18M6 3H24M3-3H9" fill="none" stroke="#a5c1ae" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0H18M6 3H24M3-3H9" fill="none" stroke="#99af9f" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
     <g transform="translate(34 59)">
-      <path d="M0 0H18M6 3H24M3-3H9" fill="none" stroke="#a5c1ae" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0H18M6 3H24M3-3H9" fill="none" stroke="#99af9f" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
-    <path d="M7 76Q25 66 35 64Q47 57 58 63Q78 75 95 62Q107 56 122 61V94H7Z" fill="#477065" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M7 76Q25 66 35 64Q47 57 58 63Q78 75 95 62Q107 56 122 61" fill="none" stroke="#91a58a" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M7 84Q22 79 39 78Q64 76 87 66Q101 60 122 68V94H7Z" fill="#214d46" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M7 84Q22 79 39 78Q64 76 87 66Q101 60 122 68" fill="none" stroke="#bfad7d" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M16 83Q45 71 66 79T112 79M20 87Q40 80 55 82M80 84Q97 81 107 82" fill="none" stroke="#62816b" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7 76Q25 66 35 64Q47 57 58 63Q78 75 95 62Q107 56 122 61V94H7Z" fill="#99a59b" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7 76Q25 66 35 64Q47 57 58 63Q78 75 95 62Q107 56 122 61" fill="none" stroke="#aeb6ab" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7 84Q22 79 39 78Q64 76 87 66Q101 60 122 68V94H7Z" fill="#768a80" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7 84Q22 79 39 78Q64 76 87 66Q101 60 122 68" fill="none" stroke="#b0ad94" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M16 83Q45 71 66 79T112 79M20 87Q40 80 55 82M80 84Q97 81 107 82" fill="none" stroke="#b8bfac" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <path d="M16 85V58a48 48 0 0 1 96 0v27Z" fill="none" stroke="#b29567" stroke-width="1.05"/>
-  <path d="M12 66v-8a52 52 0 0 1 33-48m38 0a52 52 0 0 1 33 48v8M21 89h86" fill="none" stroke="#8d9578" stroke-width=".7" stroke-linecap="round"/>
+  <path d="M16 85V58a48 48 0 0 1 96 0v27Z" fill="none" stroke="#9b9b84" stroke-width="1.05"/>
+  <path d="M12 66v-8a52 52 0 0 1 33-48m38 0a52 52 0 0 1 33 48v8M21 89h86" fill="none" stroke="#c2bca4" stroke-width=".7" stroke-linecap="round"/>
 </svg>
