@@ -1,0 +1,13 @@
+{% load static l10n %}
+<section class="me-daily" data-diet-day data-program="{{ program.pk|unlocalize }}" data-endpoint="{% url 'me_diet' %}" data-heart="{% static 'core/me-diet-heart.png' %}" aria-labelledby="me-daily-label" hidden>
+  <form>
+    <div class="me-daily-head"><h2 id="me-daily-label">امروز چقدر رژیمت رو رعایت کردی؟</h2><output for="me-daily-percent">هنوز ثبت نشده</output></div>
+    <input id="me-daily-percent" type="range" name="percent" min="0" max="100" step="1" value="0" aria-labelledby="me-daily-label" aria-valuetext="هنوز ثبت نشده">
+    <div class="me-daily-limits" dir="ltr"><span>0%</span><span>100%</span></div>
+    <div class="me-daily-actions"><small>یک‌بار برای کل امروز؛ به انتخاب خودت</small><button type="submit" disabled>ثبت امروز</button></div>
+  </form>
+  <p class="me-daily-status" role="status"></p>
+  <div class="me-daily-week"><div class="me-daily-head"><b>قلب‌های هفته</b><span data-week-count dir="ltr"></span></div>
+    <ol aria-label="ثبت روزهای هفته">{% for day in 'شیدسچپج' %}<li data-week-slot><img src="{% static 'core/me-diet-heart.png' %}" alt="" width="22" height="22"><span aria-hidden="true">{{ day }}</span></li>{% endfor %}</ol>
+  </div>
+</section>

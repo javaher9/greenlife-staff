@@ -3,6 +3,7 @@ import uuid
 from decimal import Decimal
 from collections import defaultdict
 from datetime import timedelta, datetime
+from zoneinfo import ZoneInfo
 from functools import wraps
 from urllib.parse import urlencode
 from django.conf import settings
@@ -11,16 +12,16 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Count, Sum, Exists, OuterRef, Subquery, Value, DateTimeField
+from django.db.models import Q, Avg, Count, Sum, Exists, OuterRef, Subquery, Value, DateTimeField
 from django.db.models.functions import Coalesce, Greatest, Concat, Substr, TruncDate
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_http_methods
-from .models import FinancialTransaction, lead_phone_variants, CustomerPortalMember, PatientProfile, PatientDietProgram, VisitAppointment, CustomerServiceRequest
+from .models import Branch, FinancialTransaction, lead_phone_variants, CustomerPortalMember, PatientProfile, PatientDietProgram, VisitAppointment, CustomerServiceRequest
 from .jalali import parse_jalali, format_jalali, LATIN_DIGITS
-from .me_diet_models import MeMealReport
+from .me_diet_models import MeMealReport, MeDietDayReport
 from .me_members_models import MeMemberCare, MeMemberAction
 from .customer_portal_views import _require_member
 
@@ -52,10 +53,11 @@ def members():
         last_mode=Subquery(visits.order_by('-appointment_date','-appointment_time','-pk').values('visit_mode')[:1]),
         has_online=Exists(visits.filter(visit_mode='online')),has_in_person=Exists(visits.filter(visit_mode='in_person')),
         past_program=Exists(PatientDietProgram.objects.filter(phone_q('patient__phone'),status='completed')),
-        paused_program=Exists(PatientDietProgram.objects.filter(phone_q('patient__phone'),status='paused')),branch_name=Subquery(patient.values('home_branch__name')[:1]),
+        paused_program=Exists(PatientDietProgram.objects.filter(phone_q('patient__phone'),status='paused')),branch_name=Subquery(patient.values('home_branch__name')[:1]),branch_id_me=Subquery(patient.values('home_branch_id')[:1]),
         visited=Exists(visits),has_program=Exists(PatientDietProgram.objects.filter(phone_q('patient__phone'),status='active')),
         has_note=Exists(unread),has_request=Exists(CustomerServiceRequest.objects.filter(member_id=OuterRef('pk'),status__in=('pending','contacted'))),
-        last_seen=Greatest(Coalesce('last_login_at','created_at'),Coalesce('me_state__updated_at','created_at')),
+        last_seen=Greatest(Coalesce('last_login_at','created_at'),Coalesce('me_state__updated_at','created_at'),
+            Coalesce(Subquery(MeDietDayReport.objects.filter(member_id=OuterRef('pk')).order_by('-updated_at').values('updated_at')[:1]),'created_at')),
         heart_count=Count('me_awards',distinct=True),meal_count=Count('me_meals',distinct=True),
     )
 
@@ -100,6 +102,14 @@ def decorate(request,rows,now):
         m.display_name=m.full_name.strip() or m.patient_name or 'عضو بدون نام'
         m.overdue=bool(c and c.followup_at and c.followup_at<=now)
         m.needs_attention=m.has_note or m.has_request or m.overdue
+    local_today=now.astimezone(ZoneInfo('Asia/Tehran')).date()
+    recent=MeDietDayReport.objects.filter(member_id__in=[m.pk for m in rows],day__range=(local_today-timedelta(days=6),local_today)).order_by('-day')
+    by_member=defaultdict(list)
+    for entry in recent:by_member[entry.member_id].append(entry)
+    for m in rows:
+        reports=by_member[m.pk]
+        m.adherence_count_7=len(reports)
+        m.adherence_latest=reports[0] if reports else None
     attach_payments(request.user,rows)
     return rows
 
@@ -107,6 +117,24 @@ def decorate(request,rows,now):
 @require_GET
 def dashboard(request):
     now=timezone.now();base=members();week=now-timedelta(days=7)
+    branches=Branch.objects.order_by('name').values('id','name')
+    raw_branch=request.GET.get('branch','')
+    branch_id=int(raw_branch) if raw_branch.isascii() and raw_branch.isdigit() and len(raw_branch)<=10 else None
+    if branch_id and not branches.filter(id=branch_id).exists():branch_id=None
+    if branch_id:base=base.filter(branch_id_me=branch_id)
+    local_today=now.astimezone(ZoneInfo('Asia/Tehran')).date()
+    active_diet=base.filter(has_program=True,last_seen__gte=week).order_by()
+    active_diet_count=active_diet.count()
+    recent=MeDietDayReport.objects.filter(member_id__in=Subquery(active_diet.values('pk')),day__range=(local_today-timedelta(days=6),local_today))
+    per_day={v['day']:v for v in recent.values('day').annotate(n=Count('pk'),average=Avg('adherence_percent'))}
+    today_registered=per_day.get(local_today,{}).get('n',0)
+    adherence={
+        'active':active_diet_count,'registered':today_registered,
+        'coverage':round(today_registered*100/active_diet_count) if active_diet_count else None,
+        'average':recent.aggregate(n=Avg('adherence_percent'))['n'],
+        'trend':[{'day':d,'n':per_day.get(d,{}).get('n',0),'average':per_day.get(d,{}).get('average')}
+            for d in (local_today-timedelta(days=i) for i in range(6,-1,-1))],
+    }
     counts=base.aggregate(c_total=Count('pk',distinct=True),c_new=Count('pk',filter=Q(created_at__gte=week),distinct=True),c_active=Count('pk',filter=Q(last_seen__gte=week),distinct=True),c_program=Count('pk',filter=Q(has_program=True),distinct=True),c_visited=Count('pk',filter=Q(visited=True),distinct=True),c_unvisited=Count('pk',filter=Q(visited=False),distinct=True),c_attention=Count('pk',filter=attention_q(now),distinct=True),c_sync=Count('pk',filter=Q(me_state__isnull=False),distinct=True),c_notes=Count('pk',filter=Q(has_note=True),distinct=True),c_requests=Count('pk',filter=Q(has_request=True),distinct=True),c_overdue=Count('pk',filter=Q(me_care__followup_at__lte=now),distinct=True),c_quiet=Count('pk',filter=Q(last_seen__lt=week),distinct=True))
     counts={k[2:]:v for k,v in counts.items()}
     groups={'all':Q(),'new':Q(created_at__gte=week),'active':Q(last_seen__gte=week),'program':Q(has_program=True),'visited':Q(visited=True),'unvisited':Q(visited=False),'attention':attention_q(now),'notes':Q(has_note=True),'requests':Q(has_request=True),'overdue':Q(me_care__followup_at__lte=now),'quiet':Q(last_seen__lt=week),'sync':Q(me_state__isnull=False)}
@@ -122,7 +150,7 @@ def dashboard(request):
     trend=dict(CustomerPortalMember.objects.filter(created_at__gte=now-timedelta(days=29)).annotate(d=TruncDate('created_at')).values('d').annotate(n=Count('pk')).values_list('d','n'))
     days=[{'day':timezone.localdate()-timedelta(days=i),'n':trend.get(timezone.localdate()-timedelta(days=i),0)} for i in range(29,-1,-1)];peak=max([d['n'] for d in days]+[1])
     for d in days:d['height']=round(d['n']/peak*100)
-    return private(request,'core/me_members.html',{'counts':counts,'tiles':tiles,'rows':rows,'page':page,'selected':selected,'q':q,'sort':sort,'query':urlencode({'group':selected,'q':q,'sort':sort}),'trend':days,'now':now})
+    return private(request,'core/me_members.html',{'counts':counts,'tiles':tiles,'rows':rows,'page':page,'selected':selected,'q':q,'sort':sort,'query':urlencode({'group':selected,'q':q,'sort':sort,'branch':branch_id or ''}),'trend':days,'now':now,'adherence':adherence,'branches':branches,'branch_id':branch_id})
 
 def detail_context(request,pk,error='',notice=''):
     m=decorate(request,[get_object_or_404(members(),pk=pk)],timezone.now())[0]

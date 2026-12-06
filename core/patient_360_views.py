@@ -1,4 +1,4 @@
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib import messages
@@ -22,7 +22,8 @@ from .sms import SmsGatewayError, send_sms
 from .jalali import format_jalali
 from intake.models import IntakeInvitation
 from .intake_summary import compact_medical_summary
-from .me_diet_models import MeMealReport
+from .me_diet_models import MeMealReport, MeDietDayReport
+from .me_diet_views import today as me_today
 from .scan_analysis_display import scan_summary, scan_history_rows
 
 
@@ -513,7 +514,16 @@ def patient_360(request, pk):
     finance_rows = list(finance_qs[:50])
     for receipt in finance_rows:
         receipt.amount_toman = receipt.amount / 10
+    me_daily_rows = None
+    # Use the verified prescription's patient ID, not an approximate name or phone match.
+    if profile.is_active and (profile.role in {'admin','internal_manager'} or (profile.role == 'doctor' and profile.branch_id)):
+        if PatientDietProgram.objects.filter(patient_id=patient.pk).exists():
+            final_day = me_today()
+            dates = [final_day-timedelta(days=i) for i in range(6,-1,-1)]
+            recorded = dict(MeDietDayReport.objects.filter(program__patient_id=patient.pk, day__in=dates).values_list('day','adherence_percent'))
+            me_daily_rows = [{'day':day,'percent':recorded.get(day)} for day in dates]
     context={
+        'me_daily_rows': me_daily_rows,
         'me_meal_reports': MeMealReport.objects.filter(Q(patient_id=patient.pk) | Q(patient__isnull=True, member__phone=patient.phone)).select_related('program').order_by('-day','-updated_at')[:60] if profile.role in {'admin','internal_manager'} or (profile.role in {'doctor','consultant','manager'} and profile.branch_id) else None,
         'medical_intake_summary':medical_intake_summary,
         'complete_weight_intake': latest_intake.answers if latest_intake and latest_intake.answers.get('form_version') == 'weight-loss-v2' and profile.role in {'doctor','admin','internal_manager'} else None,
