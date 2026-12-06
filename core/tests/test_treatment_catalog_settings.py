@@ -58,3 +58,22 @@ class TreatmentCatalogSettingsTests(TestCase):
 
         self.assertLess(body.index('<h3>توصیه</h3>'),body.index('<h3>قالب نسخه</h3>'))
         self.assertLess(body.index('<h3>قالب نسخه</h3>'),body.index('<h3>دستگاه</h3>'))
+
+
+    def test_million_fields_submit_once_and_review_suspicious_saved_values(self):
+        device=DeviceTypeSchedule.objects.create(code='TEST-30-UNIT',name='دستگاه 30',unit_price_toman=30000000)
+        response=self.client.get(reverse('treatment_catalog_settings'))
+        self.assertContains(response,'<bdi dir="ltr">30</bdi> میلیون تومان')
+        self.assertContains(response,'name="price_toman" data-money-exempt="1"')
+        self.assertContains(response,'name="base_price_toman" data-money-exempt="1"')
+        self.assertContains(response,"name.endsWith('_million')")
+        self.assertNotContains(response,'· نیازمند بررسی واحد')
+        response=self.client.post(reverse('treatment_catalog_settings'),{'action':'device_price','type_id':device.pk,'unit_price_million':'5.5','price_unit':'session'},follow=True)
+        device.refresh_from_db()
+        self.assertEqual(device.unit_price_toman,5500000)
+        self.assertContains(response,'<bdi dir="ltr">5.5</bdi> میلیون تومان')
+        device.unit_price_toman=5500000000000
+        device.save(update_fields=['unit_price_toman'])
+        self.assertContains(self.client.get(reverse('treatment_catalog_settings')),'· نیازمند بررسی واحد')
+        device.refresh_from_db()
+        self.assertEqual(device.unit_price_toman,5500000000000)
