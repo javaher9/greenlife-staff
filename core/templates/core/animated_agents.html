@@ -77,10 +77,40 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .channel.on::after{margin-inline-start:0;color:var(--brand)}
 .channel:focus-visible{outline:2px solid white;outline-offset:-2px}
 @media(pointer:coarse){.channel{min-height:48px}}
+.agent-extensions{position:relative;margin:20px 0 12px;padding-top:17px;border-top:1px solid #304c58}
+.agent-extensions::before{content:"";position:absolute;inset-inline-start:50%;top:-18px;height:18px;border-inline-start:2px solid #518879}
+.ag-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.ag-title h2{font-size:17px}.ag-title small,.ag-card small,.ag-steps{color:#b4c9d0}
+.ag-branches,.ag-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.ag-cards{margin-top:14px}
+.ag-card{display:block;min-width:0;border:1px solid #355362;border-radius:12px;background:linear-gradient(155deg,#162e39,#0c1924);padding:10px 12px;color:#edf5f7;text-decoration:none}
+.ag-card:focus-visible{outline:2px solid #88e2ce;outline-offset:2px}.ag-card strong{font-size:14px}
+.ag-card small{display:block;font-size:11px;margin-top:3px}.ag-card.unwired{border-style:dashed;background:#121c29}
+.ag-badge{display:inline-block;border-radius:6px;padding:2px 6px;margin-inline-start:6px;font-size:10px;color:#85e5cd;background:#1a433c}.unwired .ag-badge,.ag-off{color:#c4cdd7;background:#293544}.ag-card.attention .ag-badge{color:#ffd1a2;background:#493329}
+.ag-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:7px}
+.ag-stage{background:#0d202a;border:1px solid #25434e;border-radius:8px;padding:4px;text-align:center;min-width:0;font-size:11px;line-height:1.35}
+.ag-stage b{display:block;font-size:18px;color:#9ae9d6;direction:ltr;font-variant-numeric:tabular-nums}.ag-steps{display:block;font-size:12px;margin-top:5px}
+.ag-stage.changed{animation:ag-shift .85s ease-out both}@keyframes ag-shift{from{border-color:#a3ffe7;background:#245752}to{border-color:#25434e;background:#0d202a}}
+.agent-extensions[data-stale] .ag-branches,.agent-extensions[data-stale] .ag-live{opacity:.63}
+@container(max-width:800px){.ag-branches,.ag-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:500px){.ag-branches{grid-template-columns:1fr}.ag-card{padding:8px}.ag-card strong{font-size:12px}.ag-stages{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.ag-stage.changed{animation:none}}
 </style>
 <section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
 <div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div></div>
+<div class="agent-extensions" aria-label="عملیات شعب و ایجنت‌ها">
+  <div class="ag-title"><h2>مطب‌ها زیر مسیر کال‌سنتر</h2><small>فرم اولیه در کال‌سنتر، پیش از مراجعه</small></div>
+  <div class="ag-branches"></div>
+  <div class="ag-cards">
+    <a class="ag-card ag-live ag-leads" href="{% url 'management_all_leads' %}?state=new"><strong>ایجنت صف لید</strong><span class="ag-badge">استاف</span><small class="ag-leads-summary"></small><span class="ag-steps">ورودی ← تخصیص ← پیگیری</span></a>
+    <div class="ag-card ag-live"><strong>ایجنت ارجاع به تیم</strong><span class="ag-badge">استاف</span><small class="ag-handoff-summary"></small><span class="ag-steps">بدون مسئول و منتظر اقدام تیم</span></div>
+    <a class="ag-card ag-live" href="{% url 'appointment_schedule' %}"><strong>ایجنت نوبت و مطب</strong><span class="ag-badge">استاف</span><small>صف‌های امروز هر شعبه در بالا</small><span class="ag-steps">پذیرش ← اسکن ← پزشک ← مشاور ← پرداخت</span></a>
+    <div class="ag-card unwired"><strong>ایجنت مدیریت پیام‌ها</strong><span class="ag-badge">آمار وصل نیست</span><small>وضعیت اتصال حساب‌ها در ردیف ورودی بالاست</small><span class="ag-steps">پیام‌ها ← پاسخ ← ارجاع به تیم</span></div>
+    <div class="ag-card unwired"><strong>ایجنت محتوای شبکه‌ها</strong><span class="ag-badge">هنوز متصل نیست</span><small>صف انتشار از این پنل فعال نشده</small><span class="ag-steps">ایده ← پیش‌نویس ← تأیید ← انتشار</span></div>
+    <div class="ag-card unwired"><strong>ایجنت همکاری تهران</strong><span class="ag-badge">هنوز متصل نیست</span><small>ایمیل بدون تأیید متن و گیرنده ارسال نمی‌شود</small><span class="ag-steps">فهرست ← پیش‌نویس ← تأیید ← ارسال و پاسخ</span></div>
+  </div>
+</div>
 <footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
 <dialog class="source-detail" aria-labelledby="detail-title"><div class="detail-header"><h2 id="detail-title"></h2><button class="detail-close" type="button" aria-label="بستن">×</button></div><div class="detail-state"></div><div class="detail-body" aria-live="polite"></div></dialog>
 </template></div>
@@ -200,7 +230,38 @@ function draw(){
   const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke',pod.classList.contains('online')?'#73d9c6':'#586c79');line.setAttribute('stroke-width','1.15');lines.append(line);
  }
 }
+const agentArea=root.querySelector('.agent-extensions');
+const branchGrid=agentArea.querySelector('.ag-branches');
+function agentNode(tag,cls,value){
+ const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el;
+}
+function renderAgentExtensions(data,previous){
+ agentArea.removeAttribute('data-stale');
+ agentArea.querySelector('.ag-leads-summary').textContent=data.newCount+' لید جدید در صف';
+ agentArea.querySelector('.ag-handoff-summary').textContent=data.unassigned+' لید جدید بدون مسئول';
+ const branches=data.clinic?.branches || [];
+ const old=previous?.clinic?.branches;
+ if(previous&&JSON.stringify(old)===JSON.stringify(branches))return;
+ if(!branches.length){
+   branchGrid.replaceChildren(agentNode('p','ag-card unwired','دادهٔ مطب برای این حساب در دسترس نیست'));
+   return;
+ }
+ branchGrid.replaceChildren(...branches.map((branch,index)=>{
+   const row=agentNode('article','ag-card');
+   row.append(agentNode('strong','',branch.name));
+   const stages=agentNode('div','ag-stages');
+   for(const [i,item] of branch.stages.entries()){
+     const previousBranch=old?.[index];
+     const changed=previousBranch?.name===branch.name&&previousBranch.stages[i]?.count!==item.count;
+     const stage=agentNode('div','ag-stage'+(changed?' changed':''));
+     stage.append(agentNode('b','',item.count),agentNode('span','',item.label));stages.append(stage);
+   }
+   row.append(stages);return row;
+ }));
+}
+
 function paint(data){
+ renderAgentExtensions(data,current);
  const incoming=current && data.newCount>current.newCount;
  if(!current||JSON.stringify(current.groups)!==JSON.stringify(data.groups))renderSources(data.groups);
  current=data;
@@ -211,6 +272,6 @@ function paint(data){
 function update(data){for(const flower of data.flowers)flower.id=flower.url;paint(data)}
 update(JSON.parse(document.getElementById('agents-data').textContent));
 new ResizeObserver(draw).observe(root.querySelector('.scene'));
-async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
 })();
 </script>{% endblock %}

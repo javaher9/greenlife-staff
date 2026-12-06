@@ -13,6 +13,7 @@ from .instagram_room_health import health_snapshot, instagram_badge
 from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
+from .animated_agent_operations import clinic_snapshot
 from .call_center_identity import call_center_display_name
 from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SEARCH_REPORT, SITES, detail
 from .lead_management_views import _lead_hub_queryset
@@ -98,7 +99,8 @@ def room(request):
     group('شبکه‌ها و پیام‌رسان‌ها', ['یوتیوب', 'تلگرام', 'بله', 'واتساپ', 'پیامک', 'لینکدین'])
     group('ورودی‌های دیگر', ['شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'])
     data = dict(groups=groups,newCount=sum(counts.values()),unassigned=counts.get(None,0),flowers=flowers,
-                live=True,stamp=now.strftime('%H:%M:%S'))
+                live=True,stamp=now.strftime('%H:%M:%S'),
+                clinic=clinic_snapshot(request.user, now))
     if request.GET.get('format') == 'json':
         return JsonResponse(data)
     return render(request,'core/animated_agents.html',{'room_data':data})
