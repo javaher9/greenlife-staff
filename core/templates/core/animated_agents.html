@@ -77,6 +77,16 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .channel.on::after{margin-inline-start:0;color:var(--brand)}
 .channel:focus-visible{outline:2px solid white;outline-offset:-2px}
 @media(pointer:coarse){.channel{min-height:48px}}
+/* Compact inline Instagram statistics, preserving the existing channel and flow layout. */
+.channel[data-brand=instagram]{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px 6px}
+.channel[data-brand=instagram] .ig-health-dot{margin:0}
+.channel[data-brand=instagram]::after{display:none}
+.ig-inline{grid-column:2 / -1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;color:#b7becd;font-size:10px;font-weight:400}
+.ig-inline span{display:grid;min-width:0;border:1px solid #344254;background:#101b28;border-radius:5px;padding:2px 4px;line-height:1.3}
+.ig-inline b{font:600 11px system-ui;color:#e2d4f7;direction:ltr;overflow-wrap:anywhere}
+.ig-inline .gain b{color:#79e8a6}.ig-inline .loss b{color:#fca0a0}
+.ig-inline[data-stale=true]{opacity:.65}.ig-note{grid-column:2 / -1;font-size:10px;color:#b0a6b8;font-weight:400}
+.detail-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row}.detail-stat b{overflow-wrap:anywhere}
 </style>
 <section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
@@ -125,7 +135,18 @@ function element(parent,tag,value,cls){
 function metrics(title,values){
  element(body,'h3',title);
  const grid=element(body,'div',null,'detail-grid');
- for(const [label,value] of Object.entries(values)){const cell=element(grid,'div',null,'detail-stat');element(cell,'b',numbers.format(value));element(cell,'small',label)}
+ for(const [label,value] of Object.entries(values)){const cell=element(grid,'div',null,'detail-stat');element(cell,'b',value==null?'—':numbers.format(value));element(cell,'small',label)}
+}
+const igLabels={followers:'کل فالوور',follows:'فالو جدید',unfollows:'آنفالو',views:'ویوی کل',reach:'ریچ',profile_views:'بازدید پروفایل',link_taps:'کلیک لینک',likes:'لایک',comments:'کامنت',shares:'اشتراک',saves:'ذخیره',interactions:'تعامل',story_views:'ویوی استوری فعال',active_stories:'استوری فعال'};
+function instagramInline(row,item){
+ const insight=item.insights, m=insight.metrics;
+ const plaque=element(row,'div',null,'ig-inline');plaque.dataset.stale=String(insight.stale);
+ for(const [label,value,cls] of [['فالوور',m.followers,''],['فالو +',m.follows,'gain'],['آنفالو −',m.unfollows,'loss'],['ویوی کل',m.views,''],['استوری',m.story_views,''],['لید امروز',item.leads_today,'']]){
+  const cell=element(plaque,'span',null,cls);
+  element(cell,'b',value==null?'—':numbers.format(value));element(cell,'small',label);
+ }
+ const message=insight.checked_at?(insight.stale?'آمار قدیمی · ':'')+'۷ روز کامل / استوری فعال':'Insights هنوز دریافت نشده';
+ element(row,'small',message,'ig-note');
 }
 async function inspect(item,button){
  controller?.abort();
@@ -149,6 +170,15 @@ async function inspect(item,button){
    element(body,'bdi',d.receipt.account);
    element(body,'p','آخرین تأیید اتصال در Composio · '+date.format(new Date(d.receipt.checked)));
    if(d.receipt.stats)metrics('آمار کانال در زمان تأیید',d.receipt.stats);
+  }
+  if(d.insights){
+   const i=d.insights,m=i.metrics;
+   element(body,'p',i.checked_at?(i.stale?'آمار قدیمی · ':'')+'آخرین دریافت Insights: '+date.format(new Date(i.checked_at)):'آمار Meta هنوز دریافت نشده است.');
+   if(i.since)element(body,'p','بازه آمار: '+i.since+' تا '+i.until+' (با لحاظ تأخیر Meta)');
+   const account={};for(const key of Object.keys(igLabels))if(!['story_views','active_stories','followers'].includes(key))account[igLabels[key]]=m[key];
+   metrics('آمار هفت روز کامل',account);
+   metrics('وضعیت هنگام دریافت',{'کل فالوور':m.followers,'استوری فعال':m.active_stories,'ویوی استوری فعال':m.story_views});
+   element(body,'p','— یعنی داده موجود نیست؛ صفر فقط در صورت دریافت مقدار صفر نمایش داده می‌شود.');
   }
   if(d.crm){metrics('لیدهای ثبت‌شده در Staff',{'ثبت امروز':d.crm.today,'با برچسب جدید':d.crm.new});
    if(d.crm.last)element(body,'p','آخرین ثبت · '+date.format(new Date(d.crm.last)));
@@ -178,6 +208,7 @@ function renderSources(groups){
    row.append(mark,name);
    if(item.health){const dot=element(row,'span','','ig-health-dot');dot.dataset.state=item.health;dot.setAttribute('aria-hidden','true');}
    else if(item.on)element(row,'small',item.status_label,'capability');
+   if(item.insights)instagramInline(row,item);
    list.append(row);
   }
   sources.append(box);
