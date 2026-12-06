@@ -83,6 +83,7 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .ag-title h2{font-size:17px}.ag-title small,.ag-card small,.ag-steps{color:#b4c9d0}
 .ag-branches,.ag-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .ag-cards{margin-top:14px}
+.ag-recovery-list{display:grid;gap:3px;margin-top:6px}.ag-recovery-list small{line-height:1.5}
 .ag-card{display:block;min-width:0;border:1px solid #355362;border-radius:12px;background:linear-gradient(155deg,#162e39,#0c1924);padding:10px 12px;color:#edf5f7;text-decoration:none}
 .ag-card:focus-visible{outline:2px solid #88e2ce;outline-offset:2px}.ag-card strong{font-size:14px}
 .ag-card small{display:block;font-size:11px;margin-top:3px}.ag-card.unwired{border-style:dashed;background:#121c29}
@@ -106,6 +107,7 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
     <a class="ag-card ag-live ag-leads" href="{% url 'management_all_leads' %}?state=new"><strong>ایجنت صف لید</strong><span class="ag-badge">استاف</span><small class="ag-leads-summary"></small><span class="ag-steps">ورودی ← تخصیص ← پیگیری</span></a>
     <div class="ag-card ag-live"><strong>ایجنت ارجاع به تیم</strong><span class="ag-badge">استاف</span><small class="ag-handoff-summary"></small><span class="ag-steps">بدون مسئول و منتظر اقدام تیم</span></div>
     <a class="ag-card ag-live" href="{% url 'appointment_schedule' %}"><strong>ایجنت نوبت و مطب</strong><span class="ag-badge">استاف</span><small>صف‌های امروز هر شعبه در بالا</small><span class="ag-steps">پذیرش ← اسکن ← پزشک ← مشاور ← پرداخت</span></a>
+    <a class="ag-card ag-live ag-recovery" href="{% url 'appointment_schedule' %}"><strong>ایجنت فرصت‌های از دست‌رفته</strong><span class="ag-badge">پیگیری تیم</span><small class="ag-recovery-summary"></small><div class="ag-recovery-list"></div><span class="ag-steps">عدم مراجعه ← بررسی تیم ← امکان نوبت مجدد</span></a>
     <div class="ag-card unwired"><strong>ایجنت مدیریت پیام‌ها</strong><span class="ag-badge">آمار وصل نیست</span><small>وضعیت اتصال حساب‌ها در ردیف ورودی بالاست</small><span class="ag-steps">پیام‌ها ← پاسخ ← ارجاع به تیم</span></div>
     <div class="ag-card unwired"><strong>ایجنت محتوای شبکه‌ها</strong><span class="ag-badge">هنوز متصل نیست</span><small>صف انتشار از این پنل فعال نشده</small><span class="ag-steps">ایده ← پیش‌نویس ← تأیید ← انتشار</span></div>
     <div class="ag-card unwired"><strong>ایجنت همکاری تهران</strong><span class="ag-badge">هنوز متصل نیست</span><small>ایمیل بدون تأیید متن و گیرنده ارسال نمی‌شود</small><span class="ag-steps">فهرست ← پیش‌نویس ← تأیید ← ارسال و پاسخ</span></div>
@@ -241,6 +243,14 @@ function renderAgentExtensions(data,previous){
  agentArea.querySelector('.ag-handoff-summary').textContent=data.unassigned+' لید جدید بدون مسئول';
  const branches=data.clinic?.branches || [];
  const old=previous?.clinic?.branches;
+ const recovery=agentArea.querySelector('.ag-recovery');
+ recovery.classList.toggle('unwired',!branches.length);
+ recovery.classList.toggle('attention',branches.some(branch=>branch.no_shows_today>0));
+ recovery.querySelector('.ag-recovery-summary').textContent=branches.length
+   ? 'عدم مراجعه به تفکیک شعبه؛ امروز و 7 روز کامل قبل'
+   : 'دادهٔ عدم مراجعه برای این حساب در دسترس نیست';
+ recovery.querySelector('.ag-recovery-list').replaceChildren(...branches.map(branch=>
+   agentNode('small','',branch.name+'؛ امروز: '+branch.no_shows_today+'، 7 روز قبل: '+branch.no_shows_previous_week)));
  if(previous&&JSON.stringify(old)===JSON.stringify(branches))return;
  if(!branches.length){
    branchGrid.replaceChildren(agentNode('p','ag-card unwired','دادهٔ مطب برای این حساب در دسترس نیست'));

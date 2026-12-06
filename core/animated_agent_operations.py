@@ -1,7 +1,9 @@
 """Read-only, role-scoped dashboard counters. No patient fields leave this module."""
 from collections import Counter
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+from django.db.models import Count
 from django.utils import timezone
 
 from .models import BodyAnalysisRecord, Branch, VisitAppointment
@@ -55,13 +57,23 @@ def clinic_snapshot(user, now):
         BodyAnalysisRecord.objects.filter(measurements__scan_appointment_id__in=scan_ids)
         .order_by().values_list("measurements__scan_appointment_id", flat=True)
     ) if scan_ids else set()
+    previous_no_shows = dict(
+        VisitAppointment.objects.filter(
+            branch_id__in=[pk for pk, _ in selected], status='no_show',
+            appointment_date__gte=today - timedelta(days=7), appointment_date__lt=today,
+        ).order_by().values('branch_id').annotate(total=Count('pk')).values_list('branch_id', 'total')
+    )
     totals = Counter()
+    today_no_shows = Counter()
     for pk, branch, status, stage, mode in appointments:
+        if status == 'no_show':
+            today_no_shows[branch] += 1
         bucket = appointment_bucket(status, stage, mode, pk in scanned)
         if bucket:
             totals[(branch, bucket)] += 1
     return {"available": True, "branches": [
-        {"name": name, "stages": [{"label": label, "count": totals[(pk, stage)]}
+        {"name": name, "no_shows_today": today_no_shows[pk],
+         "no_shows_previous_week": previous_no_shows.get(pk, 0), "stages": [{"label": label, "count": totals[(pk, stage)]}
                                     for stage, label in CLINIC_STAGES]}
         for pk, name in selected
     ]}
