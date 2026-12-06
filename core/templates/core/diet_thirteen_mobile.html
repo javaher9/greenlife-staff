@@ -5,14 +5,13 @@
 <title>{{ title }} | برنامه ۱۳روزه | گرین‌لایف</title>
 
 {% include 'core/diet_ui/head.html' %}
-  <link rel="stylesheet" href="{% static 'core/css/diet-week.css' %}">
-<link rel="stylesheet" href="{% static 'core/css/diet-sections.css' %}">
+  <link rel="stylesheet" href="{% static 'core/css/diet-week.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'core/css/diet-sections.css' %}?v=2">
 </head>
 <body class="gl-diet gl-reader gl-thirteen">
 <main class="gl-shell gl-book">
 {% include 'core/diet_ui/masthead.html' %}
 {% include 'core/diet_ui/hero.html' with cover_url=content.cover_url eyebrow='برنامه غذایی ۱۳روزه' subtitle=content.hero_subtitle %}
-{% include 'core/diet_ui/adherence_link.html' %}
 {% if content.slogan %}
 <section class="slogan" aria-label="پیام انگیزشی برنامه">
  {% if slogan_photo %}<img class="slogan-picture" src="{{ slogan_photo }}" alt="تصویر اختصاصی پیام انگیزشی">{% endif %}
@@ -74,7 +73,7 @@
 {% if extras %}<div class="extras">{% for section in extras %}
 <section class="gl-text-sheet"><h2>{{ section.title }}</h2><p class="gl-reading-copy">{{ section.body }}</p></section>
 {% endfor %}</div>{% endif %}
-{% include 'core/diet_ui/tools.html' %}
+{% include 'core/diet_ui/reader_footer.html' %}
 {% if can_manage %}<footer class="gl-reading-foot"><a href="{% url 'treatment_content_manage' content.master_item_id %}">ویرایش متن، تصویر و صدای این برنامه</a></footer>{% endif %}
 </main>
 <script>

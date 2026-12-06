@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tile" x2=".85" y2="1"><stop stop-color="#e9ebe0"/><stop offset="1" stop-color="#cbd3c1"/></linearGradient>
+    <linearGradient id="case" x2=".9" y2=".65"><stop stop-color="#fffdf3"/><stop offset=".5" stop-color="#d7ded1"/><stop offset="1" stop-color="#9aa99a"/></linearGradient>
+    <linearGradient id="glass" x2=".7" y2="1"><stop stop-color="#425b58"/><stop offset="1" stop-color="#718b7c"/></linearGradient>
+  </defs>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="14" fill="url(#tile)" stroke="#b7c0af"/>
+  <rect x="6" y="6" width="52" height="52" rx="12.7" fill="none" stroke="#fff" stroke-opacity=".52"/>
+  <ellipse cx="32.5" cy="49.5" rx="12" ry="1.5" fill="#8f9a89" opacity=".23"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38.7 28.8c6.2-.3 2.7 13.2 6.9 13.2 4.4 0 1.9-12.5 1.1-15.8" stroke="#66796c" stroke-width="2"/>
+    <path d="m44 22.1 2.4 6.5 2-.8-2.3-6.5z" fill="url(#case)" stroke="#647669" stroke-width="1.3"/>
+    <path d="m43 21.2 3.7-1.2.7 2.2-3.7 1.2z" fill="url(#glass)" stroke="#566e60" stroke-width="1"/>
+    <path d="m23 27.5 14.3-.5-1.8 18.2-10.5.3z" fill="url(#case)" stroke="#69796c" stroke-width="1.5"/>
+    <path d="m21 27 3.8-13.2 15.5.7-2.4 13.2z" fill="url(#case)" stroke="#617567" stroke-width="1.6"/>
+    <path d="m24.4 24.1 2.1-7.7 10.7.4-1.4 7.7z" fill="url(#glass)" stroke="#566b60" stroke-width=".7"/>
+    <path d="m27.2 21 1.8.1 1.3-1.6.9 2.3 1.3-1 1.8.1" stroke="#d1e6bf" stroke-width="1"/>
+    <path d="M28.1 31.3h5.5m-5.1 2.3h4.8" stroke="#8b9a8c" stroke-width="1"/>
+    <path d="M22 45.4h15.6v2.3H22z" fill="#829181" stroke="#667866" stroke-width="1.1"/>
+  </g>
+  <g fill="#576956"><circle cx="24.5" cy="48.6" r="1.65"/><circle cx="35.4" cy="48.6" r="1.65"/></g>
+</svg>

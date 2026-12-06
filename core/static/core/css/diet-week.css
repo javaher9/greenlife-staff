@@ -2,13 +2,13 @@
   margin: 14px 0;
 }
 .diet-warning, .diet-extras article {
-  background: #fffef9;
-  border: 1px solid #e3ddcc;
+  background: var(--gl-surface);
+  border: 1px solid var(--gl-line);
   border-radius: 16px;
   padding: 15px 19px;
   white-space: pre-line;
 }
-.diet-warning { border-inline-start: 3px solid #ad8b53; }
+.diet-warning { border-inline-start: 3px solid #ab916a; }
 .diet-slogan {
   display: grid;
   position: relative;
@@ -16,10 +16,10 @@
   min-height: 70px;
   align-content: center;
   overflow: hidden;
-  border: 1px solid #ddd8c6;
+  border: 1px solid var(--gl-line);
   border-radius: 16px;
-  color: #22473b;
-  background: #efecdf;
+  color: var(--gl-ink);
+  background: #e6e1d5;
 }
 .diet-slogan p {
   position: relative;
@@ -32,7 +32,7 @@
 .diet-slogan.has-image {
   min-height: 102px;
   color: #fffaf0;
-  background: #223e34;
+  background: #555a51;
 }
 .diet-slogan.has-image img {
   z-index: -2;
@@ -48,23 +48,23 @@
   z-index: -1;
   position: absolute;
   inset: 0;
-  background: linear-gradient(265deg, #142d26f5, #193e32a8 50%, #15382d22);
+  background: linear-gradient(265deg, #393d35e8, #41483c80 52%, #7066520a);
 }
 .diet-voice {
   display: flex;
   gap: 14px;
   justify-content: space-between;
   align-items: center;
-  border: 1px solid #dfdaca;
-  background: #fffcf5;
+  border: 1px solid var(--gl-line);
+  background: var(--gl-surface);
   border-radius: 15px;
   padding: 10px 16px;
 }
 .diet-voice-title { flex-shrink: 0; }
 .diet-voice-title strong, .diet-voice-title small { display: block; }
-.diet-voice-title strong { color: #234638; font-size: 15px; }
+.diet-voice-title strong { color: var(--gl-ink); font-size: 15px; }
 .diet-voice-title small, .diet-voice .audio-wrap span, .diet-muted {
-  color: #5c695b;
+  color: var(--gl-muted);
   font-size: 12px;
 }
 .diet-voice .audio-wrap { min-width: 0; max-width: 100%; }
@@ -80,17 +80,17 @@
 }
 .diet-week-heading h2 {
   margin: 0;
-  color: #203d30;
+  color: var(--gl-ink);
   font-size: clamp(18px, 2.4vw, 23px);
   font-weight: 750;
 }
 .diet-pick {
   display: inline-flex;
   align-items: center;
-  border: 1px solid #d5ceba;
+  border: 1px solid var(--gl-line);
   border-radius: 12px;
-  color: #244438;
-  background: #fffdf6;
+  color: var(--gl-ink);
+  background: var(--gl-surface);
   overflow: hidden;
 }
 .diet-pick :is(a, .off) {
@@ -100,8 +100,8 @@
   place-items: center;
   color: inherit;
 }
-.diet-pick a:hover, .diet-pick a:focus-visible { background: #e0e7dc; }
-.diet-pick .off { color: #b2b6a7; }
+.diet-pick a:hover, .diet-pick a:focus-visible { background: #dcded5; }
+.diet-pick .off { color: #9f9f92; }
 .diet-pick form { margin: 0; }
 .diet-pick select, .diet-pick .current-day {
   max-width: 100%;
@@ -112,24 +112,31 @@
   font: inherit;
   font-size: 14px;
   font-weight: 700;
-  color: #244438;
+  color: var(--gl-ink);
 }
 .diet-pick .current-day { display: grid; place-items: center; }
 .day-chevron { width: 8px; height: 8px; border-top: 1.7px solid; border-right: 1.7px solid; }
 .day-chevron.right { transform: rotate(45deg); }
 .day-chevron.left { transform: rotate(-135deg); }
-.diet-list { display: grid; gap: 9px; }
+.diet-list {
+  display: grid;
+  gap: 0;
+}
+.diet-list:has(.diet-card) {
+  padding: 2px clamp(11px, 2.2vw, 20px);
+  background: var(--gl-surface);
+  border: 1px solid var(--gl-line);
+  border-radius: 20px;
+}
 .diet-card {
   display: grid;
-  grid-template-columns: clamp(90px, 20%, 132px) minmax(0, 1fr);
-  min-height: 108px;
-  border: 1px solid #e0dbcb;
-  border-radius: 17px;
-  overflow: hidden;
-  color: #2a392e;
-  background: #fffdf7;
-  box-shadow: 0 4px 12px rgb(45 49 29 / 4%);
+  grid-template-columns: clamp(76px, 18%, 116px) minmax(0, 1fr);
+  min-height: 98px;
+  padding-block: 8px;
+  align-items: stretch;
+  color: var(--gl-ink);
 }
+.diet-card + .diet-card { border-block-start: 1px solid var(--gl-line); }
 .diet-picture {
   position: relative;
   display: flex;
@@ -138,37 +145,35 @@
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  padding: 5px 4px 8px;
-  color: #fbf6e6;
-  background: #193c32;
-  border-inline-end: 1px solid #9c8860;
+  padding: 2px 3px;
+  color: var(--gl-ink);
 }
-.diet-picture .meal-illustration { width: 100%; max-width: 90px; height: 70px; object-fit: contain; }
+.diet-picture .meal-illustration { width: min(100%,80px); height: 56px; object-fit: contain; }
 .diet-picture .diet-attached-photo { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
-.diet-picture:has(.diet-attached-photo) { justify-content: flex-end; }
+.diet-picture:has(.diet-attached-photo) { justify-content: flex-end; padding-block-end: 5px; overflow: hidden; border-radius: 10px; color: #fffaf3; }
 .diet-picture:has(.diet-attached-photo)::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, #102a20e0, transparent 72%);
+  background: linear-gradient(0deg, #292d29e8, transparent 72%);
 }
 .diet-picture .label {
   z-index: 1;
   text-align: center;
   font-size: 12px;
-  font-weight: 700;
-  line-height: 1.45;
+  font-weight: 650;
+  line-height: 1.5;
 }
 .diet-info {
   display: flex;
   flex-flow: column;
   justify-content: center;
   align-items: flex-start;
-  padding: 15px clamp(12px, 3vw, 23px);
+  padding: 8px clamp(12px, 2.4vw, 20px);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.diet-info h3 { font-size: 15px; color: #284936; margin: 0 0 5px; line-height: 1.7; }
+.diet-info h3 { font-size: 15px; color: var(--gl-ink); margin: 0 0 5px; line-height: 1.7; }
 .diet-lines, .diet-info details p {
   font-size: clamp(14px, 2vw, 16px);
   line-height: 1.85;
@@ -176,19 +181,19 @@
   margin: 0;
 }
 .diet-lines { list-style: none; width: 100%; }
-.diet-lines li + li { border-top: 1px solid #e8e4d7; }
+.diet-lines li + li { border-top: 1px solid var(--gl-line); }
 .diet-enhanced .diet-lines { max-height: 7.4em; overflow: hidden; }
 .diet-info:has(details[open]) .diet-lines { max-height: 0; overflow: hidden; }
 .diet-info details {
   margin-top: 4px;
   font-size: 12px;
-  color: #305c48;
+  color: var(--gl-pine);
 }
-.diet-info details p { color: #2a392e; margin-top: 5px; white-space: pre-line; }
+.diet-info details p { color: var(--gl-ink); margin-top: 5px; white-space: pre-line; }
 .diet-info details summary { cursor: pointer; width: fit-content; font-weight: 700; padding-block: 4px; }
-.diet-kcal { font-size: 11px; color: #78623b; margin-top: 6px; }
+.diet-kcal { font-size: 11px; color: var(--gl-muted); margin-top: 6px; }
 .diet-extras { display: grid; gap: 9px; }
-.diet-extras h2 { margin: 0 0 6px; font-size: 15px; color: #34523f; }
+.diet-extras h2 { margin: 0 0 6px; font-size: 15px; color: var(--gl-ink); }
 .diet-extras p { margin: 0; font-size: 14px; line-height: 1.95; }
 .diet-admin { text-align: center; margin: 16px 0; font-size: 13px; }
 .diet-bottom {
@@ -199,11 +204,11 @@
   gap: 4px;
   margin-block-start: 15px;
   padding-block-start: 9px;
-  border-top: 1px solid #dbd5c6;
+  border-top: 1px solid var(--gl-line);
 }
-.diet-admin a, .diet-bottom a { color: #456051; text-underline-offset: 4px; }
+.diet-admin a, .diet-bottom a { color: var(--gl-pine); text-underline-offset: 4px; }
 .diet-bottom a { padding: 9px 5px; font-size: 12px; text-decoration: none; }
-.diet-bottom a[aria-current] { color: #203d30; font-weight: 750; }
+.diet-bottom a[aria-current] { color: var(--gl-ink); font-weight: 750; }
 .diet-card [hidden], .diet-voice [hidden] { display: none; }
 @media (max-width: 400px) {
   .diet-voice { flex-wrap: wrap; }

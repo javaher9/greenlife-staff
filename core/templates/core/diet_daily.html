@@ -6,14 +6,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>{{ title }} | گرین‌لایف</title>
-  <link rel="stylesheet" href="{% static 'core/css/diet-week.css' %}">
+  <link rel="stylesheet" href="{% static 'core/css/diet-week.css' %}?v=2">
   {% include 'core/diet_ui/head.html' %}
 </head>
 <body class="gl-diet {% if orange_only %}orange-week{% endif %}">
 <main class="gl-shell diet-app">
   {% include 'core/diet_ui/masthead.html' %}
   {% include 'core/diet_ui/hero.html' with cover_url=content.cover_url %}
-  {% if content.master_item_id %}{% include 'core/diet_ui/adherence_link.html' %}{% endif %}
   {% if content.intro_warning %}<p class="diet-warning">{{ content.intro_warning }}</p>{% endif %}
 
   {% if slogan %}
@@ -58,7 +57,7 @@
         {% if card.slot == 'other' and not orange_only and card.photo %}
         <img class="diet-attached-photo" src="{{ card.photo }}" alt="تصویر بخش {{ card.label }}" loading="lazy">
         {% else %}
-        <img class="meal-illustration" src="{{ card.illustration_url }}" alt="نماد زمانی {{ card.label }}" loading="lazy">
+        <img class="meal-illustration" src="{{ card.illustration_url }}?v=2" alt="نماد زمانی {{ card.label }}" loading="lazy">
         {% endif %}
         <span class="label">{{ card.label }}</span>
       </div>
@@ -85,7 +84,7 @@
   </section>
   {% endif %}
 
-  {% include 'core/diet_ui/tools.html' %}
+  {% include 'core/diet_ui/reader_footer.html' %}
   {% if can_manage %}<p class="diet-admin"><a href="{% url 'treatment_content_manage' content.master_item_id %}">ویرایش این رژیم در تنظیمات</a></p>{% endif %}
   <nav class="diet-bottom" aria-label="پیمایش پایین">
     <a href="{% if orange_only %}{% url 'customer_club' %}{% else %}{% url 'referral_dashboard' %}{% endif %}">خانه</a>

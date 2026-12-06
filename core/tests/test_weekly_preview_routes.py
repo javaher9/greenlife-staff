@@ -60,9 +60,12 @@ class WeeklyPreviewRouteTests(TestCase):
         self.assertEqual(self.content.sections.get().body,self.source)
 
     def test_catalog_diet_links_render_every_format_with_shared_patient_actions(self):
-        for kind, template in [
-            ('legacy', 'diet_text_pages'), ('text', 'diet_text_pages'),
-            ('thirteen', 'diet_thirteen_mobile'), ('ramadan', 'diet_two_templates'),
+        for kind, template, content_marker in [
+            ('weekly', 'diet_daily', 'aria-label="وعده‌های روز"'),
+            ('legacy', 'diet_text_pages', 'id="text-diet-pages"'),
+            ('text', 'diet_text_pages', 'id="text-diet-pages"'),
+            ('thirteen', 'diet_thirteen_mobile', 'id="thirteen-days"'),
+            ('ramadan', 'diet_two_templates', 'id="diet-week-days"'),
         ]:
             with self.subTest(kind=kind):
                 self.content.presentation_template = kind
@@ -72,6 +75,10 @@ class WeeklyPreviewRouteTests(TestCase):
                 self.assertTemplateUsed(response, 'core/diet_ui/hero.html')
                 self.assertTemplateUsed(response, 'core/diet_ui/adherence_link.html')
                 self.assertTemplateUsed(response, 'core/diet_ui/tools.html')
+                html = response.content.decode()
+                adherence = html.index('class="gl-adherence-links"')
+                self.assertLess(html.index(content_marker), adherence)
+                self.assertLess(adherence, html.index('aria-label="خدمات گرین‌لایف"'))
                 if kind in ('legacy', 'text'):
                     self.assertContains(response, 'غذای مشترک')
 
