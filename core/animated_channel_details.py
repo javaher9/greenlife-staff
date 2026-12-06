@@ -32,7 +32,12 @@ SEARCH_REPORT = {
 }
 SITES = ('greenlifeclinics.com', 'drjavaherian.com', 'greenlife-international.com',
          'rejim.ir', 'greenliferealstates.com')
-HANDLES = {'@' + value.lstrip('@'): key for key, value in INSTAGRAM_PAGE_SOURCES.items()}
+# Display-only accounts: do not change the CRM's Instagram intake choices.
+HANDLES = {
+    **{'@' + value.lstrip('@'): key for key, value in INSTAGRAM_PAGE_SOURCES.items()},
+    '@greenlifeclinics.tr': None,
+    '@greenlifeclinics.slim': None,
+}
 
 
 def detail(name, leads, now):
@@ -49,6 +54,8 @@ def detail(name, leads, now):
         match = Q(source_url__iregex=r'^https?://(www\.)?' + re.escape(name) + r'([/?#:]|$)')
     elif name in HANDLES:
         result['url'] = 'https://www.instagram.com/' + quote(name[1:]) + '/'
+        if HANDLES[name] is None:
+            return result
         match = Q(notes__icontains=f'[instagram_page:{HANDLES[name]}]')
     elif name in ('تلگرام', 'واتساپ', 'بله', 'ورودی مشترک وب'):
         key = {'تلگرام': 'telegram', 'واتساپ': 'whatsapp', 'بله': 'bale', 'ورودی مشترک وب': 'website'}[name]

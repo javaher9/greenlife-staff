@@ -24,6 +24,7 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 @container(max-width:850px){.sources{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}.pod{padding:9px 12px}.channels{column-gap:10px}.pod:nth-child(n+3) .channels{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:460px){.scene{padding:0 3px}.sources{gap:8px 9px}.pod{padding:8px}.channel{font-size:11px;gap:4px}.mark{width:18px;height:20px}.mark svg{width:15px;height:15px}.pod-title{font-size:12px}.pod:nth-child(n+3) .channels{grid-template-columns:1fr}.legend{font-size:11px;gap:8px;justify-content:start}.machine{margin-top:20px}.stamp{font-size:11px}}
 .channel{appearance:none;border:0;border-top:1px solid #8198a21c;background:transparent;font:inherit;font-size:12px;text-align:start;cursor:pointer;width:100%;transition:background .16s,color .16s}
+.ig-health-dot{margin-inline-start:auto;width:7px;height:7px;flex:none;border-radius:50%;background:#82909c}.ig-health-dot[data-state=healthy]{background:#50e58d;box-shadow:0 0 7px #50e58785}.ig-health-dot[data-state=stale]{background:#ecb66b}
 .channel:hover,.channel:focus-visible{background:#ffffff0c;color:#fff}.channel:focus-visible,.detail-close:focus-visible{outline:2px solid #8bdcc8;outline-offset:1px}
 .channel::after{content:'‹';margin-inline-start:auto;color:#8a9da9;font:16px Arial}.channel.on .mark{box-shadow:0 0 10px #53e9c727,inset 0 1px #ffffff28}
 .source-detail{box-sizing:border-box;width:min(430px,92vw);max-height:82vh;margin:auto;padding:21px;border:1px solid #527071;border-radius:16px;background:linear-gradient(150deg,#1e3541,#111f2e 70%);color:#ebf8f5;font:inherit;direction:rtl;box-shadow:0 18px 60px #030b13a3}
@@ -137,7 +138,8 @@ async function inspect(item,button){
   const r=await fetch('?source='+encodeURIComponent(item.name),{cache:'no-store',signal:request.signal});
   if(!r.ok)throw Error();
   const d=await r.json();if(request.signal.aborted)return;body.replaceChildren();
-  dialog.querySelector('.detail-state').textContent=d.status_label;
+  dialog.querySelector('.detail-state').textContent=d.health_label||d.status_label;
+  if(d.checked_at) element(body,'p','آخرین بررسی اتصال: '+date.format(new Date(d.checked_at)));
   if(d.search_report){
    element(body,'p',d.search_report.provider+' · '+d.search_report.period);
    metrics('عملکرد در جست‌وجوی گوگل',d.search_report.stats);
@@ -173,7 +175,10 @@ function renderSources(groups){
    row.dataset.brand=kind;
    mark.innerHTML='<svg viewBox="0 0 24 24">'+brandPaths[kind]+'</svg>';
    const name=document.createElement('bdi');name.dir='auto';name.textContent=item.name;
-   row.append(mark,name);if(item.on)element(row,'small',item.status_label,'capability');list.append(row);
+   row.append(mark,name);
+   if(item.health){const dot=element(row,'span','','ig-health-dot');dot.dataset.state=item.health;dot.setAttribute('aria-hidden','true');}
+   else if(item.on)element(row,'small',item.status_label,'capability');
+   list.append(row);
   }
   sources.append(box);
  });
@@ -206,6 +211,6 @@ function paint(data){
 function update(data){for(const flower of data.flowers)flower.id=flower.url;paint(data)}
 update(JSON.parse(document.getElementById('agents-data').textContent));
 new ResizeObserver(draw).observe(root.querySelector('.scene'));
-async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
 })();
 </script>{% endblock %}
