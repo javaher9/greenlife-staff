@@ -69,3 +69,48 @@ class DietCompanionTests(TestCase):
         duplicate=TreatmentCatalogItem.objects.create(name=self.item.name,category='diet')
         TreatmentRichContent.objects.create(master_item=duplicate,is_active=True)
         self.assertEqual(self.client.get(self.url).status_code,404)
+
+    def test_adherence_summary_uses_only_an_explicit_report_for_this_member_and_course(self):
+        from core.me_diet_models import MeMealReport
+
+        def report(program, key, label, percent):
+            return MeMealReport.objects.create(
+                member=self.member, program=program, day=timezone.localdate(),
+                meal_key=key, label=label, status='reported', adherence_percent=percent,
+            )
+
+        response=self.client.get(self.url)
+        self.assertContains(response, 'id="adherence"')
+        self.assertContains(response, 'data-adherence-editor')
+        self.assertContains(response, 'هنوز درصدی')
+        self.post(self.meal(status='planned'))
+        self.assertContains(self.client.get(self.url), 'هنوز درصدی')
+        report(self.program, 'a', 'ناهار ثبت‌شده', 0)
+        report(self.other_program, 'b', 'گزارش نسخه دیگر', 97)
+        response=self.client.get(self.url)
+        self.assertContains(response, 'ناهار ثبت‌شده')
+        self.assertContains(response, '۰٪')
+        self.assertNotContains(response, 'گزارش نسخه دیگر')
+        self.program.status='paused'
+        self.program.save()
+        response=self.client.get(self.url)
+        self.assertNotContains(response, 'data-adherence-editor')
+        self.assertContains(response, 'ناهار ثبت‌شده')
+
+    def test_legacy_dated_sections_and_media_only_stay_accessible(self):
+        from core.models import TreatmentRichMedia
+
+        self.content.sections.all().delete()
+        self.content.presentation_template='legacy'
+        self.content.save()
+        photo_page=TreatmentRichSection.objects.create(content=self.content,day_number=2,title='راهنمای نسخه')
+        TreatmentRichMedia.objects.create(section=photo_page,kind='image',original_url='https://example.org/instructions.jpg')
+        response=self.client.get(self.url)
+        self.assertContains(response, 'https://example.org/instructions.jpg')
+        self.assertContains(response, 'id="adherence"')
+        self.assertNotContains(response, 'data-adherence-editor')
+        TreatmentRichSection.objects.create(content=self.content,day_number=5,title='برنامه پزشک',body='دستور نوشته شده')
+        response=self.client.get(self.url+'?day=5')
+        self.assertContains(response, 'data-initial-day="5"')
+        self.assertEqual([d['number'] for d in response.context['days']], [2,5])
+        self.assertContains(response, 'دستور نوشته شده')

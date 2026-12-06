@@ -1,0 +1,12 @@
+{% if content.master_item_id %}
+<div class="gl-adherence-links">
+  <a class="gl-adherence-link" href="{% url 'diet_companion_preview' content.master_item_id %}#adherence">
+    <span class="gl-icon-tile">{% include 'core/diet_ui/icon.html' with name="journal" only %}</span>
+    <span><strong>میزان رعایت رژیم</strong><small>راهنمای ثبت درصد هر وعده</small></span>
+    {% include 'core/diet_ui/icon.html' with name="back" only %}
+  </a>
+  {% if request.user.profile.role == 'doctor' or request.user.profile.role == 'admin' %}
+    <a class="gl-report-link" href="{% url 'me_meal_monitor' %}">گزارش مراجعان</a>
+  {% endif %}
+</div>
+{% endif %}

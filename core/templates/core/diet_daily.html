@@ -2,295 +2,142 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light">
-<title>{{ title }} | گرین‌لایف</title>
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap');
-:root{color-scheme:light;--ink:#123b35;--mute:#526b65;--bg:#f1faf2;--mint:#d9f0df;--green:#256748;--line:#dfede2}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:Vazirmatn,Tahoma,Arial,sans-serif}
-a{color:inherit;text-decoration:none}
-button,select{font:inherit}
-.diet-app{width:min(100%,650px);min-height:100vh;margin:auto;padding:14px 14px 110px}
-.diet-top{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-bottom:14px}
-.diet-brand{display:flex;align-items:center;gap:6px;color:#205c3f;font-weight:900;font-size:16px;white-space:nowrap}
-.diet-brand em{display:grid;place-items:center;background:#266b48;color:white;width:33px;height:33px;border-radius:11px;font-style:normal}
-.diet-pick{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e1eee3;border-radius:99px;padding:8px 12px;font-size:12px;min-width:0}
-.diet-pick a{font-weight:900;font-size:20px;line-height:1.2;color:#1d6142}
-.diet-pick a.off{opacity:.22;pointer-events:none}
-.diet-pick span{white-space:nowrap}
-.orange-week .diet-pick{box-shadow:0 3px 12px #184a2f0c;gap:6px}
-.orange-week .diet-pick select{border:0;background:transparent;min-width:92px;color:#1d6142;font-size:12px;font-weight:900;direction:rtl;outline:none;cursor:pointer}
-.orange-week .diet-pick form{margin:0}
-.orange-week .diet-card{background:#fff}
-.orange-week .diet-meal,.orange-week .diet-picture{min-height:142px}
-.orange-week .diet-card.compact .diet-meal,.orange-week .diet-card.compact .diet-picture{min-height:126px}
-.orange-week .diet-card.compact .diet-info{padding-block:12px}
-.orange-week .diet-card.compact .diet-lines{line-height:1.9}
-.orange-week .diet-picture .empty{position:absolute;inset:0;background:linear-gradient(145deg,#d8ecdd,#f0f7e8);font-size:27px}
-.orange-week .diet-slogan.has-image{background-position:center 42%;min-height:125px;justify-content:flex-end}
-.orange-week .diet-slogan.has-image:before{background:linear-gradient(90deg,rgba(224,247,227,.95),rgba(224,247,227,.02) 75%);width:100%}
-
-.orange-week .diet-meal-title{font-size:15px}
-.orange-week .diet-lines{font-size:14px;line-height:1.95}
-.orange-week .diet-picture .label{background:#185b40f0}
-.orange-week .diet-info{min-width:0}
-.orange-week .diet-full-text{font-size:14px}
-.diet-title{text-align:center;margin:0 0 14px}
-.diet-title h1{margin:0;font-size:24px;color:#132f3b;line-height:1.5;font-weight:900}
-.diet-title p{margin:0;color:#71837c;font-size:12px}
-.diet-hero,.diet-slogan{border-radius:20px;overflow:hidden;margin:0 0 13px;position:relative}
-.diet-hero{min-height:156px;background:#d8eee1;display:flex;align-items:center}
-.diet-hero.has-image{background-size:cover;background-position:center}
-.diet-hero.has-image:before{content:'';position:absolute;inset:0;background:rgba(246,251,244,.72);width:55%;border-radius:0 20px 20px 0}
-.diet-hero .hero-copy{position:relative;z-index:1;padding:18px 20px;width:57%}
-.diet-hero h2{font-size:26px;font-weight:900;margin:0 0 6px;line-height:1.55}
-.diet-hero p{font-size:12px;font-weight:650;margin:0;line-height:1.85}
-.diet-slogan{min-height:108px;background:#d9f0df;display:flex;align-items:center;padding:12px 18px}
-.diet-slogan.has-image{background-size:cover;background-position:center}
-.diet-slogan.has-image:before{content:'';position:absolute;inset:0;background:rgba(225,246,227,.8);width:68%;border-radius:0 20px 20px 0}
-.diet-slogan strong{position:relative;z-index:1;font-weight:900;font-size:19px;line-height:1.7;max-width:70%}
-.diet-voice{display:flex;align-items:center;gap:12px;border-radius:19px;background:#d9f0df;padding:14px 15px;margin:0 0 14px}
-.diet-voice strong{display:block;font-size:16px;font-weight:900}
-.diet-voice small{display:block;color:#557b64;font-size:11px}
-.diet-voice audio{width:100%;height:36px;accent-color:#286b4a}
-.diet-voice .audio-wrap{flex:1;min-width:0}
-.diet-muted{font-size:12px;color:#597c70}
-.diet-list{display:grid;gap:12px}
-.diet-card{background:#fff;border:1px solid #e2ece6;border-radius:20px;overflow:hidden;box-shadow:0 6px 16px #14463008}
-.diet-meal{display:grid;grid-template-columns:40% minmax(0,1fr);direction:rtl;min-height:150px}
-.diet-picture{position:relative;min-height:150px;background:#e6f1e7;overflow:hidden}
-.diet-picture img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
-.diet-picture .label{position:absolute;right:8px;top:9px;padding:7px 11px;border-radius:99px;background:#174c38eb;color:white;font-size:12px;font-weight:900;max-width:calc(100% - 14px)}
-.diet-picture .empty{display:flex;justify-content:center;align-items:center;height:100%;font-size:36px;color:#7ea68e}
-.diet-info{padding:12px 14px;display:flex;flex-direction:column;min-width:0}
-.diet-meal-title{font-size:14px;font-weight:900;margin-bottom:4px}
-.diet-lines{padding:0 14px 0 0;margin:4px 0;color:#324b4b;font-size:12px;line-height:1.9}
-.diet-lines li{margin:0}
-.diet-kcal{font-weight:850;font-size:13px;color:#20694b;margin-top:auto;padding-top:5px}
-.diet-empty-kcal{height:4px;margin-top:auto}
-.diet-card details{border-top:1px solid #f0f3ef;padding:0 14px}
-.diet-card summary{cursor:pointer;font-size:12px;font-weight:800;padding:9px 0;color:#2a7255}
-.diet-full-text{font-size:12px;line-height:2.1;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px;color:#344d46}
-.diet-more{margin-top:15px;padding:18px;background:white;border-radius:18px;color:#6e8178;text-align:center;font-size:12px}
-.diet-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:17px}
-.diet-action{background:#fff;border:1px solid #e5efe7;border-radius:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 2px;min-height:78px;font-size:10px;font-weight:800;text-align:center}
-.diet-action b{display:grid;place-items:center;width:35px;height:35px;border-radius:50%;font-size:18px;color:#fff;background:#35a477}
-.diet-action.points b{background:#7b54d5}.diet-action.device b{background:#2caa98}.diet-action.visit b{background:#3294df}.diet-action.insta b{background:#bc4aa8}
-.diet-bottom{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:15px -14px -110px;padding:12px 10px calc(16px + env(safe-area-inset-bottom));background:#fff;border-radius:25px 25px 0 0;border:1px solid #e9f1e7;box-shadow:0 -9px 25px #1f5a3111}
-.diet-bottom a{text-align:center;color:#657569;font-size:11px;font-weight:800}.diet-bottom a.active{color:#145a3c}
-.diet-bottom span{display:block;font-size:23px;line-height:1.6}
-.diet-admin{text-align:center;font-size:11px;color:#27664d;margin-top:12px}
-@media(min-width:651px){.diet-app{border-inline:1px solid #e4eee6}.diet-meal{min-height:165px}.diet-picture{min-height:165px}.orange-week .diet-meal,.orange-week .diet-picture{min-height:142px}.orange-week .diet-card.compact .diet-meal,.orange-week .diet-card.compact .diet-picture{min-height:126px}}
-@media(max-width:390px){.diet-app{padding-inline:9px}.diet-top{gap:5px}.diet-brand{font-size:12px}.diet-brand em{width:25px;height:25px}.diet-pick{gap:5px;padding:8px}.diet-title h1{font-size:21px}.diet-hero h2{font-size:23px}.diet-slogan strong{font-size:16px}.diet-meal{grid-template-columns:40% minmax(0,1fr)}.diet-lines{font-size:12.5px}.orange-week .diet-lines{font-size:12.5px}.diet-info{padding:10px}.diet-bottom{margin-inline:-9px}}
-@media print{body{background:#fff}.diet-app{padding:0 10px}.diet-actions,.diet-bottom,.diet-admin,.diet-pick,.diet-card summary{display:none}.diet-card{break-inside:avoid;box-shadow:none}}
-
-/* Por-150 refinements only: simple flat color, no empty footer under meals. */
-.orange-week .diet-card{background:#fff;border:1px solid #dfebdf;box-shadow:0 3px 16px #25472c0d}
-.orange-week .diet-meal,.orange-week .diet-card.compact .diet-meal{min-height:0;align-items:stretch}
-.orange-week .diet-picture{min-height:112px}
-.orange-week .diet-card.compact .diet-picture{min-height:106px}
-.orange-week .diet-info{padding:14px 15px;justify-content:center}
-.orange-week .diet-info .diet-lines{margin-top:3px;line-height:1.8}
-.orange-week .diet-card details.orange-details{padding:0;border:0}
-.orange-week .diet-card details.orange-details summary{padding:7px 0 0;font-size:11px;color:#277753}
-.orange-week .diet-card details.orange-details p{margin:7px 0 2px}
-.orange-week .diet-card .diet-picture img{object-fit:cover;object-position:center}
-.orange-week .diet-slogan.orange-slogan{height:clamp(118px,30vw,160px);min-height:118px;padding:0;background:#d9f0df}
-.orange-week .diet-slogan.orange-slogan:before{display:none}
-.orange-slogan .slogan-woman{display:block;position:absolute;right:0;top:0;width:64%;height:100%;object-fit:contain;object-position:center center;background:#e1f0db}
-.orange-slogan .slogan-caption{position:absolute;left:0;top:0;bottom:0;width:39%;background:#d9f0df;display:flex;align-items:center;justify-content:center;padding:10px;z-index:2;text-align:center}
-.orange-slogan .slogan-caption strong{max-width:100%;font-size:clamp(15px,3.6vw,22px);line-height:1.8}
-@media(max-width:390px){.orange-week .diet-info{padding:11px 10px}.orange-week .diet-info .diet-lines{font-size:12px}.orange-slogan .slogan-caption{width:39%}}
-
-/* Por-150 only: explicit outward arrows, no RTL mirrored glyphs */
-.day-chevron{display:block;width:9px;height:9px;border-top:3px solid currentColor;border-right:3px solid currentColor}
-.day-chevron.right{transform:rotate(45deg)}
-.day-chevron.left{transform:rotate(-135deg)}
-.orange-week .diet-pick a{min-width:20px;min-height:24px;display:flex;justify-content:center;align-items:center}
-.orange-week .diet-card .diet-lines{font-size:14px;line-height:1.9}
-.orange-week.diet-enhanced .diet-lines{max-height:7.6em;overflow:hidden}
-.orange-week .diet-card details.orange-details[hidden]{display:none!important}
-.orange-week .diet-card .diet-info{justify-content:center}
-@media(max-width:390px){.orange-week .diet-card .diet-lines{font-size:12.5px}}
-
-/* Por-150 mobile refresh; leave legacy diet templates as before. */
-.orange-week .diet-top{margin-bottom:12px}
-.orange-week .diet-hero.has-image:before{inset:0 0 0 auto;height:100%;width:36%;border-radius:0 20px 20px 0;background:rgba(252,252,242,.72)}
-.orange-week .diet-hero .hero-copy{width:36%;padding:9px 7px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.orange-week .diet-hero .hero-copy h2{font-size:clamp(17px,4.5vw,25px);line-height:1.45;margin:0 0 7px}
-.orange-week .diet-hero .hero-copy p{font-size:clamp(9px,2.7vw,12px);line-height:1.65}
-.orange-week .orange-day-picker{margin:0 auto 14px;width:min(100%,360px);min-height:46px;justify-content:space-between;gap:10px;box-shadow:0 4px 18px #235a3b0b}
-.orange-week .orange-day-picker form{flex:1;text-align:center}
-.orange-week .orange-day-picker select{width:100%;text-align:center;text-align-last:center;font-size:15px}
-.orange-week .diet-meal,.orange-week .diet-card.compact .diet-meal{grid-template-columns:minmax(88px,min(31%,156px)) minmax(0,1fr);min-height:0}
-.orange-week .diet-picture,.orange-week .diet-card.compact .diet-picture{min-height:110px;background:#f2f7f1}
-.orange-week .diet-picture img.meal-illustration{top:18px;left:5px;right:5px;bottom:4px;width:calc(100% - 10px);height:calc(100% - 22px);object-fit:contain;object-position:center;position:absolute;display:block}
-.orange-week .diet-picture .label{top:5px;right:5px;z-index:1;font-size:10px;font-weight:850;padding:5px 8px;line-height:1.35;max-width:calc(100% - 10px)}
-.orange-week .diet-info{padding:12px 13px}
-.orange-week .diet-voice{margin-bottom:12px}
-.orange-week .diet-action b svg{width:24px;height:24px;display:block}
-.orange-week .diet-action.insta b{background:transparent}
-.orange-week .diet-action.insta b svg{width:34px;height:34px}
-@media(max-width:390px){
- .orange-week .diet-hero .hero-copy{width:38%}
- .orange-week .diet-hero.has-image:before{width:38%}
- .orange-week .diet-hero .hero-copy h2{font-size:17px}
- .orange-week .diet-picture .label{font-size:9px;padding:5px 6px}
- .orange-week .diet-info{padding:9px 11px}
-}
-
-/* Shared time-of-day illustrations for all daily meal previews. */
-.diet-picture img.meal-illustration{position:absolute;inset:16px 6px 5px;width:calc(100% - 12px);height:calc(100% - 21px);object-fit:contain;display:block;background:transparent}
-/* Clinician-prescribed notes, quotas and allowances remain visible. */
-.diet-extras{display:grid;gap:11px;margin:17px 0}.diet-extra{background:#fff;border:1px solid #dfebdf;border-radius:18px;padding:14px 17px}.diet-extra h2{font-size:15px;color:#236649;margin:0 0 8px}.diet-extra p{font-size:13px;line-height:2.05;white-space:pre-wrap;margin:0;color:#465c52}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>{{ title }} | گرین‌لایف</title>
+  <link rel="stylesheet" href="{% static 'core/css/diet-week.css' %}">
+  {% include 'core/diet_ui/head.html' %}
 </head>
-<body class="{% if orange_only %}orange-week{% endif %}">
-<main class="diet-app">
-<header class="diet-top">
- <div class="diet-brand"><em>❧</em> گرین‌لایف</div>
+<body class="gl-diet {% if orange_only %}orange-week{% endif %}">
+<main class="gl-shell diet-app">
+  {% include 'core/diet_ui/masthead.html' %}
+  {% include 'core/diet_ui/hero.html' with cover_url=content.cover_url %}
+  {% if content.master_item_id %}{% include 'core/diet_ui/adherence_link.html' %}{% endif %}
+  {% if content.intro_warning %}<p class="diet-warning">{{ content.intro_warning }}</p>{% endif %}
 
-{% if not orange_only %}
- <div class="diet-pick">
-  {% if orange_only %}
-  {% if prev_day %}<a aria-label="روز قبل" href="?day={{ prev_day }}"><span class="day-chevron right" aria-hidden="true"></span></a>{% else %}<a class="off" aria-hidden="true"><span class="day-chevron right"></span></a>{% endif %}
-  {% else %}{% if next_day %}<a aria-label="روز بعد" href="?day={{ next_day }}"><span class="day-chevron right" aria-hidden="true"></span></a>{% else %}<a class="off" aria-hidden="true"><span class="day-chevron right"></span></a>{% endif %}{% endif %}
-  {% if orange_only %}
-  <form method="get" action=""><label for="orange-day" class="sr-only" style="position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden">روز هفته</label>
-  <select id="orange-day" name="day" onchange="this.form.submit()" aria-label="انتخاب روز هفته">
-   {% for number,label in day_choices %}<option value="{{ number }}" {% if number == day %}selected{% endif %}>{{ label }}</option>{% endfor %}
-  </select></form>
-  {% else %}<span>▣ روز {{ day }} از {{ day_total }}</span>{% endif %}
-  {% if orange_only %}
-  {% if next_day %}<a aria-label="روز بعد" href="?day={{ next_day }}"><span class="day-chevron left" aria-hidden="true"></span></a>{% else %}<a class="off" aria-hidden="true"><span class="day-chevron left"></span></a>{% endif %}
-  {% else %}{% if prev_day %}<a aria-label="روز قبل" href="?day={{ prev_day }}"><span class="day-chevron left" aria-hidden="true"></span></a>{% else %}<a class="off" aria-hidden="true"><span class="day-chevron left"></span></a>{% endif %}{% endif %}
- </div>
-{% endif %}
-</header>
-{% if not orange_only %}
-<div class="diet-title"><h1>{{ title }} 🍊</h1><p>{{ subtitle }}</p></div>
-{% endif %}
-<section class="diet-hero {% if content.cover_url %}has-image{% endif %}" {% if content.cover_url %}style="background-image:url('{{ content.cover_url }}')"{% endif %} aria-label="{{ title }}">
-  <div class="hero-copy"><h2>{{ title }}</h2><p>{{ subtitle }}</p></div>
-</section>
-{% if slogan %}
-{% if orange_only %}
-<section class="diet-slogan orange-slogan" aria-label="پیام انگیزشی">
-  <img class="slogan-woman" src="{{ slogan_photo }}" alt="دختر شاد با دست‌های باز" loading="eager" onerror="this.onerror=null;this.src='{% static 'core/diet/orange-slogan-woman.webp' %}'">
-  <div class="slogan-caption"><strong>{{ slogan }}</strong></div>
-</section>
-{% else %}
-<section class="diet-slogan {% if slogan_photo %}has-image{% endif %}" {% if slogan_photo %}style="background-image:url('{{ slogan_photo }}')"{% endif %}><strong>{{ slogan }}</strong></section>
-{% endif %}
-{% endif %}
-<section class="diet-voice" aria-label="صدای جادویی">
- <div><strong>صدای جادویی</strong><small><span aria-hidden="true">🎧</span> با هدفون گوش دهید</small></div>
- <div class="audio-wrap">{% if audio_url %}<audio controls preload="metadata" controlsList="nodownload" src="{{ audio_url }}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"></audio><span class="diet-muted" hidden>فایل صدا در دسترس نیست؛ از تنظیمات آن را بارگذاری کنید.</span>{% else %}<span class="diet-muted">فایل صوتی هنوز ثبت نشده است.</span>{% endif %}</div>
-</section>
-{% if orange_only %}
- <div class="diet-pick orange-day-picker">
-  {% if orange_only %}
-  {% if next_day %}<a aria-label="روز بعد" href="?day={{ next_day }}"><span class="day-chevron right" aria-hidden="true"></span></a>{% else %}<a class="off" aria-hidden="true"><span class="day-chevron right"></span></a>{% endif %}
-  {% else %}{% if next_day %}<a aria-label="روز بعد" href="?day={{ next_day }}"><span class="day-chevron right" aria-hidden="true"></span></a>{% else %}<a class="off" aria-hidden="true"><span class="day-chevron right"></span></a>{% endif %}{% endif %}
-  {% if orange_only %}
-  <form method="get" action=""><label for="orange-day" class="sr-only" style="position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden">روز هفته</label>
-  <select id="orange-day" name="day" onchange="this.form.submit()" aria-label="انتخاب روز هفته">
-   {% for number,label in day_choices %}<option value="{{ number }}" {% if number == day %}selected{% endif %}>{{ label }}</option>{% endfor %}
-  </select></form>
-  {% else %}<span>▣ روز {{ day }} از {{ day_total }}</span>{% endif %}
-  {% if orange_only %}
-  {% if prev_day %}<a aria-label="روز قبل" href="?day={{ prev_day }}"><span class="day-chevron left" aria-hidden="true"></span></a>{% else %}<a class="off" aria-hidden="true"><span class="day-chevron left"></span></a>{% endif %}
-  {% else %}{% if prev_day %}<a aria-label="روز قبل" href="?day={{ prev_day }}"><span class="day-chevron left" aria-hidden="true"></span></a>{% else %}<a class="off" aria-hidden="true"><span class="day-chevron left"></span></a>{% endif %}{% endif %}
- </div>
-{% endif %}
-<section class="diet-list" aria-label="وعده‌های روز">
-{% for card in cards %}
-<article class="diet-card {% if orange_only and card.summary|length <= 1 %}compact{% endif %}">
- <div class="diet-meal">
-  <div class="diet-picture">
-    {% if orange_only or card.slot != 'other' %}
-      <img class="meal-illustration" src="{{ card.illustration_url }}" alt="نماد زمانی {{ card.label }}" loading="lazy" onerror="this.onerror=null;this.src='{% static 'core/diet/meal-other.svg' %}'">
-    {% elif card.photo %}
-      <img src="{{ card.photo }}" alt="تصویر بخش توضیحات" loading="lazy">
-    {% else %}<div class="empty">❧</div>{% endif %}
-    <span class="label">{{ card.label }}</span>
+  {% if slogan %}
+  <section class="diet-slogan {% if slogan_photo %}has-image{% endif %} {% if orange_only %}orange-slogan{% endif %}" aria-label="پیام انگیزشی">
+    {% if slogan_photo %}<img class="slogan-woman" src="{{ slogan_photo }}" alt="" onerror="this.hidden=true;this.parentElement.classList.remove('has-image')">{% endif %}
+    <p>{{ slogan }}</p>
+  </section>
+  {% endif %}
+
+  <section class="diet-voice" aria-label="صدای جادویی">
+    <div class="diet-voice-title">
+      <strong>صدای جادویی</strong>
+      <small><span aria-hidden="true">🎧</span> با هدفون گوش دهید</small>
+    </div>
+    <div class="audio-wrap">
+      {% if audio_url %}
+      <audio controls preload="none" controlsList="nodownload" src="{{ audio_url }}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"></audio>
+      <span hidden>فایل صوتی در دسترس نیست.</span>
+      {% else %}<span>فایل صوتی هنوز ثبت نشده است.</span>{% endif %}
+    </div>
+  </section>
+
+  <div class="diet-week-heading">
+    <h2>وعده‌های روز</h2>
+    <div class="diet-pick orange-day-picker">
+      {% if next_day %}<a aria-label="روز بعد" href="?day={{ next_day }}"><span class="day-chevron right" aria-hidden="true"></span></a>{% else %}<span class="off" aria-hidden="true"><span class="day-chevron right"></span></span>{% endif %}
+      {% if orange_only %}
+      <form method="get">
+        <select name="day" aria-label="انتخاب روز هفته" onchange="this.form.submit()">
+          {% for number,label in day_choices %}<option value="{{ number }}"{% if number == day %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <noscript><button type="submit">نمایش</button></noscript>
+      </form>
+      {% else %}<span class="current-day">روز {{ day }} از {{ day_total }}</span>{% endif %}
+      {% if prev_day %}<a aria-label="روز قبل" href="?day={{ prev_day }}"><span class="day-chevron left" aria-hidden="true"></span></a>{% else %}<span class="off" aria-hidden="true"><span class="day-chevron left"></span></span>{% endif %}
+    </div>
   </div>
-  <div class="diet-info">
-   {% if card.title != card.label %}<div class="diet-meal-title">{{ card.title }}</div>{% endif %}
-   <ul class="diet-lines">{% for line in card.summary %}{% if line %}<li>{{ line }}</li>{% endif %}{% endfor %}</ul>
-   {% if card.calories is not None %}<div class="diet-kcal">🔥 {{ card.calories }} کالری</div>{% else %}<div class="diet-empty-kcal"></div>{% endif %}
-   {% if orange_only and card.body %}<details class="orange-details" hidden><summary>توضیحات بیشتر</summary><p class="diet-full-text">{{ card.body }}</p></details>{% endif %}
-  </div>
- </div>
- {% if not orange_only and card.body %}<details><summary>مشاهده توضیحات کامل</summary><p class="diet-full-text">{{ card.body }}</p></details>{% endif %}
-</article>
-{% empty %}<div class="diet-more">برنامه این روز هنوز وارد نشده است.</div>{% endfor %}
-</section>
-{% if extras %}
-<section class="diet-extras" aria-label="توصیه‌ها و سهمیه‌های رژیم">
- {% for extra in extras %}
- <article class="diet-extra">
-  <h2>{{ extra.title }}</h2>
-  <p>{{ extra.body }}</p>
- </article>
- {% endfor %}
-</section>
-{% endif %}
-<nav class="diet-actions" aria-label="خدمات">
- {% if orange_only %}<a class="diet-action points" href="{% url 'customer_club' %}" aria-label="باشگاه امتیاز و معرفی دوستان"><b aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="10" width="18" height="11" rx="2"/><path d="M2 7h20v4H2zM12 7v14M12 7c-3.5 0-6-1.2-6-3a2 2 0 0 1 2-2c2.2 0 4 3.1 4 5Zm0 0c3.5 0 6-1.2 6-3a2 2 0 0 0-2-2c-2.2 0-4 3.1-4 5Z"/></svg></b>کسب امتیاز</a>{% else %}<a class="diet-action points" href="{% url 'referral_dashboard' %}"><b>♕</b>کسب امتیاز</a>{% endif %}
- {% if orange_only %}<a class="diet-action device" href="{% url 'customer_request' 'device' %}" aria-label="درخواست نوبت دستگاه"><b aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h16v11H8zM12 15v6l-4 5M20 15v6l4 5M8 26h16M14 8h4M16 21v5"/><path d="M11 11h10" stroke-width="1.4"/></svg></b>درخواست دستگاه</a>{% else %}<a class="diet-action device" href="{% url 'device_booking_schedule' %}"><b>▣</b>نوبت دستگاه</a>{% endif %}
- {% if orange_only %}<a class="diet-action visit" href="{% url 'customer_request' 'visit' %}" aria-label="درخواست ویزیت پزشک"><b aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v8a7 7 0 0 0 14 0V5M6 5h4M20 5h4M15 20v2a6 6 0 0 0 12 0v-2"/><circle cx="27" cy="18" r="3"/></svg></b>درخواست ویزیت</a>{% else %}<a class="diet-action visit" href="{% url 'appointment_schedule' %}"><b>▦</b>نوبت ویزیت جدید</a>{% endif %}
- {% if orange_only %}<a class="diet-action insta" href="https://www.instagram.com/greenlifeclinics/" target="_blank" rel="noopener noreferrer" aria-label="باز کردن اینستاگرام گرین‌لایف"><b aria-hidden="true"><svg viewBox="0 0 36 36" role="img" aria-label="Instagram" fill="none"><defs><linearGradient id="ig-orange-150" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".33" stop-color="#fa7e1e"/><stop offset=".62" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect x="1" y="1" width="34" height="34" rx="9" fill="url(#ig-orange-150)"/><rect x="8" y="8" width="20" height="20" rx="6" stroke="white" stroke-width="2.5"/><circle cx="18" cy="18" r="5.2" stroke="white" stroke-width="2.5"/><circle cx="25" cy="11" r="1.7" fill="white"/></svg></b>اینستاگرام</a>{% else %}<a class="diet-action insta" href="https://www.instagram.com/greenlifeclinics/" target="_blank" rel="noopener noreferrer"><b>◎</b>اینستاگرام</a>{% endif %}
-</nav>
-{% if can_manage %}<div class="diet-admin"><a href="{% url 'diet_companion_preview' content.master_item_id %}">همراه رژیم · ثبت وعده‌ها و نشان‌ها</a> · <a href="{% url 'treatment_content_manage' content.master_item_id %}">ویرایش این رژیم در تنظیمات</a></div>{% endif %}
-<nav class="diet-bottom" aria-label="پیمایش پایین">
- {% if orange_only %}<a href="{% url 'customer_club' %}"><span>⌂</span>خانه</a>{% else %}<a href="{% url 'referral_dashboard' %}"><span>⌂</span>خانه</a>{% endif %}
- {% if sample_legacy_id %}<a href="{% url 'excel_diet_sample_preview' sample_legacy_id %}?day={{ day }}" class="active"><span>♜</span>برنامه غذایی</a>{% else %}<a href="{% url 'diet_daily_preview' content.master_item_id %}?day={{ day }}" class="active"><span>♜</span>برنامه غذایی</a>{% endif %}
- <a href="{% url 'treatment_content_browse' %}"><span>✧</span>توصیه‌ها</a>
- <a href="{% url 'doctor_dashboard' %}"><span>•••</span>بیشتر</a>
-</nav>
+  <section class="diet-list" aria-label="وعده‌های روز">
+    {% for card in cards %}
+    <article class="diet-card">
+      <div class="diet-picture">
+        {% if card.slot == 'other' and not orange_only and card.photo %}
+        <img class="diet-attached-photo" src="{{ card.photo }}" alt="تصویر بخش {{ card.label }}" loading="lazy">
+        {% else %}
+        <img class="meal-illustration" src="{{ card.illustration_url }}" alt="نماد زمانی {{ card.label }}" loading="lazy">
+        {% endif %}
+        <span class="label">{{ card.label }}</span>
+      </div>
+      <div class="diet-info">
+        {% if card.title and card.title != card.label %}<h3>{{ card.title }}</h3>{% endif %}
+        <ul class="diet-lines">{% for line in card.summary %}{% if line %}<li>{{ line }}</li>{% endif %}{% endfor %}</ul>
+        {% if card.body and orange_only %}
+        <details class="orange-details" hidden><summary>توضیحات بیشتر</summary><p>{{ card.body }}</p></details>
+        {% elif card.body and card.body.splitlines|length > 3 %}
+        <details><summary>مشاهده توضیحات کامل</summary><p>{{ card.body }}</p></details>
+        {% endif %}
+        {% if card.calories is not None %}<small class="diet-kcal">{{ card.calories }} کالری</small>{% endif %}
+        {% if card.audio %}<audio controls preload="none" src="{{ card.audio }}"></audio>{% endif %}
+      </div>
+    </article>
+    {% empty %}<p class="diet-muted">برنامه این روز هنوز وارد نشده است.</p>{% endfor %}
+  </section>
+
+  {% if extras %}
+  <section class="diet-extras" aria-label="توصیه‌ها و سهمیه‌های رژیم">
+    {% for extra in extras %}
+    <article><h2>{{ extra.title }}</h2><p>{{ extra.body }}</p></article>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% include 'core/diet_ui/tools.html' %}
+  {% if can_manage %}<p class="diet-admin"><a href="{% url 'treatment_content_manage' content.master_item_id %}">ویرایش این رژیم در تنظیمات</a></p>{% endif %}
+  <nav class="diet-bottom" aria-label="پیمایش پایین">
+    <a href="{% if orange_only %}{% url 'customer_club' %}{% else %}{% url 'referral_dashboard' %}{% endif %}">خانه</a>
+    <a aria-current="page" href="{% if sample_legacy_id %}{% url 'excel_diet_sample_preview' sample_legacy_id %}{% else %}{% url 'diet_daily_preview' content.master_item_id %}{% endif %}?day={{ day }}">برنامه غذایی</a>
+    <a href="{% url 'treatment_content_browse' %}">توصیه‌ها</a>
+    <a href="{% url 'doctor_dashboard' %}">بیشتر</a>
+  </nav>
 </main>
 {% if orange_only %}
 <script>
-(function(){
-  // Apply the 4-visible-line rule to the actual rendered phone width.
-  const mealCards=Array.from(document.querySelectorAll('.diet-card'));
-  function updateMealExpansion(){
-    // Measure each complete meal text after the browser has laid it out.
+(function () {
+  const cards = document.querySelectorAll('.diet-card');
+  function updateMealExpansion() {
     document.body.classList.add('diet-enhanced');
-    for(const card of mealCards){
-      const lines=card.querySelector('.diet-lines');
-      const details=card.querySelector('.orange-details');
-      if(!lines||!details)continue;
-      const overflow=lines.scrollHeight>lines.clientHeight+2;
-      details.hidden=!overflow;
-      if(!overflow)details.open=false;
+    for (const card of cards) {
+      const lines = card.querySelector('.diet-lines');
+      const details = card.querySelector('.orange-details');
+      if (!lines || !details) continue;
+      const fourLines = 4 * parseFloat(getComputedStyle(lines).lineHeight);
+      const overflow = lines.scrollHeight > fourLines + 2;
+      details.hidden = !overflow;
+      if (!overflow) details.open = false;
     }
   }
   requestAnimationFrame(updateMealExpansion);
-  window.addEventListener('resize',updateMealExpansion,{passive:true});
-  // Horizontal gestures switch diet days; vertical scrolling and controls are untouched.
-  const region=document.querySelector('.diet-app');
-  let start=null;
-  const ignored='a,button,input,select,textarea,audio,video,details,summary,[contenteditable]';
-  region.addEventListener('touchstart',function(e){
-    if(e.touches.length!==1||e.target.closest(ignored)){start=null;return;}
-    start={x:e.touches[0].clientX,y:e.touches[0].clientY};
-  },{passive:true});
-  region.addEventListener('touchend',function(e){
-    if(!start||e.changedTouches.length!==1)return;
-    const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
-    start=null;
-    if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*1.45)return;
-    const previous={{ prev_day|default:"null" }};
-    const following={{ next_day|default:"null" }};
-    const desired=dx>0?following:previous; // RTL: swipe right/arrow right = next day
-    if(desired!==null) window.location.href='?day='+desired;
-  },{passive:true});
+  if (document.fonts) document.fonts.ready.then(updateMealExpansion);
+  window.addEventListener('resize', updateMealExpansion, {passive: true});
+
+  const region = document.querySelector('.diet-app');
+  const ignored = 'a,button,input,select,textarea,audio,video,details,summary,[contenteditable]';
+  let start = null;
+  region.addEventListener('touchstart', function (event) {
+    if (event.touches.length !== 1 || event.target.closest(ignored)) {
+      start = null;
+      return;
+    }
+    start = {x: event.touches[0].clientX, y: event.touches[0].clientY};
+  }, {passive: true});
+  region.addEventListener('touchcancel', function () { start = null; }, {passive: true});
+  region.addEventListener('touchend', function (event) {
+    if (!start || event.changedTouches.length !== 1) return;
+    const dx = event.changedTouches[0].clientX - start.x;
+    const dy = event.changedTouches[0].clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 65 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
+    const previous = {{ prev_day|default:"null" }};
+    const following = {{ next_day|default:"null" }};
+    const desired = dx > 0 ? following : previous;
+    if (desired !== null) window.location.href = '?day=' + desired;
+  }, {passive: true});
 })();
 </script>
 {% endif %}
-</body></html>
+</body>
+</html>

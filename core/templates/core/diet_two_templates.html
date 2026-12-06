@@ -1,162 +1,41 @@
 {% load static %}
-<!doctype html><html lang="fa" dir="rtl"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ title }} | {{ template_name }} | گرین‌لایف</title>
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap');
-:root{color-scheme:light;--ink:#193d38;--muted:#617b70;--green:#23775a;--border:#d6e8dd;--bg:#eff8f3}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:Vazirmatn,Tahoma,Arial,sans-serif}
-body.ramadan{--bg:#f3f4fa;--green:#555089;--border:#deddf0}
-body.thirteen{--bg:#f3f8f6;--green:#26716d;--border:#d6e6e2}
-.thirteen-visit{background:#fef5dd;border:1px solid #dfb85b;border-radius:17px;padding:20px;margin:18px 0;font-size:15px;font-weight:800;text-align:center;color:#695129}
-.unassigned{background:#fffaf2;border:1px solid #e8c796;border-radius:15px;padding:16px;margin:16px 0}.unassigned h3{font-size:15px}.unassigned p{white-space:pre-wrap;line-height:2;font-size:12px}
-a{color:var(--green);text-decoration:none}
-button,select{font:inherit}
-.container{max-width:1140px;margin:0 auto;padding:18px 18px 60px}
-.brand{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:8px 2px 16px}
-.brand b{font-size:16px;color:var(--green)}.brand a{font-size:12px;font-weight:800}
-.hero{border-radius:26px;padding:25px;min-height:190px;background:linear-gradient(120deg,#d5f0df,#f2f8ed 65%,#eaf5e9);border:1px solid var(--border);box-shadow:0 8px 23px #1836290a;display:flex;align-items:center;gap:25px}
-.ramadan .hero{background:linear-gradient(120deg,#dfdef4,#f7f5eb 65%,#eeefff)}
-.hero-copy{flex:1}.hero .eyebrow{font-size:12px;font-weight:800;color:var(--green)}
-.hero h1{font-size:28px;line-height:1.55;margin:8px 0}.hero p{line-height:1.85;color:var(--muted);margin:0;font-size:13px}
-.hero img{max-width:36%;height:175px;border-radius:18px;object-fit:cover}
-.warning{margin:13px 0;background:#fff9e7;border:1px solid #eadcaa;border-radius:14px;padding:13px 16px;line-height:2;font-size:12px;white-space:pre-wrap}
-.audio{margin:13px 0;background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 16px;display:flex;gap:15px;align-items:center}.audio b{font-size:13px}.audio audio{flex:1;width:100%;max-width:400px}
-.day-nav{display:none;background:#fff;position:sticky;top:0;z-index:9;margin:13px 0;border:1px solid var(--border);border-radius:17px;padding:10px 12px;align-items:center;justify-content:space-between;box-shadow:0 5px 22px #162e2416}
-.day-nav select{border:0;font-weight:900;font-size:14px;color:var(--green);padding:8px;outline:none;max-width:55%;background:transparent}
-.day-nav button{background:#e5f3e9;border:0;border-radius:11px;font-size:22px;color:var(--green);width:43px;height:42px;cursor:pointer}
-.days{display:grid;gap:22px;margin:20px auto}.day-sheet{border:1px solid var(--border);border-radius:22px;background:#ffffff;box-shadow:0 8px 25px #153c2410;padding:22px}
-.day-sheet h2{margin:0 0 18px;color:var(--green);font-size:19px;border-bottom:1px solid var(--border);padding-bottom:13px}
-.meal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
-.meal-card{border:1px solid var(--border);border-radius:16px;display:flex;align-items:stretch;overflow:hidden;min-height:104px;background:#fcfffd}
-.ramadan .meal-card{background:#fefeff}
-.meal-photo{flex:0 0 116px;background:#eef5f0;overflow:hidden}
-.meal-photo img{width:116px;height:100%;max-height:195px;object-fit:contain;background:#fff}
-.meal-data{padding:12px 14px;min-width:0;flex:1}
-.meal-data strong{font-size:14px;color:var(--green)}
-.meal-data p{font-size:12px;line-height:2;white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere}
-.meal-data small{font-size:11px;font-weight:700;color:var(--muted)}
-.meal-card.no-photo .meal-data{padding:13px 16px}
-.extras{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;margin:24px 0}
-.extra{background:#fff;border-radius:17px;border:1px solid var(--border);padding:21px}
-.extra h2{font-size:17px;color:var(--green);margin:0 0 12px}
-.extra p{font-size:12px;line-height:2.15;white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
-.footer{text-align:center;color:var(--muted);font-size:11px;margin:25px}
-.admin-link{display:inline-block;margin-top:13px;padding:8px 13px;border:1px solid var(--border);border-radius:10px;font-weight:900}
-@media(min-width:761px){.day-sheet{scroll-margin-top:18px}}
-@media(max-width:760px){
-.container{padding:10px 10px 38px}.brand{padding-inline:4px}
-.hero{padding:16px;border-radius:17px;min-height:140px;gap:10px}.hero h1{font-size:21px}.hero img{max-width:38%;height:125px}
-.day-nav{display:flex}.days{display:block;margin:12px 0}
-.day-sheet{display:none;border-radius:16px;padding:15px;margin:0}
-.day-sheet.active{display:block}
-.meal-grid{grid-template-columns:1fr;gap:10px}.meal-card{min-height:100px}.meal-photo{flex-basis:98px}.meal-photo img{width:98px}
-.meal-data{padding:11px}.extra{padding:15px}
-}
-@media print{body{background:white}.container{max-width:100%;padding:0}.day-nav,.brand a,.admin-link{display:none!important}.day-sheet{display:block!important;box-shadow:none;break-inside:avoid}.meal-card{break-inside:avoid}.extra{break-inside:avoid}}
-/* GreenLife premium diet visual treatment – presentation only */
-:root{--ink:#173e32;--muted:#6c7565;--green:#1b5b43;--border:#e1d6b7;--bg:#f7f3e8;--gold:#c9a25e}
-body{background:radial-gradient(ellipse at 12% 17%,#dcebdd 0,transparent 36%),radial-gradient(ellipse at 95% 63%,#f5e8bf 0,transparent 44%),linear-gradient(155deg,#edf3e5,#fbf4e3 70%,#eff4e8);min-height:100vh}
-.container{max-width:1060px;padding:17px 18px 65px}
-.brand{padding:12px 5px 19px}.brand b{font-size:17px;letter-spacing:.2px}.brand a{border:1px solid #d6d9bc;border-radius:30px;padding:8px 15px;background:#fff9;box-shadow:0 4px 13px #27492c12}
-.hero{position:relative;isolation:isolate;display:flex;align-items:end;min-height:345px;overflow:hidden;padding:30px;border-radius:29px;background:linear-gradient(115deg,#113b2df0,#345139c0 50%,#9d85364d),radial-gradient(circle at 80% 35%,#be8e4f,#345c3b);border:1px solid #e9cf9f;box-shadow:0 18px 34px #32462620,0 5px 12px #a17f3220}
-.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0c261fe8 0%,#193f33bd 46%,#172a2022 100%);z-index:-1}
-.hero .hero-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none;max-height:none;border-radius:0;z-index:-2;filter:saturate(1.12) contrast(1.02)}
-.hero-copy{position:relative;z-index:1;max-width:70%;padding:4px 0;color:#fff8e4;text-shadow:0 2px 10px #112b257c}
-.hero .eyebrow{color:#fff2c9;font-size:13px;letter-spacing:.1px}.hero h1{font-size:clamp(27px,5vw,42px);font-weight:900;line-height:1.4;margin:8px 0 12px;color:#fffdf3}
-.hero p{color:#fff4dd;font-size:13px;line-height:2}
-.audio{border-radius:23px;background:linear-gradient(135deg,#fffdf8f5,#fbf3e7f0);border:1px solid #f4dfb5;box-shadow:0 9px 20px #3a51331c, inset 0 1px #fff;gap:12px;padding:16px 20px}
-.audio b{color:#1a5a43;font-size:14px;min-width:max-content;display:flex;align-items:center;gap:7px}
-.audio audio{accent-color:#1b624b;min-width:0}
-.day-nav{background:linear-gradient(110deg,#fffaf0,#f9f4e6);border:1px solid #dec58c;border-radius:40px;box-shadow:0 9px 18px #725f2924, inset 0 2px #fff;min-height:70px;padding:10px 15px}
-.day-nav select{font-size:16px;font-weight:900;color:#1b533f;text-align:center;cursor:pointer}
-.day-nav button{background:linear-gradient(155deg,#f7efd8,#ecdfb9);color:#1d5d45;border-radius:50%;width:45px;height:45px;box-shadow:0 3px 7px #51441c1a;border:1px solid #fef9eb}
-.day-nav button:disabled{opacity:.37;cursor:default}
-.day-sheet{background:linear-gradient(150deg,#fffdf7,#faf7ec);border:1px solid #e7d9b9;border-radius:25px;box-shadow:0 12px 25px #273e2810;padding:24px}
-.day-sheet h2{color:#1d5d44;font-weight:900;font-size:19px}
-.meal-grid{gap:17px}
-.meal-card{background:linear-gradient(115deg,#fffdf5,#f8f3e8);border:1px solid #ddc99c;border-radius:23px;min-height:172px;box-shadow:0 9px 22px #3d49221a,inset 0 1px #fff;transition:transform .2s ease,box-shadow .2s ease}
-.meal-card:hover{transform:translateY(-2px);box-shadow:0 13px 27px #3d492226}
-.meal-photo{order:2;flex:0 0 39%;max-width:39%;background:#fff7e9;border-right:1px solid #e9d9b7;padding:10px}
-.meal-photo img{width:100%;height:100%;max-height:none;min-height:145px;object-fit:cover;background:#fff;border-radius:17px;border:2px solid #fff;box-shadow:0 2px 12px #22372b26}
-.meal-data{order:1;display:flex;flex-direction:column;justify-content:center;padding:17px 19px;text-align:right}
-.meal-data strong{font-size:18px;font-weight:900;color:#19543e}
-.meal-data p{font-size:13px;line-height:2.15;color:#3c5146}
-.meal-data small{font-size:11px;color:#9a7b39}
-.meal-card.no-photo .meal-data{padding:19px 23px}
-.extra{border:1px solid #e2d0a9;border-radius:21px;background:#fffcf6;box-shadow:0 9px 18px #3b522410;padding:22px}
-.extra h2{font-size:17px;font-weight:900}
-.admin-link{background:#1c5c43;color:#fff8e6;padding:12px 17px;box-shadow:0 7px 15px #144b342c}
-@media(max-width:760px){
-.container{padding:12px 11px 35px}.brand{padding:7px 4px 15px}
-.hero{min-height:280px;padding:20px 19px;border-radius:25px;align-items:center}
-.hero-copy{max-width:80%;align-self:center}.hero h1{font-size:32px}.hero .eyebrow{font-size:12px}
-.hero::after{background:linear-gradient(90deg,#102c26e8,#183628b5 53%,#152d2510)}
-.audio{padding:11px 13px;gap:8px}.audio b{font-size:12px}.audio audio{max-width:70%;min-width:0}
-.day-nav{min-height:65px;padding:8px 12px;margin:16px 0}.day-nav button{width:43px;height:43px}
-.day-sheet{padding:14px 12px;border-radius:22px}.day-sheet h2{font-size:17px;margin-bottom:15px}
-.meal-grid{gap:14px}.meal-card{min-height:152px;border-radius:21px}
-.meal-photo{flex:0 0 39%;max-width:39%;padding:7px}.meal-photo img{min-height:133px;border-radius:16px}
-.meal-data{padding:13px 11px}.meal-data strong{font-size:16px}.meal-data p{font-size:12px;line-height:2.05}
-.meal-card.no-photo .meal-data{padding:17px}.extra{padding:19px}
-}
-@media(max-width:390px){.hero{min-height:240px}.hero-copy{max-width:88%}.meal-photo{flex-basis:37%;max-width:37%}.meal-data strong{font-size:15px}.meal-data p{font-size:11px}}
-@media print{.hero{print-color-adjust:exact;-webkit-print-color-adjust:exact}.meal-card{box-shadow:none}}
-/* The same slot-based non-food illustrations used by orange and 13-day diets. */
-.meal-photo{background:#f0f8f1}
-.meal-photo img.meal-time-icon{object-fit:contain;background:transparent;border:0;box-shadow:none;padding:5px;min-height:100px}
-.day-nav .fixed-chevron{display:block;width:9px;height:9px;border-top:3px solid currentColor;border-right:3px solid currentColor}.day-nav .right{transform:rotate(45deg)}.day-nav .left{transform:rotate(-135deg)}
-</style></head>
-<body class="{{ kind }}">
-<main class="container">
-<header class="brand"><b>❧ گرین‌لایف</b><div><a href="{% url 'treatment_content_browse' %}">بازگشت به برنامه‌ها</a></div></header>
-<section class="hero">
-  <div class="hero-copy"><span class="eyebrow">{{ template_name }}</span><h1>{{ title }}</h1>
-  {% if content.hero_subtitle %}<p>{{ content.hero_subtitle }}</p>{% endif %}
-  <p>{% if kind == 'ramadan' %}برنامه سحری، افطار و شام برای روزهای هفته{% elif kind == 'thirteen' %}روزهای ۱ تا ۱۳؛ روز چهاردهم مراجعه به مطب{% else %}برنامه روزانه از شنبه تا جمعه{% endif %}</p></div>
-  {% if content.cover_url %}<img class="hero-cover" src="{{ content.cover_url }}" alt="تصویر برنامه غذایی">{% endif %}
-</section>
-{% if content.intro_warning %}<div class="warning">{{ content.intro_warning }}</div>{% endif %}
-{% if content.audio_url %}<section class="audio"><b><span aria-hidden="true">🎧</span> گوش دهید</b><audio controls preload="none" src="{{ content.audio_url }}"></audio></section>{% endif %}
-<nav class="day-nav" aria-label="انتخاب روز هفته">
- <button type="button" id="following-day" aria-label="روز بعد"><span class="fixed-chevron right" aria-hidden="true"></span></button>
- <select id="diet-day-picker" aria-label="روز مورد نظر">{% for day in days %}<option value="{{ day.number }}">{{ day.label }}</option>{% endfor %}</select>
- <button type="button" id="previous-day" aria-label="روز قبل"><span class="fixed-chevron left" aria-hidden="true"></span></button>
-</nav>
-<div id="diet-week-days" class="days" aria-label="روزهای برنامه غذایی">
-{% for day in days %}
-<section class="day-sheet {% if forloop.first %}active{% endif %}" id="day-{{ day.number }}" data-day="{{ day.number }}">
-  <h2>{{ day.label }} <small style="color:#8da69a;font-size:11px;font-weight:700">روز {{ day.number }}</small></h2>
-  <div class="meal-grid">
-  {% for card in day.cards %}
-    <article class="meal-card">
-      <div class="meal-photo"><img class="meal-time-icon" src="{{ card.illustration_url }}" loading="lazy" alt="نماد زمانی {{ card.label }}"></div>
-      <div class="meal-data"><strong>{{ card.label }}</strong>
-        {% if card.calories is not None %}<small> · {{ card.calories }} کالری تأییدشده</small>{% endif %}
-        <p>{{ card.body }}</p>
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>{{ title }} | {{ template_name }} | گرین‌لایف</title>
+  {% include 'core/diet_ui/head.html' %}
+  <link rel="stylesheet" href="{% static 'core/css/diet-week.css' %}">
+  <link rel="stylesheet" href="{% static 'core/css/diet-sections.css' %}">
+</head>
+<body class="gl-diet gl-reader">
+<main class="gl-shell gl-book">
+  {% include 'core/diet_ui/masthead.html' %}
+  {% include 'core/diet_ui/hero.html' with cover_url=content.cover_url eyebrow=template_name subtitle=content.hero_subtitle %}
+  {% include 'core/diet_ui/adherence_link.html' %}
+  {% if content.intro_warning %}<aside class="gl-warning">{{ content.intro_warning }}</aside>{% endif %}
+  {% if content.audio_url %}<section class="gl-audio"><b>صدای برنامه</b><audio controls preload="none" src="{{ content.audio_url }}"></audio></section>{% endif %}
+  <nav class="gl-reader-pager day-nav" aria-label="انتخاب روز هفته">
+    <button type="button" id="following-day" aria-label="روز بعد"><span class="gl-angle" aria-hidden="true"></span></button>
+    <select id="diet-day-picker" aria-label="روز مورد نظر">{% for day in days %}<option value="{{ day.number }}">{{ day.label }}</option>{% endfor %}</select>
+    <button type="button" id="previous-day" aria-label="روز قبل"><span class="gl-angle gl-angle-back" aria-hidden="true"></span></button>
+  </nav>
+  <div id="diet-week-days" class="gl-pages" aria-label="روزهای برنامه غذایی">
+    {% for day in days %}
+    <section class="day-sheet {% if forloop.first %}active{% endif %}" id="day-{{ day.number }}" data-day="{{ day.number }}">
+      <h2 class="gl-day-title">{{ day.label }}</h2>
+      <div class="diet-list">
+      {% for card in day.cards %}
+        {% include 'core/diet_ui/scheduled_meal.html' with card=card only %}
+      {% empty %}<p class="gl-empty">برای این روز هنوز وعده‌ای ثبت نشده است.</p>{% endfor %}
       </div>
-    </article>
-  {% empty %}
-    <p style="font-size:12px;color:#778e84">برای این روز هنوز وعده‌ای ثبت نشده است.</p>
-  {% endfor %}
+    </section>
+    {% endfor %}
   </div>
-</section>
-{% endfor %}
-</div>
-{% if kind == 'thirteen' %}
-<section class="thirteen-visit">روز ۱۴ · مراجعه به مطب برای بررسی و تنظیم برنامه بعدی</section>
-{% if unmapped %}
-<section class="unassigned"><h3>متن اصلی منتقل‌شده که روز آن مشخص نشده است</h3><p>این بخش از CRM بدون حدس‌زدن روز یا وعده حفظ شده است. لطفاً در تنظیمات، وعده‌های روزهای مربوط را مشخص کنید.</p>
-{% for section in unmapped %}<h3>{{ section.title }}</h3><p>{{ section.body }}</p>{% endfor %}
-</section>
-{% endif %}
-{% endif %}
-<div class="extras">
-{% for section in extras %}<section class="extra"><h2>{{ section.title }}</h2><p>{{ section.body }}</p></section>{% endfor %}
-</div>
-{% if can_manage %}<a class="admin-link" href="{% url 'treatment_content_manage' content.master_item_id %}">ویرایش برنامه و سهمیه‌ها</a>{% endif %}
-<footer class="footer">گرین‌لایف · نمایش آزمایشی برای پزشک و مدیر · برنامه اصلی بدون تغییر محفوظ است.</footer>
+  {% for section in extras %}<section class="gl-text-sheet"><h2>{{ section.title }}</h2><p class="gl-reading-copy">{{ section.body }}</p></section>{% endfor %}
+  {% include 'core/diet_ui/tools.html' %}
+  {% if can_manage %}<footer class="gl-reading-foot"><a href="{% url 'treatment_content_manage' content.master_item_id %}">ویرایش برنامه و سهمیه‌ها</a></footer>{% endif %}
 </main>
 <script>
 (function(){
@@ -165,6 +44,8 @@ body{background:radial-gradient(ellipse at 12% 17%,#dcebdd 0,transparent 36%),ra
   const previous=document.getElementById('previous-day');
   const following=document.getElementById('following-day');
   if(!picker||!sheets.length)return;
+  document.getElementById('diet-week-days').classList.add('interactive');
+  document.querySelector('.day-nav').classList.add('interactive');
   let selected=1;
   function show(n){
     if(n<1||n>sheets.length)return;
@@ -183,7 +64,7 @@ body{background:radial-gradient(ellipse at 12% 17%,#dcebdd 0,transparent 36%),ra
   const swipeArea=document.getElementById('diet-week-days');
   const ignored='a,button,input,select,textarea,audio,video,summary,[contenteditable]';
   swipeArea.addEventListener('touchstart',(e)=>{
-    if(window.matchMedia('(min-width:761px)').matches||e.touches.length!==1||e.target.closest(ignored)){start=null;return;}
+    if(e.touches.length!==1||e.target.closest(ignored)){start=null;return;}
     start={x:e.touches[0].clientX,y:e.touches[0].clientY};
   },{passive:true});
   swipeArea.addEventListener('touchend',(e)=>{
@@ -191,7 +72,7 @@ body{background:radial-gradient(ellipse at 12% 17%,#dcebdd 0,transparent 36%),ra
     const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
     start=null;
     if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*1.4)return;
-    show(selected+(dx<0?1:-1));
+    show(selected+(dx>0?1:-1));
   },{passive:true});
   show(1);
 })();

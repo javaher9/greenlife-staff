@@ -1,0 +1,145 @@
+/* Diet reading surfaces for rich text, seasonal plans and scheduled meals. */
+.gl-reader {
+  margin: 0;
+  color: var(--gl-ink);
+}
+.gl-reader button, .gl-reader select { font: inherit; }
+.gl-book { min-width: 0; }
+.gl-pages { display: grid; gap: 16px; margin-block: 16px; }
+.gl-book .gl-text-sheet, .gl-audio, .gl-reader-pager,
+.gl-thirteen .day-selector, .gl-thirteen .day-nav, .gl-thirteen .visit {
+  background: var(--gl-surface);
+  border: 1px solid var(--gl-line);
+  border-radius: 18px;
+  box-shadow: 0 4px 14px #243c2b08;
+}
+.gl-book .gl-text-sheet {
+  min-width: 0;
+  padding: clamp(15px, 3vw, 24px);
+  margin-block: 10px;
+}
+.gl-pages > .gl-text-sheet { margin: 0; }
+.gl-text-sheet h2, .gl-day-title {
+  margin: 0 0 12px;
+  color: var(--gl-ink);
+  line-height: 1.6;
+  font-size: clamp(16px, 2vw, 20px);
+  font-weight: 750;
+}
+.gl-reading-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #2b4638;
+  font-size: 15px;
+  line-height: 2.1;
+}
+.gl-text-row + .gl-text-row { margin-block-start: 12px; }
+.gl-illustrated-row {
+  display: flow-root;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #f6f5ee;
+}
+.gl-illustrated-row .gl-reading-copy { padding: 14px 16px; }
+.gl-text-row .meal-photos, .gl-text-sheet .gallery {
+  display: grid;
+  gap: 4px;
+  align-items: center;
+}
+.gl-text-row .meal-photos { float: inline-end; width: min(40%, 235px); margin-inline-start: 14px; margin-block-end: 5px; }
+.gl-text-row .meal-photos img { display: block; height: 100%; min-height: 90px; max-height: 275px; width: 100%; object-fit: cover; }
+.gl-text-row .meal-photos a, .gl-text-sheet .gallery a { min-width: 0; display: block; height: 100%; }
+.gl-text-sheet .gallery { grid-template-columns: repeat(auto-fit, minmax(min(120px,100%),1fr)); margin-block-start: 12px; }
+.gl-text-sheet .gallery img { display: block; width: 100%; height: auto; max-height: 290px; object-fit: contain; border-radius: 9px; }
+.gl-illustrated-row:not(:has(.gl-reading-copy)) .meal-photos { float: none; width: 100%; margin: 0; }
+.gl-caption-photo { display: grid; grid-template-columns: minmax(0,1fr); align-items: end; background: #244839; }
+.gl-caption-photo .meal-photos { float: none; width: 100%; margin: 0; }
+.gl-caption-photo .meal-photos, .gl-caption-photo .gl-reading-copy { grid-area: 1 / 1; }
+.gl-caption-photo .meal-photos img { min-height: 160px; height: clamp(160px,28vw,225px); }
+.gl-caption-photo .gl-reading-copy {
+  pointer-events: none;
+  position: relative;
+  max-width: 100%;
+  color: #fffdf5;
+  text-shadow: 0 1px 2px #132d21;
+  padding: 40px 16px 12px;
+  background: linear-gradient(to top,#132c24f7,#183629dc 60%,transparent);
+}
+.gl-warning { margin-block: 12px; background: #fcf5e7; border-inline-start: 3px solid #ad925c; border-radius: 10px; padding: 12px 15px; white-space: pre-wrap; line-height: 1.95; }
+.gl-audio { display: flex; align-items: center; gap: 14px; padding: 12px 15px; margin-block: 12px; }
+.gl-audio b { font-size: 13px; white-space: nowrap; }
+.gl-audio audio, .gl-text-sheet audio { width: 100%; min-width: 0; height: 38px; }
+.gl-text-sheet audio { margin-block-start: 10px; }
+.gl-reader-pager { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 6px; margin-block: 16px; }
+.gl-reader-pager button, .gl-thirteen .day-nav button {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gl-line);
+  background: #f1f0e6;
+  color: var(--gl-ink);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.gl-reader-pager button:disabled { opacity: .4; cursor: default; }
+.gl-reader-pager select { max-width: 68%; background: transparent; padding: 8px; border: 0; color: var(--gl-ink); font-weight: 750; }
+.gl-reader-pager b { font-size: 14px; }
+.gl-angle { width: 9px; height: 9px; border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg); }
+.gl-angle-back { transform: rotate(-135deg); }
+.gl-day-title { margin: 12px 4px; }
+.gl-reading-foot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 22px; padding-block: 12px; }
+.gl-reading-foot a, .gl-reading-foot button { color: var(--gl-muted); font: inherit; font-size: 12px; padding: 6px; background: transparent; border: 0; text-decoration: underline; cursor: pointer; }
+.gl-empty { color: var(--gl-muted); font-size: 14px; line-height: 1.85; }
+.gl-thirteen .slogan {
+  position: relative; display: flex; align-items: end; isolation: isolate; overflow: hidden;
+  background: #ebeee3; border-radius: 18px; min-height: 88px; margin-block: 12px;
+}
+.gl-thirteen .slogan-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.gl-thirteen .slogan:has(img)::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(250deg,#163a2ee8, #173b2992 66%,transparent); }
+.gl-thirteen .slogan .caption { font-weight: 750; padding: 16px; }
+.gl-thirteen .slogan:has(img) .caption { color: #fffdf5; }
+.gl-thirteen .audio-player { flex: 1; min-width: 0; }
+.gl-thirteen .audio-label strong, .gl-thirteen .audio-label small { display: block; }
+.gl-thirteen .audio-label small, .gl-thirteen .audio-note { font-size: 11px; color: var(--gl-muted); }
+.gl-thirteen .day-selector { padding: 14px; margin-block: 14px; }
+.gl-thirteen .day-selector-title { font-weight: 750; font-size: 14px; margin: 0 0 6px; }
+.gl-thirteen .day-order-note { margin: 0 0 12px; font-size: 13px; line-height: 1.9; color: var(--gl-muted); }
+.gl-thirteen .day-plaques { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px; }
+.gl-thirteen .day-plaque {
+  max-width: 100%; min-width: 0; min-height: 44px; padding: 4px 1px;
+  border: 1px solid var(--gl-line); border-radius: 10px; background: #f7f6ef; color: var(--gl-ink);
+  font-size: clamp(11px,2.5vw,13px); font-weight: 700; text-align: center; cursor: pointer;
+}
+.gl-thirteen .day-plaque[aria-selected="true"] { background: #214b3c; color: #fffaf0; border-color: #214b3c; }
+.gl-thirteen .day-complete-mark { display: none; }
+.gl-thirteen .day-plaque.is-complete .day-complete-mark { display: inline; }
+.gl-thirteen .day-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-block-start: 14px; font-size: 12px; }
+.gl-thirteen .day-completion { display: flex; gap: 8px; align-items: center; min-height: 42px; }
+.gl-thirteen .day-completion input { width: 19px; height: 19px; accent-color: #214b3c; }
+.gl-thirteen .progress-storage-note { color: var(--gl-muted); }
+.gl-thirteen .day-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px; width: min(100%,340px); margin: 12px auto; border-radius: 30px; font-size: 13px; }
+.gl-thirteen .day-nav button:disabled { opacity: .4; }
+.gl-thirteen .day-chevron { display: block; width: 9px; height: 9px; border-top: 2px solid; border-right: 2px solid; transform: rotate(45deg); }
+.gl-thirteen .day-chevron.left { transform: rotate(-135deg); }
+.gl-thirteen .day-label { font-size: 16px; margin: 12px 4px; }
+.gl-thirteen .visit, .gl-thirteen .unassigned { padding: 16px; margin-block: 14px; border-radius: 18px; background: #ecf0e7; }
+.gl-thirteen .visit h2, .gl-thirteen .unassigned h2 { font-size: 16px; margin: 0 0 6px; }
+.gl-thirteen .visit p, .gl-thirteen .unassigned p { white-space: pre-wrap; font-size: 14px; line-height: 1.95; margin: 6px 0; }
+.gl-thirteen .visit a { display: inline-block; margin-block-start: 5px; color: var(--gl-ink); }
+.gl-thirteen .unassigned { background: #fcf5e7; }
+.gl-thirteen .unassigned h3 { font-size: 14px; }
+.gl-thirteen .no-day-food { font-size: 13px; color: var(--gl-muted); }
+.gl-reader-pager.interactive { display: flex; position: sticky; top: 5px; z-index: 3; }
+.gl-pages.interactive > .page:not(.active), .gl-pages.interactive > .day-sheet:not(.active) { display: none; }
+@media (max-width:410px) {
+  .gl-reading-copy { font-size: 14px; }
+}
+@media print {
+  .gl-reader-pager, .gl-reading-foot, .gl-audio, .gl-text-sheet audio, .gl-thirteen .day-selector { display: none !important; }
+  .gl-pages.interactive > .page, .gl-pages.interactive > .day-sheet { display: block !important; }
+  .gl-thirteen .day-sheet[hidden] { display: block !important; }
+  .gl-thirteen .day-nav { display: none; }
+  .gl-text-sheet { break-inside: avoid; box-shadow: none; }
+}
