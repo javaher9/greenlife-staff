@@ -70,6 +70,7 @@ jobs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       archive_sha256: ${{ steps.image.outputs.archive_sha256 }}
       image_id: ${{ steps.image.outputs.image_id }}
+      config_id: ${{ steps.image.outputs.config_id }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -87,7 +88,12 @@ jobs:
           docker save "$image" | gzip -1 > "$RUNNER_TEMP/staff-image.tar.gz"
           sha256="$(sha256sum "$RUNNER_TEMP/staff-image.tar.gz" | cut -d' ' -f1)"
           echo "archive_sha256=$sha256" >> "$GITHUB_OUTPUT"
-          echo "image_id=$(docker image inspect -f '{{.Id}}' "$image")" >> "$GITHUB_OUTPUT"
+          image_id="$(docker image inspect -f '{{.Id}}' "$image")"
+          config_id="$(python3 scripts/staff_release_config.py "$RUNNER_TEMP/staff-image.tar.gz" "$image")"
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ && "$config_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "Hosted image ID: $image_id; image config ID: $config_id"
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+          echo "config_id=$config_id" >> "$GITHUB_OUTPUT"
       - name: Upload the image for this production run
         id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -238,10 +244,12 @@ jobs:
           ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
           ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
           IMAGE_ID: ${{ needs.build.outputs.image_id }}
+          CONFIG_ID: ${{ needs.build.outputs.config_id }}
           ARTIFACT_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ARCHIVE_SHA256" =~ ^[a-f0-9]{64}$ && "$IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ARCHIVE_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ && "$CONFIG_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
           transport="$(mktemp -d "$RUNNER_TEMP/staff-image.XXXXXXXX")"
           trap 'rm -rf "$transport"' EXIT
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
@@ -265,8 +273,18 @@ jobs:
           docker load < "$transport/staff-image.tar.gz"
           image="greenlife-staff-release:$GITHUB_SHA"
           actual="$(docker image inspect -f '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.Os}}/{{.Architecture}}' "$image")"
-          [[ "$actual" == "$IMAGE_ID $GITHUB_SHA linux/amd64" ]]
-          [[ "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" == linux/amd64 ]]
+          read -r local_id revision platform <<< "$actual"
+          engine="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')"
+          echo "Loaded $local_id (hosted $IMAGE_ID, config $CONFIG_ID), revision $revision, image $platform, engine $engine"
+          if [[ "$local_id" != "$CONFIG_ID" && "$local_id" != "$IMAGE_ID" ]]; then
+            echo "::error::Loaded image does not match either authenticated identity" >&2
+            exit 1
+          fi
+          if [[ "$revision" != "$GITHUB_SHA" || ! "$platform" =~ ^linux/(amd64|x86_64)$ || ! "$engine" =~ ^linux/(amd64|x86_64)$ ]]; then
+            echo "::error::Unexpected image revision or platform; expected $GITHUB_SHA on linux/amd64" >&2
+            exit 1
+          fi
+          echo "VERIFIED_LOCAL_IMAGE_ID=$local_id" >> "$GITHUB_ENV"
 
       - name: Sync source to fixed production directory
         id: sync_source
@@ -456,6 +474,7 @@ jobs:
         env:
           DEPLOY_PATH: /home/ubuntu/greenlife-staff-runtime
           IMAGE_ID: ${{ needs.build.outputs.image_id }}
+          CONFIG_ID: ${{ needs.build.outputs.config_id }}
         run: |
           set -Eeuo pipefail
           services=(greenlife-staff-runtime-web-1)
@@ -463,8 +482,13 @@ jobs:
             services+=(greenlife-staff-runtime-web_lan-1)
           fi
           for service in "${services[@]}"; do
-            actual="$(docker inspect -f '{{.State.Running}} {{.Image}}' "$service")"
-            [[ "$actual" == "true $IMAGE_ID" ]]
+            actual="$(docker inspect -f '{{.State.Running}} {{.Image}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$service")"
+            read -r running container_id revision <<< "$actual"
+            echo "$service: running=$running image=$container_id revision=$revision; verified local=$VERIFIED_LOCAL_IMAGE_ID config=$CONFIG_ID hosted=$IMAGE_ID"
+            if [[ "$running" != true || "$revision" != "$GITHUB_SHA" || ( "$container_id" != "$VERIFIED_LOCAL_IMAGE_ID" && "$container_id" != "$CONFIG_ID" ) ]]; then
+              echo "::error::Running container does not match the verified release" >&2
+              exit 1
+            fi
           done
           marker="$DEPLOY_PATH/.rollback/deployed-commit"
           printf '%s\n' "$GITHUB_SHA" > "$marker.$GITHUB_RUN_ID"
