@@ -1,11 +1,13 @@
 from datetime import datetime, timezone as datetime_timezone
 from io import BytesIO
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, RequestFactory, TestCase, override_settings
+from django.template.loader import render_to_string
+from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from core.models import Branch, EmployeeProfile
@@ -1355,3 +1357,26 @@ class PaymentDeletionTests(TestCase):
                 result = self.delete_as_executive(self.payment(), return_to=requested)
                 self.assertEqual(result.status_code, 302)
                 self.assertEqual(result.url, expected)
+
+
+class PaymentApprovalDateDisplayTests(SimpleTestCase):
+    def test_approval_desk_renders_jalali_dates_with_latin_digits(self):
+        requester = User(username='test-requester')
+        pending = SimpleNamespace(
+            pk=1, amount_toman=100000000, requester=requester,
+            created_at=datetime(2026, 12, 6, 9, 43, tzinfo=datetime_timezone.utc),
+            description='Pending date example', clarifications=SimpleNamespace(all=[]),
+            branch=None, recipient_name='', recipient_iban='', recipient_card='',
+            personal_expense_receipt=None,
+        )
+        paid = SimpleNamespace(
+            pk=2, amount_toman=50000000, requester=requester,
+            paid_at=datetime(2026, 12, 6, 21, 0, tzinfo=datetime_timezone.utc),
+            description='Paid just after midnight Tehran time', assigned_to=None,
+            payment_reference='', payment_method='', payment_receipt=None,
+        )
+        with timezone.override('Asia/Tehran'):
+            html = render_to_string('payments/admin.html', {'pending': [pending], 'paid': [paid]})
+        self.assertIn('<bdi dir="ltr">1405/09/15 13:13</bdi>', html)
+        self.assertIn('<bdi dir="ltr">1405/09/16</bdi>', html)
+        self.assertNotIn('2026/12/06', html)
