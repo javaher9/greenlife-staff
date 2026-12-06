@@ -93,6 +93,7 @@ function renderHydro(host, state, actions) {
     const branch='M250 '+y+' C250 '+(y+5)+' '+x+' '+(y-11)+' '+x+' '+(valveY-1)+' V'+(flowerY-20);
     const full='M250 216 V'+y+branch.replace('M250 '+y,'');
     network+='<path d="'+branch+'" fill="none" stroke="'+(open?'#153a47':'#1a2930')+'" stroke-width="4.2"/><path d="'+branch+'" fill="none" stroke="'+(open?'#659da5':'#516067')+'" stroke-width="1.4"/><path data-hydro-pipe="'+esc(item.name)+'" d="'+full+'" fill="none" stroke="transparent" stroke-width="1"/>';
+    if(item.returnCount>0)network+='<path d="'+full+'" fill="none" stroke="#d5a464" stroke-width="1.5" stroke-dasharray="2 4" opacity="'+(item.online===true?'.95':'.38')+'"/>';
     if(open&&!reduced&&!live){const dur=(3.6+(i%3)*.32)+'s';network+='<ellipse rx="2.7" ry="1.05" fill="#b5eceb" opacity=".9"><animateMotion path="'+full+'" rotate="auto" dur="'+dur+'" begin="-'+(i*.61)+'s" repeatCount="indefinite"/></ellipse>'}
     const oldOpen=previousValves.get(item.name);
     const turn=typeof oldOpen==='boolean' && typeof open==='boolean' && oldOpen!==open && !reduced ? '<animateTransform attributeName="transform" type="rotate" from="'+(oldOpen?0:90)+'" to="'+(open===null?-42:open?0:90)+'" begin="0s" dur=".26s" fill="freeze"/>' : '';
@@ -129,13 +130,18 @@ function renderHydro(host, state, actions) {
     meta.textContent=live ? presence+' · '+stockLabel : (!item.online?'غایب':item.held?'توقف دستی':item.virtual?'ایجنت':'حاضر')+' · '+stockLabel;
     txt.append(meta);
     if(live && open!==null){const flag=document.createElement('small');flag.className='gh-valve-state';flag.textContent=valveLabel;txt.append(flag);}
+    if(item.returnCount>0){
+      const entry=document.createElement('small');
+      entry.textContent=item.returnCount+' برگشتی'+(item.online===true?'':' · منتظر حضور');
+      entry.className='gh-return-count';txt.append(entry);
+    }
     b.append(txt);
   });
-  host.hydroPulse=name=>{
+  host.hydroPulse=(name,kind)=>{
     if(reduced)return;
     const detail=ports.find(p=>p.name===name);
     const path=[...host.querySelectorAll('[data-hydro-pipe]')].find(p=>p.dataset.hydroPipe===name);
-    if(!detail?.open||!path)return;
+    if(!path||!(kind==='return'?detail?.item.online===true:detail?.open))return;
     const dot=document.createElementNS(ns,'circle');dot.setAttribute('r','2.8');dot.setAttribute('fill','#fff1c4');
     const motion=document.createElementNS(ns,'animateMotion');
     motion.setAttribute('path',path.getAttribute('d'));motion.setAttribute('dur','1s');motion.setAttribute('begin','indefinite');dot.append(motion);host.querySelector('.gh-art').append(dot);
@@ -159,6 +165,7 @@ renderHydro.css=`
 .gl-hydro .gh-waiting strong{color:#f5d3a4}
 .gl-hydro[data-hydro-mode="live"] .gh-inlet-stream,.gl-hydro[data-count-known="false"] .gh-inlet-stream{display:none}
 .gl-hydro[data-hydro-mode="live"] .gh-caption{transform:translateY(8px);line-height:1.16}
+.gl-hydro .gh-caption .gh-return-count{color:#f2ca91;font-weight:650}
 .gl-hydro .gh-caption .gh-valve-state{color:#9babb2}
 @media (prefers-reduced-motion:reduce){.gl-hydro .gh-plate *, .gl-hydro .gh-plate *::before,.gl-hydro .gh-plate *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 `;
