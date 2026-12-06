@@ -12,7 +12,7 @@ from .customer_portal_views import _member, _branches
 from .diet_companion_views import _content, plan_data
 from .me_sync_views import reply, HEART
 from .me_sync_models import MeAccountState, MeDailyAward
-from .me_diet_models import MeMealReport
+from .me_diet_models import MeMealReport, MeDietDayReport
 from .me_food_table import CATALOG, food_table
 from .models import PatientProfile, PatientDietProgram, CustomerPortalMember, CustomerServiceRequest, EmployeeProfile, StaffNotification
 
@@ -41,6 +41,37 @@ def plan(member, day):
 def request_data(r):
     return {'id':r.pk,'status':r.status,'status_label':r.get_status_display(),'note':r.note,'reply':r.staff_note,'created_at':r.created_at.isoformat(),'updated_at':r.updated_at.isoformat()}
 
+def daily_adherence_snapshot(member, day, program, cards):
+    # The display follows the Iranian week (Saturday–Friday), independently of the diet cycle.
+    real_today = today()
+    start = real_today - timedelta(days=(real_today.weekday() + 2) % 7)
+    dates = [start + timedelta(days=i) for i in range(7)]
+    reports = {row.day: row for row in MeDietDayReport.objects.filter(member=member, day__in=dates)}
+    item = reports.get(day) if day in dates else MeDietDayReport.objects.filter(member=member, day=day).first()
+    same_program = item is None or bool(program and item.program_id == program.pk)
+    return {
+        'can_record': bool(program and cards and day == real_today and same_program),
+        'program': program.pk if program else None,
+        'record': {'percent': item.adherence_percent, 'revision': item.revision} if item and same_program else None,
+        'week': [{'day': d.isoformat(), 'recorded': d in reports} for d in dates],
+    }
+
+
+def grant_heart(member, day):
+    # The stable member lock in diet() serializes this with companion sync and legacy meal awards.
+    _, created = MeDailyAward.objects.get_or_create(member=member, day=day)
+    if created:
+        state, _ = MeAccountState.objects.get_or_create(member=member)
+        values = state.values or {}
+        heart = values.get(HEART) or {'version': 1, 'days': {}, 'awards': {}}
+        heart['startedAt'] = heart.get('startedAt') or timezone.now().isoformat()
+        heart['awards'] = {str(a.day): a.granted_at.isoformat() for a in member.me_awards.all()}
+        values[HEART] = heart
+        state.values = values
+        state.version += 1
+        state.save(update_fields=['values','version','updated_at'])
+
+
 def snapshot(request, member, day):
     program,cards,notice=plan(member,day)
     rows={r.meal_key:r for r in MeMealReport.objects.filter(member=member,day=day)}
@@ -49,6 +80,7 @@ def snapshot(request, member, day):
     done=sum(bool(c['report']) for c in cards)
     return {'authenticated':True,'csrf':get_token(request),'table_version':CATALOG['version'],'day':day.isoformat(),'today':today().isoformat(),'name':member.full_name,'notice':notice,
             'program':{'id':program.pk,'title':program.diet_name,'url':f'/customer/diets/{program.pk}/'} if program else None,
+            'daily_adherence':daily_adherence_snapshot(member,day,program,cards),
             'meals':cards,'reported':done,'total':len(cards),'percent':round(done/len(cards)*100) if cards else None,
             'hearts':MeDailyAward.objects.filter(member=member).count(),'awarded_today':MeDailyAward.objects.filter(member=member,day=day).exists(),
             'branches':[{'id':b.pk,'name':b.name} for b in _branches()],
@@ -103,13 +135,27 @@ def diet(request):
             count=MeMealReport.objects.filter(member=member,day=day,meal_key__in=[c['key'] for c in cards]).count()
             if cards and count==len(cards):
                 # One daily award across ALL routes; every honest status counts equally.
-                award,created=MeDailyAward.objects.get_or_create(member=member,day=day)
-                if created:
-                    state,_=MeAccountState.objects.get_or_create(member=member)
-                    values=state.values or {};heart=values.get(HEART) or {'version':1,'days':{},'awards':{}}
-                    heart['startedAt']=heart.get('startedAt') or timezone.now().isoformat()
-                    heart['awards']={str(a.day):a.granted_at.isoformat() for a in member.me_awards.all()};values[HEART]=heart
-                    state.values=values;state.version+=1;state.save()
+                grant_heart(member, day)
+        elif action == 'daily_adherence':
+            percent, revision = data.get('adherence_percent'), data.get('revision')
+            if type(percent) is not int or not 0 <= percent <= 100 or type(revision) is not int or revision < 0:
+                return reply({'error': 'درصد رعایت را از 0 تا 100 انتخاب کن.'}, 400)
+            if day != today() or not program or not cards or type(data.get('program')) is not int or data['program'] != program.pk:
+                return reply({'error': 'روز یا نسخه عوض شده؛ صفحه را تازه‌سازی کن.'}, 409)
+            report = MeDietDayReport.objects.filter(member=member, day=day).first()
+            if report and report.program_id != program.pk:
+                return reply({'error': 'برای امروز با نسخهٔ دیگری گزارش ثبت شده است.'}, 409)
+            if revision != (report.revision if report else 0):
+                return reply({'error': 'گزارش امروز تغییر کرده؛ صفحه را تازه‌سازی کن.'}, 409)
+            newly_recorded = report is None
+            if report is None:
+                MeDietDayReport.objects.create(member=member, program=program, day=day, adherence_percent=percent)
+            elif report.adherence_percent != percent:
+                report.adherence_percent = percent
+                report.revision += 1
+                report.save(update_fields=['adherence_percent', 'revision', 'updated_at'])
+            grant_heart(member, day)
+            return reply({**snapshot(request, member, day), 'daily_just_recorded': newly_recorded})
         elif action=='help':
             reason=data.get('reason');note=data.get('note','');name=data.get('name','');label=''
             try:token=uuid.UUID(str(data.get('token','')))

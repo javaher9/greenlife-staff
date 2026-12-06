@@ -568,6 +568,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
   <nav class="p360-quicknav" aria-label="دسترسی سریع پرونده">
     <a href="#p360-analysis">آنالیز بدن</a>
     <a href="#p360-visits">ویزیت‌ها و برنامه‌ها</a>
+    {% if me_daily_rows %}<a href="#p360-diet-adherence">رعایت رژیم</a>{% endif %}
     <a href="#p360-devices">جلسات دستگاه</a>
     {% if followup_rows %}<a href="#p360-followup">پیگیری نتیجه</a>{% endif %}
     {% if can_rate_patient %}<a href="#p360-rating">ارزیابی تیم</a>{% endif %}
@@ -579,6 +580,15 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
 
   <div class="p360-grid">
     <div class="p360-col">
+      {% if me_daily_rows %}<section class="p360-card" id="p360-diet-adherence">
+        <div class="p360-head"><h2>رعایت روزانهٔ رژیم</h2><span>7 روز اخیر</span></div>
+        <div class="p360-body"><p>درصدی که خودِ مراجع ثبت کرده؛ روزهای بدون ثبت، صفر نیستند.</p>
+          <div class="p360-table-wrap"><table class="p360-table">
+            <thead><tr><th scope="col">تاریخ</th><th scope="col">رعایت ثبت‌شده</th></tr></thead>
+            <tbody>{% for row in me_daily_rows %}<tr><th scope="row" dir="ltr">{{ row.day|jdate_en }}</th><td>{% if row.percent != None %}<strong dir="ltr">{{ row.percent }}%</strong>{% else %}ثبت نشده{% endif %}</td></tr>{% endfor %}</tbody>
+          </table></div>
+        </div>
+      </section>{% endif %}
       {% if me_meal_reports != None %}<section class="p360-card" id="p360-meals">
         <div class="p360-head"><h2>مانیتورینگ وعده‌های من</h2><a href="{% url 'me_meal_monitor' %}">همه گزارش‌ها ←</a></div>
         <div class="p360-body">{% include 'core/me_meal_rows.html' with meal_rows=me_meal_reports %}</div>
