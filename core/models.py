@@ -2330,3 +2330,9 @@ class TelegramConsultationContext(models.Model):
     video = models.CharField(max_length=11, blank=True)
     last_message_id = models.BigIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class InstagramRoomSnapshot(models.Model):
+    """Latest verified connection receipt; does not contain customer data."""
+    checked_at = models.DateTimeField()
+    accounts = models.JSONField(default=dict)

@@ -9,6 +9,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from .instagram_inbound_setup import last_inbound_message
+from .instagram_room_health import health_snapshot, instagram_badge
 from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
@@ -60,12 +61,15 @@ def room(request):
     now = timezone.localtime()
     leads = _lead_hub_queryset(request, ReferralLead.objects.all())
     states = room_connections(now)
+    ig_health = health_snapshot(now)
     if 'source' in request.GET:
         name = request.GET['source']
         if name not in {*SITES, *HANDLES, 'ورودی مشترک وب', 'یوتیوب', 'تلگرام', 'بله', 'واتساپ', 'پیامک', 'لینکدین', 'شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'}:
             return JsonResponse({'error': 'unknown source'}, status=404)
         data = detail(name, leads, now)
         data['status_label'] = states.get(name, 'تأیید نشده')
+        if name in HANDLES:
+            data.update(instagram_badge(name, ig_health, states.get(name)))
         if name == 'تلگرام' and (request.user.is_superuser or _is_executive_user(request.user)):
             data['setup_url'] = public_setup_url()
         return JsonResponse(data)
@@ -82,6 +86,12 @@ def room(request):
     def group(label, names):
         items = [{'name': name, 'on': name in states, 'status_label': states.get(name, 'تأیید نشده')}
                  for name in names]
+        for item in items:
+            name = item['name']
+            if name in HANDLES:
+                item.update(instagram_badge(name, ig_health, states.get(name)))
+                item['status_label'] = item['health_label']
+                item['on'] = item['health'] == 'healthy'
         groups.append({'label': label, 'items': items})
     group('وب‌سایت‌ها', ['ورودی مشترک وب', *SITES])
     group('اینستاگرام', HANDLES)

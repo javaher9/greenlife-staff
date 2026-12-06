@@ -33,6 +33,26 @@ class AnimatedRoomTests(TestCase):
         WebsiteLeadIntegrationSettings.objects.update_or_create(pk=1, defaults={'is_enabled':True,'api_key_cipher':'test'})
         self.assertTrue(states()['ورودی مشترک وب'])
 
+    @patch('core.animated_agents.health_snapshot', return_value={
+        'greenlifeclinics': ('read_ok', '2026-12-06T12:00:00+00:00'),
+        'greenlifeclinics.tr': ('stale', '2026-12-06T11:00:00+00:00'),
+    })
+    def test_instagram_health_renders_for_all_eight_pages(self, _snapshot):
+        user = User.objects.create_user('agent-room-health-test')
+        EmployeeProfile.objects.update_or_create(user=user, defaults={'role': 'admin', 'is_active': True})
+        self.client.force_login(user)
+        url = reverse('animated_agents')
+        groups = self.client.get(url, {'format': 'json'}).json()['groups']
+        items = next(g['items'] for g in groups if g['label'] == 'اینستاگرام')
+        health = {item['name'].lower(): item['health'] for item in items}
+        self.assertEqual(len(health), 8)
+        self.assertEqual(health['@greenlifeclinics'], 'healthy')
+        self.assertEqual(health['@greenlifeclinics.tr'], 'stale')
+        self.assertEqual(health['@greenlifeclinics.slim'], 'unknown')
+        detail = self.client.get(url, {'source': '@greenlifeclinics.tr'}).json()
+        self.assertEqual(detail['health'], 'stale')
+        self.assertIsNone(detail['crm'])
+
     def test_evidence_expires_and_configured_sms_requires_a_provider_receipt(self):
         now = datetime(2026, 12, 2, tzinfo=timezone.utc)
         ApiServerSettings.objects.create(pk=1, is_enabled=True, api_key_cipher='test')
