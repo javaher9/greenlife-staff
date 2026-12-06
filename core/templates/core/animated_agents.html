@@ -76,8 +76,17 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .channel.on::after{margin-inline-start:0;color:var(--brand)}
 .channel:focus-visible{outline:2px solid white;outline-offset:-2px}
 @media(pointer:coarse){.channel{min-height:48px}}
+
+.agent-heading{margin:18px 0 9px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}.agent-heading h2{font-size:17px}.agent-heading small{color:#b7c7d4;font-size:12px}
+.executive-agents{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:15px}
+.exec-agent{--accent:#64efb0;min-width:0;padding:16px;border:1px solid #356857;border-radius:16px;background:linear-gradient(145deg,#163b35,#122330 75%);display:flex;flex-direction:column;gap:7px;overflow-wrap:anywhere}
+.exec-agent[data-key=finance]{--accent:#c9a7ff;border-color:#66548f;background:linear-gradient(145deg,#36264e,#172331 75%)}
+.exec-agent[data-key=seo]{--accent:#7bcaff;border-color:#426987;background:linear-gradient(145deg,#193b52,#172331 75%)}
+.exec-agent h3{margin:0;color:#f8fbff;font-size:16px}.exec-agent .agent-status{color:var(--accent);font-size:11px}.agent-value{font-weight:850;font-size:clamp(25px,4cqw,36px);color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.25}.agent-unit,.agent-meta{color:#bacbd5;font-size:12px}.agent-summary{font-size:13px;color:#edf5f7}.agent-next{font-size:12px;color:#dbe5eb;border-top:1px solid #ffffff20;padding-top:8px}.agent-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px}.agent-actions a,.agent-actions button{font:inherit;font-size:12px;color:var(--accent);border:1px solid #ffffff35;background:#0c1a26;border-radius:9px;padding:8px 12px;text-decoration:none;cursor:pointer}.agent-actions a:focus-visible,.agent-actions button:focus-visible{outline:2px solid var(--accent)}.executive-agents.stale .agent-status{color:#e8b17b}.executive-agents.stale .agent-value{opacity:.65}
+@container(max-width:760px){.executive-agents{grid-template-columns:repeat(2,minmax(0,1fr))}}@container(max-width:490px){.executive-agents{grid-template-columns:1fr}}@media(pointer:coarse){.agent-actions a,.agent-actions button{min-height:44px}}
 </style>
 <section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
+<div class="agent-heading"><h2>اتاق فرمان هوشمند</h2><small>فاز اول · گزارش و اقدام پیشنهادی · بدون تغییر خودکار اطلاعات</small></div><div class="executive-agents" aria-label="گزارش ایجنت‌های مدیریتی"></div>
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
 <div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div></div>
 <footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
@@ -195,7 +204,32 @@ function draw(){
   const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke',pod.classList.contains('online')?'#73d9c6':'#586c79');line.setAttribute('stroke-width','1.15');lines.append(line);
  }
 }
+
+function renderExecutiveAgents(cards){
+ const panel=root.querySelector('.executive-agents');panel.classList.remove('stale');
+ // Avoid resetting focus or rebuilding identical cards on every refresh.
+ const focused=root.activeElement;
+ const focusKey=focused?.closest('.exec-agent')?.dataset.key;
+ const focusIndex=focusKey?[...focused.closest('.exec-agent').querySelectorAll('a,button')].indexOf(focused):-1;
+ panel.replaceChildren();
+ for(const item of cards||[]){
+  const card=element(panel,'article',null,'exec-agent');card.dataset.key=item.key;
+  element(card,'h3',item.title);element(card,'span',item.status,'agent-status');
+  element(card,'strong',item.value==null?'—':numbers.format(item.value),'agent-value');
+  element(card,'small',item.unit,'agent-unit');element(card,'p',item.summary,'agent-summary');
+  element(card,'small','آخرین دریافت موفق · '+date.format(new Date(item.checked)),'agent-meta');
+  element(card,'p','اقدام بعدی: '+item.next,'agent-next');
+  element(card,'small',item.schedule,'agent-meta');
+  const actions=element(card,'div',null,'agent-actions');
+  if(item.source){const b=element(actions,'button',item.link);b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=()=>inspect({name:item.source,status_label:item.status},b)}
+  else if(item.url){const a=element(actions,'a',item.link);a.href=item.url}
+  if(item.secondary_url){const a=element(actions,'a',item.secondary_link);a.href=item.secondary_url}
+  if(item.key===focusKey&&focusIndex>=0)card.querySelectorAll('a,button')[focusIndex]?.focus({preventScroll:true});
+ }
+}
+
 function paint(data){
+ renderExecutiveAgents(data.agents);
  const incoming=current && data.newCount>current.newCount;
  if(!current||JSON.stringify(current.groups)!==JSON.stringify(data.groups))renderSources(data.groups);
  current=data;
@@ -206,6 +240,6 @@ function paint(data){
 function update(data){for(const flower of data.flowers)flower.id=flower.url;paint(data)}
 update(JSON.parse(document.getElementById('agents-data').textContent));
 new ResizeObserver(draw).observe(root.querySelector('.scene'));
-async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');root.querySelector('.executive-agents').classList.add('stale')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
 })();
 </script>{% endblock %}
