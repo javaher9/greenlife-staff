@@ -1,0 +1,6 @@
+<nav class="gl-tools" aria-label="خدمات گرین‌لایف">
+  <a href="{% url 'customer_request' 'visit' %}" aria-label="درخواست ویزیت پزشک">{% include 'core/diet_ui/icon.html' with name="visit" only %}<span>درخواست ویزیت</span></a>
+  <a href="{% url 'customer_request' 'device' %}" aria-label="درخواست نوبت دستگاه">{% include 'core/diet_ui/icon.html' with name="device" only %}<span>درخواست دستگاه</span></a>
+  <a href="{% url 'customer_club' %}" aria-label="باشگاه امتیاز و معرفی دوستان">{% include 'core/diet_ui/icon.html' with name="points" only %}<span>کسب امتیاز</span></a>
+  <a href="https://www.instagram.com/greenlifeclinics/" target="_blank" rel="noopener noreferrer" aria-label="اینستاگرام گرین‌لایف">{% include 'core/diet_ui/icon.html' with name="instagram" only %}<span>اینستاگرام</span></a>
+</nav>

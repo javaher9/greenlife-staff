@@ -1,0 +1,30 @@
+{% load static l10n %}
+{% if can_open_report and program and program.status == 'active' and not demo %}
+<details class="adherence-editor" data-adherence-editor data-program="{{ program.pk|unlocalize }}" data-endpoint="{% url 'me_diet' %}">
+  <summary>ثبت یا ویرایش رعایت امروز</summary>
+  <p data-adherence-day></p>
+  <form hidden>
+    <label>وعده<select data-adherence-meal></select></label>
+    <label>درصد رعایت این وعده
+      <input data-adherence-value type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="۰–۱۰۰" maxlength="3" required>
+    </label>
+    <button class="btn" type="submit">ذخیره درصد</button>
+  </form>
+  <p data-adherence-status role="status" aria-live="polite"></p>
+  <button class="btn" type="button" data-adherence-retry hidden>دریافت دوباره</button>
+  <a href="{% url 'customer_diet' program.pk %}" data-adherence-login hidden>ورود دوباره به نسخه</a>
+  <noscript>برای ثبت درصد، جاوااسکریپت مرورگر را فعال کنید.</noscript>
+</details>
+<style>
+.adherence-editor{margin-top:12px;padding-top:10px;border-top:1px solid #c9d8ce}
+.adherence-editor summary{cursor:pointer;color:#245541;font-weight:750;min-height:44px;align-content:center}
+.adherence-editor [hidden]{display:none!important}
+.adherence-editor form{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.adherence-editor label{display:grid;gap:4px;color:#29473a;font-size:.875rem}
+.adherence-editor input,.adherence-editor select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:7px 10px;color:#173e30;border:1px solid #b6cbbd;border-radius:10px;background:white;font:inherit}
+.adherence-editor [data-adherence-day],.adherence-editor [data-adherence-status]{font-size:.875rem;color:#435c4d}
+.adherence-editor [data-adherence-status]:empty{display:none}
+@media(max-width:480px){.adherence-editor form{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.adherence-editor form button{grid-column:1/-1;justify-self:start}}
+</style>
+<script src="{% static 'core/diet-adherence.js' %}?v=1" defer></script>
+{% endif %}

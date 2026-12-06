@@ -1,0 +1,16 @@
+<div class="companion-source">
+  {% if not source.preview_rows.0.images %}<h3>{{ source.title }}</h3>{% endif %}
+  {% for row in source.preview_rows %}
+    {% for image in row.images %}
+      <figure class="companion-figure">
+        <img src="{{ image.url }}" alt="تصویر {{ source.title }}" loading="lazy">
+        {% if forloop.parentloop.first and forloop.first %}<figcaption>{{ source.title }}</figcaption>{% endif %}
+      </figure>
+    {% endfor %}
+    {% if row.text %}<p class="meal-copy">{{ row.text }}</p>{% endif %}
+  {% endfor %}
+  {% for image in source.footer_images %}
+    <figure class="companion-figure"><img src="{{ image.url }}" alt="تصویر {{ source.title }}" loading="lazy"></figure>
+  {% endfor %}
+  {% for audio in source.audio_media %}<audio controls preload="none" aria-label="صدای {{ source.title }}" src="{{ audio.url }}"></audio>{% endfor %}
+</div>

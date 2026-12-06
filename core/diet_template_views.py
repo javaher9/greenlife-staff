@@ -1,12 +1,12 @@
-"""Staff-only preview of two intentionally separate diet presentation templates."""
+"""Staff diet previews, preserving the clinical structure of each program."""
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from .diet_meal_icons import meal_illustration_url
-from .diet_week_plan import DAYS, build_orange_week
-from .diet_ramadan_plan import build_ramadan_week, SLOTS as RAMADAN_SLOTS
+from .diet_week_plan import DAYS
+from .diet_ramadan_plan import build_ramadan_week
 from .diet_thirteen_plan import build_thirteen_days
 from .treatment_content_layout import build_section_preview
 from .diet_extras_display import prepare_diet_extras
@@ -31,19 +31,23 @@ def _deduplicate(items):
 @login_required
 @require_GET
 def diet_template_preview(request,item_id):
-    content=_content_for_preview(request,item_id)
-    kind=content.presentation_template
-    # The seven-day layout is approved for all weekly diets, while Ramadan,
-    # thirteen-day and text templates retain their independent presentations.
-    if content.master_item.category=='diet' and kind=='weekly':
+    content = _content_for_preview(request, item_id)
+    if content.presentation_template not in TYPES:
+        raise Http404('برای این برنامه قالبی انتخاب نشده است.')
+    return render_diet_preview(request, content)
+
+
+def render_diet_preview(request, content):
+    kind = content.presentation_template
+    if content.master_item.category != 'diet' or (kind != 'legacy' and kind not in TYPES):
+        raise Http404('برای این برنامه قالب غذایی موجود نیست.')
+    if kind == 'weekly':
         from .diet_daily_views import diet_daily_preview
-        return diet_daily_preview(request,item_id)
-    if content.master_item.category!='diet' or kind not in TYPES:
-        raise Http404('برای این برنامه قالب هفت‌روزه یا رمضان انتخاب نشده است.')
+        return diet_daily_preview(request, content.master_item_id)
     sections=list(content.sections.prefetch_related('media').all())
     title=content.display_title or content.master_item.name
-    if kind=='text':
-        pages=[build_section_preview(section) for section in sections if section.meal_slot=='other']
+    if kind in ('text', 'legacy'):
+        pages = [build_section_preview(section) for section in sections]
         # Existing CRM paragraphs and their attached photos are never discarded.
         response=render(request,'core/diet_text_pages.html',{
             'content':content,'title':title,'pages':pages,'can_manage':_admin(request),
@@ -58,11 +62,8 @@ def diet_template_preview(request,item_id):
         )
         persian_digits=str.maketrans('0123456789','۰۱۲۳۴۵۶۷۸۹')
         names=[f"روز {str(n).translate(persian_digits)}" for n in range(1,14)]
-    elif kind=='ramadan':
-        raw_days=build_ramadan_week(sections)
-        names=list(DAYS)
     else:
-        raw_days=build_orange_week(sections)
+        raw_days=build_ramadan_week(sections)
         names=list(DAYS)
     days=[
         {'number':i,'label':label,'cards':_deduplicate(raw_days.get(i,[]))}

@@ -8,7 +8,7 @@
  // Keep native selects as the form source of truth; present light, accessible menus.
  const lightPickers=[];let openPicker=null;
  function closePicker(){if(!openPicker)return;openPicker.menu.hidden=true;openPicker.trigger.setAttribute('aria-expanded','false');openPicker=null;}
- document.querySelectorAll('select').forEach((select,index)=>{
+ document.querySelectorAll('select:not([data-adherence-meal])').forEach((select,index)=>{
   const wrap=document.createElement('div');wrap.className='light-picker';
   const trigger=document.createElement('button');trigger.type='button';trigger.className='light-picker-trigger';trigger.disabled=select.disabled;
   trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
@@ -40,8 +40,10 @@
   lightPickers.forEach(refresh=>refresh());
   const changes=document.getElementById('changes');changes.replaceChildren();for(const row of state.changes){const p=document.createElement('p');p.className='change-item';p.textContent='روز '+fa(row.day)+' · '+row.food+(row.amount?' · '+row.amount:'')+(row.reason?' · '+row.reason:'');changes.append(p);}
  }
- function show(n){if(!Number.isInteger(n)||n<1||n>panels.length)return;active=n;picker.value=String(n);panels.forEach(p=>p.hidden=Number(p.dataset.day)!==n);next.disabled=n===panels.length;prev.disabled=n===1;
-  const audio=document.getElementById('plan-voice'),url=panels[n-1].dataset.audio||'';
+ const dayNumbers=panels.map(panel=>Number(panel.dataset.day));
+ function show(n){const index=dayNumbers.indexOf(n);if(index<0)return;active=n;picker.value=String(n);panels.forEach(p=>p.hidden=Number(p.dataset.day)!==n);next.disabled=index===panels.length-1;prev.disabled=index===0;
+  const audio=document.getElementById('plan-voice'),url=panels[index].dataset.audio||'';
+  document.getElementById('companion-audio').hidden=!url;
   if(audio.getAttribute('src')!==url){audio.pause();audio.removeAttribute('src');if(url)audio.setAttribute('src',url);audio.load();}audio.hidden=!url;document.getElementById('audio-empty').hidden=Boolean(url);update();
  }
  function demoSave(data){
@@ -68,7 +70,23 @@
   changeId=changeId||crypto.randomUUID();const data={action:'change',day:active,food:changeForm.elements.food.value,amount:changeForm.elements.amount.value,reason:changeForm.elements.reason.value,request_id:changeId};
   try{state=await save(data);changeForm.reset();changeId=null;update();notice('ممنون که ثبت کردی؛ این اطلاعات به شناخت روند برنامه‌ات کمک می‌کند.');}catch(error){notice(error.message,true);}finally{busy=false;button.disabled=false;}
  });
- picker.addEventListener('change',()=>show(Number(picker.value)));next.addEventListener('click',()=>show(active+1));prev.addEventListener('click',()=>show(active-1));
+ picker.addEventListener('change',()=>show(Number(picker.value)));next.addEventListener('click',()=>show(dayNumbers[dayNumbers.indexOf(active)+1]));prev.addEventListener('click',()=>show(dayNumbers[dayNumbers.indexOf(active)-1]));
  for(const tab of tabs){tab.addEventListener('click',()=>show(Number(tab.dataset.day)));tab.addEventListener('keydown',e=>{const delta=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(delta){e.preventDefault();show(Math.max(1,Math.min(panels.length,active+delta)));tabs[active-1].focus();}});}
- show(1);
+ document.addEventListener('diet-adherence-saved',event=>{
+  const summary=document.getElementById('adherence-summary');
+  if(!summary)return;
+  const {day,meals}=event.detail;
+  const heading=document.createElement('p');
+  const stamp=new Intl.DateTimeFormat('fa-IR',{timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+  heading.textContent='آخرین گزارش شما · '+stamp;
+  const list=document.createElement('ul');
+  for(const meal of meals){
+   if(meal.adherence_percent==null)continue;
+   const row=document.createElement('li'),label=document.createElement('span'),value=document.createElement('b');
+   label.textContent=meal.label;value.textContent=fa(meal.adherence_percent)+'٪';
+   row.append(label,value);list.append(row);
+  }
+  summary.replaceChildren(heading,list);
+ });
+ show(Number(config.dataset.initialDay)||dayNumbers[0]);
 })();

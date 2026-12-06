@@ -1,0 +1,8 @@
+<section class="gl-cover" aria-labelledby="diet-reader-title">
+  {% if cover_url %}<img class="gl-cover-photo" src="{{ cover_url }}" alt="" fetchpriority="high" onerror="this.hidden=true">{% endif %}
+  <div class="gl-cover-content">
+    {% if eyebrow or subtitle %}<div class="gl-cover-kicker">{% firstof eyebrow subtitle %}</div>{% endif %}
+    <h1 id="diet-reader-title"><bdi>{{ title }}</bdi></h1>
+    {% if eyebrow and subtitle and eyebrow != subtitle %}<p>{{ subtitle }}</p>{% endif %}
+  </div>
+</section>

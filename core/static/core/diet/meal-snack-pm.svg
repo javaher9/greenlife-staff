@@ -1,1 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 300" role="img" aria-label="۱۶:۰۰"><title>۱۶:۰۰</title><rect width="360" height="300" rx="27" fill="#F2F9F2"/><circle cx="180" cy="148" r="116" fill="#E2F2E6" opacity=".65"/><circle cx="180" cy="145" r="108" fill="#FFFFFF" stroke="#568C6B" stroke-width="7"/><circle cx="180" cy="145" r="98" fill="#FAFDFA"/><line x1="180.00" y1="59.00" x2="180.00" y2="49.00" stroke="#568C6B" stroke-width="6" stroke-linecap="round"/><line x1="223.00" y1="70.52" x2="228.00" y2="61.86" stroke="#A9D0B5" stroke-width="3" stroke-linecap="round"/><line x1="254.48" y1="102.00" x2="263.14" y2="97.00" stroke="#A9D0B5" stroke-width="3" stroke-linecap="round"/><line x1="266.00" y1="145.00" x2="276.00" y2="145.00" stroke="#568C6B" stroke-width="6" stroke-linecap="round"/><line x1="254.48" y1="188.00" x2="263.14" y2="193.00" stroke="#A9D0B5" stroke-width="3" stroke-linecap="round"/><line x1="223.00" y1="219.48" x2="228.00" y2="228.14" stroke="#A9D0B5" stroke-width="3" stroke-linecap="round"/><line x1="180.00" y1="231.00" x2="180.00" y2="241.00" stroke="#568C6B" stroke-width="6" stroke-linecap="round"/><line x1="137.00" y1="219.48" x2="132.00" y2="228.14" stroke="#A9D0B5" stroke-width="3" stroke-linecap="round"/><line x1="105.52" y1="188.00" x2="96.86" y2="193.00" stroke="#A9D0B5" stroke-width="3" stroke-linecap="round"/><line x1="94.00" y1="145.00" x2="84.00" y2="145.00" stroke="#568C6B" stroke-width="6" stroke-linecap="round"/><line x1="105.52" y1="102.00" x2="96.86" y2="97.00" stroke="#A9D0B5" stroke-width="3" stroke-linecap="round"/><line x1="137.00" y1="70.52" x2="132.00" y2="61.86" stroke="#A9D0B5" stroke-width="3" stroke-linecap="round"/><line x1="180" y1="145" x2="180" y2="74" stroke="#568C6B" stroke-width="5" stroke-linecap="round"/><line x1="180" y1="145" x2="227.63" y2="172.50" stroke="#38734E" stroke-width="9" stroke-linecap="round"/><circle cx="180" cy="145" r="8" fill="#38734E"/><text x="180" y="279" text-anchor="middle" font-family="Tahoma,Arial,sans-serif" fill="#38734E" font-size="23" font-weight="bold">۱۶:۰۰</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 96" role="img" aria-labelledby="title">
+  <title id="title">۱۶:۰۰</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#34534c"/>
+      <stop offset="1" stop-color="#92745d"/>
+    </linearGradient>
+    <linearGradient id="brass" x2=".8" y2="1">
+      <stop stop-color="#ffedbf"/>
+      <stop offset=".57" stop-color="#e8bd7f"/>
+      <stop offset="1" stop-color="#c7905b"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="1" y2=".6">
+      <stop stop-color="#477966"/>
+      <stop offset=".58" stop-color="#223e37"/>
+      <stop offset="1" stop-color="#8e9d78"/>
+    </linearGradient>
+    <clipPath id="window">
+      <path d="M16 85V58a48 48 0 0 1 96 0v27Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#window)">
+    <rect x="15" y="9" width="98" height="78" fill="url(#sky)"/>
+    <path d="M7 70Q21 72 37 64Q48 59 59 61Q77 67 88 61Q105 54 123 57V94H7Z" fill="#477065" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7 70Q21 72 37 64Q48 59 59 61Q77 67 88 61Q105 54 123 57" fill="none" stroke="#91a58a" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7 78Q27 66 47 72Q69 79 90 73Q107 68 123 74V94H7Z" fill="#214d46" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7 78Q27 66 47 72Q69 79 90 73Q107 68 123 74" fill="none" stroke="#bfad7d" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M16 83Q45 71 66 79T112 79M20 87Q40 80 55 82M80 84Q97 81 107 82" fill="none" stroke="#62816b" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="64" cy="48" r="22" fill="#163d37"/>
+    <circle cx="64" cy="48" r="22" fill="none" stroke="#e2bc80" stroke-width="1.65"/>
+    <circle cx="64" cy="48" r="19.3" fill="none" stroke="#90a48a" stroke-width="0.75"/>
+    <path d="M64.0 32.9L64.0 29.9 M72.3 33.6L73.0 32.3 M78.4 39.7L79.7 38.9 M79.1 48.0L82.1 48.0 M78.4 56.3L79.7 57.0 M72.3 62.4L73.0 63.7 M64.0 63.1L64.0 66.1 M55.7 62.4L55.0 63.7 M49.6 56.3L48.3 57.1 M48.9 48.0L45.9 48.0 M49.6 39.7L48.3 38.9 M55.7 33.6L54.9 32.3" fill="none" stroke="#d2b98a" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M64 35V48l10 6" fill="none" stroke="#ffdaa1" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="64" cy="48" r="1.9" fill="#e99b60"/>
+  </g>
+  <path d="M16 85V58a48 48 0 0 1 96 0v27Z" fill="none" stroke="#b29567" stroke-width="1.05"/>
+  <path d="M12 66v-8a52 52 0 0 1 33-48m38 0a52 52 0 0 1 33 48v8M21 89h86" fill="none" stroke="#8d9578" stroke-width=".7" stroke-linecap="round"/>
+</svg>

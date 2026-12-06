@@ -134,14 +134,13 @@ class OrangeOnlyWeekTests(TestCase):
         self.assertEqual(page.status_code,200)
         html=page.content.decode('utf-8')
         self.assertNotIn('<div class="diet-title">',html)
-        self.assertEqual(html.count('<h2>رژیم پرتقال</h2>'),1)
+        self.assertContains(page, '<h1 id="diet-reader-title"><bdi>رژیم پرتقال</bdi></h1>', count=1, html=True)
         self.assertLess(html.index('class="diet-voice"'),html.index('class="diet-pick orange-day-picker"'))
         self.assertLess(html.index('class="diet-pick orange-day-picker"'),html.index('class="diet-list"'))
         for name in ('fasting','breakfast','snack-am','snack-pm','lunch'):
             self.assertIn('meal-%s.svg' % name,html)
-        self.assertIn('ig-orange-150',html)
-        self.assertIn('aria-label="باشگاه امتیاز و معرفی دوستان"',html)
-        self.assertIn('class="diet-action insta"',html)
+        self.assertTemplateUsed(page, 'core/diet_ui/tools.html')
+        self.assertTemplateUsed(page, 'core/diet_ui/adherence_link.html')
         # Patient CTA buttons now create requests for staff confirmation, not
         # direct bookings on internal staff calendars.
         for url in (
@@ -164,10 +163,9 @@ class OrangeOnlyWeekTests(TestCase):
                 )
                 self.assertEqual(page.status_code,200)
                 html=page.content.decode('utf-8')
-                self.assertIn('.orange-day-picker{margin:0 auto 14px;',html)
                 picker=html.split('<div class="diet-pick orange-day-picker">',1)[1].split('</div>',1)[0]
-                right=picker.split('class="day-chevron right"',1)[0].rsplit('<a ',1)[1]
-                left=picker.split('class="day-chevron left"',1)[0].rsplit('<a ',1)[1]
+                right=picker.split('class="day-chevron right"',1)[0]
+                left=picker.split('</form>',1)[-1].split('class="day-chevron left"',1)[0]
                 if next_day is None:
                     self.assertIn('class="off"',right)
                 else:
@@ -178,7 +176,7 @@ class OrangeOnlyWeekTests(TestCase):
                 else:
                     self.assertIn('aria-label="روز قبل"',left)
                     self.assertIn('href="?day=%s"' % previous_day,left)
-                self.assertIn('const desired=dx>0?following:previous;',html)
+                self.assertIn('const desired = dx > 0 ? following : previous;',html)
 
     def test_original_weekday_lunch_and_dinner_are_separated(self):
         TreatmentRichSection.objects.create(

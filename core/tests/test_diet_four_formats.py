@@ -76,8 +76,7 @@ class FourDietFormatsTests(TestCase):
         )[1].split('</nav>',1)[0]
         self.assertEqual(plaque_markup.count('aria-selected="true"'),1)
         self.assertEqual(plaque_markup.count('aria-selected="false"'),12)
-        self.assertContains(response,'grid-template-columns:repeat(7,minmax(0,1fr))')
-        self.assertContains(response,'.day-plaque[aria-selected="true"]{background:#cee9d6')
+        self.assertContains(response, 'core/css/diet-sections.css')
         self.assertContains(response,'page.hidden=!chosen')
         self.assertContains(response,'show(active+1)')
         self.assertContains(response,'show(active-1)')
@@ -113,7 +112,7 @@ class FourDietFormatsTests(TestCase):
         html=response.content.decode('utf-8')
         day1=html.split('id="day-1"',1)[1].split('</section>',1)[0]
         day2=html.split('id="day-2"',1)[1].split('</section>',1)[0]
-        self.assertEqual(day1.count('<article class="meal">'),1)
+        self.assertEqual(day1.count('<article class="diet-card">'),1)
         self.assertIn('مرغ کبابی و سالاد',day1)
         self.assertNotIn('میان‌وعده صبح',day1)
         self.assertNotIn('عصرانه',day1)
@@ -122,7 +121,7 @@ class FourDietFormatsTests(TestCase):
         self.assertIn('میان‌وعده صبح',day2)
         self.assertIn('یک عدد سیب',day2)
         day3=html.split('id="day-3"',1)[1].split('</section>',1)[0]
-        self.assertNotIn('<article class="meal">',day3)
+        self.assertNotIn('<article class="diet-card">',day3)
         self.assertIn('برنامه غذایی این روز هنوز ثبت نشده است.',day3)
         self.assertNotIn('class="empty"',html)
 
@@ -166,7 +165,7 @@ class FourDietFormatsTests(TestCase):
         self.assertContains(response,'dx>0?1:-1')
         self.assertContains(response,'روز بعد')
         self.assertContains(response,'روز قبل')
-        self.assertContains(response,'.day-sheet{display:none}')
+        self.assertContains(response, 'role="tabpanel"')
         self.assertContains(response,'href="'+reverse('customer_club')+'"')
         self.assertContains(response,'href="'+reverse('customer_request',args=['device'])+'"')
         self.assertContains(response,'href="'+reverse('customer_request',args=['visit'])+'"')

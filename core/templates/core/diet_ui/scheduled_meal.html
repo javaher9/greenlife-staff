@@ -1,0 +1,11 @@
+<article class="diet-card">
+  <div class="diet-picture">
+    <img class="meal-illustration" src="{{ card.illustration_url }}" loading="lazy" alt="نماد زمانی {{ card.label }}">
+    <strong class="label">{{ card.label }}</strong>
+  </div>
+  <div class="diet-info">
+    {% if card.title and card.title != card.label and card.title != 'برنامه غذایی' %}<h3>{{ card.title }}</h3>{% endif %}
+    <p class="gl-reading-copy">{{ card.body }}</p>
+    {% if card.calories is not None %}<small class="diet-kcal">{{ card.calories }} کالری تأییدشده</small>{% endif %}
+  </div>
+</article>

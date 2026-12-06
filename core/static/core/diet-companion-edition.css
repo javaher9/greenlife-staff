@@ -1,0 +1,64 @@
+.gl-diet .companion-owner,
+.gl-diet .report-journal {
+  color: #385a4e;
+  font-size: .83rem;
+}
+.gl-diet .companion-owner { margin: 8px 4px 0; }
+.gl-diet .gl-shell > .panel,
+.gl-diet .meal {
+  background: #fffdf8;
+  border: 1px solid #e0dfd3;
+  box-shadow: 0 4px 20px rgba(24, 51, 39, .045);
+  border-radius: 18px;
+}
+.gl-diet .report-summary {
+  scroll-margin-top: 12px;
+  border-inline-start: 3px solid #ae925b;
+  padding: 17px 20px;
+}
+.gl-diet .report-summary h2 { margin-bottom: 4px; color: #163e32; }
+.gl-diet .report-summary p,
+.gl-diet .report-summary small { color: #475c50; }
+.gl-diet .report-summary small { display: block; margin-top: 6px; }
+.gl-diet .report-summary ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.gl-diet .report-summary li {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 10px;
+  border-radius: 9px;
+  background: #edf2e9;
+  color: #244838;
+}
+.gl-diet .report-summary li b { color: #174332; font-variant-numeric: tabular-nums; }
+.gl-diet .report-journal { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+.gl-diet .gl-shell .adherence-editor summary { color: #174332; }
+.gl-diet .meal { overflow: hidden; }
+.gl-diet .meal-main { grid-template-columns: minmax(78px, 19%) minmax(0, 1fr); min-height: 96px; }
+.gl-diet .meal-picture { background: transparent; justify-content: center; padding: 8px; gap: 0; color: #294c38; }
+.gl-diet .meal-picture img { width: 55px; height: 55px; }
+.gl-diet .meal-copy { align-self: center; padding: 12px 16px; margin: 0; line-height: 1.95; white-space: pre-wrap; }
+.gl-diet .companion-source h3 { margin: 14px 16px 0; color: #254d3b; font-size: 1rem; }
+.gl-diet .companion-source audio { width: calc(100% - 32px); margin: 8px 16px; }
+.gl-diet .companion-figure { position: relative; overflow: hidden; margin: 0; background: #263e33; }
+.gl-diet .companion-figure img { display: block; width: 100%; height: auto; max-height: 380px; object-fit: contain; }
+.gl-diet .companion-figure figcaption {
+  position: absolute;
+  padding: 24px 14px 8px;
+  inset: auto 0 0;
+  background: linear-gradient(transparent, rgba(12, 33, 24, .88));
+  color: white;
+  font-weight: 700;
+}
+.gl-diet .log-form { background: #f5f4ec; border-color: #e2e0d5; }
+.gl-diet .nav .light-picker-trigger { border-color: #d6d8c8; }
+.gl-diet .panel.slogan { background: #edf0e5; }
+@media print {
+  .gl-diet .report-summary, .gl-diet .report-journal, .gl-diet .gl-tools { display: none; }
+}

@@ -1,0 +1,5 @@
+{% load static %}
+<div class="gl-masthead">
+  <img class="gl-wordmark" src="{% static 'core/consultation/greenlife-logo-original.png' %}" alt="گرین‌لایف" width="102" height="44">
+  <a class="gl-return" href="{% url 'treatment_content_browse' %}">فهرست برنامه‌ها {% include 'core/diet_ui/icon.html' with name="back" only %}</a>
+</div>

@@ -78,7 +78,7 @@ class TwoDietLayoutsTests(TestCase):
         self.assertContains(saturday,'<option value="1"')
         self.assertContains(saturday,'<option value="7"')
         self.assertContains(saturday,'touchstart')
-        self.assertContains(saturday,'@media print')
+        self.assertContains(saturday,'core/css/diet-week.css')
         self.assertContains(saturday,'orange-week')
         self.assertNotContains(saturday,'دو عدد خرما')
 

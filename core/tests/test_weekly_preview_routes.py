@@ -59,6 +59,22 @@ class WeeklyPreviewRouteTests(TestCase):
         self.assertNotContains(self.client.get(self.url+'?day=4'),'شام پنجم')
         self.assertEqual(self.content.sections.get().body,self.source)
 
+    def test_catalog_diet_links_render_every_format_with_shared_patient_actions(self):
+        for kind, template in [
+            ('legacy', 'diet_text_pages'), ('text', 'diet_text_pages'),
+            ('thirteen', 'diet_thirteen_mobile'), ('ramadan', 'diet_two_templates'),
+        ]:
+            with self.subTest(kind=kind):
+                self.content.presentation_template = kind
+                self.content.save(update_fields=['presentation_template'])
+                response = self.client.get(self.url)
+                self.assertTemplateUsed(response, 'core/' + template + '.html')
+                self.assertTemplateUsed(response, 'core/diet_ui/hero.html')
+                self.assertTemplateUsed(response, 'core/diet_ui/adherence_link.html')
+                self.assertTemplateUsed(response, 'core/diet_ui/tools.html')
+                if kind in ('legacy', 'text'):
+                    self.assertContains(response, 'غذای مشترک')
+
     def test_admin_can_still_inspect_original_source(self):
         page=self.client.get(self.url+'?source=1')
         self.assertTemplateUsed(page,'core/treatment_content_preview.html')

@@ -30,7 +30,12 @@ def plan(member, day):
             start=timezone.localtime(program.prescribed_at).date()
             if day<start:return program,[], 'این تاریخ پیش از شروع نسخه است.'
             kind=content.presentation_template
-            number=1 if kind=='text' else (day.weekday()+2)%7+1 if kind in ('weekly','ramadan') else (day-start).days+1
+            if kind=='text' or (kind=='legacy' and len(days)==1 and days[0]['number']==1):
+                number=1
+            elif kind in ('weekly','ramadan'):
+                number=(day.weekday()+2)%7+1
+            else:
+                number=(day-start).days+1
             current=next((d for d in days if d['number']==number),None)
             cards=[{'key':f'p{program.pk}:{c["key"]}','label':c['label'],'body':c['body']} for c in (current or {}).get('cards',[])]
             return program,cards,'' if cards else 'برای این تاریخ وعده‌ای در نسخه ثبت نشده؛ برای بررسی درخواست کمک بفرست.'
