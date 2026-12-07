@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Case, IntegerField, Value, When
 from django.utils import timezone
 
 from .clinic_followup_models import ClinicFollowupReminderEvent, ClinicFollowupReminderPreference
@@ -95,17 +96,24 @@ def _locked_current_row(candidate, now):
 
 
 def run_reminders(*, now=None, apply=False, limit=100):
-    """Return counts only. Application additionally requires an enabled runtime flag."""
+    """Dispatch or preview internal reminders; return aggregate counts only."""
     if apply and not settings.CLINIC_FOLLOWUP_REMINDERS_ENABLED:
         raise PermissionDenied("Internal clinic follow-up reminder dispatch is disabled.")
     now = now or timezone.now()
     counts = dict.fromkeys(PHASES, 0)
+    eligible = dict.fromkeys(PHASES, 0)
     pending = defaultdict(list)
     with timezone.override(TEHRAN), transaction.atomic():
         today = timezone.localdate(now, TEHRAN)
-        rows = _latest_rows(now).order_by("latest_clinic_visit_id", "pk").values(*FIELDS)
+        cutoff = today - timedelta(days=14)
+        rows = _latest_rows(now).annotate(
+            reminder_priority=Case(
+                When(last_clinic_at__date=cutoff, then=Value(0)),
+                default=Value(1), output_field=IntegerField(),
+            ),
+        ).order_by("reminder_priority", "latest_clinic_visit_id", "pk").values(*FIELDS)
         for candidate in rows.iterator():
-            if sum(counts.values()) >= limit:
+            if apply and sum(counts.values()) >= limit:
                 break
             row = _locked_current_row(candidate, now) if apply else candidate
             if not row or not _eligible_for_dispatch(row, today):
@@ -114,7 +122,9 @@ def run_reminders(*, now=None, apply=False, limit=100):
             phase = key["phase"]
             if not apply:
                 if not ClinicFollowupReminderEvent.objects.filter(**key).exists():
-                    counts[phase] += 1
+                    eligible[phase] += 1
+                    if sum(counts.values()) < limit:
+                        counts[phase] += 1
                 continue
             event, created = ClinicFollowupReminderEvent.objects.get_or_create(
                 **key, defaults={"consultant_id": row["clinic_consultant_id"]},
@@ -132,4 +142,4 @@ def run_reminders(*, now=None, apply=False, limit=100):
                 related_date=today,
             )
             ClinicFollowupReminderEvent.objects.filter(pk__in=events).update(notification=notification)
-    return counts
+    return counts if apply else {"eligible": eligible, "capped": counts}
