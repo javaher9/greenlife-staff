@@ -734,7 +734,10 @@ def receptionist_appointment_status(request,pk,status):
                 messages.error(request, 'برای پذیرش و ساخت پرونده، شماره تماس لازم است.')
                 return redirect('appointment_schedule')
             if item.status in ('booked', 'no_show') and item.care_stage == 'doctor':
-                item.reception_arrived_at = timezone.now()
+                from .visit_preparation import enroll_new_arrival
+                arrived_at = timezone.now()
+                enroll_new_arrival(item, patient, actor=request.user, arrived_at=arrived_at)
+                item.reception_arrived_at = arrived_at
                 update_fields.append('reception_arrived_at')
                 link_deposits_at_reception(item, patient, user=request.user, request_path=request.path)
         item.status=status
