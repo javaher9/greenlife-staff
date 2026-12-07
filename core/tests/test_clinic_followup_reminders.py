@@ -153,8 +153,8 @@ class ClinicFollowupReminderTests(TestCase):
         self.assertFalse(StaffNotification.objects.exists())
 
         self.assertEqual(run_reminders(now=self.now, apply=True, limit=100), expected["capped"])
-        self.assertTrue(ClinicFollowupReminderEvent.objects.filter(source_visit=due_visit, phase="due").exists())
-        self.assertFalse(ClinicFollowupReminderEvent.objects.filter(source_visit=muted_visit).exists())
+        self.assertTrue(ClinicFollowupReminderEvent.objects.filter(source_visit_id=due_visit.pk, phase="due").exists())
+        self.assertFalse(ClinicFollowupReminderEvent.objects.filter(source_visit_id=muted_visit.pk).exists())
         self.assertEqual(ClinicFollowupReminderEvent.objects.count(), 100)
         self.assertEqual(run_reminders(now=self.now), {
             "eligible": {"due": 0, "overdue": 2}, "capped": {"due": 0, "overdue": 2},
