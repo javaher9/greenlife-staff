@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from core.call_center_deposit_views import DEPOSIT_MARKER
 from core.daya_catalog import DAYA_KIND, DAYA_TITLE, DAYA_UNIT, daya_tariff
 from core.models import (
     Branch, ConsultationPlan, ConsultationPlanItem, EmployeeProfile,
@@ -101,3 +102,29 @@ class DayaPackageCatalogTests(TestCase):
         self.assertFalse(plan.items.filter(kind=DAYA_KIND).exists())
         receipt.refresh_from_db()
         self.assertEqual(receipt.amount, 30_000_000)
+
+    def test_unallocated_consultation_deposit_allows_quote_but_allocation_protects_it(self):
+        visit = self.visit(0)
+        receipt = FinancialTransaction.objects.create(
+            appointment=visit, branch=self.branch, occurred_at=timezone.now(),
+            source="manual", entry_type="inc", review_status="approved", amount=10_000_000,
+            raw_data={"payment_kind": DEPOSIT_MARKER},
+        )
+        self.client.force_login(self.consultant)
+        self.assertContains(self.client.get(self.desk, {"appointment": visit.pk}), "افزودن دایا به پیشنهاد پکیج")
+        self.assertEqual(self.add_daya(visit, "2").status_code, 302)
+        item = ConsultationPlanItem.objects.get(plan__appointment=visit, kind=DAYA_KIND)
+        self.assertEqual(item.line_total_toman, 6_000_000)
+        receipt.raw_data = {
+            "payment_kind": DEPOSIT_MARKER,
+            "service_allocations": [{"item_id": item.pk, "title": item.title, "amount_toman": "1000000"}],
+        }
+        receipt.save(update_fields=["raw_data"])
+        self.client.post(self.desk, {
+            "appointment_id": visit.pk, "action": "update_item", "item_id": item.pk,
+            "quantity": "3", "unit_price_million": "6", "included": "1",
+        })
+        item.refresh_from_db()
+        receipt.refresh_from_db()
+        self.assertEqual((item.quantity, item.unit_price_toman), (2, 3_000_000))
+        self.assertEqual(receipt.raw_data["service_allocations"][0]["amount_toman"], "1000000")

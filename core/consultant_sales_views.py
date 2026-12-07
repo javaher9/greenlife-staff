@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .call_center_identity import call_center_display_name
+from .call_center_deposit_views import DEPOSIT_MARKER
 from .consultation_deposits import DepositAllocationForm, appointment_deposits, deposit_summary
 from .patient_ui import attach_patient_photos, patient_photo_url_for_phone
 from .daya_catalog import DAYA_KIND, daya_tariff
@@ -242,14 +243,21 @@ def _recorded_receipt_total_toman(appointment):
 
 
 def _daya_quote_editable(plan):
-    # Any linked pending or approved receipt protects this package; imported
-    # receipts deserve exactly the same protection as receipts entered in Staff.
-    return bool(
-        plan and plan.status=='draft' and not FinancialTransaction.objects.filter(
-            appointment_id=plan.appointment_id, entry_type='inc', amount__gt=0,
-            review_status__in=('pending','approved'),
-        ).exists()
-    )
+    if not plan or plan.status!='draft':
+        return False
+    linked_receipts=FinancialTransaction.objects.filter(
+        appointment_id=plan.appointment_id, entry_type='inc', amount__gt=0,
+        review_status__in=('pending','approved'),
+    ).values_list('source','raw_data')
+    for source, flags in linked_receipts:
+        # The official marker identifies a consultation deposit, not a package
+        # payment. Only a deposit not yet explicitly allocated is exempt.
+        if (source=='manual' and isinstance(flags,dict)
+                and flags.get('payment_kind')==DEPOSIT_MARKER
+                and flags.get('service_allocations',[])==[]):
+            continue
+        return False
+    return True
 
 
 def _operator_user(lead):
