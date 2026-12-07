@@ -229,6 +229,16 @@ def _recalculate(plan,discount=None):
     return plan
 
 
+def _recorded_receipt_total_toman(appointment):
+    # Call under the same appointment row lock used when finance records a
+    # receipt; pending and approved income already count toward the balance.
+    total_rial = FinancialTransaction.objects.filter(
+        appointment=appointment, source='manual', entry_type='inc',
+        review_status__in=('pending', 'approved'),
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    return total_rial / Decimal('10')
+
+
 def _operator_user(lead):
     if not lead:
         return None
@@ -319,6 +329,13 @@ def consultant_sales_outcomes(request):
             if allocation > item.line_total_toman:
                 messages.error(request, 'ابتدا مبلغ بیعانهٔ تخصیص‌یافته به این خدمت را اصلاح کنید.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+            prospective_subtotal = sum(
+                row.line_total_toman for row in plan.included_items.exclude(pk=item.pk)
+            ) + item.line_total_toman
+            prospective_total = max(0, prospective_subtotal - (plan.discount_toman or 0))
+            if prospective_total < _recorded_receipt_total_toman(selected):
+                messages.error(request, 'مبلغ پکیج نمی‌تواند از رسیدهای ثبت‌شده کمتر شود؛ ابتدا با مالی هماهنگ کنید.')
+                return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             item.save()
             _recalculate(plan)
             messages.success(request,'پکیج نهایی به‌روزرسانی شد؛ نسخه پزشک دست‌نخورده باقی ماند.')
@@ -367,8 +384,9 @@ def consultant_sales_outcomes(request):
             except InvalidOperation:
                 discount=Decimal('0')
             subtotal = sum(item.line_total_toman for item in plan.included_items)
-            if deposit_summary(deposits)['applied'] > max(0, subtotal - discount):
-                messages.error(request, 'مبلغ نهایی پکیج از بیعانهٔ تخصیص‌یافته کمتر است.')
+            minimum_total = max(deposit_summary(deposits)['applied'], _recorded_receipt_total_toman(selected))
+            if minimum_total > max(0, subtotal - discount):
+                messages.error(request, 'مبلغ پکیج نمی‌تواند از رسیدهای ثبت‌شده کمتر شود؛ ابتدا با مالی هماهنگ کنید.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             plan.note=(request.POST.get('plan_note') or '').strip()[:3000]
             _recalculate(plan,discount)

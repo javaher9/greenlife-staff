@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.animated_agent_operations import clinic_snapshot
-from core.models import Branch, ConsultationPlan, ConsultationPlanItem, EmployeeProfile, PatientCareNote, PatientProfile, StaffNotification, VisitAppointment
+from core.models import Branch, ConsultationPlan, ConsultationPlanItem, EmployeeProfile, FinancialTransaction, PatientCareNote, PatientProfile, StaffNotification, VisitAppointment
 
 
 class ClinicJourneyTests(TestCase):
@@ -149,3 +149,44 @@ class ClinicJourneyTests(TestCase):
         proposal.refresh_from_db()
         self.assertEqual(proposal.quantity, 1)
         self.assertEqual(proposal.unit_price_toman, 5_500_000)
+
+    def test_package_cannot_fall_below_pending_or_approved_receipt(self):
+        consultant = self.staff('consultant')
+        visit = self.visit(status='arrived', care_stage='payment')
+        plan = ConsultationPlan.objects.create(
+            appointment=visit, consultant=consultant, status='payment_pending',
+            subtotal_toman=5_500_000, final_amount_toman=5_500_000,
+        )
+        snapshot = {'title':'نمونه دستگاه', 'quantity':1}
+        item = ConsultationPlanItem.objects.create(
+            plan=plan, kind='device', source='doctor', title='نمونه دستگاه',
+            quantity=1, unit_price_toman=5_500_000, doctor_snapshot=snapshot,
+        )
+        receipt = FinancialTransaction.objects.create(
+            source='manual', appointment=visit, branch=self.branch, entry_type='inc',
+            amount=30_000_000, review_status='pending', occurred_at=timezone.now(),
+        )
+        self.client.force_login(consultant)
+        desk = reverse('consultant_sales_outcomes')
+        for status in ('pending', 'approved'):
+            FinancialTransaction.objects.filter(pk=receipt.pk).update(review_status=status)
+            self.client.post(desk, {
+                'appointment_id':visit.pk, 'action':'update_item', 'item_id':item.pk,
+                'included':'1', 'quantity':1, 'unit_price_million':'2',
+            })
+            self.client.post(desk, {
+                'appointment_id':visit.pk, 'action':'finalize', 'discount_million':'3.5',
+            })
+            item.refresh_from_db()
+            plan.refresh_from_db()
+            self.assertEqual(item.unit_price_toman, 5_500_000)
+            self.assertEqual(item.doctor_snapshot, snapshot)
+            self.assertEqual(plan.final_amount_toman, 5_500_000)
+        self.client.post(desk, {
+            'appointment_id':visit.pk, 'action':'update_item', 'item_id':item.pk,
+            'included':'1', 'quantity':1, 'unit_price_million':'4',
+        })
+        plan.refresh_from_db()
+        receipt.refresh_from_db()
+        self.assertEqual(plan.final_amount_toman, 4_000_000)
+        self.assertEqual(receipt.amount, 30_000_000)
