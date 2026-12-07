@@ -77,3 +77,44 @@ class TreatmentCatalogSettingsTests(TestCase):
         self.assertContains(self.client.get(reverse('treatment_catalog_settings')),'· نیازمند بررسی واحد')
         device.refresh_from_db()
         self.assertEqual(device.unit_price_toman,5500000000000)
+
+    def test_category_tabs_render_only_the_chosen_group(self):
+        catalog_url = reverse('treatment_catalog_settings')
+        names = {
+            'diet': 'Synthetic diet tab row',
+            'recommendation': 'Synthetic recommendation tab row',
+            'print_template': 'Synthetic print-template tab row',
+            'device': 'Synthetic device tab row',
+            'lipolytic': 'Synthetic lipolytic tab row',
+        }
+        for key, name in names.items():
+            if key == 'device':
+                DeviceTypeSchedule.objects.create(code='CAT-TAB-DEVICE', name=name)
+            else:
+                TreatmentCatalogItem.objects.create(category=key, name=name, price_toman=3500000)
+
+        for selected in names:
+            with self.subTest(selected=selected):
+                response = self.client.get(catalog_url, {'category': selected})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['selected_category'], selected)
+                self.assertEqual([group['key'] for group in response.context['groups']], [selected])
+                self.assertContains(response, f'data-catalog-category="{selected}"', count=1)
+                self.assertContains(response, names[selected])
+                for other, name in names.items():
+                    if other != selected:
+                        self.assertNotContains(response, f'data-catalog-category="{other}"')
+                        self.assertNotContains(response, name)
+                if selected == 'device':
+                    self.assertContains(response, 'name="base_price_toman"')
+                    self.assertNotContains(response, 'class="catalog-form"')
+                else:
+                    self.assertNotContains(response, 'name="base_price_toman"')
+                if selected not in ('diet', 'recommendation'):
+                    self.assertNotContains(response, 'مدیریت محتوای رژیم‌ها و توصیه‌ها')
+
+        for filters in ({}, {'category': 'unknown'}):
+            all_items = self.client.get(catalog_url, filters)
+            self.assertEqual([group['key'] for group in all_items.context['groups']], list(names))
+            for name in names.values():
+                self.assertContains(all_items, name)
