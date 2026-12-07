@@ -132,8 +132,8 @@ class DayaPackageCatalogTests(TestCase):
     def test_exact_five_dayas_cost_four_and_no_other_quantity_gets_promo(self):
         self.client.force_login(self.consultant)
         for minute, quantity, free, expected in (
-            (0, 1, 0, 3_000_000), (5, 5, 1, 12_000_000),
-            (10, 6, 0, 18_000_000), (15, 10, 0, 30_000_000),
+            (0, 1, 0, 3_000_000), (15, 5, 1, 12_000_000),
+            (30, 6, 0, 18_000_000), (45, 10, 0, 30_000_000),
         ):
             with self.subTest(quantity=quantity):
                 visit = self.visit(minute)
