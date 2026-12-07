@@ -1,12 +1,14 @@
 from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
 
 from core.animated_centres import TEHRAN, centre_snapshot
 from core.device_booking_models import BranchDeviceTypeStatus, DeviceTypeSchedule, PhysicalDevice
 from core.finance_reporting import month_edges
-from core.models import Branch, VisitAppointment
+from core.models import Branch, EmployeeProfile, VisitAppointment
 
 
 class AnimatedCentresTests(TestCase):
@@ -51,3 +53,22 @@ class AnimatedCentresTests(TestCase):
         self.assertEqual([c['name'] for c in centre_snapshot(self.request, self.now)], ['پونک'])
         profile.branch_id = None
         self.assertEqual(centre_snapshot(self.request, self.now), [])
+
+    def test_animated_appointments_link_opens_dark_week_without_changing_default(self):
+        card = centre_snapshot(self.request, self.now)[0]
+        target = card['schedules'][0]['url']
+        self.assertEqual(target, f"{reverse('appointment_schedule')}?branch={self.nia.pk}&appearance=dark")
+
+        user = get_user_model().objects.create_user('animated-calendar-admin')
+        EmployeeProfile.objects.update_or_create(user=user, defaults={'role': 'admin', 'is_active': True})
+        user = get_user_model().objects.get(pk=user.pk)
+        self.client.force_login(user)
+
+        dark = self.client.get(target)
+        self.assertContains(dark, '<section class="schedule7 schedule7--dark">')
+        self.assertContains(dark, 'name="appearance" value="dark"')
+        self.assertContains(dark, 'appearance=dark', count=2)
+
+        regular = self.client.get(reverse('appointment_schedule'), {'branch': self.nia.pk})
+        self.assertContains(regular, '<section class="schedule7">')
+        self.assertNotContains(regular, 'name="appearance" value="dark"')
