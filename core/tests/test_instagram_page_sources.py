@@ -3,7 +3,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from core.models import Attendance, Branch, EmployeeProfile, ReferralLead
+from core.models import Attendance, Branch, CallCenterLeadGroup, EmployeeProfile, ReferralLead
 
 
 class InstagramPageSourceTests(TestCase):
@@ -112,3 +112,29 @@ class InstagramPageSourceTests(TestCase):
         self.assertContains(hub, '>منبع</th>')
         self.assertContains(hub, '>وضعیت</th>')
         self.assertContains(hub, '>ثبت</th>')
+
+    def test_website_filter_excludes_instagram_even_on_the_same_host(self):
+        group, _ = CallCenterLeadGroup.objects.get_or_create(name='اینستاگرام - لینک')
+        url = 'https://greenlifeclinics.com/consultation/'
+        seeds = (
+            ('مراجع مستقیم آزمایشی وب', '09121234570', {'notes': '[channel:website]', 'group': None}),
+            ('مراجع گروه آزمایشی اینستا', '09121234571', {'notes': '[channel:website]', 'group': group}),
+            ('مراجع برچسب آزمایشی اینستا', '09121234572', {'notes': '[instagram_page:greenlifeclinics]', 'group': None}),
+        )
+        for name, phone, source in seeds:
+            payload = dict(self._public_payload(), full_name=name, phone=phone)
+            self.assertEqual(self.client.post(reverse('instagram_lead'), payload).status_code, 200)
+            ReferralLead.objects.filter(phone=phone).update(
+                source_url=url, assigned_to=self.operator, assigned_at=timezone.now(), **source,
+            )
+
+        self.client.force_login(self.manager.user)
+        hub = reverse('lead_management_dashboard')
+        website = self.client.get(hub, {'source': 'website'})
+        self.assertContains(website, seeds[0][0])
+        self.assertNotContains(website, seeds[1][0])
+        self.assertNotContains(website, seeds[2][0])
+        instagram = self.client.get(hub, {'source': 'instagram'})
+        self.assertNotContains(instagram, seeds[0][0])
+        self.assertContains(instagram, seeds[1][0])
+        self.assertContains(instagram, seeds[2][0])
