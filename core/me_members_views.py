@@ -73,6 +73,7 @@ def members():
         last_clinic_at=Subquery(latest_clinic_visit.values('doctor_completed_at')[:1]),
         clinic_branch_id=Subquery(latest_clinic_visit.values('branch_id')[:1]),
         clinician_owned_visit_id=Subquery(same_branch_consultant.values('pk')[:1]),
+        clinic_consultant_id=Subquery(same_branch_consultant.values('consultation_plan__consultant_id')[:1]),
         clinic_consultant_first=Subquery(same_branch_consultant.values('consultation_plan__consultant__first_name')[:1]),
         clinic_consultant_last=Subquery(same_branch_consultant.values('consultation_plan__consultant__last_name')[:1]),
         clinic_consultant_user=Subquery(same_branch_consultant.values('consultation_plan__consultant__username')[:1]),
