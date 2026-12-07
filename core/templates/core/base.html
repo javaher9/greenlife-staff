@@ -916,6 +916,8 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
     if(!input||input.dataset.moneyExempt==='1'||EXEMPT_NAMES.has(input.name||''))return null;
     if(!['number','text'].includes((input.type||'text').toLowerCase()))return null;
     const name=(input.name||'').toLowerCase(), label=labelText(input);
+    // Native million-toman fields are converted by the endpoint, never by this legacy adapter.
+    if(name.endsWith('_million'))return null;
     const namedToman=/_toman$/.test(name)||name.includes('price_toman')||name.includes('amount_toman');
     const hasWord=MONEY_WORDS.some(w=>label.includes(w));
     const explicitToman=label.includes('تومان');

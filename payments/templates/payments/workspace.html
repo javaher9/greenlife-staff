@@ -38,7 +38,7 @@
   <section class="glass clarification-section">
     <h2>درخواست‌های نیازمند توضیح شما</h2>
     {% for p in clarifications %}<div class="clarification-item">
-      <strong class="request-title">{{ p.description }}</strong><span class="small muted">{{ p.amount_toman|million_toman }} میلیون تومان</span>
+      <strong class="request-title">{{ p.description }}</strong><span class="small muted">{{ p.amount_toman|toman_million }} میلیون تومان</span>
       {% for note in p.clarifications.all %}<p class="small">{{ note.author|payment_person }}: {{ note.message }}</p>{% endfor %}
       <form method="post" enctype="multipart/form-data" action="{% url 'payments_clarification_answer' p.pk %}">{% csrf_token %}<label for="answer-{{ p.pk }}">توضیح برای مدیریت</label><textarea id="answer-{{ p.pk }}" name="answer" minlength="5" required></textarea><div class="field"><label for="photo-{{ p.pk }}">عکس مدرک (اختیاری)</label><input type="file" id="photo-{{ p.pk }}" name="supporting_photo" accept="image/jpeg,image/png,image/webp" data-request-photo><p class="hint" data-request-photo-status role="status"></p></div><button class="btn compact" type="submit">ارسال توضیحات</button></form>
     </div>{% endfor %}
@@ -50,7 +50,7 @@
       <article class="payment-task">
         <div class="payment-task-head">
           <div class="payment-task-title"><a href="{% url 'payments_detail' p.pk %}" data-payment-detail>{{ p.description }}</a><div class="muted">درخواست‌دهنده: {{ p.requester|payment_person }}{% if p.requester_id == request.user.id %} · شما{% endif %}</div>{% if p.priority != 'normal' %}<span class="priority">اولویت: {{ p.get_priority_display }}</span>{% endif %}</div>
-          <div class="payment-amount">{{ p.amount_toman|million_toman }}<small>میلیون تومان</small></div>
+          <div class="payment-amount">{{ p.amount_toman|toman_million }}<small>میلیون تومان</small></div>
         </div>
         <details class="form-disclosure">
           <summary>ثبت پرداخت انجام‌شده</summary>
@@ -98,7 +98,7 @@
           <td class="cell-title" data-label="شرح"><a href="{% url 'payments_detail' p.pk %}" class="request-title" data-payment-detail>{{ p.description|truncatechars:100 }}</a><div class="row-meta"><span class="request-id">#{{ p.pk }}</span><time datetime="{{ p.created_at|date:'c' }}" dir="ltr">{{ p.created_at|jdatetime_en }}</time>{% if p.recipient_name %}<span>گیرنده: {{ p.recipient_name|truncatechars:28 }}</span>{% endif %}</div></td>
           <td class="cell-person" data-label="درخواست‌دهنده"><span class="person-name">{{ p.requester_name }}</span>{% if p.requester_id == request.user.id %}<span class="self-label">شما</span>{% endif %}</td>
           <td class="cell-assignee" data-label="مسئول پرداخت"><span class="person-name">{{ p.assignee_name|default:'تعیین نشده' }}</span>{% if p.assigned_to_id == request.user.id %}<span class="self-label">شما</span>{% endif %}</td>
-          <td class="cell-amount" data-label="مبلغ · میلیون تومان"><bdi class="payment-table-amount">{{ p.amount_toman|million_toman }}</bdi></td>
+          <td class="cell-amount" data-label="مبلغ · میلیون تومان"><bdi class="payment-table-amount">{{ p.amount_toman|toman_million }}</bdi></td>
           <td class="cell-status" data-label="وضعیت"><span class="status">{{ p.history_state_label }}</span>{% if p.state == 'paid' %}<div class="row-payment-meta">{% if p.payment_method %}{{ p.get_payment_method_display }}{% endif %}{% if p.payment_reference %}<span dir="ltr">{{ p.payment_reference }}</span>{% endif %}</div>{% endif %}</td>
           <td class="cell-receipt" data-label="رسید پرداخت">
             {% if p.receipt_kind == 'image' %}<a href="{% url 'payments_detail' p.pk %}#paymentReceipt" class="receipt-thumb" data-payment-detail data-detail-section="receipt" aria-label="مشاهده رسید پرداخت شماره {{ p.pk }}"><span class="receipt-fallback">تصویر</span><img src="{% url 'payments_receipt_thumbnail' p.pk %}" alt="تصویر رسید" width="46" height="54" loading="lazy" decoding="async" data-receipt-image></a>

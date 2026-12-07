@@ -2,7 +2,7 @@
 <div class="payment-detail state-{{ payment.state }}">
   <header class="detail-heading">
     <div><div class="row-meta">درخواست #{{ payment.pk }} · {{ payment.get_kind_display }}</div><h2>{{ payment.description|truncatechars:120 }}</h2><span class="status">{{ payment.history_state_label }}</span></div>
-    <div class="payment-amount">{{ payment.amount_toman|million_toman }}<small>میلیون تومان</small><small>{{ payment.amount_toman }} تومان · مبلغ دقیق</small></div>
+    <div class="payment-amount">{{ payment.amount_toman|toman_million }}<small>میلیون تومان</small><small>{{ payment.amount_toman }} تومان · مبلغ دقیق</small></div>
   </header>
   <dl class="detail-grid">
     <div><dt>درخواست‌دهنده</dt><dd>{{ payment.requester_name }}{% if payment.requester_id == request.user.id %} <span class="self-label">شما</span>{% endif %}</dd></div>
@@ -100,7 +100,7 @@
     <details id="paymentDelete" class="detail-block payment-delete-section" data-detail-section="delete" {% if open_delete %}open{% endif %}>
       <summary>حذف درخواست پرداخت‌نشده</summary>
       <p class="payment-delete-warning"><strong>پیش از حذف، شرح و مبلغ درخواست را بررسی کنید.</strong>با حذف، درخواست از سوابق، صف تأیید و صف پرداخت همه افراد، از جمله مسئول فعلی آن، برداشته می‌شود و دیگر قابل تأیید یا پرداخت نیست.</p>
-      <div class="payment-delete-summary"><strong>درخواست #{{ payment.pk }} · {{ payment.description|truncatechars:120 }}</strong>{{ payment.amount_toman|million_toman }} میلیون تومان · {{ payment.history_state_label }}<br>درخواست‌دهنده: {{ payment.requester_name }} · مسئول پرداخت: {{ payment.assignee_name }}</div>
+      <div class="payment-delete-summary"><strong>درخواست #{{ payment.pk }} · {{ payment.description|truncatechars:120 }}</strong>{{ payment.amount_toman|toman_million }} میلیون تومان · {{ payment.history_state_label }}<br>درخواست‌دهنده: {{ payment.requester_name }} · مسئول پرداخت: {{ payment.assignee_name }}</div>
       <form method="post" action="{% url 'payments_executive_delete' payment.pk %}" data-payment-delete-form>
         {% csrf_token %}<input type="hidden" name="return_to" value="{{ delete_return_to }}">
         <div class="field"><label for="deleteReason-{{ payment.pk }}">علت حذف</label><select name="reason" id="deleteReason-{{ payment.pk }}" required><option value="">انتخاب کنید</option>{% for value, label in deletion_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
