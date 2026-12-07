@@ -13,8 +13,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .call_center_identity import call_center_display_name
+from .call_center_deposit_views import DEPOSIT_MARKER
 from .consultation_deposits import DepositAllocationForm, appointment_deposits, deposit_summary
 from .patient_ui import attach_patient_photos, patient_photo_url_for_phone
+from .daya_catalog import DAYA_KIND, daya_tariff
 from .device_pricing import device_unit_price, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
@@ -240,6 +242,24 @@ def _recorded_receipt_total_toman(appointment):
     return total_rial / Decimal('10')
 
 
+def _daya_quote_editable(plan):
+    if not plan or plan.status!='draft':
+        return False
+    linked_receipts=FinancialTransaction.objects.filter(
+        appointment_id=plan.appointment_id, entry_type='inc', amount__gt=0,
+        review_status__in=('pending','approved'),
+    ).values_list('source','raw_data')
+    for source, flags in linked_receipts:
+        # The official marker identifies a consultation deposit, not a package
+        # payment. Only a deposit not yet explicitly allocated is exempt.
+        if (source=='manual' and isinstance(flags,dict)
+                and flags.get('payment_kind')==DEPOSIT_MARKER
+                and flags.get('service_allocations',[])==[]):
+            continue
+        return False
+    return True
+
+
 def _operator_user(lead):
     if not lead:
         return None
@@ -275,6 +295,7 @@ def consultant_sales_outcomes(request):
     selected_id=(request.POST.get('appointment_id') if request.method=='POST' else request.GET.get('appointment')) or ''
     selected=selection.filter(pk=int(selected_id)).first() if str(selected_id).isdigit() else selection.first()
     plan=_ensure_plan(selected,request.user) if selected else None
+    daya_quote_editable = _daya_quote_editable(plan)
     allocation_form = None
     deposits = appointment_deposits([selected.pk]) if selected else FinancialTransaction.objects.none()
 
@@ -332,21 +353,26 @@ def consultant_sales_outcomes(request):
 
         if action=='update_item':
             item=get_object_or_404(plan.items,pk=request.POST.get('item_id'))
-            item.title=(request.POST.get('title') or item.title).strip()[:180]
-            item.area=(request.POST.get('area') or '').strip()[:140]
+            is_daya=item.kind==DAYA_KIND
+            if is_daya and not daya_quote_editable:
+                messages.error(request,'این پکیج دایا ثبت شده است؛ تعرفه و تعداد آن تغییر نکرد.')
+                return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+            if not is_daya:
+                item.title=(request.POST.get('title') or item.title).strip()[:180]
+                item.area=(request.POST.get('area') or '').strip()[:140]
             try:
                 item.quantity=max(1,min(99,int(request.POST.get('quantity') or 1)))
             except (TypeError,ValueError):
                 item.quantity=1
             try:
-                amount = to_toman_from_million(request.POST.get('unit_price_million'))
+                amount = None if is_daya else to_toman_from_million(request.POST.get('unit_price_million'))
                 if amount is not None:
                     item.unit_price_toman = amount
             except ValueError as exc:
                 messages.error(request, str(exc))
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             try:
-                item.units_per_session=max(1,min(12,int(request.POST.get('units_per_session') or 1)))
+                item.units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1)))
             except (TypeError,ValueError):
                 item.units_per_session=1
             item.included=request.POST.get('included')=='1'
@@ -371,7 +397,20 @@ def consultant_sales_outcomes(request):
             kind=(request.POST.get('kind') or 'other').strip()
             if kind not in dict(ConsultationPlanItem.KIND):
                 kind='other'
-            title=(request.POST.get('title') or '').strip()
+            is_daya=kind==DAYA_KIND
+            daya=None
+            if is_daya:
+                if not daya_quote_editable:
+                    messages.error(request,'افزودن دایا فقط در پیش‌نویس بدون پرداخت مجاز است.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                if plan.items.filter(kind=DAYA_KIND).exists():
+                    messages.info(request,'دایا در این پکیج ثبت شده؛ تعداد جلسات را در همان ردیف ویرایش کنید.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                daya=daya_tariff()
+                if not daya:
+                    messages.error(request,'تعرفهٔ مصوب دایا در تنظیمات موجود نیست.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+            title=daya.name if daya else (request.POST.get('title') or '').strip()
             if not title:
                 messages.error(request,'نام خدمت جدید را وارد کنید.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
@@ -380,7 +419,9 @@ def consultant_sales_outcomes(request):
             except (TypeError,ValueError):
                 qty=1
             try:
-                if kind=='device':
+                if daya:
+                    price = daya.price_toman
+                elif kind=='device':
                     price = device_unit_price(title, selected.branch)
                 elif 'unit_price_million' in request.POST:
                     price = to_toman_from_million(request.POST.get('unit_price_million'))
@@ -396,8 +437,8 @@ def consultant_sales_outcomes(request):
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             ConsultationPlanItem.objects.create(
                 plan=plan,kind=kind,source='consultant',title=title[:180],
-                area=(request.POST.get('area') or '').strip()[:140],
-                quantity=qty,units_per_session=max(1,min(12,int(request.POST.get('units_per_session') or 1))) if str(request.POST.get('units_per_session') or '1').isdigit() else 1,unit_price_toman=price,
+                area='' if is_daya else (request.POST.get('area') or '').strip()[:140],
+                quantity=qty,units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1))) if str(request.POST.get('units_per_session') or '1').isdigit() else 1,unit_price_toman=price,
                 catalog_tariff_toman=price if kind=='device' else None,
                 note=(request.POST.get('item_note') or '').strip()[:2000],
                 sort_order=(plan.items.order_by('-sort_order').values_list('sort_order',flat=True).first() or 0)+10,
@@ -570,7 +611,9 @@ def consultant_sales_outcomes(request):
         'doctor_notes':doctor_notes,'recent_paid':recent_paid,'kpis':kpis,
         'branch_target':_consultant_branch_target(profile),
         'personal_performance':_personal_consultant_performance(profile),
-        'item_kinds':ConsultationPlanItem.KIND,
+        'item_kinds':[(key,label) for key,label in ConsultationPlanItem.KIND if key!=DAYA_KIND],
+        'daya_quote_editable':daya_quote_editable,
+        'daya_tariff':daya_tariff() if daya_quote_editable and not plan.items.filter(kind=DAYA_KIND).exists() else None,
         'failure_reasons':[
             ('financial','مشکل مالی'),('side_effects','نگرانی از عوارض'),
             ('more_review','نیاز به بررسی بیشتر'),('other','سایر'),

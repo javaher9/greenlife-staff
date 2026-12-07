@@ -90,11 +90,12 @@ class TreatmentCatalogSettingsTests(TestCase):
             'print_template': 'Synthetic print-template tab row',
             'device': 'Synthetic device tab row',
             'lipolytic': 'Synthetic lipolytic tab row',
+            'daya_package': 'پکیج دایا',
         }
         for key, name in names.items():
             if key == 'device':
                 DeviceTypeSchedule.objects.create(code='CAT-TAB-DEVICE', name=name)
-            else:
+            elif key != 'daya_package':
                 TreatmentCatalogItem.objects.create(category=key, name=name, price_toman=3500000)
 
         for selected in names:
@@ -108,7 +109,8 @@ class TreatmentCatalogSettingsTests(TestCase):
                 for other, name in names.items():
                     if other != selected:
                         self.assertNotContains(response, f'data-catalog-category="{other}"')
-                        self.assertNotContains(response, name)
+                        if other != 'daya_package':  # Its tab label remains in navigation.
+                            self.assertNotContains(response, name)
                 if selected == 'device':
                     self.assertContains(response, 'name="base_price_toman"')
                     self.assertNotContains(response, 'class="catalog-form"')

@@ -764,6 +764,7 @@ class ConsultationPlanItem(models.Model):
         ('diet','رژیم'),
         ('device','دستگاه'),
         ('lipolytic','لیپولیتیک'),
+        ('daya_package','پکیج دایا'),
         ('other','سایر'),
     ]
     SOURCE=[('doctor','پیشنهاد پزشک'),('consultant','افزوده مشاور')]
@@ -813,6 +814,7 @@ class TreatmentCatalogItem(models.Model):
         ('recommendation','توصیه'),
         ('device','دستگاه'),
         ('lipolytic','لیپولیتیک'),
+        ('daya_package','پکیج دایا'),
         ('print_template','قالب نسخه'),
     ]
     category=models.CharField(max_length=30,choices=CATEGORY,db_index=True)
