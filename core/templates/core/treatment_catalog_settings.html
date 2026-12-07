@@ -5,7 +5,7 @@
   <p style="font-size:12px">برای خدمات دستگاهی که قیمت اختصاصی ندارند اعمال می‌شود؛ قیمت استثنا در فهرست خدمات اولویت دارد. قیمت بسته‌های نهایی قبلی تغییر نمی‌کند.</p><p style="font-size:12px;font-weight:900;color:#9ff0ce">واحد ورود مبلغ: میلیون تومان — مثال: برای ۵ میلیون تومان فقط عدد 5 را وارد کنید.</p>
   <form method="post" style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">{% csrf_token %}
     <input type="hidden" name="action" value="base_device_tariff">
-    <label>قیمت هر واحد (میلیون تومان) <input type="number" name="base_price_toman" min="0" step="0.001" required value="{{ base_device_tariff_million }}" style="padding:9px;border-radius:8px"></label>
+    <label>قیمت هر واحد (میلیون تومان) <input type="number" name="base_price_toman" data-money-exempt="1" min="0" step="0.001" required value="{{ base_device_tariff_million }}" style="padding:9px;border-radius:8px"></label>
     <button type="submit" style="border:0;border-radius:9px;padding:10px 16px;background:#13835e;color:#fff;cursor:pointer">ذخیره تعرفه پایه</button>
   </form>
   <p><a href="{% url 'device_capacity_settings' %}" style="display:inline-block;color:#b0ffe3;font-weight:900;text-decoration:underline">تنظیم کابین‌ها، تعداد دستگاه‌ها و زمان نوبت‌دهی ←</a></p>
@@ -51,6 +51,7 @@
     </div>
   </section>
 
+  <p class="catalog-empty">اعداد با برچسب «نیازمند بررسی واحد» را پیش از استفاده در پکیج با تعرفهٔ مصوب تطبیق دهید.</p>
   <div class="catalog-layout">
     <form method="post" class="catalog-form">{% csrf_token %}
       <h2>افزودن آیتم جدید</h2>
@@ -59,7 +60,7 @@
       <div class="cf"><label>دسته</label><select name="category" required>{% for key,label in categories %}{% if key != 'device' %}<option value="{{ key }}">{{ label }}</option>{% endif %}{% endfor %}</select></div>
       <div class="cf"><label>عنوان</label><input name="name" placeholder="مثلاً لیپولیتیک گرید ۳" required></div>
       <div class="cf-row">
-        <div class="cf"><label>قیمت (میلیون تومان)</label><input name="price_toman" inputmode="decimal" type="number" min="0" step="0.001" placeholder="اختیاری"></div>
+        <div class="cf"><label>قیمت (میلیون تومان؛ مثلاً 30)</label><input name="price_toman" data-money-exempt="1" inputmode="decimal" type="number" min="0" step="0.001" placeholder="اختیاری"></div>
         <div class="cf"><label>واحد</label><input name="unit_label" placeholder="جلسه / ناحیه / نسخه"></div>
       </div>
       <div class="cf"><label>شعبه</label><select name="branch"><option value="">همه شعب</option>{% for branch in branches %}<option value="{{ branch.id }}">{{ branch.name }}</option>{% endfor %}</select></div>
@@ -80,7 +81,7 @@
             {% for item in group.items %}
             <article class="catalog-row catalog-device-line {% if not item.is_active %}inactive{% endif %}">
               <div class="catalog-name"><b>{{ item.name }}</b><small>{{ item.treatment_minutes }} دقیقه درمان · {{ item.preparation_minutes }} دقیقه آماده‌سازی · کد {{ item.code }}</small></div>
-              <div class="catalog-price">{% if item.unit_price_toman != None %}{{ item.price_million }} میلیون تومان / {{ item.get_price_unit_display }}{% else %}تعرفه اختصاصی تنظیم نشده{% endif %}</div>
+              <div class="catalog-price">{% if item.unit_price_toman != None %}<bdi dir="ltr">{{ item.price_million }}</bdi> میلیون تومان / {{ item.get_price_unit_display }}{% if item.unit_price_toman >= 10000000000 %} · نیازمند بررسی واحد{% endif %}{% else %}تعرفه اختصاصی تنظیم نشده{% endif %}</div>
               <div class="catalog-branch">همه شعب · {% if item.is_active %}فعال{% else %}غیرفعال{% endif %}</div>
               <div class="catalog-actions"><a href="{% url 'device_capacity_settings' %}" style="color:#b5f2d8;font-size:10px">بانک دستگاه‌ها</a></div>
               <details class="catalog-inline-edit">
@@ -98,7 +99,7 @@
             {% for item in group.items %}
             <article class="catalog-row {% if not item.is_active %}inactive{% endif %}">
               <div class="catalog-name"><div class="catalog-name-head">{% if item.category == 'diet' or item.category == 'recommendation' %}{% if item.rich_content %}{% if item.rich_content.cover_url %}<img class="catalog-thumb" src="{{ item.rich_content.cover_url }}" alt="تصویر {{ item.name }}" loading="lazy">{% else %}<span class="catalog-thumb" style="display:grid;place-items:center;font-size:25px">📋</span>{% endif %}{% endif %}{% endif %}<div><b>{{ item.name }}</b><small>{% if item.notes %}{{ item.notes|truncatechars:90 }}{% else %}بدون توضیح{% endif %}</small></div></div></div>
-              <div class="catalog-price">{% if item.price_toman != None %}{{ item.price_million }} میلیون تومان{% if item.unit_label %} / {{ item.unit_label }}{% endif %}{% else %}بدون قیمت{% endif %}</div>
+              <div class="catalog-price">{% if item.price_toman != None %}<bdi dir="ltr">{{ item.price_million }}</bdi> میلیون تومان{% if item.price_toman >= 10000000000 %} · نیازمند بررسی واحد{% endif %}{% if item.unit_label %} / {{ item.unit_label }}{% endif %}{% else %}بدون قیمت{% endif %}</div>
               <div class="catalog-branch">{{ item.branch|default:"همه شعب" }}</div>
               <div class="catalog-actions">
                 {% if item.rich_content %}{% if item.category == 'diet' and item.name == 'Por-150' %}<a class="catalog-preview" href="{% url 'diet_daily_preview' item.pk %}?day=1" target="_blank" rel="noopener">◉ پیش‌نمایش</a>{% else %}<a class="catalog-preview" href="{% url 'treatment_content_preview' item.pk %}" target="_blank" rel="noopener">◉ پیش‌نمایش</a>{% endif %}{% endif %}
@@ -111,7 +112,7 @@
                   <input type="hidden" name="action" value="save"><input type="hidden" name="item_id" value="{{ item.id }}">
                   <label>دسته<select name="category">{% for key,label in categories %}{% if key != 'device' %}<option value="{{ key }}" {% if key == item.category %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></label>
                   <label>عنوان<input name="name" value="{{ item.name }}" required></label>
-                  <label>قیمت (میلیون تومان)<input name="price_toman" type="number" min="0" step="0.001" value="{{ item.price_million }}" placeholder="اختیاری"></label>
+                  <label>قیمت (میلیون تومان)<input name="price_toman" data-money-exempt="1" type="number" min="0" step="0.001" value="{{ item.price_million }}" placeholder="اختیاری"></label>
                   <label>واحد<input name="unit_label" value="{{ item.unit_label }}" placeholder="جلسه / نسخه / بسته"></label>
                   <label>شعبه<select name="branch"><option value="">همه شعب</option>{% for branch in branches %}<option value="{{ branch.id }}" {% if item.branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}</select></label>
                   <label>ترتیب<input name="sort_order" type="number" min="0" max="9999" value="{{ item.sort_order }}"></label>

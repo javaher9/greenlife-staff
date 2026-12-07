@@ -1380,3 +1380,13 @@ class PaymentApprovalDateDisplayTests(SimpleTestCase):
         self.assertIn('<bdi dir="ltr">1405/09/15 13:13</bdi>', html)
         self.assertIn('<bdi dir="ltr">1405/09/16</bdi>', html)
         self.assertNotIn('2026/12/06', html)
+
+    def test_payment_requests_render_tomans_in_millions_without_changing_amount(self):
+        request = SimpleNamespace(pk=8, amount_toman=30000000, requester=User(username='test-requester'),
+                created_at=datetime(2026,12,6,9,0,tzinfo=datetime_timezone.utc),
+                description='Thirty million', clarifications=SimpleNamespace(all=[]), branch=None,
+                recipient_name='',recipient_iban='',recipient_card='',personal_expense_receipt=None)
+        html=render_to_string('payments/admin.html',{'pending':[request]})
+        self.assertIn('<span class="amount">30 <small>میلیون تومان</small>',html)
+        self.assertNotIn('<span class="amount">3 <small>',html)
+        self.assertEqual(request.amount_toman,30000000)
