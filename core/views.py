@@ -2099,10 +2099,37 @@ def management_finance_summary_api(request):
 
 @login_required
 def notifications_list(request):
-    qs=StaffNotification.objects.filter(user=request.user)
-    if request.method=='POST':
-        qs.filter(is_read=False).update(is_read=True); messages.success(request,'اعلان‌ها خوانده شدند.'); return redirect('notifications')
-    return render(request,'core/notifications.html',{'notifications':qs[:100]})
+    from .clinic_followup_models import ClinicFollowupReminderPreference
+    from .clinic_followup_reminders import consultant_counts, reminder_profile, set_opt_out
+
+    qs = StaffNotification.objects.filter(user=request.user)
+    profile = reminder_profile(request.user)
+    if request.method == 'POST':
+        action = request.POST.get('action', 'mark_all')
+        if action == 'clinic_reminder_preference':
+            choice = request.POST.get('choice')
+            if choice not in {'mute', 'unmute'}:
+                return HttpResponseBadRequest('گزینهٔ یادآوری نامعتبر است.')
+            set_opt_out(request.user, choice == 'mute')
+            messages.success(request, 'ترجیح یادآوری داخلی ذخیره شد.')
+        elif action == 'mark_all':
+            qs.filter(is_read=False).update(is_read=True)
+            messages.success(request, 'اعلان‌ها خوانده شدند.')
+        else:
+            return HttpResponseBadRequest('اقدام نامعتبر است.')
+        return redirect('notifications')
+
+    context = {'notifications': qs[:100]}
+    if profile:
+        context.update(
+            clinic_followup_counts=consultant_counts(request.user),
+            clinic_reminders_muted=ClinicFollowupReminderPreference.objects.filter(
+                consultant=request.user, opted_out=True,
+            ).exists(),
+        )
+    response = render(request, 'core/notifications.html', context)
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 @manager_required
 def shift_list(request):

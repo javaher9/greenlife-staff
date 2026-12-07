@@ -82,3 +82,5 @@ ME_REVIEW_HOSTS = (
 
 # Optional staff user ID to disambiguate the distribution pump's attendance.
 ANIMATED_PUMP_OPERATOR_ID = os.getenv('ANIMATED_PUMP_OPERATOR_ID', '')
+# Separate from SMS, disabled on all environments unless explicitly configured.
+CLINIC_FOLLOWUP_REMINDERS_ENABLED = os.getenv('CLINIC_FOLLOWUP_REMINDERS_ENABLED', '0') == '1'

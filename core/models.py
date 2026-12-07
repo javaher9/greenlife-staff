@@ -2341,3 +2341,7 @@ class InstagramRoomSnapshot(models.Model):
     """Latest verified connection receipt; does not contain customer data."""
     checked_at = models.DateTimeField()
     accounts = models.JSONField(default=dict)
+
+
+# Register the internal notification models without coupling the clinical domain.
+from .clinic_followup_models import ClinicFollowupReminderEvent, ClinicFollowupReminderPreference  # noqa: E402,F401
