@@ -16,7 +16,7 @@ from .call_center_identity import call_center_display_name
 from .call_center_deposit_views import DEPOSIT_MARKER
 from .consultation_deposits import DepositAllocationForm, appointment_deposits, deposit_summary
 from .patient_ui import attach_patient_photos, patient_photo_url_for_phone
-from .daya_catalog import DAYA_KIND, daya_tariff
+from .daya_catalog import DAYA_KIND, daya_complimentary_sessions, daya_tariff
 from .device_pricing import device_unit_price, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
@@ -221,7 +221,7 @@ def _ensure_plan(appointment,consultant):
 def _recalculate(plan,discount=None):
     subtotal=Decimal('0')
     for item in plan.items.filter(included=True):
-        subtotal += (item.unit_price_toman or 0) * (item.quantity or 0) * (item.units_per_session or 1)
+        subtotal += item.line_total_toman
     if discount is None:
         discount=plan.discount_toman or Decimal('0')
     discount=max(Decimal('0'),min(Decimal(discount),subtotal))
@@ -360,10 +360,13 @@ def consultant_sales_outcomes(request):
             if not is_daya:
                 item.title=(request.POST.get('title') or item.title).strip()[:180]
                 item.area=(request.POST.get('area') or '').strip()[:140]
+            previous_quantity=item.quantity
             try:
                 item.quantity=max(1,min(99,int(request.POST.get('quantity') or 1)))
             except (TypeError,ValueError):
                 item.quantity=1
+            if is_daya and item.quantity!=previous_quantity:
+                item.complimentary_sessions=daya_complimentary_sessions(item.quantity)
             try:
                 amount = None if is_daya else to_toman_from_million(request.POST.get('unit_price_million'))
                 if amount is not None:
@@ -438,7 +441,8 @@ def consultant_sales_outcomes(request):
             ConsultationPlanItem.objects.create(
                 plan=plan,kind=kind,source='consultant',title=title[:180],
                 area='' if is_daya else (request.POST.get('area') or '').strip()[:140],
-                quantity=qty,units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1))) if str(request.POST.get('units_per_session') or '1').isdigit() else 1,unit_price_toman=price,
+                quantity=qty,complimentary_sessions=daya_complimentary_sessions(qty) if is_daya else 0,
+                units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1))) if str(request.POST.get('units_per_session') or '1').isdigit() else 1,unit_price_toman=price,
                 catalog_tariff_toman=price if kind=='device' else None,
                 note=(request.POST.get('item_note') or '').strip()[:2000],
                 sort_order=(plan.items.order_by('-sort_order').values_list('sort_order',flat=True).first() or 0)+10,
