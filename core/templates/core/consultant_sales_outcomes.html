@@ -1041,6 +1041,18 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
         <div class="plan-title"><h3>{% gl_t 'con.final_package' %}</h3><small>{% gl_t 'con.package_help' %}</small></div>
         {% if package_paid %}<p class="status-note">پکیج تسویه شده و قابل ویرایش نیست.</p>{% endif %}
         <p class="status-note">تغییرات فقط برای پکیج پیشنهادی است. اجرای درمان یا خدمت جدید نیاز به تأیید پزشک دارد.</p>
+        {% if stale_tariffs %}
+        <div class="status-note">
+          تعرفهٔ دستگاه این پیش‌نویس بعد از ثبت آن تغییر کرده است. پیش از نهایی‌کردن، مبلغ‌های جدید را بررسی کنید.
+          {% for item,new_price in stale_tariffs %}<div>{{ item.title }}: {{ item.unit_price_toman|toman_million }} ← {{ new_price|toman_million }} میلیون تومان / واحد</div>{% endfor %}
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh_device_tariffs"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><button class="save" type="submit">اعمال تعرفه جدید در این پیش‌نویس</button></form>
+        </div>
+        {% endif %}
+        {% if untracked_tariffs %}
+        <div class="status-note">برای این ردیف‌های قدیمی مبنای ثبت‌شده نداریم؛ قیمت را با توافق مشتری بررسی کنید. مبلغ خودکار تغییر نمی‌کند.
+          {% for item,new_price in untracked_tariffs %}<div>{{ item.title }}: ثبت‌شده {{ item.unit_price_toman|toman_million }}، تعرفه امروز {{ new_price|toman_million }} میلیون تومان / واحد</div>{% endfor %}
+        </div>
+        {% endif %}
         {% for item in plan_items %}
         <form method="post" class="item {{ item.source }}">{% csrf_token %}<input type="hidden" name="action" value="update_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><input type="hidden" name="item_id" value="{{ item.pk }}">
           <label>{% gl_t 'common.service' %}<input name="title" value="{{ item.title }}" {% if package_paid %}readonly{% endif %}></label>

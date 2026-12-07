@@ -22,7 +22,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from .forms import ReportForm, TaskStatusForm, TaskForm, LeaveRequestForm, LeaveReviewForm, AnnouncementForm, BlackboardMessageForm, EmployeeCreateForm, EmployeeEditForm, AttendanceManualForm, KPIRecordForm, ScoreEventForm, WorkShiftForm, ShiftAssignmentForm, AttendanceCorrectionForm, AttendanceCorrectionReviewForm, EmployeeAvatarForm, EmployeeDocumentForm, ChecklistTemplateForm, ChecklistItemForm, PersonnelActionForm, PerformanceGoalForm, InternalRequestForm, ManagementEventForm, ManagerReportCommentForm, JobDutyTemplateForm, GuidelineForm, DeviceIssueForm, DeviceIssueReviewForm, ConsultantFinanceEntryForm, StaffLoginForm, StaffCredentialUpdateForm
 from .patient_ui import attach_patient_photos
-from .device_pricing import apply_effective_device_tariff, from_toman_to_million, to_toman_from_million
+from .device_pricing import apply_effective_device_tariff, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
 from .models import Announcement, BlackboardMessage, DailyReport, Task, LeaveRequest, SOPDocument, EmployeeProfile, Attendance, KPIRecord, ScoreEvent, WorkShift, ShiftAssignment, Branch, Country, BranchWorkSchedule, EmployeeWorkSchedule, AttendanceCorrectionRequest, StaffNotification, EmployeeDocument, ChecklistTemplate, ChecklistItem, ChecklistCompletion, PersonnelAction, PerformanceGoal, InternalRequest, AuditLog, ManagementEvent, CEOScoreSnapshot, JobDutyTemplate, Guideline, GuidelineAcknowledgement, DeviceIssue, FinancialTransaction, MeetingActionUpdate, StaffCredential, VisitAppointment, TreatmentCatalogItem, DeviceBaseTariff, DeviceTypeSchedule
 from .ai import analyze_finance_receipt, process_report
 from .jalali import format_jalali, gregorian_to_jalali, jalali_to_gregorian, parse_jalali
@@ -1808,6 +1808,11 @@ def finance_entry(request):
                             appointment=appointment,source='manual',entry_type='inc',
                             review_status__in=('pending','approved'),
                         ).aggregate(total=Sum('amount'))['total'] or 0
+                        if obj.entry_type=='inc' and not is_skin_care:
+                            stale, _ = draft_device_tariff_review(plan, has_recorded_receipt=previous>0)
+                            if stale:
+                                messages.error(request,'پیش از ثبت اولین پرداخت، مشاور باید تعرفهٔ جدید دستگاه در پیش‌نویس را بررسی و اعمال کند.')
+                                return redirect(f"{reverse('finance_entry')}?appointment={appointment.pk}")
                         remaining=max(0,plan.final_amount_toman*10-previous)
                         if obj.amount>remaining or remaining<=0:
                             messages.error(request,'مبلغ دریافتی از مانده پکیج بیشتر است؛ صفحه را تازه‌سازی کنید.')

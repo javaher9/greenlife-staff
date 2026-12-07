@@ -65,5 +65,29 @@ def apply_effective_device_tariff(device, base_price):
     """Expose computed display fields without mutating the model's stored tariff."""
     device.tariff_factor = device_tariff_factor(device)
     device.effective_price_unit = device_price_unit(device)
-    device.effective_price_unit_display = dict(DeviceTypeSchedule.PRICE_UNITS).get(device.effective_price_unit, "")
+    label = dict(DeviceTypeSchedule.PRICE_UNITS).get(device.effective_price_unit, "")
+    device.effective_price_unit_display = f"هر {label}" if label else ""
     device.price_million = from_toman_to_million(device_unit_price(device, base_price=base_price))
+
+
+def draft_device_tariff_review(plan, *, has_recorded_receipt):
+    """Distinguish inherited stale amounts from older/untracked or negotiated ones.
+
+    Pending and approved receipts both lock review for the same visit. A draft
+    must show explicit provenance before it can block first payment or be refreshed.
+    """
+    if not plan or plan.status != "draft" or has_recorded_receipt:
+        return (), ()
+    base = DeviceBaseTariff.objects.filter(pk=1).values_list("price_toman", flat=True).first()
+    if base is None:
+        return (), ()
+    stale, untracked = [], []
+    for item in plan.included_items.filter(kind="device"):
+        current = device_unit_price(item.title, base_price=base)
+        if current == item.unit_price_toman:
+            continue
+        if item.catalog_tariff_toman is None:
+            untracked.append((item, current))
+        elif item.unit_price_toman == item.catalog_tariff_toman:
+            stale.append((item, current))
+    return stale, untracked

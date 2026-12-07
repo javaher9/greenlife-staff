@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.animated_agent_operations import clinic_snapshot
+from core.jalali import format_jalali
 from core.models import Branch, ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff, EmployeeProfile, FinancialTransaction, PatientCareNote, PatientDeviceProgram, PatientProfile, StaffNotification, VisitAppointment
 
 
@@ -221,3 +222,95 @@ class ClinicJourneyTests(TestCase):
         original.refresh_from_db()
         self.assertEqual(original.unit_price_toman, 6_000_000)
         self.assertEqual(original.plan.final_amount_toman, 6_000_000)
+
+
+    def test_part_paid_package_keeps_twenty_million_due_after_new_visit_tariff(self):
+        consultant = self.staff('consultant')
+        first = self.visit(status='arrived', care_stage='payment')
+        plan = ConsultationPlan.objects.create(
+            appointment=first, consultant=consultant, status='partial_paid',
+            subtotal_toman=50_000_000, final_amount_toman=50_000_000,
+        )
+        item = ConsultationPlanItem.objects.create(
+            plan=plan, kind='device', title='DEFINE', quantity=5,
+            unit_price_toman=10_000_000, catalog_tariff_toman=10_000_000,
+        )
+        receipt = FinancialTransaction.objects.create(
+            source='manual', appointment=first, branch=self.branch, entry_type='inc',
+            amount=300_000_000, review_status='approved', occurred_at=timezone.now(),
+        )
+        DeviceBaseTariff.objects.update_or_create(pk=1, defaults={'price_toman': 7_000_000})
+        self.client.force_login(consultant)
+        finance = self.client.get(reverse('finance_entry'), {'appointment': first.pk})
+        self.assertEqual(finance.context['form'].initial['amount'], 200_000_000)
+        desk = reverse('consultant_sales_outcomes')
+        second = self.visit(minute=1, status='arrived', care_stage='consultant')
+        self.assertEqual(second.phone, first.phone)
+        self.client.post(desk, {'appointment_id': second.pk, 'action':'add_item',
+                                'kind':'device', 'title':'DEFINE', 'quantity':'1'})
+        newer = ConsultationPlanItem.objects.get(plan__appointment=second)
+        self.assertEqual(newer.unit_price_toman, 14_000_000)
+        plan.refresh_from_db()
+        item.refresh_from_db()
+        receipt.refresh_from_db()
+        self.assertEqual(plan.final_amount_toman, 50_000_000)
+        self.assertEqual(item.unit_price_toman, 10_000_000)
+        self.assertEqual(receipt.amount, 300_000_000)
+
+    def test_only_proven_stale_unpaid_draft_requires_explicit_refresh(self):
+        consultant = self.staff('consultant')
+        visit = self.visit(status='arrived', care_stage='consultant')
+        plan = ConsultationPlan.objects.create(
+            appointment=visit, consultant=consultant, subtotal_toman=21_000_000,
+            final_amount_toman=21_000_000,
+        )
+        inherited = ConsultationPlanItem.objects.create(
+            plan=plan, kind='device', title='DEFINE', unit_price_toman=12_000_000,
+            catalog_tariff_toman=12_000_000,
+        )
+        negotiated = ConsultationPlanItem.objects.create(
+            plan=plan, kind='device', title='Cryo', unit_price_toman=5_000_000,
+            catalog_tariff_toman=6_000_000,
+        )
+        legacy = ConsultationPlanItem.objects.create(
+            plan=plan, kind='device', title='EM', unit_price_toman=4_000_000,
+        )
+        DeviceBaseTariff.objects.update_or_create(pk=1, defaults={'price_toman': 7_000_000})
+        self.client.force_login(consultant)
+        desk = reverse('consultant_sales_outcomes')
+        response = self.client.get(desk, {'appointment': visit.pk})
+        self.assertEqual([row.pk for row,_ in response.context['stale_tariffs']], [inherited.pk])
+        self.assertEqual([row.pk for row,_ in response.context['untracked_tariffs']], [legacy.pk])
+        self.client.post(desk, {'appointment_id':visit.pk, 'action':'finalize'})
+        plan.refresh_from_db()
+        self.assertEqual(plan.status, 'draft')
+
+        finance = self.client.post(reverse('finance_entry'), {
+            'date':format_jalali(self.today), 'appointment':visit.pk, 'entry_type':'inc',
+            'amount':'10000000', 'sale_reason':'device_package', 'sale_origin':'afsariyeh',
+            'payment_method':'Cash', 'cash_currency':'IRR', 'person_name':visit.full_name,
+        })
+        self.assertRedirects(finance, reverse('finance_entry') + f'?appointment={visit.pk}',
+                             fetch_redirect_response=False)
+        self.assertFalse(FinancialTransaction.objects.filter(appointment=visit).exists())
+
+        pending = FinancialTransaction.objects.create(
+            source='manual', appointment=visit, branch=self.branch, entry_type='inc',
+            amount=10_000_000, review_status='pending', occurred_at=timezone.now(),
+        )
+        self.client.post(desk, {'appointment_id':visit.pk, 'action':'refresh_device_tariffs'})
+        inherited.refresh_from_db()
+        self.assertEqual(inherited.unit_price_toman, 12_000_000)
+        pending.review_status='rejected'
+        pending.save(update_fields=['review_status'])
+        self.client.post(desk, {'appointment_id':visit.pk, 'action':'refresh_device_tariffs'})
+        for row in (inherited, negotiated, legacy):
+            row.refresh_from_db()
+        self.assertEqual(inherited.unit_price_toman, 14_000_000)
+        self.assertEqual(inherited.catalog_tariff_toman, 14_000_000)
+        self.assertEqual(negotiated.unit_price_toman, 5_000_000)
+        self.assertEqual(legacy.unit_price_toman, 4_000_000)
+        self.client.post(desk, {'appointment_id':visit.pk, 'action':'finalize'})
+        plan.refresh_from_db()
+        self.assertEqual(plan.status,'finalized')
+        self.assertEqual(plan.final_amount_toman, 23_000_000)
