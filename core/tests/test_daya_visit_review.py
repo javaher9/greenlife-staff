@@ -14,7 +14,8 @@ from core.models import (
 
 class DayaVisitReviewTests(TestCase):
     def setUp(self):
-        self.now = timezone.localtime(timezone.now(), TEHRAN).replace(hour=14, minute=30, second=0)
+        self.now = timezone.localtime(timezone.now(), TEHRAN).replace(hour=14, minute=30, second=0, microsecond=0)
+        self.slot_number = 0
         self.branch = Branch.objects.create(name='نیاوران')
         self.other_branch = Branch.objects.create(name='پونک')
         self.doctor = self.person('test-doctor', 'doctor', self.branch)
@@ -30,10 +31,12 @@ class DayaVisitReviewTests(TestCase):
         return user
 
     def appointment(self, branch=None, **fields):
+        self.slot_number += 1
+        appointment_at = self.now - timedelta(minutes=15 * self.slot_number)
         return VisitAppointment.objects.create(
             branch=branch or self.branch, full_name='synthetic-patient-name',
             phone='09120001234', appointment_date=self.now.date(),
-            appointment_time=self.now.time().replace(tzinfo=None),
+            appointment_time=appointment_at.time(),
             status='arrived', **fields,
         )
 
