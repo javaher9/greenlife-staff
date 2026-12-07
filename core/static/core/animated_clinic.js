@@ -54,6 +54,37 @@
     svg(root.querySelector('#centre-floor'), '0 0 0 0', '<defs>' + definitions + '</defs>', 'ops-definitions');
   }
 
+  function showStaff(ui, branches) {
+    ui.staff.replaceChildren();
+    let total = 0, recorded = 0, pending = 0;
+    for (const branch of branches) {
+      if (!branch.daya) continue;
+      total += branch.daya.total;
+      recorded += branch.daya.recorded;
+      pending += branch.daya.pending;
+    }
+    if (!branches.length || !branches.some(branch => branch.daya)) {
+      ui.staff.hidden = true;
+      return;
+    }
+    ui.staff.hidden = false;
+    el(ui.staff, 'strong', '', 'دایا و تیم مطب · امروز');
+    el(ui.staff, 'p', 'ops-daya-total', number.format(recorded) + ' ثبت بررسی از ' +
+      number.format(total) + ' ویزیت تکمیل‌شده · ' + number.format(pending) + ' در انتظار');
+    const cards = el(ui.staff, 'div', 'ops-staff-grid');
+    for (const branch of branches) {
+      for (const person of branch.staff || []) {
+        const card = el(cards, 'div', 'ops-staff-card');
+        card.dataset.present = person.present ? 'yes' : 'no';
+        el(card, 'b', '', person.name);
+        el(card, 'small', '', person.role + (branches.length > 1 ? ' · ' + branch.name : ''));
+        el(card, 'small', 'ops-staff-presence', person.present ? 'حاضر در شیفت' : 'حضور فعلی ثبت نشده');
+        if (person.actions != null) el(card, 'small', '', number.format(person.actions) + ' ' + person.action_label);
+      }
+    }
+    if (!cards.childElementCount) el(ui.staff, 'small', '', 'حضور یا عملیات ثبت‌شدهٔ پرسنل در این شیفت دیده نشد.');
+  }
+
   function showDetail(ui) {
     const stage = ui.stops.get(ui.selected);
     ui.detail.hidden = !stage;
@@ -124,7 +155,8 @@
     const detail = el(host, 'section', 'ops-stage-panel');
     detail.id = 'clinic-stage-' + card.name;
     detail.hidden = true;
-    const ui = {name:card.name, rail, track, guide, detail, stops:new Map(), selected:null};
+    const staff = el(host, 'section', 'ops-staff-board');
+    const ui = {name:card.name, rail, track, guide, detail, staff, stops:new Map(), selected:null};
     for (const info of stations) {
       const wrap = el(rail, 'div', 'ops-stop');
       const button = el(wrap, 'button', 'ops-station');
@@ -162,6 +194,7 @@
     const wasRunning = ui.running;
     ui.day = clinic.date;
     ui.schedules = card.schedules;
+    showStaff(ui, branches);
     ui.running = card.receptionPresent > 0;
     ui.guide.disabled = !canMove(ui);
     if (!ui.running || !sameDay || reduced.matches) stopMotion(ui);

@@ -22,6 +22,7 @@ from .device_pricing import apply_effective_device_tariff, from_toman_to_million
 from .scan_analysis_display import SCAN_FIELDS, scan_value
 from .models import (
     BodyAnalysisRecord,
+    DayaVisitReview,
     InternalMessage,
     PatientCareNote,
     PatientDeviceProgram,
@@ -331,6 +332,26 @@ def doctor_dashboard(request):
     selected=_selected_appointment(request,clinical_appointments)
     patient=_ensure_patient(selected,request.user) if selected else None
 
+    can_record_daya = bool(
+        selected and request.user.is_active and profile.is_active and (
+            (selected.status == 'arrived' and selected.care_stage == 'doctor')
+            or (selected.status in ('arrived', 'completed') and selected.doctor_completed_by_id == request.user.pk)
+        )
+    )
+    if request.method == 'POST' and request.POST.get('action') == 'daya_review':
+        outcome = request.POST.get('outcome')
+        if not can_record_daya or outcome not in DayaVisitReview.Outcome.values:
+            messages.error(request, 'برای ثبت بررسی دایا، ویزیت مجاز و نتیجه را انتخاب کنید.')
+        else:
+            review, created = DayaVisitReview.objects.get_or_create(
+                appointment=selected, defaults={'outcome': outcome, 'reviewed_by': request.user},
+            )
+            if created:
+                messages.success(request, 'نتیجه بررسی دایا ثبت شد.')
+            elif review.outcome != outcome:
+                messages.error(request, 'برای این ویزیت قبلاً نتیجه بررسی دایا ثبت شده است.')
+        return _redirect_to_appointment(selected.pk if selected else None, branch.pk if branch else None)
+
     if request.method=='POST':
         if not selected or not patient or selected.status not in ('arrived','completed') or selected.care_stage!='doctor':
             messages.error(request,'ابتدا یکی از بیماران امروز را انتخاب کنید.')
@@ -571,6 +592,9 @@ def doctor_dashboard(request):
         'appointment_rows':rows,
         'appointment_stats':stats,
         'selected_appointment':selected,
+        'daya_review':getattr(selected, 'daya_review', None),
+        'can_record_daya':can_record_daya,
+        'daya_outcomes':DayaVisitReview.Outcome.choices,
         'selected_flower':_appointment_flower(selected),
         'patient':patient,
         'patient_summary':patient_summary,

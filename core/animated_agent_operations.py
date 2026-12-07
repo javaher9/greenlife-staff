@@ -1,13 +1,14 @@
 """Read-only, branch-scoped clinic queues and recorded handoffs for the executive room."""
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.db.models import Count, Min, Q
 from django.utils import timezone
 
+from .animated_presence import CLINIC_STAFF_ROLES, clinic_staff_presence
 from .appointment_views import _clinic_branches
-from .models import BodyAnalysisRecord, Branch, VisitAppointment
+from .models import BodyAnalysisRecord, Branch, ConsultationPlan, EmployeeProfile, VisitAppointment
 
 
 TEHRAN = ZoneInfo('Asia/Tehran')
@@ -47,6 +48,54 @@ def appointment_bucket(status, stage, mode, has_scan):
     if stage == 'doctor':
         return 'scan' if mode == 'in_person' and not has_scan else 'doctor'
     return None
+
+
+def clinic_staff_and_daya(branch_ids, today, now):
+    """Count observed today actions separately from current attendance."""
+    start = datetime.combine(today, time.min, tzinfo=TEHRAN)
+    completed = VisitAppointment.objects.filter(
+        branch_id__in=branch_ids, doctor_completed_at__gte=start, doctor_completed_at__lte=now,
+    ).exclude(status__in=('no_show', 'cancelled'))
+    daya = {
+        row['branch_id']: {
+            'total': row['total'], 'recorded': row['recorded'],
+            'pending': row['total'] - row['recorded'],
+        }
+        for row in completed.order_by().values('branch_id').annotate(
+            total=Count('pk'), recorded=Count('daya_review', filter=Q(daya_review__reviewed_at__lte=now)),
+        )
+    }
+    actions = defaultdict(Counter)
+    for row in completed.exclude(doctor_completed_by_id=None).order_by().values(
+        'branch_id', 'doctor_completed_by_id',
+    ).annotate(total=Count('pk')):
+        actions[row['branch_id'], 'doctor'][row['doctor_completed_by_id']] = row['total']
+    for row in ConsultationPlan.objects.filter(
+        appointment__branch_id__in=branch_ids, finalized_at__gte=start, finalized_at__lte=now,
+    ).exclude(consultant_id=None).exclude(
+        appointment__status__in=('no_show', 'cancelled'),
+    ).order_by().values('appointment__branch_id', 'consultant_id').annotate(total=Count('pk')):
+        actions[row['appointment__branch_id'], 'consultant'][row['consultant_id']] = row['total']
+
+    present = clinic_staff_presence(branch_ids, now)
+    ids = set().union(*present.values(), *[set(totals) for totals in actions.values()])
+    directory = list(EmployeeProfile.objects.filter(
+        user_id__in=ids, role__in=CLINIC_STAFF_ROLES, is_active=True, user__is_active=True,
+    ).select_related('user').order_by('role', 'user__last_name', 'user__first_name', 'pk'))
+    staff = {}
+    for branch_id in branch_ids:
+        branch_present = present.get(branch_id, set())
+        staff[branch_id] = [
+            dict(
+                name=person.user.get_full_name() or person.user.username, role=person.get_role_display(),
+                present=person.user_id in branch_present,
+                actions=actions[branch_id, person.role].get(person.user_id, 0) if person.role != 'receptionist' else None,
+                action_label={'doctor': 'ویزیت تکمیل‌شده', 'consultant': 'پکیج نهایی‌شده'}.get(person.role),
+            )
+            for person in directory
+            if person.user_id in branch_present or person.user_id in actions[branch_id, person.role]
+        ]
+    return staff, daya
 
 
 def clinic_snapshot(request, now):
@@ -99,6 +148,7 @@ def clinic_snapshot(request, now):
             record(branch, 'doctor', 'consultant', visit['doctor_completed_at'])
             record(branch, 'consultant', 'payment', visit['consultation_plan__sent_to_reception_at'])
 
+    staff, daya = clinic_staff_and_daya(selected, today, now)
     branches = []
     for pk, name in selected.items():
         stages = []
@@ -107,6 +157,7 @@ def clinic_snapshot(request, now):
             stages.append(dict(key=key, label=label, count=queues[pk, key],
                                last_transfer=timestamp.isoformat() if timestamp else None))
         branches.append(dict(id=pk, name=name, stages=stages, closed=queues[pk, 'closed'],
+                             staff=staff[pk], daya=daya.get(pk, dict(total=0, recorded=0, pending=0)),
                              no_shows_today=queues[pk, 'no_show'], no_shows_previous_week=previous_no_shows.get(pk, 0),
                              events=[dict(at=at.isoformat(), source=src, target=dst, count=count)
                                      for (at, src, dst), count in sorted(events[pk].items())]))

@@ -27,3 +27,12 @@
 #centre-floor {scroll-margin-top:12px}
 @media (max-width:620px){.gc-period-label{padding:0 .24rem}.ops-rotor{opacity:.7}}
 @media (prefers-reduced-motion:reduce) {.ops-impeller,.gc-bubble{animation:none!important}}
+
+.ops-staff-board{display:grid;gap:.5rem;margin-top:.55rem;padding:.7rem;background:#0b1a25;border:1px solid #3e5e67;border-radius:10px;color:#e6f0f0;font-size:.78rem;direction:rtl}
+.ops-staff-board[hidden]{display:none}
+.ops-daya-total{color:#bce6dc;margin:0}
+.ops-staff-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:.38rem}
+.ops-staff-card{display:grid;gap:.08rem;padding:.4rem .55rem;border:1px solid #405867;border-radius:8px;background:#162a37;min-width:0;overflow-wrap:anywhere}
+.ops-staff-card[data-present=yes]{border-color:#588878;background:#16312f}
+.ops-staff-card small{color:#ccdce1}
+.ops-staff-card[data-present=yes] .ops-staff-presence{color:#a7e2ca}
