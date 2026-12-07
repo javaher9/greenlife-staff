@@ -2329,6 +2329,7 @@ from .phone_rating_models import PhoneCallRating
 from .assistant_queue_models import AssistantCallJob, AssistantCallQueue
 from .phone_call_metric_models import PhoneCallMetric
 from .daya_review_models import DayaVisitReview
+from .visit_preparation_models import VisitPreparation
 
 
 class PhoneVoiceSample(models.Model):
