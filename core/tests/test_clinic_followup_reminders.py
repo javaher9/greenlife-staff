@@ -41,7 +41,7 @@ class ClinicFollowupReminderTests(TestCase):
         visit = VisitAppointment.objects.create(
             branch=self.branch, phone="98"+phone[1:], full_name="ویزیت آزمایش",
             status=opts.get("visit_status", "completed"), appointment_date=day,
-            appointment_time=time(9 + n // 4 % 14, n * 15 % 60),
+            appointment_time=time(9 + n // 4 % 8, n * 15 % 60),
             doctor_completed_at=self.now - timedelta(days=ago),
         )
         ConsultationPlan.objects.create(
