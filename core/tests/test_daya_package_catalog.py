@@ -85,3 +85,19 @@ class DayaPackageCatalogTests(TestCase):
         self.assertEqual(plan.final_amount_toman, 10_000_000)
         self.assertFalse(plan.items.filter(kind=DAYA_KIND).exists())
         self.assertFalse(FinancialTransaction.objects.filter(appointment=visit).exists())
+
+    def test_existing_imported_receipt_protects_even_a_daya_draft(self):
+        visit = self.visit(0)
+        plan = ConsultationPlan.objects.create(
+            appointment=visit, consultant=self.consultant, status="draft", final_amount_toman=10_000_000,
+        )
+        receipt = FinancialTransaction.objects.create(
+            appointment=visit, branch=self.branch, occurred_at=timezone.now(),
+            source="crm", entry_type="inc", review_status="approved", amount=30_000_000,
+        )
+        self.client.force_login(self.consultant)
+        self.assertNotContains(self.client.get(self.desk, {"appointment": visit.pk}), "افزودن دایا به پیشنهاد پکیج")
+        self.assertEqual(self.add_daya(visit).status_code, 302)
+        self.assertFalse(plan.items.filter(kind=DAYA_KIND).exists())
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.amount, 30_000_000)

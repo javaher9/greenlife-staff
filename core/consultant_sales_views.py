@@ -241,6 +241,17 @@ def _recorded_receipt_total_toman(appointment):
     return total_rial / Decimal('10')
 
 
+def _daya_quote_editable(plan):
+    # Any linked pending or approved receipt protects this package; imported
+    # receipts deserve exactly the same protection as receipts entered in Staff.
+    return bool(
+        plan and plan.status=='draft' and not FinancialTransaction.objects.filter(
+            appointment_id=plan.appointment_id, entry_type='inc', amount__gt=0,
+            review_status__in=('pending','approved'),
+        ).exists()
+    )
+
+
 def _operator_user(lead):
     if not lead:
         return None
@@ -276,6 +287,7 @@ def consultant_sales_outcomes(request):
     selected_id=(request.POST.get('appointment_id') if request.method=='POST' else request.GET.get('appointment')) or ''
     selected=selection.filter(pk=int(selected_id)).first() if str(selected_id).isdigit() else selection.first()
     plan=_ensure_plan(selected,request.user) if selected else None
+    daya_quote_editable = _daya_quote_editable(plan)
     allocation_form = None
     deposits = appointment_deposits([selected.pk]) if selected else FinancialTransaction.objects.none()
 
@@ -334,7 +346,7 @@ def consultant_sales_outcomes(request):
         if action=='update_item':
             item=get_object_or_404(plan.items,pk=request.POST.get('item_id'))
             is_daya=item.kind==DAYA_KIND
-            if is_daya and (plan.status!='draft' or _recorded_receipt_total_toman(selected)>0):
+            if is_daya and not daya_quote_editable:
                 messages.error(request,'این پکیج دایا ثبت شده است؛ تعرفه و تعداد آن تغییر نکرد.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             if not is_daya:
@@ -380,7 +392,7 @@ def consultant_sales_outcomes(request):
             is_daya=kind==DAYA_KIND
             daya=None
             if is_daya:
-                if plan.status!='draft' or _recorded_receipt_total_toman(selected)>0:
+                if not daya_quote_editable:
                     messages.error(request,'افزودن دایا فقط در پیش‌نویس بدون پرداخت مجاز است.')
                     return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
                 if plan.items.filter(kind=DAYA_KIND).exists():
@@ -592,7 +604,8 @@ def consultant_sales_outcomes(request):
         'branch_target':_consultant_branch_target(profile),
         'personal_performance':_personal_consultant_performance(profile),
         'item_kinds':[(key,label) for key,label in ConsultationPlanItem.KIND if key!=DAYA_KIND],
-        'daya_tariff':daya_tariff() if plan and plan.status=='draft' and not _recorded_receipt_total_toman(selected) and not plan.items.filter(kind=DAYA_KIND).exists() else None,
+        'daya_quote_editable':daya_quote_editable,
+        'daya_tariff':daya_tariff() if daya_quote_editable and not plan.items.filter(kind=DAYA_KIND).exists() else None,
         'failure_reasons':[
             ('financial','مشکل مالی'),('side_effects','نگرانی از عوارض'),
             ('more_review','نیاز به بررسی بیشتر'),('other','سایر'),
