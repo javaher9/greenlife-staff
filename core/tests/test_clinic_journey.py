@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.animated_agent_operations import clinic_snapshot
-from core.models import Branch, ConsultationPlan, ConsultationPlanItem, EmployeeProfile, FinancialTransaction, PatientCareNote, PatientProfile, StaffNotification, VisitAppointment
+from core.models import Branch, ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff, EmployeeProfile, FinancialTransaction, PatientCareNote, PatientDeviceProgram, PatientProfile, StaffNotification, VisitAppointment
 
 
 class ClinicJourneyTests(TestCase):
@@ -190,3 +190,34 @@ class ClinicJourneyTests(TestCase):
         receipt.refresh_from_db()
         self.assertEqual(plan.final_amount_toman, 4_000_000)
         self.assertEqual(receipt.amount, 30_000_000)
+
+    def test_new_device_quote_snapshots_shared_base_and_preserves_older_package(self):
+        consultant = self.staff('consultant')
+        first = self.visit(status='arrived', care_stage='consultant')
+        patient, _ = PatientProfile.objects.get_or_create(
+            phone=first.phone, defaults={'full_name': first.full_name},
+        )
+        self.client.force_login(consultant)
+        desk = reverse('consultant_sales_outcomes')
+        DeviceBaseTariff.objects.update_or_create(pk=1, defaults={'price_toman': 6_000_000})
+        PatientDeviceProgram.objects.create(appointment=first, patient=patient, device_name='EM')
+        response = self.client.get(desk, {'appointment': first.pk})
+        self.assertEqual(response.status_code, 200)
+        original = ConsultationPlanItem.objects.get(plan__appointment=first, kind='device')
+        self.assertEqual(original.unit_price_toman, 6_000_000)
+
+        DeviceBaseTariff.objects.filter(pk=1).update(price_toman=7_000_000)
+        second = self.visit(minute=1, status='arrived', care_stage='consultant')
+        self.client.post(desk, {
+            'appointment_id': second.pk, 'action': 'add_item', 'kind': 'device',
+            'title': 'Double Define', 'unit_price_million': '1',
+            'quantity': 2, 'units_per_session': 3,
+        })
+        added = ConsultationPlanItem.objects.get(plan__appointment=second, kind='device')
+        self.assertEqual(added.unit_price_toman, 14_000_000)
+        self.assertEqual(added.line_total_toman, 84_000_000)
+        self.assertEqual(added.plan.final_amount_toman, 84_000_000)
+        self.client.get(desk, {'appointment': first.pk})
+        original.refresh_from_db()
+        self.assertEqual(original.unit_price_toman, 6_000_000)
+        self.assertEqual(original.plan.final_amount_toman, 6_000_000)

@@ -22,7 +22,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from .forms import ReportForm, TaskStatusForm, TaskForm, LeaveRequestForm, LeaveReviewForm, AnnouncementForm, BlackboardMessageForm, EmployeeCreateForm, EmployeeEditForm, AttendanceManualForm, KPIRecordForm, ScoreEventForm, WorkShiftForm, ShiftAssignmentForm, AttendanceCorrectionForm, AttendanceCorrectionReviewForm, EmployeeAvatarForm, EmployeeDocumentForm, ChecklistTemplateForm, ChecklistItemForm, PersonnelActionForm, PerformanceGoalForm, InternalRequestForm, ManagementEventForm, ManagerReportCommentForm, JobDutyTemplateForm, GuidelineForm, DeviceIssueForm, DeviceIssueReviewForm, ConsultantFinanceEntryForm, StaffLoginForm, StaffCredentialUpdateForm
 from .patient_ui import attach_patient_photos
-from .device_pricing import to_toman_from_million, from_toman_to_million
+from .device_pricing import apply_effective_device_tariff, from_toman_to_million, to_toman_from_million
 from .models import Announcement, BlackboardMessage, DailyReport, Task, LeaveRequest, SOPDocument, EmployeeProfile, Attendance, KPIRecord, ScoreEvent, WorkShift, ShiftAssignment, Branch, Country, BranchWorkSchedule, EmployeeWorkSchedule, AttendanceCorrectionRequest, StaffNotification, EmployeeDocument, ChecklistTemplate, ChecklistItem, ChecklistCompletion, PersonnelAction, PerformanceGoal, InternalRequest, AuditLog, ManagementEvent, CEOScoreSnapshot, JobDutyTemplate, Guideline, GuidelineAcknowledgement, DeviceIssue, FinancialTransaction, MeetingActionUpdate, StaffCredential, VisitAppointment, TreatmentCatalogItem, DeviceBaseTariff, DeviceTypeSchedule
 from .ai import analyze_finance_receipt, process_report
 from .jalali import format_jalali, gregorian_to_jalali, jalali_to_gregorian, parse_jalali
@@ -307,22 +307,10 @@ def treatment_catalog_settings(request):
                     pk=1,defaults={'price_toman':amount,'updated_by':request.user},
                 )
                 messages.success(request,'تعرفه پایه دستگاه‌ها با واحد میلیون تومان ذخیره شد.')
-            return redirect('treatment_catalog_settings')
+            return redirect(f"{reverse('treatment_catalog_settings')}?category=device")
 
         if action=='device_price':
-            device=get_object_or_404(DeviceTypeSchedule,pk=request.POST.get('type_id'))
-            unit=(request.POST.get('price_unit') or 'session').strip()
-            try:
-                if unit not in dict(DeviceTypeSchedule.PRICE_UNITS):
-                    raise ValueError('واحد قیمت معتبر نیست.')
-                amount=to_toman_from_million(request.POST.get('unit_price_million'))
-            except ValueError as exc:
-                messages.error(request,str(exc))
-            else:
-                device.unit_price_toman=amount
-                device.price_unit=unit
-                device.save(update_fields=['unit_price_toman','price_unit'])
-                messages.success(request,f'قیمت واحد {device.name} برای همه شعب ذخیره شد.')
+            messages.info(request,'قیمت دستگاه‌ها از تعرفه پایه بالای همین صفحه محاسبه می‌شود.')
             return redirect(f"{reverse('treatment_catalog_settings')}?category=device")
 
         raw_id=(request.POST.get('item_id') or '').strip()
@@ -379,6 +367,8 @@ def treatment_catalog_settings(request):
 
     items=TreatmentCatalogItem.objects.exclude(category='device').select_related('branch','created_by')
     device_types=list(DeviceTypeSchedule.objects.all().order_by('name','id'))
+    show_device_controls=category in ('','device')
+    base_tariff=DeviceBaseTariff.current() if show_device_controls else None
     grouped=[]
     for key,label in ordered_categories:
         if category and key!=category:
@@ -386,15 +376,13 @@ def treatment_catalog_settings(request):
         if key=='device':
             group=device_types
             for device in group:
-                device.price_million=from_toman_to_million(device.unit_price_toman)
+                apply_effective_device_tariff(device, base_tariff)
         else:
             group=list(items.filter(category=key))
             for item in group:
                 item.price_million=from_toman_to_million(item.price_toman)
         grouped.append({'key':key,'label':label,'items':group,'count':len(group)})
 
-    show_device_controls=category in ('','device')
-    base_tariff=DeviceBaseTariff.current() if show_device_controls else None
     return render(request,'core/treatment_catalog_settings.html',{
         'groups':grouped,
         'show_device_controls':show_device_controls,

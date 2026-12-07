@@ -20,7 +20,7 @@ from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from datetime import datetime, time
 from .models import (
-    ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff, DeviceSessionBooking, EmployeeProfile, FinancialTransaction,
+    ConsultationPlan, ConsultationPlanItem, DeviceSessionBooking, EmployeeProfile, FinancialTransaction,
     PatientProfile, ReferralLead, StaffNotification, Task, TreatmentCatalogItem,
     VisitAppointment, normalize_lead_phone,
 )
@@ -149,7 +149,7 @@ def _catalog_price(branch,kind,name):
     global_item=qs.filter(branch__isnull=True).order_by('sort_order','id').first()
     if global_item and global_item.price_toman is not None:
         return global_item.price_toman
-    return DeviceBaseTariff.current() if kind=='device' else Decimal('0')
+    return Decimal('0')
 
 
 def _doctor_name(program):
@@ -354,7 +354,9 @@ def consultant_sales_outcomes(request):
             except (TypeError,ValueError):
                 qty=1
             try:
-                if 'unit_price_million' in request.POST:
+                if kind=='device':
+                    price = device_unit_price(title, selected.branch)
+                elif 'unit_price_million' in request.POST:
                     price = to_toman_from_million(request.POST.get('unit_price_million'))
                     if price is None:
                         raise ValueError('قیمت خدمت جدید را وارد کنید.')

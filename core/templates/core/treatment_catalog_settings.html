@@ -3,7 +3,7 @@
 {% if show_device_controls %}
 <section class="catalog-base-tariff" style="margin:12px 0 18px;padding:15px;border:1px solid rgba(46,196,143,.45);border-radius:15px;background:rgba(17,61,53,.36);color:#f1fff9">
   <h3 style="margin:0 0 8px;color:#fff">تعرفه پایه مشترک دستگاه‌ها</h3>
-  <p style="font-size:12px">برای خدمات دستگاهی که قیمت اختصاصی ندارند اعمال می‌شود؛ قیمت استثنا در فهرست خدمات اولویت دارد. قیمت بسته‌های نهایی قبلی تغییر نمی‌کند.</p><p style="font-size:12px;font-weight:900;color:#9ff0ce">واحد ورود مبلغ: میلیون تومان — مثال: برای ۵ میلیون تومان فقط عدد 5 را وارد کنید.</p>
+  <p style="font-size:12px">قیمت پیشنهادهای جدید همهٔ دستگاه‌ها از همین تعرفه محاسبه می‌شود؛ دیفاین برای هر کاپ 2 برابر تعرفه پایه است. مبلغ بسته‌ها و پرداخت‌های قبلی تغییر نمی‌کند.</p><p style="font-size:12px;font-weight:900;color:#9ff0ce">واحد ورود مبلغ: میلیون تومان — مثال: برای ۵ میلیون تومان فقط عدد 5 را وارد کنید.</p>
   <form method="post" style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">{% csrf_token %}
     <input type="hidden" name="action" value="base_device_tariff">
     <label>قیمت هر واحد (میلیون تومان) <input type="number" name="base_price_toman" data-money-exempt="1" min="0" step="0.001" required value="{{ base_device_tariff_million }}" style="padding:9px;border-radius:8px"></label>
@@ -104,18 +104,9 @@
             {% for item in group.items %}
             <article class="catalog-row catalog-device-line {% if not item.is_active %}inactive{% endif %}">
               <div class="catalog-name"><b>{{ item.name }}</b><small>{{ item.treatment_minutes }} دقیقه درمان · {{ item.preparation_minutes }} دقیقه آماده‌سازی · کد {{ item.code }}</small></div>
-              <div class="catalog-price">{% if item.unit_price_toman != None %}<bdi dir="ltr">{{ item.price_million }}</bdi> میلیون تومان / {{ item.get_price_unit_display }}{% if item.unit_price_toman >= 10000000000 %} · نیازمند بررسی واحد{% endif %}{% else %}تعرفه اختصاصی تنظیم نشده{% endif %}</div>
+              <div class="catalog-price"><bdi dir="ltr">{{ item.price_million }}</bdi> میلیون تومان / {{ item.effective_price_unit_display }} · {% if item.tariff_factor == 2 %}2 برابر تعرفه پایه{% else %}تعرفه پایه{% endif %}</div>
               <div class="catalog-branch">همه شعب · {% if item.is_active %}فعال{% else %}غیرفعال{% endif %}</div>
               <div class="catalog-actions"><a href="{% url 'device_capacity_settings' %}" style="color:#b5f2d8;font-size:10px">بانک دستگاه‌ها</a></div>
-              <details class="catalog-inline-edit">
-                <summary>ویرایش قیمت و واحد دستگاه</summary>
-                <form method="post">{% csrf_token %}
-                  <input type="hidden" name="action" value="device_price"><input type="hidden" name="type_id" value="{{ item.pk }}">
-                  <label>قیمت واحد (میلیون تومان)<input name="unit_price_million" type="number" min="0" step="0.001" inputmode="decimal" value="{{ item.price_million }}" placeholder="بدون قیمت اختصاصی"></label>
-                  <label>واحد محاسبه<select name="price_unit"><option value="session" {% if item.price_unit == 'session' %}selected{% endif %}>هر جلسه</option><option value="cup" {% if item.price_unit == 'cup' %}selected{% endif %}>هر کاپ</option></select></label>
-                  <button type="submit">ذخیره قیمت مشترک همه شعب</button>
-                </form>
-              </details>
             </article>
             {% empty %}<div class="catalog-empty">بانک دستگاه‌ها هنوز نوع دستگاهی ندارد.</div>{% endfor %}
           {% else %}

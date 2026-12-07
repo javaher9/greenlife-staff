@@ -793,7 +793,7 @@ class ConsultationPlanItem(models.Model):
         return (self.unit_price_toman or 0) * (self.quantity or 0) * (self.units_per_session or 1)
 
 class DeviceBaseTariff(models.Model):
-    """Shared per-unit device tariff; a catalog price overrides this for exceptions."""
+    """Shared starting price for new device quotes (DEFINE uses twice this base)."""
     price_toman=models.DecimalField(max_digits=18,decimal_places=0,default=0)
     updated_at=models.DateTimeField(auto_now=True)
     updated_by=models.ForeignKey(

@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import Branch, TreatmentCatalogItem, DeviceTypeSchedule
+from core.models import Branch, DeviceBaseTariff, TreatmentCatalogItem, DeviceTypeSchedule
 
 
 class TreatmentCatalogSettingsTests(TestCase):
@@ -60,23 +60,27 @@ class TreatmentCatalogSettingsTests(TestCase):
         self.assertLess(body.index('<h3>قالب نسخه</h3>'),body.index('<h3>دستگاه</h3>'))
 
 
-    def test_million_fields_submit_once_and_review_suspicious_saved_values(self):
-        device=DeviceTypeSchedule.objects.create(code='TEST-30-UNIT',name='دستگاه 30',unit_price_toman=30000000)
-        response=self.client.get(reverse('treatment_catalog_settings'))
-        self.assertContains(response,'<bdi dir="ltr">30</bdi> میلیون تومان')
-        self.assertContains(response,'name="price_toman" data-money-exempt="1"')
-        self.assertContains(response,'name="base_price_toman" data-money-exempt="1"')
-        self.assertContains(response,"name.endsWith('_million')")
-        self.assertNotContains(response,'· نیازمند بررسی واحد')
-        response=self.client.post(reverse('treatment_catalog_settings'),{'action':'device_price','type_id':device.pk,'unit_price_million':'5.5','price_unit':'session'},follow=True)
-        device.refresh_from_db()
-        self.assertEqual(device.unit_price_toman,5500000)
+    def test_million_fields_submit_once_and_ignore_legacy_device_override(self):
+        device=DeviceTypeSchedule.objects.create(code='TEST-30-UNIT',name='دستگاه 30',unit_price_toman=5500000000000)
+        TreatmentCatalogItem.objects.create(category='lipolytic',name='تعرفه مزو',price_toman=3500000)
+        response=self.client.post(reverse('treatment_catalog_settings'),{
+            'action':'base_device_tariff','base_price_toman':'5.5',
+        },follow=True)
+        self.assertEqual(DeviceBaseTariff.current(),5500000)
         self.assertContains(response,'<bdi dir="ltr">5.5</bdi> میلیون تومان')
-        device.unit_price_toman=5500000000000
-        device.save(update_fields=['unit_price_toman'])
-        self.assertContains(self.client.get(reverse('treatment_catalog_settings')),'· نیازمند بررسی واحد')
+        self.assertContains(response,'name="base_price_toman" data-money-exempt="1"')
+        self.assertNotContains(response,'name="unit_price_million"')
+        self.assertNotContains(response,'· نیازمند بررسی واحد')
+        self.assertContains(self.client.get(reverse('treatment_catalog_settings'), {'category':'lipolytic'}),
+                            '<bdi dir="ltr">3.5</bdi> میلیون تومان')
+        response=self.client.post(reverse('treatment_catalog_settings'),{
+            'action':'device_price','type_id':device.pk,'unit_price_million':'8','price_unit':'cup',
+        },follow=True)
+        self.assertContains(response,'قیمت دستگاه‌ها از تعرفه پایه')
         device.refresh_from_db()
         self.assertEqual(device.unit_price_toman,5500000000000)
+        self.assertEqual(device.price_unit,'session')
+        self.assertEqual(DeviceBaseTariff.current(),5500000)
 
     def test_category_tabs_render_only_the_chosen_group(self):
         catalog_url = reverse('treatment_catalog_settings')

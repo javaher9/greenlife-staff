@@ -12,13 +12,13 @@ from django.utils import timezone
 from .jalali import format_jalali, parse_jalali
 from .patient_ui import attach_patient_photos
 from .models import (
-    ApiServerSettings, Branch, ConsultationPlan, ConsultationPlanItem,
+    ApiServerSettings, Branch, ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff,
     BranchDeviceTypeStatus, DeviceCabin, DeviceSessionBooking, DeviceTypeSchedule,
     FinancialTransaction, PatientCareNote, PatientDeviceProgram, PatientProfile, PhysicalDevice,
     StaffNotification, Task, VisitAppointment, SmsScheduledMessage, lead_phone_variants, normalize_lead_phone,
 )
 from .sms import send_sms
-from .device_pricing import to_toman_from_million, from_toman_to_million
+from .device_pricing import apply_effective_device_tariff, device_tariff_factor
 
 
 def _device_price_admin(request):
@@ -333,22 +333,20 @@ def device_capacity_settings(request):
         if not request.user.is_superuser:
             _role_allowed(_profile(request),('admin','manager'))
         action=request.POST.get('action')
-        if action=='device_price':
+        if action in ('device_price','device_unit'):
             if not _device_price_admin(request):
-                raise PermissionDenied('فقط ادمین می‌تواند قیمت دستگاه را تغییر دهد.')
-            kind=get_object_or_404(DeviceTypeSchedule,pk=request.POST.get('type_id'))
-            unit=(request.POST.get('price_unit') or 'session').strip()
-            try:
-                if unit not in dict(DeviceTypeSchedule.PRICE_UNITS):
-                    raise ValueError('واحد قیمت معتبر نیست.')
-                price=to_toman_from_million(request.POST.get('unit_price_million'))
-            except ValueError as exc:
-                messages.error(request,str(exc))
+                raise PermissionDenied('فقط ادمین می‌تواند واحد دستگاه را تغییر دهد.')
+            if action=='device_price':
+                messages.info(request,'قیمت‌ها از تعرفه پایه در تنظیمات خدمات و درمان‌ها محاسبه می‌شوند.')
             else:
-                kind.unit_price_toman=price
-                kind.price_unit=unit
-                kind.save(update_fields=['unit_price_toman','price_unit'])
-                messages.success(request,'قیمت واحد دستگاه برای همه شعب به‌روزرسانی شد.')
+                kind=get_object_or_404(DeviceTypeSchedule,pk=request.POST.get('type_id'))
+                unit=(request.POST.get('price_unit') or '').strip()
+                if device_tariff_factor(kind)==2 or unit not in dict(DeviceTypeSchedule.PRICE_UNITS):
+                    messages.error(request,'واحد معتبر نیست یا برای دیفاین روی هر کاپ ثابت است.')
+                else:
+                    kind.price_unit=unit
+                    kind.save(update_fields=['price_unit'])
+                    messages.success(request,'واحد دستگاه برای همه شعب به‌روزرسانی شد.')
         elif action=='toggle_type_active':
             if not _device_price_admin(request):
                 raise PermissionDenied('فقط ادمین می‌تواند نوع دستگاه را فعال یا غیرفعال کند.')
@@ -544,8 +542,9 @@ def device_capacity_settings(request):
         return redirect(f'/settings/device-capacity/?branch={branch.pk}')
 
     types=list(DeviceTypeSchedule.objects.all())
+    base_tariff=DeviceBaseTariff.current()
     for kind in types:
-        kind.price_million=from_toman_to_million(kind.unit_price_toman)
+        apply_effective_device_tariff(kind, base_tariff)
     disabled_ids=set(BranchDeviceTypeStatus.objects.filter(
         branch=branch,is_active=False,
     ).values_list('device_type_id',flat=True))
