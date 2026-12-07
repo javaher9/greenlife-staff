@@ -362,7 +362,55 @@ body.gl-role-receptionist.gl-page-appointment_schedule .schedule7 .s7-day{backgr
 body.gl-role-receptionist.gl-page-appointment_schedule .schedule7 .s7-controls{background:#fff!important;border-color:#e8ebf2!important}
 .s7-buttons form[hidden]{display:none!important}
 </style>
-<section class="schedule7">
+{% if request.GET.appearance == 'dark' %}
+<style>
+/* Dark appointment calendar reached from the animated operations room. */
+body.gl-page-appointment_schedule:has(.schedule7--dark),
+body.gl-page-appointment_schedule:has(.schedule7--dark) .app-main {
+  background:#090c0f!important;color:#eff5f7!important;color-scheme:dark
+}
+body.gl-page-appointment_schedule:has(.schedule7--dark) .app-main::before,
+body.gl-page-appointment_schedule:has(.schedule7--dark) .app-main::after {display:none!important}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark {color:#eff5f7!important;color-scheme:dark}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-head,.s7-controls,.s7-day,.s7-day-head,.s7-booking-banner) {
+  background:#131a20!important;color:#eff5f7!important;border-color:#34434c!important;box-shadow:none!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-day.today {border-color:#66bd9e!important}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-day.today .s7-day-head {
+  background:#19352f!important;border-color:#66bd9e!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-slot,.s7-booked) {
+  border-color:#34434c!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-booked {
+  background:#1c2c2a!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(h1,.s7-day-head strong,.s7-booked-top strong,.s7-patient-open,.s7-booking-copy strong) {
+  color:#eff5f7!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-head p,.s7-filter label,.s7-free,.s7-free>span:first-child,.s7-booked small,.s7-booking-copy span,.s7-time,.s7-free .s7-time,.s7-booked .s7-time) {
+  color:#bac9d1!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-day-head b {color:#9ae5c7!important}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-day-head small,.s7-status,.s7-arrive) {
+  background:#214238!important;color:#b6f1d9!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-booker,.s7-complete) {
+  background:#2b304d!important;color:#ddd8ff!important;border-color:#515475!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-cancel {background:#492933!important;color:#ffd2db!important}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-note,.s7-day-head em,.s7-arrow,.s7-actions a,.s7-filter input,.s7-filter select,.s7-filter button,.s7-booking-cancel,.s7-edit-appointment) {
+  background:#1d2831!important;color:#eff5f7!important;border-color:#40535f!important;color-scheme:dark!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-actions a.primary,.s7-filter button) {
+  background:#225042!important;color:#d1ffea!important;border-color:#5ca68d!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(a,button,input,select):focus-visible {
+  outline:2px solid #99f0ce!important;outline-offset:2px
+}
+</style>
+{% endif %}
+<section class="schedule7{% if request.GET.appearance == 'dark' %} schedule7--dark{% endif %}">
   <header class="s7-head">
     <div><h1>برنامه نوبت‌دهی ۷ روزه</h1><p>{{ schedule_branch|default:'—' }} · جمعه در تقویم نمایش داده نمی‌شود · ساعت‌های 09:00 تا 18:00</p></div>
     <div class="s7-actions">
@@ -377,6 +425,7 @@ body.gl-role-receptionist.gl-page-appointment_schedule .schedule7 .s7-controls{b
     <form method="get" style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:8px">
       {% if schedule_branch %}<input type="hidden" name="branch" value="{{ schedule_branch.pk }}">{% endif %}
       <input type="hidden" name="date" value="{{ schedule_date|date:'Y-m-d' }}">
+      {% if request.GET.appearance == 'dark' %}<input type="hidden" name="appearance" value="dark">{% endif %}
       <select name="lead" required style="flex:1 1 230px;min-width:180px;max-width:550px;padding:11px;border:1px solid #c4e1d2;border-radius:10px;background:#fff;color:#214437;font-size:12px">
         <option value="">انتخاب بیمار از لیدهای من</option>
         {% for lead in booking_candidates %}<option value="{{ lead.pk }}">{{ lead.full_name }} · {{ lead.phone }}</option>{% endfor %}
@@ -402,8 +451,9 @@ body.gl-role-receptionist.gl-page-appointment_schedule .schedule7 .s7-controls{b
   {% endif %}
 
   <div class="s7-controls">
-    <a class="s7-arrow" href="?{% if schedule_branch %}branch={{ schedule_branch.pk }}&{% endif %}date={{ schedule_prev|date:'Y-m-d' }}{% if booking_lead %}&lead={{ booking_lead.pk }}{% endif %}" aria-label="۷ روز قبل">‹</a>
+    <a class="s7-arrow" href="?{% if schedule_branch %}branch={{ schedule_branch.pk }}&{% endif %}date={{ schedule_prev|date:'Y-m-d' }}{% if request.GET.appearance == 'dark' %}&appearance=dark{% endif %}{% if booking_lead %}&lead={{ booking_lead.pk }}{% endif %}" aria-label="۷ روز قبل">‹</a>
     <form class="s7-filter" method="get">
+      {% if request.GET.appearance == 'dark' %}<input type="hidden" name="appearance" value="dark">{% endif %}
       {% if booking_lead %}<input type="hidden" name="lead" value="{{ booking_lead.pk }}">{% endif %}
       {% if appointment_role != 'receptionist' %}
       <label>شعبه<select name="branch">{% for b in appointment_branches %}<option value="{{ b.pk }}" {% if schedule_branch and b.pk == schedule_branch.pk %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
@@ -411,7 +461,7 @@ body.gl-role-receptionist.gl-page-appointment_schedule .schedule7 .s7-controls{b
       <label>شروع بازه - تاریخ شمسی<input type="text" name="date" value="{{ schedule_start_jalali }}" inputmode="numeric" placeholder="1405/07/15"></label>
       <button type="submit">نمایش بازه</button>
     </form>
-    <a class="s7-arrow" href="?{% if schedule_branch %}branch={{ schedule_branch.pk }}&{% endif %}date={{ schedule_next|date:'Y-m-d' }}{% if booking_lead %}&lead={{ booking_lead.pk }}{% endif %}" aria-label="۷ روز بعد">›</a>
+    <a class="s7-arrow" href="?{% if schedule_branch %}branch={{ schedule_branch.pk }}&{% endif %}date={{ schedule_next|date:'Y-m-d' }}{% if request.GET.appearance == 'dark' %}&appearance=dark{% endif %}{% if booking_lead %}&lead={{ booking_lead.pk }}{% endif %}" aria-label="۷ روز بعد">›</a>
   </div>
 
   <div class="s7-week">
@@ -641,6 +691,7 @@ body.gl-role-receptionist.gl-page-appointment_schedule .schedule7 .s7-controls{b
 (function(){
   function imp(el,p,v){if(el)el.style.setProperty(p,v,'important')}
   function paintScheduleLight(){
+    if(document.querySelector('.schedule7--dark'))return;
     document.querySelectorAll('.s7-filter input').forEach(function(el){
       imp(el,'background','#f7f2fc');imp(el,'color','#5f4385');imp(el,'border','1.4px solid #d6c6e5');imp(el,'box-shadow','none');
     });
