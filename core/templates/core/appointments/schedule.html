@@ -382,6 +382,22 @@ body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-day.today .s7-d
 body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-slot,.s7-booked) {
   border-color:#34434c!important
 }
+/* Older booking styles force every slot white; apply the dark surface to both
+   the scroll container and each slot, including free and bookable times. */
+body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(.s7-slots,.s7-slot) {
+  background:#131a20!important;
+  scrollbar-color:#426058 #131a20
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-slot .s7-free.s7-book-slot,
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-slot .s7-free.s7-book-slot .s7-time {
+  color:#bac9d1!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-slot .s7-free.s7-book-slot:is(:hover,:focus-visible) {
+  background:#203630!important;color:#d1ffea!important;box-shadow:inset 0 0 0 1px #456b5c!important
+}
+body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-slot.just-booked {
+  background:#1c352f!important;box-shadow:inset 0 0 0 1px #456b5c!important
+}
 body.gl-page-appointment_schedule .schedule7.schedule7--dark .s7-booked {
   background:#1c2c2a!important
 }
