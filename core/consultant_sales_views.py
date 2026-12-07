@@ -340,7 +340,7 @@ def consultant_sales_outcomes(request):
                 if 'unit_price_million' in request.POST:
                     price = to_toman_from_million(request.POST.get('unit_price_million'))
                     if price is None:
-                        price = _catalog_price(selected.branch, kind, title)
+                        raise ValueError('قیمت خدمت جدید را وارد کنید.')
                 else:
                     # Older already-open forms submit tomans, not millions.
                     price = Decimal((request.POST.get('unit_price_toman') or '0').replace(',', '').strip())
