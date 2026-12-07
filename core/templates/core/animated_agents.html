@@ -3,6 +3,8 @@
 {% block content %}
 <div id="agents-room">
 <template id="agents-layout">
+<link rel="stylesheet" href="{% static 'core/animated_centres.css' %}?v=clinic1">
+<link rel="stylesheet" href="{% static 'core/animated_clinic.css' %}?v=clinic1">
 <style>
 :host{display:block;min-width:0;max-width:100%;container-type:inline-size;direction:rtl;color-scheme:dark;font:inherit}
 *,*::after,*::before{box-sizing:border-box}
@@ -77,15 +79,45 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .channel.on::after{margin-inline-start:0;color:var(--brand)}
 .channel:focus-visible{outline:2px solid white;outline-offset:-2px}
 @media(pointer:coarse){.channel{min-height:48px}}
+.agent-extensions{position:relative;margin:20px 0 12px;padding-top:17px;border-top:1px solid #304c58}
+.agent-extensions::before{content:"";position:absolute;inset-inline-start:50%;top:-18px;height:18px;border-inline-start:2px solid #518879}
+.ag-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.ag-title h2{font-size:17px}.ag-title small,.ag-card small,.ag-steps{color:#b4c9d0}
+.ag-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.ag-cards{margin-top:14px}
+.ag-recovery-list{display:grid;gap:3px;margin-top:6px}.ag-recovery-list small{line-height:1.5}
+.ag-card{display:block;min-width:0;border:1px solid #355362;border-radius:12px;background:linear-gradient(155deg,#162e39,#0c1924);padding:10px 12px;color:#edf5f7;text-decoration:none}
+.ag-card:focus-visible{outline:2px solid #88e2ce;outline-offset:2px}.ag-card strong{font-size:14px}
+.ag-card small{display:block;font-size:11px;margin-top:3px}.ag-card.unwired{border-style:dashed;background:#121c29}
+.ag-badge{display:inline-block;border-radius:6px;padding:2px 6px;margin-inline-start:6px;font-size:10px;color:#85e5cd;background:#1a433c}.unwired .ag-badge,.ag-off{color:#c4cdd7;background:#293544}.ag-card.attention .ag-badge{color:#ffd1a2;background:#493329}
+.agent-extensions[data-stale] .ag-live{opacity:.63}
+@container(max-width:800px){.ag-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:500px){.ag-branches{grid-template-columns:1fr}.ag-card{padding:8px}.ag-card strong{font-size:12px}.ag-stages{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.ag-stage.changed{animation:none}}
 </style>
-<section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
+<section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><a class="clinic-jump" href="#clinic-journey">مسیر مراجعه در مطب ↓</a><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
-<div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div></div>
+<div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div><div class="return-line" hidden><b>مسیر برگشت لیدهای فشرده</b><small></small></div></div>
+<div class="agent-extensions" aria-label="عملیات شعب و ایجنت‌ها">
+  <section id="centre-floor" tabindex="-1" aria-label="مسیر مراجعه در مطب"></section>
+  <div class="ag-cards">
+    <a class="ag-card ag-live ag-leads" href="{% url 'management_all_leads' %}?state=new"><strong>ایجنت صف لید</strong><span class="ag-badge">استاف</span><small class="ag-leads-summary"></small><span class="ag-steps">ورودی ← تخصیص ← پیگیری</span></a>
+    <div class="ag-card ag-live"><strong>ایجنت ارجاع به تیم</strong><span class="ag-badge">استاف</span><small class="ag-handoff-summary"></small><span class="ag-steps">بدون مسئول و منتظر اقدام تیم</span></div>
+    <a class="ag-card ag-live" href="{% url 'appointment_schedule' %}"><strong>ایجنت نوبت و مطب</strong><span class="ag-badge">استاف</span><small>صف‌های امروز هر شعبه در بالا</small><span class="ag-steps">پذیرش ← اسکن ← پزشک ← مشاور ← پرداخت</span></a>
+    <div class="ag-card ag-live ag-pressure"><strong>ایجنت شلوغ‌ترین ایستگاه</strong><span class="ag-badge">صف امروز</span><small class="ag-pressure-summary"></small><div class="ag-pressure-list ag-recovery-list"></div><span class="ag-steps">تعداد صف؛ نه زمان انتظار</span></div>
+    <a class="ag-card ag-live ag-recovery" href="{% url 'appointment_schedule' %}"><strong>ایجنت فرصت‌های از دست‌رفته</strong><span class="ag-badge">پیگیری تیم</span><small class="ag-recovery-summary"></small><div class="ag-recovery-list"></div><span class="ag-steps">عدم مراجعه ← بررسی تیم ← امکان نوبت مجدد</span></a>
+    <div class="ag-card unwired"><strong>ایجنت مدیریت پیام‌ها</strong><span class="ag-badge">آمار وصل نیست</span><small>وضعیت اتصال حساب‌ها در ردیف ورودی بالاست</small><span class="ag-steps">پیام‌ها ← پاسخ ← ارجاع به تیم</span></div>
+    <div class="ag-card unwired"><strong>ایجنت محتوای شبکه‌ها</strong><span class="ag-badge">هنوز متصل نیست</span><small>صف انتشار از این پنل فعال نشده</small><span class="ag-steps">ایده ← پیش‌نویس ← تأیید ← انتشار</span></div>
+    <div class="ag-card unwired"><strong>ایجنت همکاری تهران</strong><span class="ag-badge">هنوز متصل نیست</span><small>ایمیل بدون تأیید متن و گیرنده ارسال نمی‌شود</small><span class="ag-steps">فهرست ← پیش‌نویس ← تأیید ← ارسال و پاسخ</span></div>
+  </div>
+</div>
 <footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
 <dialog class="source-detail" aria-labelledby="detail-title"><div class="detail-header"><h2 id="detail-title"></h2><button class="detail-close" type="button" aria-label="بستن">×</button></div><div class="detail-state"></div><div class="detail-body" aria-live="polite"></div></dialog>
 </template></div>
 {{ room_data|json_script:"agents-data" }}
-<script src="{% static 'core/animated_hydro.js' %}?v=2"></script>
+<script src="{% static 'core/animated_hydro.js' %}?v=clinic1"></script>
+<script src="{% static 'core/animated_clinic.js' %}?v=clinic1"></script>
+<script src="{% static 'core/animated_centres.js' %}?v=clinic1"></script>
 <script>
 (()=>{
 const host=document.getElementById('agents-room');
@@ -200,17 +232,79 @@ function draw(){
   const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke',pod.classList.contains('online')?'#73d9c6':'#586c79');line.setAttribute('stroke-width','1.15');lines.append(line);
  }
 }
+const agentArea=root.querySelector('.agent-extensions');
+const clinicFloor=root.getElementById('centre-floor');
+function jumpToClinic(){
+ clinicFloor.focus({preventScroll:true});
+ clinicFloor.scrollIntoView({block:'start',behavior:'instant'});
+}
+root.querySelector('.clinic-jump').onclick=event=>{
+ event.preventDefault();
+ if(location.hash!=='#clinic-journey') history.pushState(null,'','#clinic-journey');
+ jumpToClinic();
+};
+window.addEventListener('hashchange',()=>{if(location.hash==='#clinic-journey')jumpToClinic()});
+function agentNode(tag,cls,value){
+ const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el;
+}
+function renderAgentExtensions(data){
+ agentArea.removeAttribute('data-stale');
+ agentArea.querySelector('.ag-leads-summary').textContent=data.newCount+' لید جدید در صف';
+ agentArea.querySelector('.ag-handoff-summary').textContent=data.unassigned+' لید جدید بدون مسئول';
+ const branches=data.clinic?.branches || [];
+ renderCentres(clinicFloor, data.centres, data.clinic);
+ const pressure=agentArea.querySelector('.ag-pressure');
+ pressure.classList.toggle('unwired',!branches.length);
+ pressure.querySelector('.ag-pressure-summary').textContent=branches.length
+   ? 'پرصف‌ترین مرحلهٔ باز در هر شعبه'
+   : 'دادهٔ صف برای این حساب در دسترس نیست';
+ pressure.querySelector('.ag-pressure-list').replaceChildren(...branches.map(branch=>{
+   const queues=branch.stages.filter(item=>['scan','doctor','consultant','payment'].includes(item.key));
+   const peak=Math.max(0,...queues.map(item=>item.count));
+   const names=queues.filter(item=>item.count===peak).map(item=>item.label).join('، ');
+   return agentNode('small','',branch.name+'؛ '+(peak?names+' ('+peak+')':'صف ثبت‌شده ندارد'));
+ }));
+ const recovery=agentArea.querySelector('.ag-recovery');
+ recovery.classList.toggle('unwired',!branches.length);
+ recovery.classList.toggle('attention',branches.some(branch=>branch.no_shows_today>0));
+ recovery.querySelector('.ag-recovery-summary').textContent=branches.length
+   ? 'عدم مراجعه به تفکیک شعبه؛ امروز و 7 روز کامل قبل'
+   : 'دادهٔ عدم مراجعه برای این حساب در دسترس نیست';
+ recovery.querySelector('.ag-recovery-list').replaceChildren(...branches.map(branch=>
+   agentNode('small','',branch.name+'؛ امروز: '+branch.no_shows_today+'، 7 روز قبل: '+branch.no_shows_previous_week)));
+
+}
+
 function paint(data){
+ renderAgentExtensions(data);
+ const returnLine=root.querySelector('.return-line');
+ const returned=data.returnLine;
+ returnLine.hidden=!returned || !(returned.total || returned.unassigned);
+ if(returned){
+   const pieces=[returned.total+' پیگیری برای گلِ مسئول'];
+   if(returned.waiting)pieces.push(returned.waiting+' منتظر حضور مسئول');
+   if(returned.unassigned)pieces.push(returned.unassigned+' بدون مسئول، فقط برای بررسی مدیر');
+   returnLine.querySelector('small').textContent=pieces.join(' · ');
+ }
+ const previousFlowers=new Map(current?.flowers?.map(f=>[f.url,f]) || []);
  const incoming=current && data.newCount>current.newCount;
  if(!current||JSON.stringify(current.groups)!==JSON.stringify(data.groups))renderSources(data.groups);
  current=data;
  stamp.textContent='آخرین دریافت از CRM · '+data.stamp;stamp.classList.remove('stale');
  renderHydro(machine,data,{onTank:()=>location.assign("{% url 'management_all_leads' %}?state=new"),onFlower:(name,id)=>{const f=data.flowers.find(row=>row.url===id);if(f)location.assign(f.url)}});
+ for(const f of data.flowers){
+   const prev=previousFlowers.get(f.url);
+   if(f.online&&prev&&f.returnCount>prev.returnCount)machine.hydroPulse?.(f.name,'return');
+ }
  machine.classList.toggle('pour',!!incoming);if(incoming)setTimeout(()=>machine.classList.remove('pour'),2500);draw();
 }
 function update(data){for(const flower of data.flowers)flower.id=flower.url;paint(data)}
 update(JSON.parse(document.getElementById('agents-data').textContent));
 new ResizeObserver(draw).observe(root.querySelector('.scene'));
-async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+if(location.hash==='#clinic-journey'){
+ if(document.readyState==='complete')requestAnimationFrame(jumpToClinic);
+ else window.addEventListener('load',jumpToClinic,{once:true});
+}
+async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
 })();
 </script>{% endblock %}

@@ -499,6 +499,7 @@ class VisitAppointment(models.Model):
     appointment_time=models.TimeField()
     status=models.CharField(max_length=20,choices=STATUS,default='booked',db_index=True)
     care_stage=models.CharField(max_length=20,choices=CARE_STAGE,default='doctor',db_index=True)
+    reception_arrived_at=models.DateTimeField(null=True,blank=True)
     doctor_completed_at=models.DateTimeField(null=True,blank=True,db_index=True)
     doctor_completed_by=models.ForeignKey(
         User,on_delete=models.SET_NULL,null=True,blank=True,related_name='doctor_completed_appointments'

@@ -79,3 +79,6 @@ ME_REVIEW_HOSTS = (
     "greenlife-me-review-rejimir.vercel.app",
     "greenlife-me-preview-l9fc2y2pg-rejimir.vercel.app",
 )
+
+# Optional staff user ID to disambiguate the distribution pump's attendance.
+ANIMATED_PUMP_OPERATOR_ID = os.getenv('ANIMATED_PUMP_OPERATOR_ID', '')
