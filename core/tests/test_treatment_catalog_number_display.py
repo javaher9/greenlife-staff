@@ -1,9 +1,14 @@
+from importlib import import_module
+from types import SimpleNamespace
+
+from django.apps import apps
+from django.db import connection
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
 from core.device_pricing import from_toman_to_million
-from core.models import DeviceBaseTariff, TreatmentCatalogItem
+from core.models import DeviceBaseTariff, DeviceTypeSchedule, TreatmentCatalogItem
 
 
 class TreatmentCatalogNumberDisplayTests(TestCase):
@@ -40,3 +45,29 @@ class TreatmentCatalogNumberDisplayTests(TestCase):
         self.assertContains(response, '<bdi dir="ltr">0</bdi>')
         self.assertContains(response, 'step="0.001" value="0"')
         self.assertNotContains(response, '<bdi dir="ltr">30.500</bdi>')
+
+    def test_confirmed_tariff_repair_targets_only_matching_bad_records(self):
+        method = import_module(
+            "core.migrations.0146_repair_confirmed_device_tariffs"
+        ).repair_confirmed_device_tariffs
+        body, _ = DeviceTypeSchedule.objects.update_or_create(
+            code="Body30", defaults={"name": "Body", "price_unit": "session", "unit_price_toman": 5_500_000_000_000},
+        )
+        define, _ = DeviceTypeSchedule.objects.update_or_create(
+            code="DIF70", defaults={"name": "DEFINE", "price_unit": "cup", "unit_price_toman": 10_000_000_000_000},
+        )
+        other = DeviceTypeSchedule.objects.create(
+            code="repair-test-unrelated", name="Other", price_unit="session", unit_price_toman=5_500_000_000_000,
+        )
+        schema = SimpleNamespace(connection=connection)
+        method(apps, schema)
+        body.refresh_from_db()
+        define.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(body.unit_price_toman, 5_500_000)
+        self.assertEqual(define.unit_price_toman, 10_000_000)
+        self.assertEqual(other.unit_price_toman, 5_500_000_000_000)
+        DeviceTypeSchedule.objects.filter(pk=body.pk).update(unit_price_toman=6_000_000)
+        method(apps, schema)
+        body.refresh_from_db()
+        self.assertEqual(body.unit_price_toman, 6_000_000)
