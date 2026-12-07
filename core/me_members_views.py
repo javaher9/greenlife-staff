@@ -55,7 +55,7 @@ def members():
         consultation_plan__consultant__profile__is_active=True,
         consultation_plan__consultant__profile__role='consultant',
         consultation_plan__consultant__profile__branch_id=F('branch_id'),
-    )
+    ).exclude(consultation_plan__status='no_sale')
     # Keep the owner of precisely the latest visit; never fall back to an older visit's owner.
     latest_id = Subquery(latest_clinic_visit.values('pk')[:1])
     rows = CustomerPortalMember.objects.select_related('me_care__assigned_to','me_state').annotate(
