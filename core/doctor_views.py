@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from .call_center_identity import call_center_display_name
 from .patient_ui import attach_patient_photos
-from .device_pricing import device_unit_price, from_toman_to_million
+from .device_pricing import apply_effective_device_tariff, from_toman_to_million
 from .scan_analysis_display import SCAN_FIELDS, scan_value
 from .models import (
     BodyAnalysisRecord,
@@ -78,14 +78,14 @@ def _catalog_options(category, branch, fallback):
         ) if branch else set()
         result=[]
         seen=set()
+        base_tariff=DeviceBaseTariff.current()
         for kind in DeviceTypeSchedule.objects.filter(is_active=True).order_by('name','id'):
             key=kind.name.strip().casefold()
             if kind.pk in disabled or key in seen:
                 continue
             seen.add(key)
-            amount=device_unit_price(kind.name,branch)
-            price=(f'{int(amount):,} تومان / {kind.get_price_unit_display()}'
-                   if amount is not None and amount>0 else '')
+            apply_effective_device_tariff(kind, base_tariff)
+            price=f'{kind.price_million} میلیون تومان / {kind.effective_price_unit_display}'
             result.append({'name':kind.name,'price':price})
         return result
     qs=TreatmentCatalogItem.objects.filter(category=category,is_active=True)
@@ -107,8 +107,6 @@ def _catalog_options(category, branch, fallback):
             continue
         seen.add(key)
         price=''
-        if item.category=='device' and item.price_toman is None:
-            item.price_toman=DeviceBaseTariff.current()
         if item.price_toman is not None:
             price=from_toman_to_million(item.price_toman)
             if item.unit_label:

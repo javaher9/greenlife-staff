@@ -15,12 +15,12 @@ from django.utils import timezone
 from .call_center_identity import call_center_display_name
 from .consultation_deposits import DepositAllocationForm, appointment_deposits, deposit_summary
 from .patient_ui import attach_patient_photos, patient_photo_url_for_phone
-from .device_pricing import device_unit_price, from_toman_to_million, to_toman_from_million
+from .device_pricing import device_unit_price, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from datetime import datetime, time
 from .models import (
-    ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff, DeviceSessionBooking, EmployeeProfile, FinancialTransaction,
+    AuditLog, ConsultationPlan, ConsultationPlanItem, DeviceSessionBooking, EmployeeProfile, FinancialTransaction,
     PatientProfile, ReferralLead, StaffNotification, Task, TreatmentCatalogItem,
     VisitAppointment, normalize_lead_phone,
 )
@@ -149,7 +149,7 @@ def _catalog_price(branch,kind,name):
     global_item=qs.filter(branch__isnull=True).order_by('sort_order','id').first()
     if global_item and global_item.price_toman is not None:
         return global_item.price_toman
-    return DeviceBaseTariff.current() if kind=='device' else Decimal('0')
+    return Decimal('0')
 
 
 def _doctor_name(program):
@@ -187,10 +187,11 @@ def _ensure_plan(appointment,consultant):
         )); order+=10
     for item in appointment.device_programs.all():
         qty=max(1,item.sessions_prescribed or 1)
+        price=_catalog_price(appointment.branch,'device',item.device_name)
         rows.append(ConsultationPlanItem(
             plan=plan,kind='device',source='doctor',source_pk=item.pk,
             title=item.device_name,area=item.area or '',quantity=qty,
-            unit_price_toman=_catalog_price(appointment.branch,'device',item.device_name),
+            unit_price_toman=price,catalog_tariff_toman=price,
             note=item.note or '',sort_order=order,
             doctor_snapshot={
                 'title':item.device_name,'area':item.area,'quantity':qty,
@@ -286,6 +287,31 @@ def consultant_sales_outcomes(request):
             messages.error(request, 'پکیج تسویه شده است؛ تغییر را از مسیر اصلاح مالی پیگیری کنید.')
             return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
 
+        if action == 'refresh_device_tariffs':
+            stale, _ = draft_device_tariff_review(
+                plan, has_recorded_receipt=_recorded_receipt_total_toman(selected)>0,
+            )
+            if not stale:
+                messages.info(request, 'تعرفه پیش‌نویس قابل به‌روزرسانی نیست یا به تغییر نیاز ندارد.')
+            else:
+                before = [{'item_id': row.pk, 'old_toman': str(row.unit_price_toman),
+                           'new_toman': str(current)} for row, current in stale]
+                for row, current in stale:
+                    row.unit_price_toman = current
+                    row.catalog_tariff_toman = current
+                ConsultationPlanItem.objects.bulk_update(
+                    [row for row, _ in stale], ['unit_price_toman', 'catalog_tariff_toman'],
+                )
+                _recalculate(plan)
+                AuditLog.objects.create(
+                    actor=request.user, action='consultant_refresh_device_tariffs',
+                    path=request.path, method='POST', object_type='ConsultationPlan',
+                    object_id=str(plan.pk), summary='به‌روزرسانی تعرفهٔ پیش‌نویس بدون پرداخت',
+                    metadata={'changes': before},
+                )
+                messages.success(request, 'تعرفه‌های پیشنهادی دستگاه در این پیش‌نویس به‌روز شدند.')
+            return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+
         if action == 'allocate_deposit':
             if not request.user.is_active or not profile.is_active:
                 from django.core.exceptions import PermissionDenied
@@ -354,7 +380,9 @@ def consultant_sales_outcomes(request):
             except (TypeError,ValueError):
                 qty=1
             try:
-                if 'unit_price_million' in request.POST:
+                if kind=='device':
+                    price = device_unit_price(title, selected.branch)
+                elif 'unit_price_million' in request.POST:
                     price = to_toman_from_million(request.POST.get('unit_price_million'))
                     if price is None:
                         raise ValueError('قیمت خدمت جدید را وارد کنید.')
@@ -370,6 +398,7 @@ def consultant_sales_outcomes(request):
                 plan=plan,kind=kind,source='consultant',title=title[:180],
                 area=(request.POST.get('area') or '').strip()[:140],
                 quantity=qty,units_per_session=max(1,min(12,int(request.POST.get('units_per_session') or 1))) if str(request.POST.get('units_per_session') or '1').isdigit() else 1,unit_price_toman=price,
+                catalog_tariff_toman=price if kind=='device' else None,
                 note=(request.POST.get('item_note') or '').strip()[:2000],
                 sort_order=(plan.items.order_by('-sort_order').values_list('sort_order',flat=True).first() or 0)+10,
             )
@@ -378,6 +407,12 @@ def consultant_sales_outcomes(request):
             return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
 
         if action=='finalize':
+            stale, _ = draft_device_tariff_review(
+                plan, has_recorded_receipt=_recorded_receipt_total_toman(selected)>0,
+            )
+            if stale:
+                messages.error(request, 'ابتدا تعرفه‌های جدید دستگاه در پیش‌نویس را بررسی و اعمال کنید.')
+                return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             raw_discount=(request.POST.get('discount_million') or '').replace(',','').strip()
             try:
                 discount=max(Decimal('0'),Decimal(raw_discount or '0') * Decimal('1000000'))
@@ -521,7 +556,13 @@ def consultant_sales_outcomes(request):
     if deposit_credit and deposit_credit['approved'] and plan:
         allocation_form = DepositAllocationForm(plan=plan, receipts=receipts)
 
+    stale_tariffs, untracked_tariffs = draft_device_tariff_review(
+        plan, has_recorded_receipt=bool(
+            selected and plan and plan.status=='draft' and _recorded_receipt_total_toman(selected)>0
+        ),
+    )
     return render(request,'core/consultant_sales_outcomes.html',{
+        'stale_tariffs': stale_tariffs, 'untracked_tariffs': untracked_tariffs,
         'deposit_credit': deposit_credit, 'deposit_allocation_form': allocation_form,
         'pending':pending,'selected':selected,'plan':plan,
         'plan_items':list(plan.items.all()) if plan else [],

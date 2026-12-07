@@ -12,7 +12,7 @@ from core.device_pricing import (
 )
 from core.doctor_views import _catalog_options
 from core.models import (
-    Branch, DeviceTypeSchedule, PhysicalDevice, TreatmentCatalogItem,
+    Branch, DeviceBaseTariff, DeviceTypeSchedule, PhysicalDevice, TreatmentCatalogItem,
 )
 
 
@@ -55,26 +55,36 @@ class UnifiedDevicePricingTests(TestCase):
         with self.assertRaises(ValueError):
             to_toman_from_million("1.0001")
 
-    def test_old_unconfigured_tariff_is_preserved_and_global_bank_price_overrides(self):
+    def test_base_drives_bank_and_new_quotes_for_both_branches(self):
         TreatmentCatalogItem.objects.create(
-            category="device",name=self.em.name,price_toman=Decimal("4200000"),
-            branch=self.branch,
+            category="device", name=self.em.name, price_toman=Decimal("4200000"), branch=self.branch,
         )
-        self.assertEqual(device_unit_price(self.em.name,self.branch),Decimal("4200000"))
+        self.em.unit_price_toman=Decimal("5500000000000")
+        self.em.save(update_fields=["unit_price_toman"])
+        define, _=DeviceTypeSchedule.objects.update_or_create(
+            code="DIF70", defaults={"name":"Canonical DEFINE test", "price_unit":"session", "unit_price_toman":10_000_000},
+        )
         self.client.force_login(self.superuser)
-        result=self.client.post(reverse("treatment_catalog_settings"),{
-            "action":"device_price","type_id":str(self.em.pk),
-            "unit_price_million":"5","price_unit":"session",
-        },follow=True)
-        self.assertEqual(result.status_code,200)
+        for base, doubled in ((6,12),(7,14)):
+            result=self.client.post(reverse("treatment_catalog_settings"),{
+                "action":"base_device_tariff","base_price_toman":str(base),
+            },follow=True)
+            self.assertContains(result, f"<bdi dir=\"ltr\">{base}</bdi> میلیون تومان")
+            self.assertContains(result, f"<bdi dir=\"ltr\">{doubled}</bdi> میلیون تومان / هر کاپ")
+            self.assertNotContains(result, "5500000")
+            self.assertEqual(device_unit_price(self.em.name,self.branch),base*1_000_000)
+            self.assertEqual(device_unit_price(self.em.name,self.other_branch),base*1_000_000)
+            self.assertEqual(_catalog_price(self.branch,"device",self.em.name),base*1_000_000)
+            self.assertEqual(_catalog_price(self.branch,"device","Double Define"),doubled*1_000_000)
+            self.assertEqual(_catalog_price(self.branch,"device",define.name),doubled*1_000_000)
+            rows={row["name"]:row["price"] for row in _catalog_options("device",self.branch,())}
+            self.assertEqual(rows[self.em.name],f"{base} میلیون تومان / هر جلسه")
+            self.assertEqual(rows[define.name],f"{doubled} میلیون تومان / هر کاپ")
         self.em.refresh_from_db()
-        self.assertEqual(self.em.unit_price_toman,Decimal("5000000"))
-        self.assertEqual(device_unit_price(self.em.name,self.branch),Decimal("5000000"))
-        self.assertEqual(device_unit_price(self.em.name,self.other_branch),Decimal("5000000"))
-        self.assertEqual(_catalog_price(self.branch,"device",self.em.name),Decimal("5000000"))
-        self.assertIn(self.em.name,[x["name"] for x in _catalog_options("device",self.branch,())])
-        self.assertEqual(TreatmentCatalogItem.objects.filter(category="device",name=self.em.name).count(),1)
-        self.assertContains(result,"EM تست قیمت")
+        define.refresh_from_db()
+        self.assertEqual(self.em.unit_price_toman,Decimal("5500000000000"))
+        self.assertEqual(define.unit_price_toman,10_000_000)
+        self.assertEqual(define.price_unit,"session")
 
     def test_bank_not_legacy_catalog_drives_doctor_and_services_listing(self):
         TreatmentCatalogItem.objects.create(
@@ -94,21 +104,30 @@ class UnifiedDevicePricingTests(TestCase):
         self.em.save(update_fields=["is_active"])
         self.assertNotIn(self.em.name,[x["name"] for x in _catalog_options("device",self.branch,())])
 
-    def test_price_saved_in_bank_via_device_capacity_page(self):
+    def test_bank_can_edit_units_but_not_override_base(self):
         self.client.force_login(self.role_admin)
-        response=self.client.post(reverse("device_capacity_settings"),{
-            "branch":str(self.branch.pk),"action":"device_price",
-            "type_id":str(self.cryo.pk),"unit_price_million":"3.5",
-            "price_unit":"cup",
-        },follow=True)
-        self.assertEqual(response.status_code,200)
+        DeviceBaseTariff.objects.update_or_create(pk=1, defaults={"price_toman": 6_000_000})
+        url=reverse("device_capacity_settings")
+        payload={"branch":str(self.branch.pk),"type_id":str(self.cryo.pk),
+                 "unit_price_million":"3.5","price_unit":"session"}
+        response=self.client.post(url,dict(payload,action="device_price"),follow=True)
+        self.assertContains(response,"قیمت‌ها از تعرفه پایه")
         self.cryo.refresh_from_db()
-        self.assertEqual(self.cryo.unit_price_toman,Decimal("3500000"))
+        self.assertIsNone(self.cryo.unit_price_toman)
         self.assertEqual(self.cryo.price_unit,"cup")
+        response=self.client.post(url,dict(payload,action="device_unit"),follow=True)
+        self.cryo.refresh_from_db()
+        self.assertIsNone(self.cryo.unit_price_toman)
+        self.assertEqual(self.cryo.price_unit,"session")
         self.assertEqual(self.cryo.treatment_minutes,60)
-        response=self.client.get(reverse("device_capacity_settings")+"?branch="+str(self.branch.pk))
-        self.assertContains(response,'value="3.5"')
-        self.assertContains(response,"هر کاپ")
+        self.assertContains(response,'<bdi dir="ltr">6</bdi> میلیون تومان / هر جلسه')
+        self.assertNotContains(response,'name="unit_price_million"')
+        define, _ = DeviceTypeSchedule.objects.update_or_create(
+            code="DIF70",defaults={"name":"DEFINE","price_unit":"cup"},
+        )
+        self.client.post(url,dict(payload,type_id=define.pk,action="device_unit"))
+        define.refresh_from_db()
+        self.assertEqual(define.price_unit,"cup")
 
     def test_manager_cannot_change_any_device_price(self):
         self.client.force_login(self.manager)
@@ -117,6 +136,10 @@ class UnifiedDevicePricingTests(TestCase):
             "type_id":str(self.em.pk),"unit_price_million":"9","price_unit":"cup",
         })
         self.assertEqual(response.status_code,403)
+        self.assertEqual(self.client.post(reverse("device_capacity_settings"),{
+            "branch":str(self.branch.pk),"action":"device_unit",
+            "type_id":str(self.em.pk),"price_unit":"cup",
+        }).status_code,403)
         self.em.refresh_from_db()
         self.assertIsNone(self.em.unit_price_toman)
         self.assertEqual(self.em.price_unit,"session")
@@ -165,7 +188,6 @@ class UnifiedDevicePricingTests(TestCase):
             "action":"base_device_tariff","base_price_toman":"10",
         },follow=True)
         self.assertEqual(response.status_code,200)
-        from core.models import DeviceBaseTariff
         self.assertEqual(DeviceBaseTariff.current(),Decimal("10000000"))
         self.assertContains(response,'value="10"')
 

@@ -1041,6 +1041,18 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
         <div class="plan-title"><h3>{% gl_t 'con.final_package' %}</h3><small>{% gl_t 'con.package_help' %}</small></div>
         {% if package_paid %}<p class="status-note">پکیج تسویه شده و قابل ویرایش نیست.</p>{% endif %}
         <p class="status-note">تغییرات فقط برای پکیج پیشنهادی است. اجرای درمان یا خدمت جدید نیاز به تأیید پزشک دارد.</p>
+        {% if stale_tariffs %}
+        <div class="status-note">
+          تعرفهٔ دستگاه این پیش‌نویس بعد از ثبت آن تغییر کرده است. پیش از نهایی‌کردن، مبلغ‌های جدید را بررسی کنید.
+          {% for item,new_price in stale_tariffs %}<div>{{ item.title }}: {{ item.unit_price_toman|toman_million }} ← {{ new_price|toman_million }} میلیون تومان / واحد</div>{% endfor %}
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh_device_tariffs"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><button class="save" type="submit">اعمال تعرفه جدید در این پیش‌نویس</button></form>
+        </div>
+        {% endif %}
+        {% if untracked_tariffs %}
+        <div class="status-note">برای این ردیف‌های قدیمی مبنای ثبت‌شده نداریم؛ قیمت را با توافق مشتری بررسی کنید. مبلغ خودکار تغییر نمی‌کند.
+          {% for item,new_price in untracked_tariffs %}<div>{{ item.title }}: ثبت‌شده {{ item.unit_price_toman|toman_million }}، تعرفه امروز {{ new_price|toman_million }} میلیون تومان / واحد</div>{% endfor %}
+        </div>
+        {% endif %}
         {% for item in plan_items %}
         <form method="post" class="item {{ item.source }}">{% csrf_token %}<input type="hidden" name="action" value="update_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><input type="hidden" name="item_id" value="{{ item.pk }}">
           <label>{% gl_t 'common.service' %}<input name="title" value="{{ item.title }}" {% if package_paid %}readonly{% endif %}></label>
@@ -1052,10 +1064,10 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
           {% if item.source == 'doctor' %}<div class="original">{% gl_t "con.doctor_original" title=item.doctor_snapshot.title area=item.doctor_snapshot.area|default:"" qty=item.doctor_snapshot.quantity %}</div>{% endif %}
         </form>
         {% empty %}<div class="empty">{% gl_t 'con.doctor_no_item' %}</div>{% endfor %}
-        {% if not package_paid %}<form method="post" class="add-row">{% csrf_token %}<input type="hidden" name="action" value="add_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}">
+        {% if not package_paid %}<form method="post" class="add-row" data-new-quote-item>{% csrf_token %}<input type="hidden" name="action" value="add_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}">
           <select name="kind">{% for key,label in item_kinds %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
           <input name="title" placeholder="{% gl_t 'con.new_service_placeholder' %}" required><input name="area" placeholder="{% gl_t 'con.area_short_placeholder' %}">
-          <input name="quantity" type="number" min="1" value="1"><input name="units_per_session" type="number" min="1" max="12" value="1" title="{% gl_t 'con.unit_or_cup' %}"><input name="unit_price_million" data-money-exempt="1" type="number" min="0" step="0.001" inputmode="decimal" required placeholder="قیمت واحد (میلیون تومان)"><button class="save" type="submit">＋ {% gl_t 'con.add' %}</button>
+          <input name="quantity" type="number" min="1" value="1"><input name="units_per_session" type="number" min="1" max="12" value="1" title="{% gl_t 'con.unit_or_cup' %}"><input name="unit_price_million" data-money-exempt="1" type="number" min="0" step="0.001" inputmode="decimal" placeholder="قیمت واحد (میلیون تومان)"><button class="save" type="submit">＋ {% gl_t 'con.add' %}</button>
         </form>{% endif %}
         <div class="final-box"><div class="totals"><div class="total-card"><span>{% gl_t 'con.package_total' %}</span><strong>{{ plan.subtotal_toman|toman_million }} <small>میلیون تومان</small></strong></div><div class="total-card"><span>{% gl_t 'con.discount' %}</span><strong>{{ plan.discount_toman|toman_million }} <small>میلیون تومان</small></strong></div><div class="total-card"><span>{% gl_t 'con.final_amount' %}</span><strong>{{ plan.final_amount_toman|toman_million }} <small>میلیون تومان</small></strong></div></div>
           {% if not package_paid %}<form method="post" class="final-form">{% csrf_token %}<input type="hidden" name="action" value="finalize"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><label>تخفیف (میلیون تومان)<input name="discount_million" data-money-exempt="1" type="number" min="0" step="0.001" value="{{ plan.discount_toman|toman_million }}"></label><label>{% gl_t 'con.final_note' %}<textarea name="plan_note">{{ plan.note }}</textarea></label><button class="primary" type="submit">{% gl_t 'con.finalize' %}</button></form>{% endif %}
@@ -1082,6 +1094,22 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
   </div>
   <section class="recent"><div class="recent-header"><h3>{% gl_t 'con.recent_recorded' %}</h3><span>{% gl_t 'con.latest' %}</span></div><div class="recent-cols"><span>{% gl_t 'con.patient_name' %}</span><span>{% gl_t 'common.date' %} / {% gl_t 'common.time' %}</span><span>{% gl_t 'con.amount' %}</span></div>{% for tx in recent_paid %}<div class="recent-row"><strong>{{ tx.person_name|default:"—" }}</strong><span class="recent-date-time"><span class="recent-date" dir="ltr">{{ tx.created_at|jdate_en }}</span><span class="recent-time" dir="ltr">{{ tx.created_at|date:"H:i" }}</span></span><b class="recent-money"><span class="recent-money-number" dir="ltr">{{ tx.amount|million_toman }}</span><span class="recent-money-unit">{% gl_t 'common.million_toman' %}</span></b></div>{% empty %}<div class="empty">{% gl_t 'con.no_payment' %}</div>{% endfor %}</section>
 </div>
+<script>
+(() => {
+  const form = document.querySelector('[data-new-quote-item]');
+  if (!form) return;
+  const kind = form.elements.namedItem('kind');
+  const amount = form.elements.namedItem('unit_price_million');
+  const sync = () => {
+    const device = kind.value === 'device';
+    amount.disabled = device;
+    amount.required = !device;
+    amount.placeholder = device ? 'طبق تعرفه پایه دستگاه' : 'قیمت واحد (میلیون تومان)';
+  };
+  kind.addEventListener('change', sync);
+  sync();
+})();
+</script>
 <script>
 (function(){
   var field=document.getElementById('careQueueSearch');
