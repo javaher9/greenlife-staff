@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% block content %}
+{% if show_device_controls %}
 <section class="catalog-base-tariff" style="margin:12px 0 18px;padding:15px;border:1px solid rgba(46,196,143,.45);border-radius:15px;background:rgba(17,61,53,.36);color:#f1fff9">
   <h3 style="margin:0 0 8px;color:#fff">تعرفه پایه مشترک دستگاه‌ها</h3>
   <p style="font-size:12px">برای خدمات دستگاهی که قیمت اختصاصی ندارند اعمال می‌شود؛ قیمت استثنا در فهرست خدمات اولویت دارد. قیمت بسته‌های نهایی قبلی تغییر نمی‌کند.</p><p style="font-size:12px;font-weight:900;color:#9ff0ce">واحد ورود مبلغ: میلیون تومان — مثال: برای ۵ میلیون تومان فقط عدد 5 را وارد کنید.</p>
@@ -10,11 +11,13 @@
   </form>
   <p><a href="{% url 'device_capacity_settings' %}" style="display:inline-block;color:#b0ffe3;font-weight:900;text-decoration:underline">تنظیم کابین‌ها، تعداد دستگاه‌ها و زمان نوبت‌دهی ←</a></p>
 </section>
+{% endif %}
 <style>
 .catalog-shell{max-width:1380px;margin:0 auto;padding:6px 0 36px}
 .catalog-hero{position:relative;overflow:hidden;padding:22px 24px;border:1px solid rgba(119,98,255,.26);border-radius:22px;background:radial-gradient(circle at 88% 0,rgba(119,98,255,.18),transparent 32%),radial-gradient(circle at 12% 100%,rgba(37,216,138,.10),transparent 30%),linear-gradient(145deg,#111c28,#0b141e);box-shadow:0 18px 44px rgba(0,0,0,.18)}
 .catalog-hero h1{margin:0;color:#ffffff!important;font-size:26px!important;font-weight:900!important;text-shadow:0 0 16px rgba(143,127,255,.24)}.catalog-hero p{margin:7px 0 0;color:#d0d9e5!important;font-size:11.5px!important;line-height:1.9}.catalog-stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.catalog-stat{min-width:110px;padding:10px 12px;border:1px solid #2b3b50;border-radius:12px;background:#0d1721}.catalog-stat b{display:block;color:#fff;font-size:20px}.catalog-stat small{color:#8d9caf;font-size:8px}
 .catalog-layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+.catalog-layout.device-only{grid-template-columns:minmax(0,1fr)}
 .catalog-form,.catalog-group{border:1px solid #253548;border-radius:18px;background:linear-gradient(155deg,#111c28,#0b151f);box-shadow:0 14px 34px rgba(0,0,0,.14)}
 .catalog-form{position:sticky;top:16px;padding:16px}.catalog-form h2{margin:0 0 4px;color:#ffffff!important;font-size:18px!important;font-weight:900!important;text-shadow:0 0 14px rgba(119,98,255,.16)}.catalog-form>p{margin:0 0 13px;color:#c3cfdd!important;font-size:9.5px!important;line-height:1.8}
 .cf{display:grid;gap:5px;margin-bottom:9px}.cf label{color:#e3e9f2!important;font-size:9px!important;font-weight:900!important}.cf input,.cf select,.cf textarea{width:100%;border:1px solid #2b3c51;border-radius:10px;background:#0b151f;color:#eef3f8;padding:9px 10px;font:inherit;font-size:9px;outline:none}.cf textarea{min-height:70px;resize:vertical}.cf input:focus,.cf select:focus,.cf textarea:focus{border-color:#7667ff;box-shadow:0 0 0 2px rgba(119,98,255,.1)}
@@ -55,7 +58,9 @@
 <div class="catalog-shell">
   <section class="catalog-hero">
     <h1>تنظیمات خدمات و درمان‌ها</h1>
+    {% if not selected_category or selected_category == 'diet' or selected_category == 'recommendation' %}
     <p><a href="{% url 'treatment_content_library' %}" style="color:#9beecb;font-weight:900;font-size:13px">◀ مدیریت محتوای رژیم‌ها و توصیه‌ها — پنج نمونه آزمایشی</a></p>
+    {% endif %}
     <p>مرجع مرکزی گرین‌لایف برای تعریف رژیم‌ها، توصیه‌ها، دستگاه‌ها، انواع لیپولیتیک، قالب نسخه و قیمت‌ها. این اطلاعات مستقیماً می‌تواند در پنل پزشک و مراحل بعدی فروش استفاده شود.</p>
     <div class="catalog-stats">
       <div class="catalog-stat"><b>{{ total_items }}</b><small>کل آیتم‌ها</small></div>
@@ -68,12 +73,13 @@
   </section>
 
   <p class="catalog-empty">اعداد با برچسب «نیازمند بررسی واحد» را پیش از استفاده در پکیج با تعرفهٔ مصوب تطبیق دهید.</p>
-  <div class="catalog-layout">
+  <div class="catalog-layout{% if selected_category == 'device' %} device-only{% endif %}">
+    {% if selected_category != 'device' %}
     <form method="post" class="catalog-form">{% csrf_token %}
       <h2>افزودن آیتم جدید</h2>
       <p>اگر «شعبه» خالی باشد، آیتم برای همه شعب فعال است.</p>
       <input type="hidden" name="action" value="save">
-      <div class="cf"><label>دسته</label><select name="category" required>{% for key,label in categories %}{% if key != 'device' %}<option value="{{ key }}">{{ label }}</option>{% endif %}{% endfor %}</select></div>
+      <div class="cf"><label>دسته</label><select name="category" required>{% for key,label in categories %}{% if key != 'device' %}<option value="{{ key }}"{% if key == selected_category %} selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></div>
       <div class="cf"><label>عنوان</label><input name="name" placeholder="مثلاً لیپولیتیک گرید ۳" required></div>
       <div class="cf-row">
         <div class="cf"><label>قیمت (میلیون تومان؛ مثلاً 30)</label><input name="price_toman" data-money-exempt="1" inputmode="decimal" type="number" min="0" step="0.001" placeholder="اختیاری"></div>
@@ -87,10 +93,11 @@
       <div class="cf"><label>توضیح کوتاه</label><textarea name="notes" placeholder="جزئیات داخلی، نحوه استفاده یا توضیح قیمت"></textarea></div>
       <button class="catalog-save" type="submit">＋ ذخیره در کاتالوگ</button>
     </form>
+    {% endif %}
 
     <div class="catalog-groups">
       {% for group in groups %}
-      <section class="catalog-group">
+      <section class="catalog-group" data-catalog-category="{{ group.key }}">
         <div class="catalog-group-head"><h3>{{ group.label }}</h3><span class="catalog-count">{{ group.count }}</span></div>
         <div class="catalog-list">
           {% if group.key == 'device' %}
