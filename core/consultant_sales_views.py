@@ -15,7 +15,7 @@ from django.utils import timezone
 from .call_center_identity import call_center_display_name
 from .consultation_deposits import DepositAllocationForm, appointment_deposits, deposit_summary
 from .patient_ui import attach_patient_photos, patient_photo_url_for_phone
-from .device_pricing import device_unit_price
+from .device_pricing import device_unit_price, from_toman_to_million, to_toman_from_million
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from datetime import datetime, time
@@ -272,6 +272,9 @@ def consultant_sales_outcomes(request):
             messages.error(request,'پرونده انتخاب‌شده در صف مشاوره شما نیست.')
             return redirect('consultant_sales_outcomes')
         action=(request.POST.get('action') or '').strip()
+        if plan.status == 'paid' and action in ('update_item', 'add_item', 'finalize'):
+            messages.error(request, 'پکیج تسویه شده است؛ تغییر را از مسیر اصلاح مالی پیگیری کنید.')
+            return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
 
         if action == 'allocate_deposit':
             if not request.user.is_active or not profile.is_active:
@@ -299,11 +302,13 @@ def consultant_sales_outcomes(request):
                 item.quantity=max(1,min(99,int(request.POST.get('quantity') or 1)))
             except (TypeError,ValueError):
                 item.quantity=1
-            raw_price=(request.POST.get('unit_price_million') or '').replace(',','').strip()
             try:
-                item.unit_price_toman=max(Decimal('0'),Decimal(raw_price or '0') * Decimal('1000000'))
-            except InvalidOperation:
-                item.unit_price_toman=Decimal('0')
+                amount = to_toman_from_million(request.POST.get('unit_price_million'))
+                if amount is not None:
+                    item.unit_price_toman = amount
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             try:
                 item.units_per_session=max(1,min(12,int(request.POST.get('units_per_session') or 1)))
             except (TypeError,ValueError):
@@ -331,11 +336,19 @@ def consultant_sales_outcomes(request):
                 qty=max(1,min(99,int(request.POST.get('quantity') or 1)))
             except (TypeError,ValueError):
                 qty=1
-            raw_price=(request.POST.get('unit_price_toman') or '').replace(',','').strip()
             try:
-                price=max(Decimal('0'),Decimal(raw_price or '0'))
-            except InvalidOperation:
-                price=Decimal('0')
+                if 'unit_price_million' in request.POST:
+                    price = to_toman_from_million(request.POST.get('unit_price_million'))
+                    if price is None:
+                        price = _catalog_price(selected.branch, kind, title)
+                else:
+                    # Older already-open forms submit tomans, not millions.
+                    price = Decimal((request.POST.get('unit_price_toman') or '0').replace(',', '').strip())
+                    if not price.is_finite() or price < 0 or price != price.to_integral_value() or price >= Decimal('1e18'):
+                        raise ValueError('مبلغ معتبر نیست.')
+            except (InvalidOperation, ValueError):
+                messages.error(request, 'قیمت معتبر وارد کنید؛ واحد قیمت میلیون تومان است.')
+                return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             ConsultationPlanItem.objects.create(
                 plan=plan,kind=kind,source='consultant',title=title[:180],
                 area=(request.POST.get('area') or '').strip()[:140],
@@ -381,11 +394,13 @@ def consultant_sales_outcomes(request):
             if plan.status not in ('finalized','payment_pending','partial_paid'):
                 messages.error(request,'ابتدا پکیج را نهایی کنید.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+            if selected.care_stage == 'payment' and plan.sent_to_reception_at is not None:
+                messages.info(request, 'این پرونده قبلاً در صف پرداخت پذیرش قرار گرفته است.')
+                return redirect('consultant_sales_outcomes')
             with transaction.atomic():
                 if plan.status!='partial_paid':
                     plan.status='payment_pending'
-                if selected.care_stage != 'payment' or plan.sent_to_reception_at is None:
-                    plan.sent_to_reception_at = timezone.now()
+                plan.sent_to_reception_at = timezone.now()
                 plan.save(update_fields=['status','sent_to_reception_at','updated_at'])
                 selected.care_stage='payment'
                 selected.save(update_fields=['care_stage','updated_at'])
@@ -393,7 +408,7 @@ def consultant_sales_outcomes(request):
                     is_active=True,profile__is_active=True,profile__role='receptionist',
                     profile__branch=selected.branch,
                 )
-                amount=format(plan.final_amount_toman / Decimal('1000000'),'f').rstrip('0').rstrip('.')
+                amount=from_toman_to_million(plan.final_amount_toman)
                 for user in receptionists:
                     StaffNotification.objects.create(
                         user=user,title='پرداخت جدید از مشاور',
@@ -492,6 +507,7 @@ def consultant_sales_outcomes(request):
         'deposit_credit': deposit_credit, 'deposit_allocation_form': allocation_form,
         'pending':pending,'selected':selected,'plan':plan,
         'plan_items':list(plan.items.all()) if plan else [],
+        'package_paid': bool(plan and plan.status == 'paid'),
         'doctor_notes':doctor_notes,'recent_paid':recent_paid,'kpis':kpis,
         'branch_target':_consultant_branch_target(profile),
         'personal_performance':_personal_consultant_performance(profile),
