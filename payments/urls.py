@@ -3,6 +3,7 @@ from . import views
 urlpatterns=[
  path('',views.workspace,name='payments_workspace'),
  path('history/<int:pk>/',views.payment_detail,name='payments_detail'),
+ path('history/<int:pk>/document/<int:image_pk>/',views.payment_request_image,name='payments_request_image'),
  path('history/<int:pk>/receipt-thumbnail/',views.receipt_thumbnail,name='payments_receipt_thumbnail'),
  path('history/<int:pk>/personal-receipt-thumbnail/',views.personal_receipt_thumbnail,name='payments_personal_receipt_thumbnail'),
  path('permissions/',views.request_permission_settings,name='payments_request_permissions'),
