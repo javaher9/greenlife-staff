@@ -1,0 +1,87 @@
+from datetime import time
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from core.daya_catalog import DAYA_KIND, DAYA_TITLE, DAYA_UNIT, daya_tariff
+from core.models import (
+    Branch, ConsultationPlan, ConsultationPlanItem, EmployeeProfile,
+    FinancialTransaction, VisitAppointment,
+)
+
+
+class DayaPackageCatalogTests(TestCase):
+    def setUp(self):
+        self.branch = Branch.objects.create(name="Daya test branch")
+        self.consultant = User.objects.create_user("daya-consultant")
+        EmployeeProfile.objects.update_or_create(
+            user=self.consultant, defaults={"role": "consultant", "branch": self.branch},
+        )
+        self.manager = User.objects.create_superuser("daya-owner", "", "test")
+        self.desk = reverse("consultant_sales_outcomes")
+        self.catalog = reverse("treatment_catalog_settings")
+
+    def visit(self, minute):
+        return VisitAppointment.objects.create(
+            branch=self.branch, appointment_date=timezone.localdate(), appointment_time=time(9, minute),
+            full_name="Daya test", phone="09000000000", status="arrived", care_stage="consultant",
+        )
+
+    def add_daya(self, visit, quantity="1"):
+        return self.client.post(self.desk, {
+            "appointment_id": visit.pk, "action": "add_item", "kind": DAYA_KIND,
+            "quantity": quantity, "title": "wrong title", "unit_price_million": "99",
+            "area": "ignored area", "units_per_session": "12",
+        })
+
+    def test_daya_catalog_and_quotes_use_per_session_snapshot_without_charging(self):
+        tariff = daya_tariff()
+        self.assertEqual(tariff.price_toman, 3_000_000)
+        self.assertEqual(tariff.unit_label, DAYA_UNIT)
+
+        first = self.visit(0)
+        self.client.force_login(self.consultant)
+        page = self.client.get(self.desk, {"appointment": first.pk})
+        self.assertContains(page, "افزودن دایا به پیشنهاد پکیج")
+        self.assertContains(page, "3 میلیون تومان / جلسه")
+        self.assertFalse(ConsultationPlanItem.objects.filter(plan__appointment=first, kind=DAYA_KIND).exists())
+        self.assertEqual(self.add_daya(first, "2").status_code, 302)
+        item = ConsultationPlanItem.objects.get(plan__appointment=first, kind=DAYA_KIND)
+        self.assertEqual((item.title, item.area), (DAYA_TITLE, ""))
+        self.assertEqual((item.quantity, item.units_per_session, item.unit_price_toman), (2, 1, 3_000_000))
+        self.assertEqual(item.line_total_toman, 6_000_000)
+        self.add_daya(first, "7")
+        self.assertEqual(item.plan.items.filter(kind=DAYA_KIND).count(), 1)
+        self.assertFalse(FinancialTransaction.objects.filter(appointment=first).exists())
+
+        self.client.force_login(self.manager)
+        settings = self.client.get(self.catalog, {"category": DAYA_KIND})
+        self.assertContains(settings, "ویرایش تعرفهٔ هر جلسه دایا")
+        self.assertContains(settings, '<bdi dir="ltr">3</bdi> میلیون تومان / جلسه')
+        self.client.post(self.catalog, {"action": "daya_tariff", "item_id": tariff.pk, "price_toman": "4"})
+        tariff.refresh_from_db()
+        self.assertEqual(tariff.price_toman, 4_000_000)
+        item.refresh_from_db()
+        self.assertEqual(item.unit_price_toman, 3_000_000)
+
+        second = self.visit(15)
+        self.client.force_login(self.consultant)
+        self.add_daya(second, "1")
+        new_item = ConsultationPlanItem.objects.get(plan__appointment=second, kind=DAYA_KIND)
+        self.assertEqual(new_item.unit_price_toman, 4_000_000)
+
+    def test_daya_cannot_be_added_to_an_already_recorded_package(self):
+        visit = self.visit(0)
+        plan = ConsultationPlan.objects.create(
+            appointment=visit, consultant=self.consultant, status="partial_paid", final_amount_toman=10_000_000,
+        )
+        self.client.force_login(self.consultant)
+        page = self.client.get(self.desk, {"appointment": visit.pk})
+        self.assertNotContains(page, "افزودن دایا به پیشنهاد پکیج")
+        self.assertEqual(self.add_daya(visit).status_code, 302)
+        plan.refresh_from_db()
+        self.assertEqual(plan.final_amount_toman, 10_000_000)
+        self.assertFalse(plan.items.filter(kind=DAYA_KIND).exists())
+        self.assertFalse(FinancialTransaction.objects.filter(appointment=visit).exists())

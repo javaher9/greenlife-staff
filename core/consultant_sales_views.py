@@ -15,6 +15,7 @@ from django.utils import timezone
 from .call_center_identity import call_center_display_name
 from .consultation_deposits import DepositAllocationForm, appointment_deposits, deposit_summary
 from .patient_ui import attach_patient_photos, patient_photo_url_for_phone
+from .daya_catalog import DAYA_KIND, daya_tariff
 from .device_pricing import device_unit_price, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
@@ -332,21 +333,26 @@ def consultant_sales_outcomes(request):
 
         if action=='update_item':
             item=get_object_or_404(plan.items,pk=request.POST.get('item_id'))
-            item.title=(request.POST.get('title') or item.title).strip()[:180]
-            item.area=(request.POST.get('area') or '').strip()[:140]
+            is_daya=item.kind==DAYA_KIND
+            if is_daya and (plan.status!='draft' or _recorded_receipt_total_toman(selected)>0):
+                messages.error(request,'این پکیج دایا ثبت شده است؛ تعرفه و تعداد آن تغییر نکرد.')
+                return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+            if not is_daya:
+                item.title=(request.POST.get('title') or item.title).strip()[:180]
+                item.area=(request.POST.get('area') or '').strip()[:140]
             try:
                 item.quantity=max(1,min(99,int(request.POST.get('quantity') or 1)))
             except (TypeError,ValueError):
                 item.quantity=1
             try:
-                amount = to_toman_from_million(request.POST.get('unit_price_million'))
+                amount = None if is_daya else to_toman_from_million(request.POST.get('unit_price_million'))
                 if amount is not None:
                     item.unit_price_toman = amount
             except ValueError as exc:
                 messages.error(request, str(exc))
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             try:
-                item.units_per_session=max(1,min(12,int(request.POST.get('units_per_session') or 1)))
+                item.units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1)))
             except (TypeError,ValueError):
                 item.units_per_session=1
             item.included=request.POST.get('included')=='1'
@@ -371,7 +377,20 @@ def consultant_sales_outcomes(request):
             kind=(request.POST.get('kind') or 'other').strip()
             if kind not in dict(ConsultationPlanItem.KIND):
                 kind='other'
-            title=(request.POST.get('title') or '').strip()
+            is_daya=kind==DAYA_KIND
+            daya=None
+            if is_daya:
+                if plan.status!='draft' or _recorded_receipt_total_toman(selected)>0:
+                    messages.error(request,'افزودن دایا فقط در پیش‌نویس بدون پرداخت مجاز است.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                if plan.items.filter(kind=DAYA_KIND).exists():
+                    messages.info(request,'دایا در این پکیج ثبت شده؛ تعداد جلسات را در همان ردیف ویرایش کنید.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                daya=daya_tariff()
+                if not daya:
+                    messages.error(request,'تعرفهٔ مصوب دایا در تنظیمات موجود نیست.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+            title=daya.name if daya else (request.POST.get('title') or '').strip()
             if not title:
                 messages.error(request,'نام خدمت جدید را وارد کنید.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
@@ -380,7 +399,9 @@ def consultant_sales_outcomes(request):
             except (TypeError,ValueError):
                 qty=1
             try:
-                if kind=='device':
+                if daya:
+                    price = daya.price_toman
+                elif kind=='device':
                     price = device_unit_price(title, selected.branch)
                 elif 'unit_price_million' in request.POST:
                     price = to_toman_from_million(request.POST.get('unit_price_million'))
@@ -396,8 +417,8 @@ def consultant_sales_outcomes(request):
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             ConsultationPlanItem.objects.create(
                 plan=plan,kind=kind,source='consultant',title=title[:180],
-                area=(request.POST.get('area') or '').strip()[:140],
-                quantity=qty,units_per_session=max(1,min(12,int(request.POST.get('units_per_session') or 1))) if str(request.POST.get('units_per_session') or '1').isdigit() else 1,unit_price_toman=price,
+                area='' if is_daya else (request.POST.get('area') or '').strip()[:140],
+                quantity=qty,units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1))) if str(request.POST.get('units_per_session') or '1').isdigit() else 1,unit_price_toman=price,
                 catalog_tariff_toman=price if kind=='device' else None,
                 note=(request.POST.get('item_note') or '').strip()[:2000],
                 sort_order=(plan.items.order_by('-sort_order').values_list('sort_order',flat=True).first() or 0)+10,
@@ -570,7 +591,8 @@ def consultant_sales_outcomes(request):
         'doctor_notes':doctor_notes,'recent_paid':recent_paid,'kpis':kpis,
         'branch_target':_consultant_branch_target(profile),
         'personal_performance':_personal_consultant_performance(profile),
-        'item_kinds':ConsultationPlanItem.KIND,
+        'item_kinds':[(key,label) for key,label in ConsultationPlanItem.KIND if key!=DAYA_KIND],
+        'daya_tariff':daya_tariff() if plan and plan.status=='draft' and not _recorded_receipt_total_toman(selected) and not plan.items.filter(kind=DAYA_KIND).exists() else None,
         'failure_reasons':[
             ('financial','مشکل مالی'),('side_effects','نگرانی از عوارض'),
             ('more_review','نیاز به بررسی بیشتر'),('other','سایر'),

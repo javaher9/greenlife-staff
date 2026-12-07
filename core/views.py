@@ -288,7 +288,7 @@ def treatment_catalog_admin_required(view):
 def treatment_catalog_settings(request):
     category=(request.GET.get('category') or '').strip()
     category_map=dict(TreatmentCatalogItem.CATEGORY)
-    category_order=('diet','recommendation','print_template','device','lipolytic')
+    category_order=('diet','recommendation','print_template','device','lipolytic','daya_package')
     ordered_categories=[(key,category_map[key]) for key in category_order if key in category_map]
     if category not in dict(ordered_categories):
         category=''
@@ -315,6 +315,22 @@ def treatment_catalog_settings(request):
 
         raw_id=(request.POST.get('item_id') or '').strip()
         item=get_object_or_404(TreatmentCatalogItem,pk=int(raw_id)) if raw_id.isdigit() else None
+        if action=='daya_tariff' or (item and item.category=='daya_package'):
+            daya_page=f"{reverse('treatment_catalog_settings')}?category=daya_package"
+            if action!='daya_tariff' or not item or item.category!='daya_package':
+                messages.error(request,'پکیج دایا فقط از فرم تعرفهٔ خودش مدیریت می‌شود.')
+                return redirect(daya_page)
+            try:
+                amount=to_toman_from_million(request.POST.get('price_toman'))
+                if amount is None or amount <= 0:
+                    raise ValueError('تعرفهٔ هر جلسه باید بیشتر از صفر باشد.')
+            except ValueError as exc:
+                messages.error(request,str(exc))
+            else:
+                item.price_toman=amount
+                item.save(update_fields=['price_toman','updated_at'])
+                messages.success(request,'تعرفهٔ جلسات جدید دایا ذخیره شد؛ پکیج‌های قبلی تغییر نکردند.')
+            return redirect(daya_page)
         if action=='delete' and item:
             item.delete()
             messages.success(request,'آیتم حذف شد.')
@@ -329,6 +345,9 @@ def treatment_catalog_settings(request):
             return redirect('treatment_catalog_settings')
         raw_category=(request.POST.get('category') or '').strip()
         name=(request.POST.get('name') or '').strip()
+        if raw_category=='daya_package':
+            messages.error(request,'پکیج دایا تعرفهٔ سراسری دارد؛ برای تغییر از ردیف خودش استفاده کنید.')
+            return redirect(f"{reverse('treatment_catalog_settings')}?category=daya_package")
         if raw_category not in category_map or raw_category=='device' or (item and item.category=='device') or not name:
             messages.error(request,'نوع دستگاه فقط از بانک اصلی مدیریت می‌شود؛ عنوان سایر موارد الزامی است.')
             return redirect('treatment_catalog_settings')
@@ -1720,8 +1739,12 @@ def finance_entry(request):
                     initial['sale_reason']='device_package'
                 elif 'lipolytic' in kinds:
                     initial['sale_reason']='lipolytic'
-                else:
+                elif 'daya_package' in kinds or any(
+                    'دایا' in x.title or 'daya' in x.title.casefold() for x in included
+                ):
                     initial['sale_reason']='daya_package'
+                else:
+                    initial['sale_reason']='other'
                 initial['description']=(
                     f"پکیج نهایی مشاور · مبلغ {int(plan.final_amount_toman or 0):,} تومان"
                 )

@@ -73,13 +73,13 @@
   </section>
 
   <p class="catalog-empty">اعداد با برچسب «نیازمند بررسی واحد» را پیش از استفاده در پکیج با تعرفهٔ مصوب تطبیق دهید.</p>
-  <div class="catalog-layout{% if selected_category == 'device' %} device-only{% endif %}">
-    {% if selected_category != 'device' %}
+  <div class="catalog-layout{% if selected_category == 'device' or selected_category == 'daya_package' %} device-only{% endif %}">
+    {% if selected_category != 'device' and selected_category != 'daya_package' %}
     <form method="post" class="catalog-form">{% csrf_token %}
       <h2>افزودن آیتم جدید</h2>
       <p>اگر «شعبه» خالی باشد، آیتم برای همه شعب فعال است.</p>
       <input type="hidden" name="action" value="save">
-      <div class="cf"><label>دسته</label><select name="category" required>{% for key,label in categories %}{% if key != 'device' %}<option value="{{ key }}"{% if key == selected_category %} selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></div>
+      <div class="cf"><label>دسته</label><select name="category" required>{% for key,label in categories %}{% if key != 'device' and key != 'daya_package' %}<option value="{{ key }}"{% if key == selected_category %} selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></div>
       <div class="cf"><label>عنوان</label><input name="name" placeholder="مثلاً لیپولیتیک گرید ۳" required></div>
       <div class="cf-row">
         <div class="cf"><label>قیمت (میلیون تومان؛ مثلاً 30)</label><input name="price_toman" data-money-exempt="1" inputmode="decimal" type="number" min="0" step="0.001" placeholder="اختیاری"></div>
@@ -115,6 +115,16 @@
               <div class="catalog-name"><div class="catalog-name-head">{% if item.category == 'diet' or item.category == 'recommendation' %}{% if item.rich_content %}{% if item.rich_content.cover_url %}<img class="catalog-thumb" src="{{ item.rich_content.cover_url }}" alt="تصویر {{ item.name }}" loading="lazy">{% else %}<span class="catalog-thumb" style="display:grid;place-items:center;font-size:25px">📋</span>{% endif %}{% endif %}{% endif %}<div><b>{{ item.name }}</b><small>{% if item.notes %}{{ item.notes|truncatechars:90 }}{% else %}بدون توضیح{% endif %}</small></div></div></div>
               <div class="catalog-price">{% if item.price_toman != None %}<bdi dir="ltr">{{ item.price_million }}</bdi> میلیون تومان{% if item.price_toman >= 10000000000 %} · نیازمند بررسی واحد{% endif %}{% if item.unit_label %} / {{ item.unit_label }}{% endif %}{% else %}بدون قیمت{% endif %}</div>
               <div class="catalog-branch">{{ item.branch|default:"همه شعب" }}</div>
+              {% if item.category == 'daya_package' %}
+              <details class="catalog-inline-edit">
+                <summary>ویرایش تعرفهٔ هر جلسه دایا</summary>
+                <form method="post">{% csrf_token %}
+                  <input type="hidden" name="action" value="daya_tariff"><input type="hidden" name="item_id" value="{{ item.id }}">
+                  <label>تعرفهٔ هر جلسه (میلیون تومان)<input name="price_toman" data-money-exempt="1" type="number" min="0.001" step="0.001" value="{{ item.price_million }}" required></label>
+                  <button type="submit">ذخیره برای پیشنهادهای جدید</button>
+                </form>
+              </details>
+              {% else %}
               <div class="catalog-actions">
                 {% if item.rich_content %}{% if item.category == 'diet' and item.name == 'Por-150' %}<a class="catalog-preview" href="{% url 'diet_daily_preview' item.pk %}?day=1" target="_blank" rel="noopener">◉ پیش‌نمایش</a>{% else %}<a class="catalog-preview" href="{% url 'treatment_content_preview' item.pk %}" target="_blank" rel="noopener">◉ پیش‌نمایش</a>{% endif %}{% endif %}
                 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="item_id" value="{{ item.id }}"><button type="submit">{% if item.is_active %}غیرفعال{% else %}فعال{% endif %}</button></form>
@@ -124,7 +134,7 @@
                 <summary>ویرایش اطلاعات</summary>
                 <form method="post">{% csrf_token %}
                   <input type="hidden" name="action" value="save"><input type="hidden" name="item_id" value="{{ item.id }}">
-                  <label>دسته<select name="category">{% for key,label in categories %}{% if key != 'device' %}<option value="{{ key }}" {% if key == item.category %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></label>
+                  <label>دسته<select name="category">{% for key,label in categories %}{% if key != 'device' and key != 'daya_package' %}<option value="{{ key }}" {% if key == item.category %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></label>
                   <label>عنوان<input name="name" value="{{ item.name }}" required></label>
                   <label>قیمت (میلیون تومان)<input name="price_toman" data-money-exempt="1" type="number" min="0" step="0.001" value="{{ item.price_million }}" placeholder="اختیاری"></label>
                   <label>واحد<input name="unit_label" value="{{ item.unit_label }}" placeholder="جلسه / نسخه / بسته"></label>
@@ -135,6 +145,7 @@
                   <button type="submit">ذخیره تغییرات</button>
                 </form>
               </details>
+              {% endif %}
             </article>
             {% empty %}<div class="catalog-empty">هنوز آیتمی در این بخش ثبت نشده است.</div>{% endfor %}
           {% endif %}
