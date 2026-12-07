@@ -190,8 +190,15 @@ def _channel_q(channel):
     )
     if channel == 'advertising':
         return advertising_q
+    instagram_q = (
+        Q(group__name__in=('اینستاگرام', 'اینستاگرام جدید', 'اینستاگرام - لینک'))
+        | Q(notes__icontains='[channel:instagram]')
+        | Q(notes__icontains='[instagram_page:')
+        | Q(source_url__icontains='/instagram/')
+        | Q(source_url__icontains='utm_source=instagram')
+    )
     if channel == 'instagram':
-        return (Q(group__name__in=('اینستاگرام', 'اینستاگرام جدید', 'اینستاگرام - لینک')) | Q(notes__icontains='[channel:instagram]') | Q(source_url__icontains='/instagram/')) & ~advertising_q
+        return instagram_q & ~advertising_q
     if channel == 'telegram':
         return Q(group__name='تلگرام - لینک') | Q(notes__icontains='[channel:telegram]') | Q(notes__icontains='ورودی مستقیم فرم تلگرام') | Q(source_url__icontains='/telegram/')
     if channel == 'bale':
@@ -210,7 +217,7 @@ def _channel_q(channel):
         website_q=Q(notes__icontains=marker) | Q(source_url__icontains='greenlifeclinics.com')
         return (
             website_q
-            & ~Q(source_url__icontains='/instagram/')
+            & ~instagram_q
             & ~Q(source_url__icontains='/telegram/')
             & ~Q(source_url__icontains='/bale/')
             & ~Q(source_url__icontains='/beytoote/')
