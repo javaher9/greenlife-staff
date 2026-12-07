@@ -421,3 +421,53 @@ class QualityStaffChipReadabilityTests(SimpleTestCase):
         self.assertIn("grid-template-columns:repeat(2,minmax(0,1fr))!important", css)
         self.assertIn("@media(max-width:420px)", css)
         self.assertIn("grid-template-columns:minmax(0,1fr)!important", css)
+
+
+class BranchLiveAccessTests(TestCase):
+    def setUp(self):
+        self.own = Branch.objects.create(name="Live own synthetic")
+        self.other = Branch.objects.create(name="Live other synthetic")
+        self.inactive = Branch.objects.create(name="Live inactive synthetic", is_active=False)
+        self.manager = self.person("live-manager", "manager", self.own)
+        self.other_employee = self.person("live-other", "employee", self.other)
+        self.paths = ("branch_live_dashboard", "branch_live_api")
+
+    @staticmethod
+    def person(name, role, branch):
+        user = User.objects.create_user(username=name)
+        EmployeeProfile.objects.update_or_create(user=user, defaults={
+            "role": role, "branch": branch, "is_active": True,
+        })
+        return user
+
+    def test_manager_without_active_branch_is_denied_both_routes(self):
+        for branch in (None, self.inactive):
+            user = self.person(f"live-unscoped-{getattr(branch, 'pk', 'none')}", "manager", branch)
+            self.client.force_login(user)
+            for route in self.paths:
+                with self.subTest(branch=branch, route=route):
+                    self.assertEqual(self.client.get(reverse(route), {"branch": self.other.pk}).status_code, 403)
+
+    def test_manager_cannot_widen_branch_by_query_parameter(self):
+        self.client.force_login(self.manager)
+        html = self.client.get(reverse(self.paths[0]), {"branch": self.other.pk})
+        self.assertEqual(html.status_code, 200)
+        self.assertEqual(html.context["selected_branch"], self.own)
+        self.assertEqual(list(html.context["branches"]), [self.own])
+        self.assertNotIn(self.other_employee.pk, {person["id"] for person in html.context["data"]["people"]})
+        data = self.client.get(reverse(self.paths[1]), {"branch": self.other.pk}).json()
+        self.assertEqual({person["id"] for person in data["people"]}, {self.manager.pk})
+
+    def test_admin_and_internal_manager_keep_authorized_global_scope(self):
+        for role in ("admin", "internal_manager"):
+            user = self.person(f"live-global-{role}", role, None)
+            self.client.force_login(user)
+            html = self.client.get(reverse(self.paths[0]))
+            self.assertEqual(html.status_code, 200)
+            self.assertIsNone(html.context["selected_branch"])
+            data = self.client.get(reverse(self.paths[1])).json()
+            self.assertTrue({self.manager.pk, self.other_employee.pk}.issubset(
+                {person["id"] for person in data["people"]}
+            ))
+            self.assertEqual("revenue_today" in data, role == "admin")
+            self.assertEqual("revenue_today" in html.context["data"], role == "admin")

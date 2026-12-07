@@ -2757,14 +2757,20 @@ def _branch_live_payload(branch=None, day=None):
     }
 
 
+def _branch_live_scope(request):
+    branch = _branch_scope_for_manager(request)
+    if role_of(request.user) == 'manager' and (branch is None or not branch.is_active):
+        raise PermissionDenied('برای مشاهدهٔ آمار زنده باید شعبهٔ فعال مشخص شده باشد.')
+    return branch
+
+
 @manager_required
 def branch_live_dashboard(request):
     from .models import Branch
-    branch = _branch_scope_for_manager(request)
+    branch = _branch_live_scope(request)
     branches = Branch.objects.filter(is_active=True).order_by('name')
     if role_of(request.user)=='manager':
-        branches=branches.filter(pk=request.user.profile.branch_id)
-        branch=request.user.profile.branch
+        branches=branches.filter(pk=branch.pk)
     data=_branch_live_payload(branch)
     if role_of(request.user)=='internal_manager':
         data.pop('revenue_today',None)
@@ -2783,7 +2789,7 @@ def branch_live_dashboard(request):
 
 @manager_required
 def branch_live_api(request):
-    branch=_branch_scope_for_manager(request)
+    branch=_branch_live_scope(request)
     data=_branch_live_payload(branch)
     if role_of(request.user)=='internal_manager':
         data.pop('revenue_today',None)
