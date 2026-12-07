@@ -123,11 +123,12 @@ class MemberTests(TestCase):
     PatientDietProgram.objects.create(patient=patient,appointment=appt,diet_name='نمونه',status=program)
    return appt
   due=member('01');late=member('02');closed=member('03');away=member('04');ambiguous=member('05')
-  not_visited=member('06');ownerless=member('07');reset=member('08');wrong_branch=member('09')
+  not_visited=member('06');ownerless=member('07');reset=member('08');wrong_branch=member('09');no_sale=member('10')
   outsider=User.objects.create_user('wrong-branch-consultant');outsider.profile.role='consultant';outsider.profile.branch=other_branch;outsider.profile.save()
   visit(due,14);visit(late,16);visit(closed,17,program='completed');visit(away,18,status='no_show')
   visit(ambiguous,19,ambiguous=True);visit(ownerless,20,owner=None);visit(reset,21);visit(reset,1,program=None)
   visit(wrong_branch,22,owner=outsider,owner_branch=other_branch)
+  no_sale_visit=visit(no_sale,23);ConsultationPlan.objects.filter(appointment=no_sale_visit).update(status='no_sale')
   url='/greenlife-me/members/'
   r=self.client.get(url)
   self.assertEqual(r.status_code,200)
@@ -136,7 +137,7 @@ class MemberTests(TestCase):
   self.assertEqual({x.pk for x in self.client.get(url,{'group':'clinic_due'}).context['rows']},{due.pk})
   self.assertEqual({x.pk for x in self.client.get(url,{'group':'clinic_late'}).context['rows']},{late.pk})
   clinic={x.pk for x in self.client.get(url,{'group':'clinic'}).context['rows']}
-  self.assertEqual(clinic,{due.pk,late.pk,closed.pk,ownerless.pk,reset.pk,wrong_branch.pk})
+  self.assertEqual(clinic,{due.pk,late.pk,closed.pk,ownerless.pk,reset.pk,wrong_branch.pk,no_sale.pk})
   app_only={x.pk for x in self.client.get(url,{'group':'app_only'}).context['rows']}
   self.assertEqual(app_only,{self.m.pk,self.other.pk,not_visited.pk})
   rows={x.pk:x for x in r.context['rows']}
@@ -145,6 +146,7 @@ class MemberTests(TestCase):
   self.assertEqual(rows[reset.pk].clinic_followup_due,today+timedelta(days=13))
   self.assertIsNone(rows[wrong_branch.pk].clinic_followup_due)
   self.assertIsNone(rows[ownerless.pk].clinic_followup_due)
+  self.assertIsNone(rows[no_sale.pk].clinic_followup_due)
   # GET-only indicators must not create a follow-up, purchase, or notification.
   self.assertFalse(MeMemberCare.objects.exists())
   self.assertFalse(StaffNotification.objects.filter(user=consultant).exists())
