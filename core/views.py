@@ -290,6 +290,8 @@ def treatment_catalog_settings(request):
     category_map=dict(TreatmentCatalogItem.CATEGORY)
     category_order=('diet','recommendation','print_template','device','lipolytic')
     ordered_categories=[(key,category_map[key]) for key in category_order if key in category_map]
+    if category not in dict(ordered_categories):
+        category=''
 
     if request.method=='POST':
         action=(request.POST.get('action') or 'save').strip()
@@ -376,25 +378,28 @@ def treatment_catalog_settings(request):
         return redirect('treatment_catalog_settings')
 
     items=TreatmentCatalogItem.objects.exclude(category='device').select_related('branch','created_by')
-    if category and category!='device':
-        items=items.filter(category=category)
     device_types=list(DeviceTypeSchedule.objects.all().order_by('name','id'))
-    for device in device_types:
-        device.price_million=from_toman_to_million(device.unit_price_toman)
     grouped=[]
     for key,label in ordered_categories:
+        if category and key!=category:
+            continue
         if key=='device':
             group=device_types
+            for device in group:
+                device.price_million=from_toman_to_million(device.unit_price_toman)
         else:
             group=list(items.filter(category=key))
             for item in group:
                 item.price_million=from_toman_to_million(item.price_toman)
         grouped.append({'key':key,'label':label,'items':group,'count':len(group)})
 
+    show_device_controls=category in ('','device')
+    base_tariff=DeviceBaseTariff.current() if show_device_controls else None
     return render(request,'core/treatment_catalog_settings.html',{
         'groups':grouped,
-        'base_device_tariff':DeviceBaseTariff.current(),
-        'base_device_tariff_million':from_toman_to_million(DeviceBaseTariff.current()),
+        'show_device_controls':show_device_controls,
+        'base_device_tariff':base_tariff,
+        'base_device_tariff_million':from_toman_to_million(base_tariff),
         'categories':ordered_categories,
         'branches':Branch.objects.filter(is_active=True).order_by('name'),
         'selected_category':category,
