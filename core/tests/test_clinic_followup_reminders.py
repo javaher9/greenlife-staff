@@ -1,4 +1,6 @@
 from datetime import datetime, time, timedelta, timezone as utc
+from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
@@ -39,7 +41,7 @@ class ClinicFollowupReminderTests(TestCase):
         visit = VisitAppointment.objects.create(
             branch=self.branch, phone="98"+phone[1:], full_name="ویزیت آزمایش",
             status=opts.get("visit_status", "completed"), appointment_date=day,
-            appointment_time=time(9 + n // 4, n * 15 % 60),
+            appointment_time=time(9 + n // 4 % 14, n * 15 % 60),
             doctor_completed_at=self.now - timedelta(days=ago),
         )
         ConsultationPlan.objects.create(
@@ -60,7 +62,9 @@ class ClinicFollowupReminderTests(TestCase):
     def test_dry_run_default_and_disabled_runtime_never_write(self):
         self.add_case(1, 14)
         self.assertEqual(self.today.day, 8)
-        self.assertEqual(run_reminders(now=self.now), {"due":1, "overdue":0})
+        self.assertEqual(run_reminders(now=self.now), {
+            "eligible": {"due": 1, "overdue": 0}, "capped": {"due": 1, "overdue": 0},
+        })
         call_command("clinic_followup_reminders")
         with self.assertRaises(CommandError):
             call_command("clinic_followup_reminders", apply=True)
@@ -127,3 +131,32 @@ class ClinicFollowupReminderTests(TestCase):
         self.client.force_login(ordinary)
         self.assertNotContains(self.client.get(url),"پیگیری ویزیت‌های کلینیک")
         self.assertEqual(self.client.post(url,{"action":"clinic_reminder_preference","choice":"mute"}).status_code,403)
+
+    @override_settings(CLINIC_FOLLOWUP_REMINDERS_ENABLED=True)
+    def test_due_today_precedes_more_than_one_full_batch_of_overdue(self):
+        for n in range(1, 102):
+            self.add_case(n, 15 + n)
+        due_visit, _ = self.add_case(102, 14)
+        muted_visit, _ = self.add_case(103, 14, owner=self.second)
+        ClinicFollowupReminderPreference.objects.create(consultant=self.second, opted_out=True)
+
+        expected = {"eligible": {"due": 1, "overdue": 101}, "capped": {"due": 1, "overdue": 99}}
+        self.assertEqual(run_reminders(now=self.now, limit=100), expected)
+        out = StringIO()
+        with patch("core.clinic_followup_reminders.timezone.now", return_value=self.now):
+            call_command("clinic_followup_reminders", stdout=out)
+        self.assertEqual(out.getvalue().splitlines(), [
+            "Dry run; nothing written", "Eligible pending: due=1, overdue=101",
+            "Batch preview (limit=100): due=1, overdue=99",
+        ])
+        self.assertFalse(ClinicFollowupReminderEvent.objects.exists())
+        self.assertFalse(StaffNotification.objects.exists())
+
+        self.assertEqual(run_reminders(now=self.now, apply=True, limit=100), expected["capped"])
+        self.assertTrue(ClinicFollowupReminderEvent.objects.filter(source_visit=due_visit, phase="due").exists())
+        self.assertFalse(ClinicFollowupReminderEvent.objects.filter(source_visit=muted_visit).exists())
+        self.assertEqual(ClinicFollowupReminderEvent.objects.count(), 100)
+        self.assertEqual(run_reminders(now=self.now), {
+            "eligible": {"due": 0, "overdue": 2}, "capped": {"due": 0, "overdue": 2},
+        })
+        self.assertFalse(SmsScheduledMessage.objects.exists())
