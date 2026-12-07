@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.animated_agent_operations import clinic_snapshot
-from core.models import Branch, ConsultationPlan, EmployeeProfile, PatientCareNote, PatientProfile, VisitAppointment
+from core.models import Branch, ConsultationPlan, ConsultationPlanItem, EmployeeProfile, PatientCareNote, PatientProfile, StaffNotification, VisitAppointment
 
 
 class ClinicJourneyTests(TestCase):
@@ -105,3 +105,47 @@ class ClinicJourneyTests(TestCase):
         self.assertEqual([s['count'] for s in branch['stages']], [0,1,0,1,0])
         self.assertEqual(branch['closed'], 1)
         self.assertEqual(branch['events'], [])
+
+    def test_consultant_quote_edits_and_two_payment_paths(self):
+        consultant = self.staff('consultant')
+        receptionist = self.staff('receptionist')
+        visit = self.visit(status='arrived', care_stage='consultant')
+        plan = ConsultationPlan.objects.create(appointment=visit, consultant=consultant)
+        originally = {'title': 'مرجع آزمایشی', 'quantity': 10}
+        item = ConsultationPlanItem.objects.create(
+            plan=plan, kind='device', source='doctor', title='مرجع آزمایشی',
+            quantity=10, unit_price_toman=500000, doctor_snapshot=originally,
+        )
+        self.client.force_login(consultant)
+        desk = reverse('consultant_sales_outcomes')
+        payload = {'appointment_id':visit.pk, 'action':'update_item', 'item_id':item.pk,
+                   'quantity':20, 'included':'1', 'units_per_session':'1'}
+        self.client.post(desk, payload)
+        item.refresh_from_db()
+        self.assertEqual(item.quantity, 20)
+        self.assertEqual(item.doctor_snapshot, originally)
+        self.client.post(desk, {'appointment_id':visit.pk, 'action':'add_item', 'kind':'lipolytic',
+                                'title':'آیتم آزمایشی', 'quantity':1, 'unit_price_million':'5.5'})
+        proposal = plan.items.get(source='consultant')
+        self.assertEqual(proposal.unit_price_toman, 5_500_000)
+        self.client.post(desk, dict(payload, included='0'))
+        item.refresh_from_db()
+        self.assertFalse(item.included)
+        self.client.post(desk, {'appointment_id':visit.pk, 'action':'finalize'})
+        page = self.client.get(desk, {'appointment':visit.pk})
+        self.assertContains(page, reverse('finance_entry') + f'?appointment={visit.pk}')
+        handoff = {'appointment_id':visit.pk, 'action':'send_to_reception'}
+        self.client.post(desk, handoff)
+        self.client.post(desk, handoff)
+        plan.refresh_from_db()
+        self.assertEqual(plan.status, 'payment_pending')
+        receipt_alerts = StaffNotification.objects.filter(user=receptionist, notification_type='consultant_payment')
+        self.assertEqual(receipt_alerts.count(), 1)
+        self.assertIn('5.5 میلیون تومان', receipt_alerts.get().message)
+        plan.status = 'paid'
+        plan.save(update_fields=['status'])
+        self.client.post(desk, {'appointment_id':visit.pk, 'action':'update_item', 'item_id':proposal.pk,
+                                'included':'1', 'quantity':10, 'unit_price_million':'999'})
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.quantity, 1)
+        self.assertEqual(proposal.unit_price_toman, 5_500_000)
