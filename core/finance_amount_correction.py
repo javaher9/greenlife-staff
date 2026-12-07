@@ -10,6 +10,7 @@ from django.utils import timezone
 from .call_center_deposit_views import (
     DEPOSIT_PATIENT_PREFIX, is_call_center_deposit, lock_deposit_tracking, tracking_in_use,
 )
+from .device_bundle_checkout import exact_offer_receipt, promo_receipt
 from .models import AuditLog, Branch, FinancialTransaction, ReferralLead, StaffNotification, VisitAppointment
 
 MILLION_TOMAN_IN_RIAL = Decimal('10000000')
@@ -138,9 +139,33 @@ def finance_entry_review_with_amount(request, pk, action):
     if request.method != 'POST':
         return redirect('finance_dashboard')
 
+    locked_appointment = None
     if entry.appointment_id:
-        VisitAppointment.objects.select_for_update().get(pk=entry.appointment_id)
+        locked_appointment = VisitAppointment.objects.select_for_update().get(pk=entry.appointment_id)
     entry = FinancialTransaction.objects.select_for_update().get(pk=entry.pk)
+
+    instant = promo_receipt(entry)
+    if instant:
+        # Corrections that change receipt or line amounts could turn the
+        # immediate discount into an installment. Cancel pending receipts
+        # and re-enter, or use an independently audited reversal if approved.
+        if action == 'correction' or entry.review_status != 'pending':
+            messages.error(request, 'مبلغ رسید آنی قابل ویرایش نیست؛ رسیدِ در انتظار را ابطال و دوباره ثبت کنید. پس از تأیید از مسیر ابطال حسابرسی‌شده اقدام کنید.')
+            return redirect('finance_dashboard')
+        if action == 'approve':
+            plan = getattr(locked_appointment, 'consultation_plan', None)
+            if not exact_offer_receipt(entry, plan, instant):
+                messages.error(request, 'از تطابق تسویهٔ کامل با پکیج مطمئن نشدیم؛ تخفیف اعمال نشد. رسید را بررسی کنید.')
+                return redirect('finance_dashboard')
+            plan.discount_toman = Decimal(instant['discount_toman'])
+            plan.final_amount_toman = Decimal(instant['checkout_toman'])
+            plan.save(update_fields=['discount_toman','final_amount_toman','updated_at'])
+            AuditLog.objects.create(
+                actor=request.user, action='instant_device_offer_approved', path=request.path,
+                method='POST', object_type='ConsultationPlan', object_id=str(plan.pk),
+                summary='اعمال تخفیف دستگاه پس از تأیید تسویهٔ کامل',
+                metadata={'receipt_id':entry.pk, 'terms':instant}, ip_address=_request_ip(request),
+            )
 
     if action == 'correction':
         held_deposit = deposit and not entry.appointment_id and entry.patient_ref.startswith(DEPOSIT_PATIENT_PREFIX)
@@ -361,7 +386,8 @@ def finance_entry_review_with_amount(request, pk, action):
         object_type='FinancialTransaction',
         object_id=str(entry.pk),
         summary=f'وضعیت مالی از {before} به {entry.review_status}'[:250],
-        metadata={'before': before, 'after': entry.review_status, 'removed_allocations': removed_allocations},
+        metadata={'before': before, 'after': entry.review_status, 'removed_allocations': removed_allocations,
+                  'instant_device_offer': instant},
         ip_address=_request_ip(request),
     )
     if entry.recorded_by_id:

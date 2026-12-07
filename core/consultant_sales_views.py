@@ -17,6 +17,7 @@ from .call_center_deposit_views import DEPOSIT_MARKER
 from .consultation_deposits import DepositAllocationForm, appointment_deposits, deposit_summary
 from .patient_ui import attach_patient_photos, patient_photo_url_for_phone
 from .daya_catalog import DAYA_KIND, daya_complimentary_sessions, daya_tariff
+from .device_bundle_checkout import checkout_offer, pending_promo, quote_device_identity
 from .device_pricing import device_unit_price, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
@@ -190,10 +191,12 @@ def _ensure_plan(appointment,consultant):
     for item in appointment.device_programs.all():
         qty=max(1,item.sessions_prescribed or 1)
         price=_catalog_price(appointment.branch,'device',item.device_name)
+        device_code, device_unit = quote_device_identity(item.device_name)
         rows.append(ConsultationPlanItem(
             plan=plan,kind='device',source='doctor',source_pk=item.pk,
             title=item.device_name,area=item.area or '',quantity=qty,
             unit_price_toman=price,catalog_tariff_toman=price,
+            device_schedule_code=device_code,device_quote_unit=device_unit,
             note=item.note or '',sort_order=order,
             doctor_snapshot={
                 'title':item.device_name,'area':item.area,'quantity':qty,
@@ -304,6 +307,9 @@ def consultant_sales_outcomes(request):
             messages.error(request,'پرونده انتخاب‌شده در صف مشاوره شما نیست.')
             return redirect('consultant_sales_outcomes')
         action=(request.POST.get('action') or '').strip()
+        if pending_promo(selected.pk):
+            messages.error(request, 'رسید تسویهٔ آنی در انتظار بررسی است؛ تا تعیین تکلیف، مبلغ یا خدمات این پکیج تغییر نمی‌کند.')
+            return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
         if plan.status == 'paid' and action in ('update_item', 'add_item', 'finalize'):
             messages.error(request, 'پکیج تسویه شده است؛ تغییر را از مسیر اصلاح مالی پیگیری کنید.')
             return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
@@ -358,7 +364,11 @@ def consultant_sales_outcomes(request):
                 messages.error(request,'این پکیج دایا ثبت شده است؛ تعرفه و تعداد آن تغییر نکرد.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             if not is_daya:
-                item.title=(request.POST.get('title') or item.title).strip()[:180]
+                new_title=(request.POST.get('title') or item.title).strip()[:180]
+                if item.kind=='device' and new_title.casefold()!=item.title.casefold():
+                    # Renaming an agreed line does not establish new bank/price provenance.
+                    item.device_schedule_code=item.device_quote_unit=''
+                item.title=new_title
                 item.area=(request.POST.get('area') or '').strip()[:140]
             previous_quantity=item.quantity
             try:
@@ -438,12 +448,14 @@ def consultant_sales_outcomes(request):
             except (InvalidOperation, ValueError):
                 messages.error(request, 'قیمت معتبر وارد کنید؛ واحد قیمت میلیون تومان است.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+            device_code, device_unit = quote_device_identity(title) if kind=='device' else ('','')
             ConsultationPlanItem.objects.create(
                 plan=plan,kind=kind,source='consultant',title=title[:180],
                 area='' if is_daya else (request.POST.get('area') or '').strip()[:140],
                 quantity=qty,complimentary_sessions=daya_complimentary_sessions(qty) if is_daya else 0,
                 units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1))) if str(request.POST.get('units_per_session') or '1').isdigit() else 1,unit_price_toman=price,
                 catalog_tariff_toman=price if kind=='device' else None,
+                device_schedule_code=device_code,device_quote_unit=device_unit,
                 note=(request.POST.get('item_note') or '').strip()[:2000],
                 sort_order=(plan.items.order_by('-sort_order').values_list('sort_order',flat=True).first() or 0)+10,
             )
@@ -606,7 +618,11 @@ def consultant_sales_outcomes(request):
             selected and plan and plan.status=='draft' and _recorded_receipt_total_toman(selected)>0
         ),
     )
+    instant_pending = bool(selected and plan and pending_promo(selected.pk))
+    instant_offer = checkout_offer(plan) if plan else None
     return render(request,'core/consultant_sales_outcomes.html',{
+        'instant_pending': instant_pending, 'instant_offer': instant_offer,
+        'package_locked': bool(instant_pending or (plan and plan.status=='paid')),
         'stale_tariffs': stale_tariffs, 'untracked_tariffs': untracked_tariffs,
         'deposit_credit': deposit_credit, 'deposit_allocation_form': allocation_form,
         'pending':pending,'selected':selected,'plan':plan,

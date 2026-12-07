@@ -779,6 +779,8 @@ class ConsultationPlanItem(models.Model):
     units_per_session=models.PositiveSmallIntegerField(default=1)
     unit_price_toman=models.DecimalField(max_digits=18,decimal_places=0,default=0)
     catalog_tariff_toman=models.DecimalField(max_digits=18,decimal_places=0,null=True,blank=True)
+    device_schedule_code=models.CharField(max_length=24,blank=True,default='')
+    device_quote_unit=models.CharField(max_length=12,blank=True,default='')
     included=models.BooleanField(default=True)
     note=models.TextField(blank=True)
     doctor_snapshot=models.JSONField(default=dict,blank=True)

@@ -11,9 +11,10 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image, ImageDraw
 
+from core.device_bundle_checkout import OFFER_KEY, checkout_offer
 from core.finance import finance_summary
 from core.jalali import format_jalali
-from core.models import AuditLog, Branch, EmployeeProfile, FinancialTransaction, ReferralLead, ReferralProfile, VisitAppointment, SkinCareSettlement
+from core.models import AuditLog, Branch, ConsultationPlan, ConsultationPlanItem, DeviceTypeSchedule, EmployeeProfile, FinancialTransaction, ReferralLead, ReferralProfile, VisitAppointment, SkinCareSettlement
 from core.templatetags.jalali_tags import en_number, million_toman
 
 
@@ -92,6 +93,157 @@ class ConsultantFinanceEntryTests(TestCase):
         }
         data.update(overrides)
         return data
+
+    def _device_checkout_plan(self, *, mixed=False):
+        visit = VisitAppointment.objects.create(
+            branch=self.branch, appointment_date=timezone.localdate(), appointment_time=time(9),
+            full_name="نمونه تسویه", phone="09001234567", status="arrived", care_stage="payment",
+        )
+        plan = ConsultationPlan.objects.create(
+            appointment=visit, consultant=self.consultant, status="payment_pending",
+            subtotal_toman=68_000_000 if mixed else 30_000_000,
+            final_amount_toman=68_000_000 if mixed else 30_000_000,
+        )
+        self._device_line(plan, "UT-EM30", "EM checkout test")
+        if mixed:
+            self._device_line(plan, "UT-MIX-CRYO", "Cryo body variant")
+            ConsultationPlanItem.objects.create(
+                plan=plan, kind="daya_package", title="دایا", quantity=5,
+                complimentary_sessions=1, unit_price_toman=2_000_000,
+            )
+        return visit, plan
+
+    @staticmethod
+    def _device_line(plan, code, name, **overrides):
+        registered_unit = overrides.pop("registered_unit", "session")
+        device = DeviceTypeSchedule.objects.create(code=code, name=name, price_unit=registered_unit)
+        values = dict(kind="device", title=device.name, quantity=5, units_per_session=1,
+                      device_schedule_code=device.code, device_quote_unit=registered_unit,
+                      unit_price_toman=6_000_000, catalog_tariff_toman=6_000_000)
+        return ConsultationPlanItem.objects.create(plan=plan, **(values | overrides))
+
+    def _checkout_cash(self, visit, amount, mode):
+        return self.client.post(reverse("finance_entry"), {
+            "date": format_jalali(timezone.localdate()), "entry_type": "inc",
+            "appointment": str(visit.pk), "person_name": visit.full_name,
+            "amount": str(amount), "sale_reason": "device_package", "sale_origin": "afsariyeh",
+            "payment_method": "Cash", "cash_currency": "IRR", "checkout_mode": mode,
+        })
+
+    def test_instant_mixed_checkout_is_full_pending_then_exact_and_frozen_on_approval(self):
+        visit, plan = self._device_checkout_plan(mixed=True)
+        receptionist = self.make_user("checkout-reception", "receptionist", self.branch, "منشی", "آزمایشی")
+        for actor in (self.consultant, receptionist):
+            self.client.force_login(actor)
+            page = self.client.get(reverse("finance_entry"), {
+                "appointment":visit.pk, "checkout_mode":"instant",
+            })
+            self.assertEqual(page.context["form"].initial["amount"], 620_000_000)
+            self.assertContains(page, "تخفیف بعد از تأیید تسویه")
+            self.assertEqual(self._checkout_cash(visit, 240_000_000, "instant").status_code, 302)
+            self.assertFalse(FinancialTransaction.objects.filter(appointment=visit).exists())
+        self.assertEqual(self._checkout_cash(visit, 620_000_000, "instant").status_code, 302)
+        receipt = FinancialTransaction.objects.get(appointment=visit)
+        self.assertEqual(receipt.review_status, "pending")
+        self.assertEqual(len(receipt.raw_data[OFFER_KEY]["eligible"]), 1)
+        self.assertEqual(receipt.raw_data[OFFER_KEY]["eligible"][0]["device_code"], "UT-EM30")
+        plan.refresh_from_db()
+        self.assertEqual(plan.final_amount_toman, 68_000_000)
+        self.assertEqual(plan.discount_toman, 0)
+        self.assertEqual(self._checkout_cash(visit, 60_000_000, "normal").status_code, 302)
+        self.assertEqual(FinancialTransaction.objects.filter(appointment=visit).count(), 1)
+
+        self.client.force_login(self.consultant)
+        self.client.post(reverse("consultant_sales_outcomes"), {
+            "appointment_id":visit.pk, "action":"add_item", "kind":"other",
+            "title":"در حال بررسی", "quantity":1, "unit_price_million":"1",
+        })
+        self.assertEqual(plan.items.count(), 3)
+        # Changing tomorrow's bank configuration does not alter this receipt's
+        # already captured current checkout and verified device eligibility.
+        DeviceTypeSchedule.objects.filter(code="UT-EM30").update(is_active=False)
+        self.client.force_login(self.admin)
+        self.client.post(reverse("finance_entry_review", args=[receipt.pk, "approve"]))
+        receipt.refresh_from_db()
+        plan.refresh_from_db()
+        self.assertEqual(receipt.review_status, "approved")
+        self.assertEqual(plan.status, "paid")
+        self.assertEqual(plan.final_amount_toman, 62_000_000)
+        self.assertEqual(plan.discount_toman, 6_000_000)
+        self.assertEqual(plan.items.get(device_schedule_code="UT-EM30").quantity, 5)
+        self.assertEqual(plan.items.get(kind="daya_package").complimentary_sessions, 1)
+        for action in ("correction", "cancel", "approve"):
+            self.client.post(reverse("finance_entry_review", args=[receipt.pk, action]),
+                             {"corrected_amount":"24"})
+        self.client.post(reverse("finance_entry_delete", args=[receipt.pk]))
+        receipt.refresh_from_db()
+        plan.refresh_from_db()
+        self.assertEqual(receipt.review_status, "approved")
+        self.assertEqual(receipt.amount, 620_000_000)
+        self.assertEqual(plan.final_amount_toman, 62_000_000)
+
+    def test_cancelled_instant_leaves_full_price_for_two_or_three_installments(self):
+        visit, plan = self._device_checkout_plan()
+        self.client.force_login(self.consultant)
+        self.assertEqual(self._checkout_cash(visit, 240_000_000, "instant").status_code, 302)
+        temporary = FinancialTransaction.objects.get(appointment=visit)
+        self.client.force_login(self.admin)
+        self.client.post(reverse("finance_entry_review", args=[temporary.pk, "cancel"]))
+        self.client.post(reverse("finance_entry_review", args=[temporary.pk, "approve"]))
+        temporary.refresh_from_db()
+        plan.refresh_from_db()
+        self.assertEqual(temporary.review_status, "cancelled")
+        self.assertEqual(plan.final_amount_toman, 30_000_000)
+        self.assertEqual(plan.discount_toman, 0)
+
+        for i in (1, 2, 3):
+            self.client.force_login(self.consultant)
+            self._checkout_cash(visit, 100_000_000, "normal")
+            newest = FinancialTransaction.objects.get(appointment=visit, review_status="pending")
+            self.assertNotIn(OFFER_KEY, newest.raw_data)
+            if i == 1:
+                self._checkout_cash(visit, 240_000_000, "instant")
+                self.assertEqual(FinancialTransaction.objects.filter(appointment=visit, review_status="pending").count(), 1)
+            self.client.force_login(self.admin)
+            self.client.post(reverse("finance_entry_review", args=[newest.pk, "approve"]))
+            plan.refresh_from_db()
+            self.assertEqual(plan.status, "paid" if i == 3 else "partial_paid")
+            self.assertEqual(plan.final_amount_toman, 30_000_000)
+            self.assertEqual(plan.discount_toman, 0)
+
+    def test_regular_two_installments_preserve_nominal_total(self):
+        visit, plan = self._device_checkout_plan()
+        for split in ("150000000", "150000000"):
+            self.client.force_login(self.consultant)
+            self._checkout_cash(visit, split, "normal")
+            pending = FinancialTransaction.objects.get(appointment=visit, review_status="pending")
+            self.client.force_login(self.admin)
+            self.client.post(reverse("finance_entry_review", args=[pending.pk, "approve"]))
+            plan.refresh_from_db()
+            self.assertEqual(plan.final_amount_toman, 30_000_000)
+        self.assertEqual(plan.status, "paid")
+        self.assertEqual(plan.discount_toman, 0)
+
+    def test_checkout_offer_fails_closed_for_aliases_unknown_identity_and_ineligible_units(self):
+        _, plan = self._device_checkout_plan()
+        plan.items.all().delete()
+        for code, label, overrides in (
+            ("CRYO-ALT", "Renamed", {}),
+            ("UT-X-03", "Double Define Plus", {}),
+            ("DIF70A", "Renamed define device", {}),
+            ("UT-FREEFORM", "Body quoted without identity", {"device_schedule_code":""}),
+            ("UT-CUP", "Cups", {"registered_unit":"cup"}),
+            ("UT-TWO-CUP", "Multiple units", {"units_per_session":2}),
+            ("UT-SIX", "Six sessions", {"quantity":6}),
+            ("UT-MANUAL", "Negotiated", {"unit_price_toman":5_500_000}),
+            ("UT-LIP", "Nondevice", {"kind":"lipolytic"}),
+        ):
+            with self.subTest(code=code):
+                item = self._device_line(plan, code, label, **overrides)
+                plan.subtotal_toman = plan.final_amount_toman = item.line_total_toman
+                plan.save(update_fields=["subtotal_toman","final_amount_toman"])
+                self.assertIsNone(checkout_offer(plan))
+                item.delete()
 
     def test_consultant_role_and_default_today_are_available(self):
         self.assertIn(('consultant','مشاور'), EmployeeProfile.ROLE_CHOICES)
