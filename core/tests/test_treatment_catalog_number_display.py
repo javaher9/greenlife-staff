@@ -72,3 +72,50 @@ class TreatmentCatalogNumberDisplayTests(TestCase):
         method(apps, schema)
         body.refresh_from_db()
         self.assertEqual(body.unit_price_toman, 6_000_000)
+
+    def test_approved_device_increase_changes_only_confirmed_old_amounts(self):
+        method = import_module(
+            "core.migrations.0147_raise_confirmed_device_55_to_6"
+        ).raise_confirmed_device_tariffs
+        targets = [
+            DeviceTypeSchedule.objects.create(
+                code="raise-test-current", name="Current 5.5", price_unit="session",
+                unit_price_toman=5_500_000,
+            ),
+            DeviceTypeSchedule.objects.create(
+                code="raise-test-double-scaled", name="Legacy 5.5", price_unit="session",
+                unit_price_toman=5_500_000_000_000,
+            ),
+        ]
+        unaffected = [
+            DeviceTypeSchedule.objects.create(
+                code="raise-test-define", name="Other device", price_unit="cup",
+                unit_price_toman=10_000_000,
+            ),
+            DeviceTypeSchedule.objects.create(
+                code="raise-test-unset", name="Inherits base", price_unit="session",
+                unit_price_toman=None,
+            ),
+        ]
+        legacy = TreatmentCatalogItem.objects.create(
+            category="device", name="Legacy device", price_toman=5_500_000
+        )
+        lipolytic = TreatmentCatalogItem.objects.create(
+            category="lipolytic", name="Unrelated service", price_toman=5_500_000
+        )
+        base, _ = DeviceBaseTariff.objects.update_or_create(
+            pk=1, defaults={"price_toman": 5_500_000}
+        )
+        schema = SimpleNamespace(connection=connection)
+        method(apps, schema)
+        method(apps, schema)
+        for row in targets + unaffected:
+            row.refresh_from_db()
+        for row in (legacy, lipolytic, base):
+            row.refresh_from_db()
+        self.assertEqual([row.unit_price_toman for row in targets], [6_000_000, 6_000_000])
+        self.assertEqual([row.price_unit for row in targets], ["session", "session"])
+        self.assertEqual([row.unit_price_toman for row in unaffected], [10_000_000, None])
+        self.assertEqual(legacy.price_toman, 6_000_000)
+        self.assertEqual(base.price_toman, 6_000_000)
+        self.assertEqual(lipolytic.price_toman, 5_500_000)
