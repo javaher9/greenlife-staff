@@ -7,6 +7,11 @@ DAYA_TITLE = "پکیج دایا"
 DAYA_UNIT = "جلسه"
 
 
+def daya_complimentary_sessions(quantity):
+    """Exactly five Daya sessions include one free session; no bundle stacking."""
+    return 1 if quantity == 5 else 0
+
+
 def daya_tariff():
     return TreatmentCatalogItem.objects.filter(
         category=DAYA_KIND, name=DAYA_TITLE, branch__isnull=True,

@@ -128,3 +128,66 @@ class DayaPackageCatalogTests(TestCase):
         receipt.refresh_from_db()
         self.assertEqual((item.quantity, item.unit_price_toman), (2, 3_000_000))
         self.assertEqual(receipt.raw_data["service_allocations"][0]["amount_toman"], "1000000")
+
+    def test_exact_five_dayas_cost_four_and_no_other_quantity_gets_promo(self):
+        self.client.force_login(self.consultant)
+        for minute, quantity, free, expected in (
+            (0, 1, 0, 3_000_000), (15, 5, 1, 12_000_000),
+            (30, 6, 0, 18_000_000), (45, 10, 0, 30_000_000),
+        ):
+            with self.subTest(quantity=quantity):
+                visit = self.visit(minute)
+                self.assertEqual(self.add_daya(visit, str(quantity)).status_code, 302)
+                item = ConsultationPlanItem.objects.get(plan__appointment=visit, kind=DAYA_KIND)
+                self.assertEqual((item.quantity, item.complimentary_sessions), (quantity, free))
+                self.assertEqual(item.unit_price_toman, 3_000_000)
+                self.assertEqual(item.line_total_toman, expected)
+                self.assertEqual(item.plan.final_amount_toman, expected)
+                self.assertEqual(item.plan.discount_toman, 0)
+                self.assertFalse(FinancialTransaction.objects.filter(appointment=visit).exists())
+                if free:
+                    page = self.client.get(self.desk, {"appointment": visit.pk})
+                    self.assertContains(page, "5 جلسه، 4 جلسه قابل پرداخت، 1 جلسه هدیه")
+
+    def test_editing_unpaid_quantity_applies_offer_but_paid_quote_never_changes(self):
+        self.client.force_login(self.consultant)
+        visit = self.visit(0)
+        self.add_daya(visit, "1")
+        item = ConsultationPlanItem.objects.get(plan__appointment=visit, kind=DAYA_KIND)
+        form = {
+            "appointment_id": visit.pk, "action": "update_item", "item_id": item.pk, "included": "1",
+        }
+        self.client.post(self.desk, dict(form, quantity="5"))
+        item.refresh_from_db()
+        self.assertEqual((item.complimentary_sessions, item.line_total_toman), (1, 12_000_000))
+        self.client.post(self.desk, dict(form, quantity="4"))
+        item.refresh_from_db()
+        self.assertEqual((item.complimentary_sessions, item.line_total_toman), (0, 12_000_000))
+
+        old_visit = self.visit(15)
+        plan = ConsultationPlan.objects.create(
+            appointment=old_visit, consultant=self.consultant,
+            status="partial_paid", final_amount_toman=15_000_000, subtotal_toman=15_000_000,
+        )
+        old_line = ConsultationPlanItem.objects.create(
+            plan=plan, kind=DAYA_KIND, title=DAYA_TITLE, quantity=5, unit_price_toman=3_000_000,
+        )
+        self.client.post(self.desk, dict(form, appointment_id=old_visit.pk, item_id=old_line.pk, quantity="5"))
+        old_line.refresh_from_db()
+        plan.refresh_from_db()
+        self.assertEqual((old_line.complimentary_sessions, old_line.line_total_toman), (0, 15_000_000))
+        self.assertEqual(plan.final_amount_toman, 15_000_000)
+
+    def test_five_for_four_uses_current_daya_tariff_only_for_new_quotes(self):
+        first = self.visit(0)
+        second = self.visit(15)
+        self.client.force_login(self.consultant)
+        self.add_daya(first, "5")
+        self.client.force_login(self.manager)
+        self.client.post(self.catalog, {"action": "daya_tariff", "item_id": daya_tariff().pk, "price_toman": "4"})
+        self.client.force_login(self.consultant)
+        self.add_daya(second, "5")
+        original = ConsultationPlanItem.objects.get(plan__appointment=first, kind=DAYA_KIND)
+        current = ConsultationPlanItem.objects.get(plan__appointment=second, kind=DAYA_KIND)
+        self.assertEqual((original.unit_price_toman, original.line_total_toman), (3_000_000, 12_000_000))
+        self.assertEqual((current.unit_price_toman, current.line_total_toman), (4_000_000, 16_000_000))

@@ -775,6 +775,7 @@ class ConsultationPlanItem(models.Model):
     title=models.CharField(max_length=180)
     area=models.CharField(max_length=140,blank=True)
     quantity=models.PositiveSmallIntegerField(default=1)
+    complimentary_sessions=models.PositiveSmallIntegerField(default=0)
     units_per_session=models.PositiveSmallIntegerField(default=1)
     unit_price_toman=models.DecimalField(max_digits=18,decimal_places=0,default=0)
     catalog_tariff_toman=models.DecimalField(max_digits=18,decimal_places=0,null=True,blank=True)
@@ -789,10 +790,16 @@ class ConsultationPlanItem(models.Model):
         ordering=['sort_order','id']
 
     @property
+    def billable_quantity(self):
+        delivered = self.quantity or 0
+        complimentary = self.complimentary_sessions if self.kind == 'daya_package' else 0
+        return max(0, delivered - (complimentary or 0))
+
+    @property
     def line_total_toman(self):
         if not self.included:
             return 0
-        return (self.unit_price_toman or 0) * (self.quantity or 0) * (self.units_per_session or 1)
+        return (self.unit_price_toman or 0) * self.billable_quantity * (self.units_per_session or 1)
 
 class DeviceBaseTariff(models.Model):
     """Shared starting price for new device quotes (DEFINE uses twice this base)."""
