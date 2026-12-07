@@ -88,7 +88,7 @@ def centre_snapshot(request, now):
             'salesToday': round(float(_millions(sum(sales.get(pk, 0) for pk in branch_ids))), 2)
                           if can_read_sales and branch_ids else None,
             'name': name, 'available': bool(branch_ids), 'devices': equipment,
-            'schedules': [{'label': label, 'url': f"{reverse('appointment_schedule')}?branch={pk}"}
+            'schedules': [{'label': label, 'url': f"{reverse('appointment_schedule')}?branch={pk}&appearance=dark"}
                           for pk, label in active],
         }
         for period in ('month', 'all'):
