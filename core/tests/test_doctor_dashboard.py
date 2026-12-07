@@ -1,9 +1,9 @@
-from datetime import time
+from datetime import time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -16,7 +16,10 @@ from core.models import (
     ReferralProfile,
     StaffNotification,
     VisitAppointment,
+    VisitPreparation,
 )
+from core.visit_preparation import readiness_for
+from intake.models import IntakeInvitation
 
 
 class DoctorDashboardTests(TestCase):
@@ -333,3 +336,129 @@ class DoctorDashboardTests(TestCase):
         response=self.client.get(reverse('doctor_dashboard'))
         self.assertIn(self.appointment.pk,[x['item'].pk for x in response.context['appointment_rows']])
         self.assertEqual(response.context['appointment_stats']['sent'],1)
+
+
+class VisitPreparationWorkflowTests(TestCase):
+    def setUp(self):
+        self.branch = Branch.objects.create(name='Synthetic rollout branch')
+        self.other = Branch.objects.create(name='Synthetic other branch')
+        self.reception = self.staff('prep-reception', 'receptionist', self.branch)
+        self.doctor = self.staff('prep-doctor', 'doctor', self.branch)
+        self.other_doctor = self.staff('prep-other-doctor', 'doctor', self.other)
+        self.visit = VisitAppointment.objects.create(
+            branch=self.branch, full_name='Synthetic intake test visit', phone='09120001111',
+            appointment_date=timezone.localdate(), appointment_time=time(10),
+            source='call_center',
+        )
+
+    def staff(self, name, role, branch):
+        user = User.objects.create_user(username=name)
+        profile = user.profile
+        profile.branch = branch
+        profile.role = role
+        profile.is_active = True
+        profile.save(update_fields=['branch', 'role', 'is_active'])
+        return user
+
+    def arrive(self, *, enabled):
+        self.client.force_login(self.reception)
+        ids = (self.branch.pk,) if enabled else ()
+        with override_settings(CLINICAL_VISIT_PREP_BRANCH_IDS=ids):
+            response = self.client.post(reverse('receptionist_appointment_status', args=[self.visit.pk, 'arrived']))
+        self.assertEqual(response.status_code, 302)
+        self.visit.refresh_from_db()
+        self.assertEqual(self.visit.status, 'arrived')
+        self.assertEqual(self.visit.source, 'call_center')
+
+    def issue_completed_intake(self, visit, key):
+        now = timezone.now()
+        return IntakeInvitation.objects.create(
+            appointment=visit, token_hash=key * 64, completed_at=now,
+            expires_at=now + timedelta(hours=1),
+        )
+
+    def scan(self):
+        return self.client.post(reverse('scan_station'), {
+            'appointment_id': self.visit.pk,
+            'operator_id': self.reception.profile.pk,
+            'weight_kg': '75', 'inbody_score': '60', 'skeletal_muscle_kg': '30',
+            'fat_kg': '20', 'whr': '0.8', 'visceral_fat': '8',
+        })
+
+    def record(self, appointment_id, branch_id, patient, at=None):
+        return BodyAnalysisRecord.objects.create(
+            patient=patient, recorded_at=at or timezone.now(),
+            measurements={'scan_appointment_id': appointment_id, 'scan_branch_id': branch_id},
+        )
+
+    def doctor_action(self, user, action, **fields):
+        self.client.force_login(user)
+        return self.client.post(reverse('doctor_action_api'), {
+            'appointment_id': self.visit.pk, 'action': action, **fields,
+        })
+
+    def test_new_visit_enters_routine_doctor_queue_only_after_own_intake_and_scan(self):
+        self.arrive(enabled=True)
+        prep = VisitPreparation.objects.get(appointment=self.visit)
+        self.assertEqual(prep.enrolled_by, self.reception)
+        self.assertEqual(prep.enrolled_at, self.visit.reception_arrived_at)
+        self.assertEqual(self.scan().status_code, 302)
+        self.assertFalse(BodyAnalysisRecord.objects.filter(patient=prep.canonical_patient).exists())
+
+        repeat = VisitAppointment.objects.create(
+            branch=self.branch, full_name='Synthetic previous visit', phone=self.visit.phone,
+            appointment_date=timezone.localdate() - timedelta(days=1), appointment_time=time(10),
+        )
+        self.issue_completed_intake(repeat, 'a')
+        self.record(repeat.pk, self.branch.pk, prep.canonical_patient)
+        self.assertEqual(readiness_for([self.visit])[self.visit.pk].state, 'intake_pending')
+
+        self.client.force_login(self.doctor)
+        dashboard = self.client.get(reverse('doctor_dashboard'))
+        self.assertIsNone(dashboard.context['selected_appointment'])
+        self.assertEqual([r['item'].pk for r in dashboard.context['preparation_waiting_rows']], [self.visit.pk])
+        self.assertNotIn(self.visit.pk, [r['item'].pk for r in dashboard.context['appointment_rows']])
+
+        self.issue_completed_intake(self.visit, 'b')
+        self.record(self.visit.pk, self.other.pk, prep.canonical_patient)
+        different = PatientProfile.objects.create(full_name='Synthetic other patient', phone='09120002222')
+        self.record(self.visit.pk, self.branch.pk, different)
+        self.record(self.visit.pk, self.branch.pk, prep.canonical_patient, at=prep.enrolled_at - timedelta(seconds=1))
+        self.assertEqual(readiness_for([self.visit])[self.visit.pk].state, 'scan_pending')
+
+        self.client.force_login(self.reception)
+        self.assertEqual(self.scan().status_code, 302)
+        self.assertEqual(readiness_for([self.visit])[self.visit.pk].state, 'ready')
+        self.client.force_login(self.doctor)
+        dashboard = self.client.get(reverse('doctor_dashboard'))
+        self.assertEqual(dashboard.context['selected_appointment'].pk, self.visit.pk)
+        self.assertContains(dashboard, 'آمادهٔ پزشک')
+
+    def test_urgent_access_stays_open_and_doctor_waiver_is_once_per_visit(self):
+        self.arrive(enabled=True)
+        self.client.force_login(self.doctor)
+        direct = self.client.get(reverse('doctor_dashboard'), {'appointment': self.visit.pk})
+        self.assertEqual(direct.context['selected_appointment'].pk, self.visit.pk)
+        self.assertEqual(self.doctor_action(self.doctor, 'clinical_note', body='Synthetic urgent note').status_code, 200)
+        self.assertEqual(self.doctor_action(self.doctor, 'send_to_consultant').status_code, 400)
+        self.assertEqual(self.doctor_action(self.other_doctor, 'preparation_waiver', reason='urgent').status_code, 400)
+        self.assertEqual(self.doctor_action(self.doctor, 'preparation_waiver', reason='unavailable').status_code, 400)
+        self.assertEqual(self.doctor_action(self.doctor, 'preparation_waiver', reason='urgent').status_code, 200)
+        prep = VisitPreparation.objects.get(appointment=self.visit)
+        self.assertEqual(prep.waiver_reason, 'urgent')
+        self.assertEqual(prep.waived_by, self.doctor)
+        self.assertIsNotNone(prep.waived_at)
+        self.assertEqual(self.doctor_action(self.doctor, 'preparation_waiver', reason='urgent').status_code, 400)
+        self.assertEqual(self.doctor_action(self.doctor, 'send_to_consultant').status_code, 200)
+
+    def test_off_by_default_preserves_legacy_handoff(self):
+        self.arrive(enabled=False)
+        self.assertFalse(VisitPreparation.objects.filter(appointment=self.visit).exists())
+        self.assertEqual(self.doctor_action(self.doctor, 'clinical_note', body='Synthetic legacy note').status_code, 200)
+        self.assertEqual(self.doctor_action(self.doctor, 'send_to_consultant').status_code, 200)
+
+    def test_completed_intake_can_use_doctor_documented_nonurgent_waiver(self):
+        self.arrive(enabled=True)
+        self.issue_completed_intake(self.visit, 'c')
+        self.assertEqual(self.doctor_action(self.doctor, 'preparation_waiver', reason='not_needed').status_code, 200)
+        self.assertEqual(readiness_for([self.visit])[self.visit.pk].state, 'waived')
