@@ -415,9 +415,20 @@ html,body{background:#0a1520!important}
             </div>
           </a>
           {% empty %}
-          <div class="history-empty">{% gl_t 'doc.no_appointments' %}</div>
+          <div class="history-empty">{% if preparation_waiting_rows %}هنوز ویزیتی آمادهٔ پزشک نیست.{% else %}{% gl_t 'doc.no_appointments' %}{% endif %}</div>
           {% endfor %}
         </div>
+        {% if preparation_waiting_rows %}
+        <details class="appt-list">
+          <summary>در انتظار فرم یا اسکن · دسترسی مستقیم پزشک</summary>
+          {% for row in preparation_waiting_rows %}
+          <a class="appt-link {% if selected_appointment.id == row.item.id %}active{% endif %}" href="{% url 'doctor_dashboard' %}?{% if doctor_branch %}branch={{ doctor_branch.id }}&{% endif %}appointment={{ row.item.id }}">
+            <div class="appt-time">{{ row.item.appointment_time|time:"H:i" }}</div>
+            <div><b>{{ row.item.full_name }}</b> · {{ row.status_label }}</div>
+          </a>
+          {% endfor %}
+        </details>
+        {% endif %}
       </section>
       <section class="doctor-card appt-summary">
         <div class="doctor-card-head" style="padding:0 0 11px;border:0"><h3>{% gl_t 'doc.today_summary' %}</h3><small>{% if doctor_branch %}{{ doctor_branch }}{% else %}{% gl_t 'doc.no_branch' %}{% endif %}</small></div>
@@ -602,6 +613,29 @@ html,body{background:#0a1520!important}
         {% endif %}
       </section>
 
+      {% if can_document_preparation_waiver %}
+      <section class="doctor-card">
+        <h3>ثبت استثنای این ویزیت</h3>
+        <p>انجام کار پزشکی محدود نشده است. برای ادامهٔ مسیر عادی بدون آمادگی کامل، یک‌بار دلیل استثنا را ثبت کنید.</p>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="preparation_waiver">
+          <input type="hidden" name="appointment_id" value="{{ selected_appointment.pk }}">
+          <input type="hidden" name="branch_id" value="{{ selected_appointment.branch_id }}">
+          <label>دلیل استثنا
+            <select name="reason" required>
+              <option value="">انتخاب کنید</option>
+              {% for value, label in preparation_waiver_reasons %}
+              {% if selected_readiness.intake_at or value == 'urgent' %}<option value="{{ value }}">{{ label }}</option>{% endif %}
+              {% endfor %}
+            </select>
+          </label>
+          <button class="handoff-submit" type="submit">ثبت استثنا</button>
+        </form>
+      </section>
+      {% elif selected_readiness.state == 'waived' %}
+      <p class="handoff-hint">استثنای ثبت‌شده برای این ویزیت: {{ selected_readiness.waiver_reason }}</p>
+      {% endif %}
       <section class="doctor-card visit-handoff {% if selected_appointment.care_stage == 'consultant' %}sent{% endif %}">
         <div class="handoff-grid">
           <div class="handoff-copy">
@@ -625,7 +659,7 @@ html,body{background:#0a1520!important}
                 <input type="hidden" name="appointment_id" value="{{ selected_appointment.id }}">
                 {% if doctor_branch %}<input type="hidden" name="branch_id" value="{{ doctor_branch.id }}">{% endif %}
                 <input type="hidden" name="action" value="send_to_consultant">
-                <button class="handoff-submit" type="submit">{% gl_t 'doc.finish_visit' %}</button>
+                <button class="handoff-submit" type="submit"{% if not selected_readiness.routine_ready %} disabled{% endif %}>{% gl_t 'doc.finish_visit' %}</button>
               </form>
               <div class="handoff-hint">{% gl_t 'doc.edit_before_finish' %}</div>
             {% endif %}

@@ -8,6 +8,12 @@ EXECUTIVE_USERNAMES = {x.strip().lower() for x in os.getenv('EXECUTIVE_USERNAMES
 EXECUTIVE_USERNAMES.add('admin')
 SMS_SHORT_BASE_URL = os.getenv('SMS_SHORT_BASE_URL', '').rstrip('/')
 LAN_MODE = os.getenv('LAN_MODE', '0') == '1'
+# Off unless the owner enables specific branch IDs. Already enrolled visits
+# keep their per-visit preparation snapshot if this setting is later changed.
+CLINICAL_VISIT_PREP_BRANCH_IDS = frozenset(
+    int(token) for raw in os.getenv('CLINICAL_VISIT_PREP_BRANCH_IDS', '').split(',')
+    if (token := raw.strip()).isascii() and token.isdecimal() and len(token) <= 10
+)
 _WEAK_SECRET_KEYS = {
     '',
     'change-me',
