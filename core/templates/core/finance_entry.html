@@ -90,9 +90,18 @@
 
 <section class="panel" id="finance-entry-form-panel">
   <div class="sectionhead"><div><h2>تراکنش جدید</h2><small>شعبه: {{ user.profile.branch|default:'تعیین نشده' }} · ثبت‌کننده: {{ user.get_full_name|default:user.username }}</small></div></div>
+  {% if instant_pending %}<p role="status">رسید آنی در انتظار بررسی است؛ فعلاً دریافت دیگری برای این پکیج ثبت نکنید.</p>{% endif %}
+  {% if offer_preview %}
+  <div class="sectionhead" aria-label="روش تسویه">
+    <a class="primary" href="?appointment={{ checkout_appointment }}&amp;checkout_mode=normal#finance-entry-form-panel" aria-pressed="{% if checkout_mode == 'normal' %}true{% else %}false{% endif %}">عادی · {{ offer_preview.normal_toman|toman_million }} میلیون تومان</a>
+    <a class="primary" href="?appointment={{ checkout_appointment }}&amp;checkout_mode=instant#finance-entry-form-panel" aria-pressed="{% if checkout_mode == 'instant' %}true{% else %}false{% endif %}">آنی · {{ offer_preview.checkout_toman|toman_million }} میلیون تومان</a>
+  </div>
+  <p>تخفیف بعد از تأیید تسویهٔ کامل قطعی می‌شود. حالت آنی فقط با یک رسید به مبلغ کاملِ همین پکیج ثبت می‌شود.</p>
+  {% endif %}
   <form method="post" enctype="multipart/form-data" class="finance-entry-form" id="financeEntryForm">
     {% csrf_token %}
     <input type="hidden" name="submission_token" value="{{ submission_token }}">
+    <input type="hidden" name="checkout_mode" value="{{ checkout_mode }}">
     {{ form.non_field_errors }}
     <div class="grid">
       <label>{{ form.date.label }}{{ form.date }}{{ form.date.errors }}</label>

@@ -22,6 +22,9 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from .forms import ReportForm, TaskStatusForm, TaskForm, LeaveRequestForm, LeaveReviewForm, AnnouncementForm, BlackboardMessageForm, EmployeeCreateForm, EmployeeEditForm, AttendanceManualForm, KPIRecordForm, ScoreEventForm, WorkShiftForm, ShiftAssignmentForm, AttendanceCorrectionForm, AttendanceCorrectionReviewForm, EmployeeAvatarForm, EmployeeDocumentForm, ChecklistTemplateForm, ChecklistItemForm, PersonnelActionForm, PerformanceGoalForm, InternalRequestForm, ManagementEventForm, ManagerReportCommentForm, JobDutyTemplateForm, GuidelineForm, DeviceIssueForm, DeviceIssueReviewForm, ConsultantFinanceEntryForm, StaffLoginForm, StaffCredentialUpdateForm
 from .patient_ui import attach_patient_photos
+from .device_bundle_checkout import (
+    INSTANT, NORMAL, OFFER_KEY, checkout_offer, pending_promo, promo_amount_rial, promo_receipt,
+)
 from .device_pricing import apply_effective_device_tariff, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
 from .models import Announcement, BlackboardMessage, DailyReport, Task, LeaveRequest, SOPDocument, EmployeeProfile, Attendance, KPIRecord, ScoreEvent, WorkShift, ShiftAssignment, Branch, Country, BranchWorkSchedule, EmployeeWorkSchedule, AttendanceCorrectionRequest, StaffNotification, EmployeeDocument, ChecklistTemplate, ChecklistItem, ChecklistCompletion, PersonnelAction, PerformanceGoal, InternalRequest, AuditLog, ManagementEvent, CEOScoreSnapshot, JobDutyTemplate, Guideline, GuidelineAcknowledgement, DeviceIssue, FinancialTransaction, MeetingActionUpdate, StaffCredential, VisitAppointment, TreatmentCatalogItem, DeviceBaseTariff, DeviceTypeSchedule
 from .ai import analyze_finance_receipt, process_report
@@ -1713,6 +1716,11 @@ def finance_dashboard_summary(request):
 def finance_entry(request):
     profile=request.user.profile
     initial={'entry_type':'inc'}
+    checkout_mode=(request.POST if request.method=='POST' else request.GET).get('checkout_mode', NORMAL)
+    if checkout_mode not in (NORMAL, INSTANT):
+        return HttpResponseBadRequest('روش تسویه معتبر نیست.')
+    offer_preview=None
+    instant_pending=False
     requested_appointment=(request.GET.get('appointment') or '').strip()
     if requested_appointment.isdigit():
         initial['appointment']=requested_appointment
@@ -1729,7 +1737,12 @@ def finance_entry(request):
                     review_status__in=('pending','approved'),
                 ).aggregate(total=Sum('amount'))['total'] or 0
                 remaining=max(0,(plan.final_amount_toman or 0)*10-received)
-                initial['amount']=remaining if remaining>0 else None
+                instant_pending=pending_promo(preset_appointment.pk)
+                offer_preview=checkout_offer(plan) if not instant_pending else None
+                if checkout_mode==INSTANT and offer_preview:
+                    initial['amount']=promo_amount_rial(offer_preview)
+                else:
+                    initial['amount']=remaining if remaining>0 and not instant_pending else None
                 included=list(plan.items.filter(included=True).order_by('sort_order','id'))
                 initial['service']=' | '.join(
                     f"{x.title}{(' - '+x.area) if x.area else ''} × {x.quantity}" for x in included
@@ -1748,6 +1761,10 @@ def finance_entry(request):
                 initial['description']=(
                     f"پکیج نهایی مشاور · مبلغ {int(plan.final_amount_toman or 0):,} تومان"
                 )
+
+    if request.method=='GET' and checkout_mode==INSTANT and not offer_preview:
+        messages.info(request, 'تسویهٔ آنی برای این پکیج در دسترس نیست.')
+        checkout_mode=NORMAL
 
     raw_submission_token=(request.POST.get('submission_token') or '').strip()
     try:
@@ -1785,6 +1802,9 @@ def finance_entry(request):
         appointment=form.cleaned_data.get('appointment')
         obj.appointment=appointment
         is_skin_care=obj.sale_reason=='skin_care'
+        if checkout_mode==INSTANT and (not appointment or is_skin_care or obj.entry_type!='inc'):
+            messages.error(request, 'تسویهٔ آنی فقط برای دریافت کامل پکیج نوبتِ واجد شرایط است.')
+            return redirect('finance_entry')
         obj.sale_origin='afsariyeh' if appointment else 'branch_walk_in'
         if appointment:
             obj.person_name=appointment.full_name
@@ -1826,6 +1846,18 @@ def finance_entry(request):
                     # Serialise every deposit/settlement for the same patient visit.
                     appointment=VisitAppointment.objects.select_for_update().get(pk=appointment.pk)
                     plan=getattr(appointment,'consultation_plan',None)
+                    if pending_promo(appointment.pk):
+                        messages.error(request, 'رسید آنی این پکیج در انتظار بررسی است؛ دریافت جداگانه ثبت نشد.')
+                        return redirect(f"{reverse('finance_entry')}?appointment={appointment.pk}")
+                    if checkout_mode==INSTANT:
+                        snapshot=checkout_offer(plan)
+                        expected=promo_amount_rial(snapshot) if snapshot else None
+                        cash_matches=(obj.payment_method!='Cash' or
+                                      (obj.cash_currency=='IRR' and obj.cash_amount==expected))
+                        if not snapshot or obj.amount!=expected or not cash_matches:
+                            messages.error(request, 'تسویهٔ آنی باید یک رسید ریالی به مبلغ کامل پکیج پس از تخفیف، بدون دریافت قبلی باشد.')
+                            return redirect(f"{reverse('finance_entry')}?appointment={appointment.pk}&checkout_mode=instant")
+                        obj.raw_data[OFFER_KEY]=snapshot
                     if plan:
                         previous=FinancialTransaction.objects.filter(
                             appointment=appointment,source='manual',entry_type='inc',
@@ -1910,6 +1942,7 @@ def finance_entry(request):
                         'appointment_id':obj.appointment_id,
                         'receipt_original_size':obj.receipt_original_size,
                         'receipt_compressed_size':obj.receipt_compressed_size,
+                        'instant_device_offer':promo_receipt(obj),
                         'submission_token':submission_token,
                     },
                     ip_address=_request_ip(request),
@@ -1922,7 +1955,10 @@ def finance_entry(request):
                 messages.info(request,'این دریافت قبلاً ثبت شده است؛ ثبت دوباره انجام نشد.')
                 return redirect('finance_entry')
             raise
-        messages.success(request,'تراکنش ثبت شد و برای بررسی مالی ارسال شد.')
+        if promo_receipt(obj):
+            messages.success(request,'رسید آنی برای بررسی ثبت شد؛ تخفیف بعد از تأیید تسویهٔ کامل قطعی می‌شود.')
+        else:
+            messages.success(request,'تراکنش ثبت شد و برای بررسی مالی ارسال شد.')
         if obj.receipt_image:
             ok,analysis_message=analyze_finance_receipt(obj)
             if ok: messages.success(request,analysis_message)
@@ -1944,6 +1980,9 @@ def finance_entry(request):
     pending_appointments=form.fields['appointment'].queryset[:30]
     return render(request,'core/finance_entry.html',{
         'form':form,'entries':entries,'pending_appointments':pending_appointments,
+        'offer_preview':offer_preview,'checkout_mode':checkout_mode,
+        'checkout_appointment':requested_appointment if requested_appointment.isdigit() else '',
+        'instant_pending':instant_pending,
         'submission_token':submission_token,'today_count':today_count,'today_total':today_total,
         'today':today,
     })
@@ -2022,6 +2061,9 @@ def finance_entry_delete(request,pk):
         pk=pk,source='manual',
     )
     from .call_center_deposit_views import is_call_center_deposit
+    if promo_receipt(entry):
+        messages.error(request, 'رسید تسویهٔ آنی حذف نمی‌شود؛ از بررسی مالی یا مسیر ابطال ثبت‌شده استفاده کنید.')
+        return redirect('finance_dashboard')
     if is_call_center_deposit(entry):
         messages.error(request, 'برای ابطال بیعانهٔ کال‌سنتر از بررسی مالی استفاده کنید.')
         return redirect('finance_dashboard')
