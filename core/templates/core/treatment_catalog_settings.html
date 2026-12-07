@@ -1,6 +1,6 @@
 {% extends "core/base.html" %}
 {% block content %}
-<section style="margin:12px 0 18px;padding:15px;border:1px solid rgba(46,196,143,.45);border-radius:15px;background:rgba(17,61,53,.36);color:#f1fff9">
+<section class="catalog-base-tariff" style="margin:12px 0 18px;padding:15px;border:1px solid rgba(46,196,143,.45);border-radius:15px;background:rgba(17,61,53,.36);color:#f1fff9">
   <h3 style="margin:0 0 8px;color:#fff">تعرفه پایه مشترک دستگاه‌ها</h3>
   <p style="font-size:12px">برای خدمات دستگاهی که قیمت اختصاصی ندارند اعمال می‌شود؛ قیمت استثنا در فهرست خدمات اولویت دارد. قیمت بسته‌های نهایی قبلی تغییر نمی‌کند.</p><p style="font-size:12px;font-weight:900;color:#9ff0ce">واحد ورود مبلغ: میلیون تومان — مثال: برای ۵ میلیون تومان فقط عدد 5 را وارد کنید.</p>
   <form method="post" style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">{% csrf_token %}
@@ -35,6 +35,22 @@
 .catalog-thumb{width:54px;height:54px;flex:none;border-radius:12px;object-fit:cover;border:1px solid #45685b;background:#233b3a}.catalog-name-head{display:flex;align-items:center;gap:10px}.catalog-preview{display:inline-flex;align-items:center;justify-content:center;padding:7px 11px;border:1px solid #3d8c78;border-radius:9px;background:#153d36;color:#b8ffe1!important;font-size:10px;font-weight:900;text-decoration:none;white-space:nowrap}.catalog-device-line{border-color:#365468}
 .catalog-device-line .catalog-name small{color:#b2ced6}
 @media(max-width:750px){.catalog-inline-edit form{grid-template-columns:1fr}.catalog-row{grid-template-columns:1fr 1fr}}
+/* Keep numeric fields and displayed prices readable even under Staff theme overrides. */
+.catalog-base-tariff input[type="number"],
+.catalog-shell .catalog-form input[type="number"],
+.catalog-shell .catalog-inline-edit input[type="number"]{
+  color-scheme:dark;background:#0b1723!important;color:#aaf1d1!important;
+  -webkit-text-fill-color:#aaf1d1!important;caret-color:#aaf1d1;
+  font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;
+}
+.catalog-base-tariff input[type="number"]::placeholder,
+.catalog-shell input[type="number"]::placeholder{
+  color:#adc0cf!important;-webkit-text-fill-color:#adc0cf!important;opacity:1;
+}
+.catalog-shell .catalog-price,.catalog-shell .catalog-price bdi{
+  color:#aaf1d1!important;-webkit-text-fill-color:#aaf1d1!important;
+}
+.catalog-shell .catalog-price bdi{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
 </style>
 <div class="catalog-shell">
   <section class="catalog-hero">
