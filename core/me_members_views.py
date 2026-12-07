@@ -11,14 +11,14 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Count, Sum, Exists, OuterRef, Subquery, Value, DateTimeField
+from django.db.models import Q, F, Count, Sum, Exists, OuterRef, Subquery, Value, DateTimeField
 from django.db.models.functions import Coalesce, Greatest, Concat, Substr, TruncDate
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_http_methods
-from .models import FinancialTransaction, lead_phone_variants, CustomerPortalMember, PatientProfile, PatientDietProgram, VisitAppointment, CustomerServiceRequest
+from .models import FinancialTransaction, lead_phone_variants, CustomerPortalMember, PatientProfile, PatientDietProgram, PatientDeviceProgram, PatientLipolyticProgram, VisitAppointment, CustomerServiceRequest
 from .jalali import parse_jalali, format_jalali, LATIN_DIGITS
 from .me_diet_models import MeMealReport
 from .me_members_models import MeMemberCare, MeMemberAction
@@ -47,7 +47,18 @@ def members():
     patient=PatientProfile.objects.filter(phone_q('phone')).order_by('pk')
     visits=VisitAppointment.objects.filter(phone_q('phone'),status__in=('arrived','completed'))
     unread=MeMealReport.objects.filter(member_id=OuterRef('pk')).exclude(note='').filter(Q(updated_at__gt=OuterRef('me_care__reviewed_at'))|Q(member__me_care__reviewed_at__isnull=True))
-    return CustomerPortalMember.objects.select_related('me_care__assigned_to','me_state').annotate(
+    latest_clinic_visit = visits.filter(doctor_completed_at__isnull=False).order_by(
+        '-doctor_completed_at', '-pk',
+    )
+    same_branch_consultant = latest_clinic_visit.filter(
+        consultation_plan__consultant__is_active=True,
+        consultation_plan__consultant__profile__is_active=True,
+        consultation_plan__consultant__profile__role='consultant',
+        consultation_plan__consultant__profile__branch_id=F('branch_id'),
+    ).exclude(consultation_plan__status='no_sale')
+    # Keep the owner of precisely the latest visit; never fall back to an older visit's owner.
+    latest_id = Subquery(latest_clinic_visit.values('pk')[:1])
+    rows = CustomerPortalMember.objects.select_related('me_care__assigned_to','me_state').annotate(
         patient_id=Subquery(patient.values('pk')[:1]),patient_name=Subquery(patient.values('full_name')[:1]),
         last_mode=Subquery(visits.order_by('-appointment_date','-appointment_time','-pk').values('visit_mode')[:1]),
         has_online=Exists(visits.filter(visit_mode='online')),has_in_person=Exists(visits.filter(visit_mode='in_person')),
@@ -57,6 +68,36 @@ def members():
         has_note=Exists(unread),has_request=Exists(CustomerServiceRequest.objects.filter(member_id=OuterRef('pk'),status__in=('pending','contacted'))),
         last_seen=Greatest(Coalesce('last_login_at','created_at'),Coalesce('me_state__updated_at','created_at')),
         heart_count=Count('me_awards',distinct=True),meal_count=Count('me_meals',distinct=True),
+        ambiguous_clinic_patient=Exists(patient[1:2]),
+        latest_clinic_visit_id=latest_id,
+        last_clinic_at=Subquery(latest_clinic_visit.values('doctor_completed_at')[:1]),
+        clinic_branch_id=Subquery(latest_clinic_visit.values('branch_id')[:1]),
+        clinician_owned_visit_id=Subquery(same_branch_consultant.values('pk')[:1]),
+        clinic_consultant_first=Subquery(same_branch_consultant.values('consultation_plan__consultant__first_name')[:1]),
+        clinic_consultant_last=Subquery(same_branch_consultant.values('consultation_plan__consultant__last_name')[:1]),
+        clinic_consultant_user=Subquery(same_branch_consultant.values('consultation_plan__consultant__username')[:1]),
+    )
+    active_in_branch=dict(patient_id=OuterRef('patient_id'), appointment__branch_id=OuterRef('clinic_branch_id'), status='active')
+    return rows.annotate(
+        clinic_active_diet=Exists(PatientDietProgram.objects.filter(**active_in_branch)),
+        clinic_active_device=Exists(PatientDeviceProgram.objects.filter(**active_in_branch)),
+        clinic_active_lipo=Exists(PatientLipolyticProgram.objects.filter(**active_in_branch)),
+    )
+
+
+def clinic_member_q():
+    return Q(visited=True, patient_id__isnull=False, ambiguous_clinic_patient=False)
+
+
+def app_only_q():
+    return Q(visited=False, patient_id__isnull=True)
+
+
+def clinical_followup_q(now):
+    return (
+        clinic_member_q()
+        & Q(last_clinic_at__lte=now, latest_clinic_visit_id=F('clinician_owned_visit_id'))
+        & (Q(clinic_active_diet=True) | Q(clinic_active_device=True) | Q(clinic_active_lipo=True))
     )
 
 def attention_q(now):
@@ -99,6 +140,16 @@ def decorate(request,rows,now):
         m.phone_display=masked_phone(request.user,m.phone)
         m.display_name=m.full_name.strip() or m.patient_name or 'عضو بدون نام'
         m.overdue=bool(c and c.followup_at and c.followup_at<=now)
+        m.clinic_followup_due = None
+        m.clinic_followup_owner = ''
+        if (m.visited and m.patient_id and not m.ambiguous_clinic_patient
+            and m.last_clinic_at and m.last_clinic_at <= now
+            and m.latest_clinic_visit_id == m.clinician_owned_visit_id
+            and (m.clinic_active_diet or m.clinic_active_device or m.clinic_active_lipo)):
+            m.clinic_followup_due = timezone.localdate(m.last_clinic_at) + timedelta(days=14)
+            m.clinic_followup_owner = ' '.join(filter(None, (m.clinic_consultant_first, m.clinic_consultant_last))) or m.clinic_consultant_user
+        m.clinic_followup_overdue = bool(m.clinic_followup_due and m.clinic_followup_due < timezone.localdate(now))
+        m.clinic_followup_today = m.clinic_followup_due == timezone.localdate(now)
         m.needs_attention=m.has_note or m.has_request or m.overdue
     attach_payments(request.user,rows)
     return rows
@@ -107,9 +158,12 @@ def decorate(request,rows,now):
 @require_GET
 def dashboard(request):
     now=timezone.now();base=members();week=now-timedelta(days=7)
-    counts=base.aggregate(c_total=Count('pk',distinct=True),c_new=Count('pk',filter=Q(created_at__gte=week),distinct=True),c_active=Count('pk',filter=Q(last_seen__gte=week),distinct=True),c_program=Count('pk',filter=Q(has_program=True),distinct=True),c_visited=Count('pk',filter=Q(visited=True),distinct=True),c_unvisited=Count('pk',filter=Q(visited=False),distinct=True),c_attention=Count('pk',filter=attention_q(now),distinct=True),c_sync=Count('pk',filter=Q(me_state__isnull=False),distinct=True),c_notes=Count('pk',filter=Q(has_note=True),distinct=True),c_requests=Count('pk',filter=Q(has_request=True),distinct=True),c_overdue=Count('pk',filter=Q(me_care__followup_at__lte=now),distinct=True),c_quiet=Count('pk',filter=Q(last_seen__lt=week),distinct=True))
+    cutoff = timezone.localdate(now) - timedelta(days=14)
+    followup_today = clinical_followup_q(now) & Q(last_clinic_at__date=cutoff)
+    followup_overdue = clinical_followup_q(now) & Q(last_clinic_at__date__lt=cutoff)
+    counts=base.aggregate(c_clinic=Count('pk',filter=clinic_member_q(),distinct=True),c_app_only=Count('pk',filter=app_only_q(),distinct=True),c_clinic_due=Count('pk',filter=followup_today,distinct=True),c_clinic_late=Count('pk',filter=followup_overdue,distinct=True),c_total=Count('pk',distinct=True),c_new=Count('pk',filter=Q(created_at__gte=week),distinct=True),c_active=Count('pk',filter=Q(last_seen__gte=week),distinct=True),c_program=Count('pk',filter=Q(has_program=True),distinct=True),c_visited=Count('pk',filter=Q(visited=True),distinct=True),c_unvisited=Count('pk',filter=Q(visited=False),distinct=True),c_attention=Count('pk',filter=attention_q(now),distinct=True),c_sync=Count('pk',filter=Q(me_state__isnull=False),distinct=True),c_notes=Count('pk',filter=Q(has_note=True),distinct=True),c_requests=Count('pk',filter=Q(has_request=True),distinct=True),c_overdue=Count('pk',filter=Q(me_care__followup_at__lte=now),distinct=True),c_quiet=Count('pk',filter=Q(last_seen__lt=week),distinct=True))
     counts={k[2:]:v for k,v in counts.items()}
-    groups={'all':Q(),'new':Q(created_at__gte=week),'active':Q(last_seen__gte=week),'program':Q(has_program=True),'visited':Q(visited=True),'unvisited':Q(visited=False),'attention':attention_q(now),'notes':Q(has_note=True),'requests':Q(has_request=True),'overdue':Q(me_care__followup_at__lte=now),'quiet':Q(last_seen__lt=week),'sync':Q(me_state__isnull=False)}
+    groups={'all':Q(),'clinic':clinic_member_q(),'app_only':app_only_q(),'clinic_due':followup_today,'clinic_late':followup_overdue,'new':Q(created_at__gte=week),'active':Q(last_seen__gte=week),'program':Q(has_program=True),'visited':Q(visited=True),'unvisited':Q(visited=False),'attention':attention_q(now),'notes':Q(has_note=True),'requests':Q(has_request=True),'overdue':Q(me_care__followup_at__lte=now),'quiet':Q(last_seen__lt=week),'sync':Q(me_state__isnull=False)}
     selected=request.GET.get('group','all');selected=selected if selected in groups else 'all'
     q=request.GET.get('q','').strip()[:100];qs=base.filter(groups[selected])
     # Restricted managers cannot use phone search as an existence oracle.
@@ -118,7 +172,7 @@ def dashboard(request):
     qs=qs.annotate(attention=Exists(base.filter(pk=OuterRef('pk')).filter(attention_q(now)))) if sort=='attention' else qs
     order={'attention':('-attention','-last_seen','-pk'),'recent':('-last_seen','-pk'),'new':('-created_at','-pk')}[sort]
     page=Paginator(qs.order_by(*order),60).get_page(request.GET.get('page'));rows=decorate(request,list(page.object_list),now)
-    tiles=[(key,label,counts[key],hint) for key,label,hint in [('total','همه اعضا','هر شماره تأییدشده یک عضو'),('new','عضو جدید · ۷ روز','تاریخ عضویت'),('active','فعال · ۷ روز','ورود یا ذخیره اطلاعات؛ نه زمان حضور در اپ'),('program','برنامه فعال','برنامه غذایی فعال'),('visited','دارای مراجعه','حداقل یک مراجعه کرده یا انجام‌شده'),('unvisited','بدون مراجعه ثبت‌شده','شامل اعضای صرفاً استفاده‌کننده از اپ'),('attention','نیازمند رسیدگی','توضیح جدید، درخواست باز یا موعد پیگیری')]]
+    tiles=[(key,label,counts[key],hint) for key,label,hint in [('total','همه اعضا','هر شماره تأییدشده یک عضو'),('new','عضو جدید · ۷ روز','تاریخ عضویت'),('active','فعال · ۷ روز','ورود یا ذخیره اطلاعات؛ نه زمان حضور در اپ'),('program','برنامه فعال','برنامه غذایی فعال'),('clinic','مراجعان کلینیک در اپ','عضو اپ با پروندهٔ یکتا و حضور یا مراجعهٔ ثبت‌شده'),('app_only','فقط عضو اپ','بدون پرونده و بدون مراجعهٔ واقعی ثبت‌شده'),('attention','نیازمند رسیدگی','توضیح جدید، درخواست باز یا موعد پیگیری')]]
     trend=dict(CustomerPortalMember.objects.filter(created_at__gte=now-timedelta(days=29)).annotate(d=TruncDate('created_at')).values('d').annotate(n=Count('pk')).values_list('d','n'))
     days=[{'day':timezone.localdate()-timedelta(days=i),'n':trend.get(timezone.localdate()-timedelta(days=i),0)} for i in range(29,-1,-1)];peak=max([d['n'] for d in days]+[1])
     for d in days:d['height']=round(d['n']/peak*100)

@@ -96,3 +96,59 @@ class MemberTests(TestCase):
   a.status='completed';a.save();r=self.client.get('/greenlife-me/members/');m=next(x for x in r.context['rows'] if x.pk==self.m.pk);self.assertEqual(m.last_mode,'online')
   VisitAppointment.objects.create(branch=b,full_name='name',phone=self.m.phone,appointment_date=timezone.localdate(),appointment_time=time(11),visit_mode='in_person',status='arrived')
   r=self.client.get('/greenlife-me/members/');m=next(x for x in r.context['rows'] if x.pk==self.m.pk);self.assertEqual(m.last_mode,'in_person');self.assertTrue(m.has_online and m.has_in_person)
+ def test_clinic_cohorts_and_fourteen_day_read_only_queue(self):
+  from datetime import datetime,time
+  from core.models import Branch,VisitAppointment,PatientProfile,PatientDietProgram,ConsultationPlan,StaffNotification
+  b=Branch.objects.create(name='شعبه نمونه');other_branch=Branch.objects.create(name='شعبه دیگر')
+  consultant=User.objects.create_user('visit-followup-consultant',first_name='مشاور',last_name='آزمون')
+  consultant.profile.role='consultant';consultant.profile.branch=b;consultant.profile.save()
+  today=timezone.localdate()
+  def member(suffix):
+   return CustomerPortalMember.objects.create(phone='093999990'+suffix,full_name='عضو '+suffix,referral_code='clinic-'+suffix)
+  def visit(m,ago,status='completed',owner=consultant,program='active',ambiguous=False,owner_branch=b,hour=10):
+   day=today-timedelta(days=ago)
+   if not PatientProfile.objects.filter(phone=m.phone).exists():
+    patient=PatientProfile.objects.create(full_name='پرونده '+m.full_name,phone=m.phone,home_branch=b)
+   else:
+    patient=PatientProfile.objects.get(phone=m.phone)
+   if ambiguous:
+    PatientProfile.objects.create(full_name='نسخه تکراری',phone='+98'+m.phone[1:],home_branch=b)
+   appt=VisitAppointment.objects.create(branch=b,full_name=m.full_name,phone='98'+m.phone[1:],appointment_date=day,
+      appointment_time=time(hour),status=status,doctor_completed_at=timezone.make_aware(datetime.combine(day,time(hour))))
+   if owner:
+    if owner.profile.branch_id!=owner_branch.pk:
+     owner.profile.branch=owner_branch;owner.profile.save()
+    ConsultationPlan.objects.create(appointment=appt,consultant=owner)
+   if program:
+    PatientDietProgram.objects.create(patient=patient,appointment=appt,diet_name='نمونه',status=program)
+   return appt
+  due=member('01');late=member('02');closed=member('03');away=member('04');ambiguous=member('05')
+  not_visited=member('06');ownerless=member('07');reset=member('08');wrong_branch=member('09');no_sale=member('10')
+  outsider=User.objects.create_user('wrong-branch-consultant');outsider.profile.role='consultant';outsider.profile.branch=other_branch;outsider.profile.save()
+  visit(due,14);visit(late,16);visit(closed,17,program='completed');visit(away,18,status='no_show')
+  visit(ambiguous,19,ambiguous=True);visit(ownerless,20,owner=None);visit(reset,21);visit(reset,1,program=None)
+  visit(wrong_branch,22,owner=outsider,owner_branch=other_branch)
+  no_sale_visit=visit(no_sale,23);ConsultationPlan.objects.filter(appointment=no_sale_visit).update(status='no_sale')
+  url='/greenlife-me/members/'
+  r=self.client.get(url)
+  self.assertEqual(r.status_code,200)
+  self.assertEqual(r.context['counts']['clinic_due'],1)
+  self.assertEqual(r.context['counts']['clinic_late'],1)
+  self.assertEqual({x.pk for x in self.client.get(url,{'group':'clinic_due'}).context['rows']},{due.pk})
+  self.assertEqual({x.pk for x in self.client.get(url,{'group':'clinic_late'}).context['rows']},{late.pk})
+  clinic={x.pk for x in self.client.get(url,{'group':'clinic'}).context['rows']}
+  self.assertEqual(clinic,{due.pk,late.pk,closed.pk,ownerless.pk,reset.pk,wrong_branch.pk,no_sale.pk})
+  app_only={x.pk for x in self.client.get(url,{'group':'app_only'}).context['rows']}
+  self.assertEqual(app_only,{self.m.pk,self.other.pk,not_visited.pk})
+  rows={x.pk:x for x in r.context['rows']}
+  self.assertEqual(rows[due.pk].clinic_followup_due,today)
+  self.assertEqual(rows[due.pk].clinic_followup_owner,'مشاور آزمون')
+  self.assertEqual(rows[reset.pk].clinic_followup_due,today+timedelta(days=13))
+  self.assertIsNone(rows[wrong_branch.pk].clinic_followup_due)
+  self.assertIsNone(rows[ownerless.pk].clinic_followup_due)
+  self.assertIsNone(rows[no_sale.pk].clinic_followup_due)
+  # GET-only indicators must not create a follow-up, purchase, or notification.
+  self.assertFalse(MeMemberCare.objects.exists())
+  self.assertFalse(StaffNotification.objects.filter(user=consultant).exists())
+  self.client.force_login(consultant)
+  self.assertEqual(self.client.get(url,{'group':'clinic_due'}).status_code,403)
