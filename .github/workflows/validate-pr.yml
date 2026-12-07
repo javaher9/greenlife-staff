@@ -270,7 +270,7 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: finance-regressions regression tests
-        run: python manage.py test core.tests.test_appointment_payment_visibility core.tests.test_consultant_finance --verbosity 2
+        run: python manage.py test core.tests.test_appointment_payment_visibility core.tests.test_consultant_finance core.tests.test_clinic_journey --verbosity 2
   external-leads:
     runs-on: ubuntu-latest
     timeout-minutes: 18
