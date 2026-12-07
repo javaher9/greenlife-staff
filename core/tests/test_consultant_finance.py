@@ -159,6 +159,9 @@ class ConsultantFinanceEntryTests(TestCase):
             "title":"در حال بررسی", "quantity":1, "unit_price_million":"1",
         })
         self.assertEqual(plan.items.count(), 3)
+        # Changing tomorrow's bank configuration does not alter this receipt's
+        # already captured current checkout and verified device eligibility.
+        DeviceTypeSchedule.objects.filter(code="UT-EM30").update(is_active=False)
         self.client.force_login(self.admin)
         self.client.post(reverse("finance_entry_review", args=[receipt.pk, "approve"]))
         receipt.refresh_from_db()

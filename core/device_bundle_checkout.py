@@ -1,5 +1,6 @@
 """Server-side rules for one complimentary device session on immediate checkout."""
 from decimal import Decimal
+from hashlib import sha256
 
 from .device_pricing import device_tariff_factor
 from .models import DeviceTypeSchedule, FinancialTransaction
@@ -57,7 +58,7 @@ def _excluded(device):
     )
 
 
-def checkout_offer(plan, *, exclude_receipt_pk=None):
+def checkout_offer(plan):
     """Retain normal prices until finance approves the one exact receipt.
 
     Requires caller's visit row lock when storing or approving a receipt. Mixed
@@ -68,10 +69,7 @@ def checkout_offer(plan, *, exclude_receipt_pk=None):
         or plan.final_amount_toman <= 0 or plan.discount_toman
     ):
         return None
-    prior = visit_income(plan.appointment_id)
-    if exclude_receipt_pk is not None:
-        prior = prior.exclude(pk=exclude_receipt_pk)
-    if prior.exists():
+    if visit_income(plan.appointment_id).exists():
         return None
     lines = list(plan.included_items.order_by("pk"))
     normal = sum((line.line_total_toman for line in lines), Decimal("0"))
@@ -98,18 +96,39 @@ def checkout_offer(plan, *, exclude_receipt_pk=None):
         "version": OFFER_VERSION, "plan_id": plan.pk,
         "normal_toman": str(normal), "discount_toman": str(discount),
         "checkout_toman": str(normal - discount), "eligible": eligible,
-        "lines": [{"item_id": line.pk, "kind": line.kind, "device_code": line.device_schedule_code,
-                   "quantity": line.quantity, "units_per_session": line.units_per_session,
-                   "unit_price_toman": str(line.unit_price_toman),
-                   "line_total_toman": str(line.line_total_toman)} for line in lines],
+        "lines": quote_line_snapshots(lines),
     }
 
 
+def quote_line_snapshots(lines):
+    return [
+        {"item_id": line.pk, "kind": line.kind, "device_code": line.device_schedule_code,
+         "label_digest": sha256(f"{line.title}\0{line.area}".encode()).hexdigest(),
+         "quantity": line.quantity,
+         "units_per_session": line.units_per_session, "unit_price_toman": str(line.unit_price_toman),
+         "line_total_toman": str(line.line_total_toman)} for line in lines
+    ]
+
+
 def exact_offer_receipt(entry, plan, snapshot):
-    if entry.review_status != "pending" or not plan:
+    # Eligibility and absolute prices were already verified when this exact
+    # receipt was recorded. Later bank/status settings do not invalidate an
+    # unchanged quote. Reject changes to its visit, lines or other receipts.
+    if (
+        entry.review_status != "pending" or not plan
+        or plan.status not in PROMOTIONAL_STATES
+        or snapshot.get("plan_id") != plan.pk or plan.discount_toman
+        or visit_income(plan.appointment_id).exclude(pk=entry.pk).exists()
+        or snapshot.get("lines") != quote_line_snapshots(plan.included_items.order_by("pk"))
+    ):
         return False
-    offer = checkout_offer(plan, exclude_receipt_pk=entry.pk)
-    return bool(offer and offer == snapshot and entry.amount == Decimal(offer["checkout_toman"]) * 10)
+    normal = Decimal(snapshot["normal_toman"])
+    discount = Decimal(snapshot["discount_toman"])
+    due = Decimal(snapshot["checkout_toman"])
+    return bool(
+        0 < discount < normal and normal == plan.final_amount_toman
+        and due == normal - discount and entry.amount == due * 10
+    )
 
 
 def promo_amount_rial(snapshot):
