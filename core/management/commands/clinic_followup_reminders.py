@@ -17,5 +17,10 @@ class Command(BaseCommand):
             counts = run_reminders(apply=apply, limit=options["limit"])
         except PermissionDenied as exc:
             raise CommandError(str(exc)) from exc
-        mode = "Internal reminders recorded" if apply else "Dry run; nothing written"
-        self.stdout.write(f'{mode}: due={counts["due"]}, overdue={counts["overdue"]}')
+        if apply:
+            self.stdout.write(f'Internal reminders recorded: due={counts["due"]}, overdue={counts["overdue"]}')
+            return
+        self.stdout.write("Dry run; nothing written")
+        eligible, capped = counts["eligible"], counts["capped"]
+        self.stdout.write(f'Eligible pending: due={eligible["due"]}, overdue={eligible["overdue"]}')
+        self.stdout.write(f'Batch preview (limit={options["limit"]}): due={capped["due"]}, overdue={capped["overdue"]}')
