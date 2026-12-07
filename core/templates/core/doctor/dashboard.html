@@ -581,6 +581,27 @@ html,body{background:#0a1520!important}
         </div>
       </section>
 
+      <section class="doctor-card" aria-label="بررسی دایا">
+        <div class="doctor-card-head"><h3>بررسی دایا</h3>
+          <small>{% if daya_review %}{{ daya_review.get_outcome_display }}{% else %}در انتظار بررسی{% endif %}</small>
+        </div>
+        {% if can_record_daya and not daya_review %}
+        <form method="post" class="clinical-form">
+          {% csrf_token %}<input type="hidden" name="appointment_id" value="{{ selected_appointment.pk }}">
+          {% if doctor_branch %}<input type="hidden" name="branch_id" value="{{ doctor_branch.pk }}">{% endif %}
+          <input type="hidden" name="action" value="daya_review">
+          <div class="doctor-field"><label for="daya-review-outcome">نتیجه بررسی این ویزیت</label>
+            <select id="daya-review-outcome" name="outcome" required>
+              <option value="">انتخاب نتیجه</option>
+              {% for value,label in daya_outcomes %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <button type="submit">ثبت بررسی دایا</button>
+        </form>
+        <small class="handoff-hint">این ثبت به معنی خرید یا افزودن به پکیج نیست.</small>
+        {% endif %}
+      </section>
+
       <section class="doctor-card visit-handoff {% if selected_appointment.care_stage == 'consultant' %}sent{% endif %}">
         <div class="handoff-grid">
           <div class="handoff-copy">

@@ -1,4 +1,6 @@
 """Attendance indicators for the read-only management room."""
+from collections import defaultdict
+
 from django.conf import settings
 from django.db.models import Count, Q, Value
 from django.db.models.functions import Coalesce, Lower, Replace, Trim
@@ -56,3 +58,21 @@ def reception_presence(branch_ids, now):
     counts = dict.fromkeys(staff.filter(branch_id__in=branch_ids).values_list('branch_id', flat=True), 0)
     counts.update(here.values_list('location', 'number'))
     return counts
+
+
+CLINIC_STAFF_ROLES = ('receptionist', 'doctor', 'consultant')
+
+
+def clinic_staff_presence(branch_ids, now):
+    """Return actual local shift presence; no patient, GPS or payroll details."""
+    here = (open_attendance(now).filter(
+        user__profile__role__in=CLINIC_STAFF_ROLES,
+        break_started_at__isnull=True,
+        check_in_location_status__in=('verified', 'manual', 'legacy'),
+    ).filter(
+        Q(branch_id__in=branch_ids) | Q(branch__isnull=True, user__profile__branch_id__in=branch_ids),
+    ).annotate(location=Coalesce('branch_id', 'user__profile__branch_id')))
+    presence = defaultdict(set)
+    for branch_id, user_id in here.values_list('location', 'user_id'):
+        presence[branch_id].add(user_id)
+    return presence
