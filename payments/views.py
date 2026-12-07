@@ -13,7 +13,8 @@ from django.views.decorators.http import require_POST, require_safe
 from django.contrib.auth.models import User
 from django.contrib import messages
 from django.urls import reverse
-from .models import PaymentRequest, PaymentEvent, PettyCashExpense, PaymentClarification, SavedPaymentRecipient
+from .models import PaymentRequest, PaymentEvent, PettyCashExpense, PaymentClarification, SavedPaymentRecipient, PaymentRequestImage
+from .request_images import compress_request_image
 from .history import (
     EVENT_LABELS, decorate_payment, display_name, history_context,
     presentation_queryset, visible_payments,
@@ -30,6 +31,15 @@ def assigned_operator(user):
     return bool(user.is_authenticated and user.is_active and PaymentRequest.objects.filter(assigned_to=user, state__in=('approved','paid')).exists())
 
 class RequestForm(forms.ModelForm):
+    supporting_photo = forms.FileField(
+        label='عکس پیش‌فاکتور یا مدرک هزینه', required=False,
+        widget=forms.FileInput(attrs={'accept':'image/jpeg,image/png,image/webp', 'data-request-photo':'true'}),
+    )
+
+    def clean_supporting_photo(self):
+        uploaded = self.cleaned_data.get('supporting_photo')
+        return compress_request_image(uploaded) if uploaded else None
+
     class Meta:
         model=PaymentRequest
         fields=['kind','amount_toman','description','category','cost_owner','cost_center','due_date','recipient_name','recipient_iban','recipient_card']
@@ -251,7 +261,7 @@ def workspace(request):
     if not staff(request.user) and not executive(request.user) and not assigned_operator(request.user) and not getattr(getattr(request.user,'profile',None),'can_manage_petty_cash',False) and not getattr(getattr(request.user,'profile',None),'can_claim_personal_expense',False):
         raise PermissionDenied()
     operation=request.POST.get('operation') if request.method=='POST' else None
-    form=RequestForm(request.POST if operation=='request' else None,prefix='req')
+    form=RequestForm(request.POST if operation=='request' else None,request.FILES if operation=='request' else None,prefix='req')
     expense_form=ExpenseForm(request.POST if operation=='expense' else None,request.FILES if operation=='expense' else None,prefix='exp')
     personal_form=PersonalExpenseForm(request.POST if operation=='personal_expense' else None,request.FILES if operation=='personal_expense' else None,prefix='personal')
     previous_recipient=(PaymentRequest.objects.filter(requester=request.user)
@@ -290,8 +300,11 @@ def workspace(request):
             obj.branch=getattr(getattr(request.user,'profile',None),'branch',None)
             if obj.kind=='petty_cash':
                 obj.beneficiary=request.user
-            obj.save()
-            PaymentEvent.objects.create(payment=obj,actor=request.user,action='created')
+            with transaction.atomic():
+                obj.save()
+                if photo := form.cleaned_data.get('supporting_photo'):
+                    PaymentRequestImage.objects.create(payment=obj, jpeg=photo)
+                PaymentEvent.objects.create(payment=obj,actor=request.user,action='created')
             return redirect('payments_workspace')
         if operation=='expense' and not (executive(request.user) or getattr(request.user.profile,'can_manage_petty_cash',False)):
             raise PermissionDenied()
@@ -334,6 +347,7 @@ def payment_detail(request, pk):
     response = render(request, template, {
         'payment': payment, 'timeline': timeline,
         'clarification_messages': clarification_messages,
+        'request_images': payment.request_images.only('id', 'clarification_id').order_by('id'),
         'can_edit': payment.history_can_edit, 'is_executive': is_executive,
         'can_delete': payment.history_can_delete,
         'deletion_reasons': PaymentRequest.DELETION_REASONS, 'in_dialog': in_dialog,
@@ -347,6 +361,18 @@ def payment_detail(request, pk):
     })
     response['Cache-Control'] = 'no-store, private'
     response['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@login_required
+@require_safe
+def payment_request_image(request, pk, image_pk):
+    payment = get_object_or_404(visible_payments(request.user, executive(request.user)).only('id'), pk=pk)
+    image = get_object_or_404(payment.request_images.all(), pk=image_pk)
+    response = HttpResponse(bytes(image.jpeg), content_type='image/jpeg')
+    response['Cache-Control'] = 'no-store, private'
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Content-Disposition'] = 'inline; filename="request-document.jpg"'
     return response
 
 
@@ -621,19 +647,26 @@ def admin_dashboard(request):
         is_active=True,username__in=settings.EXECUTIVE_USERNAMES,
     ).values_list('pk',flat=True))
     paid=requests.filter(state='paid')
-    return render(request,'payments/admin.html',{'pending':[decorate_payment(p, True) for p in requests.filter(state='pending')],'active':[decorate_payment(p, True) for p in requests.filter(state='approved')],'paid':paid[:200],'consultants':consultants,'accountants':accountants,'operators':operators,'executive_ids':executive_ids,'staff_members':User.objects.filter(is_active=True,profile__is_active=True,profile__role='consultant').order_by('first_name','last_name'),'permission_profiles': __import__('core.models',fromlist=['EmployeeProfile']).EmployeeProfile.objects.filter(is_active=True,user__is_active=True).exclude(role__in=['referrer','scan_station']).filter(~Q(role='employee') | Q(branch__isnull=False) | (Q(employee_code__isnull=False) & ~Q(employee_code='')) | ~Q(job_title='')).select_related('user','branch').order_by('user__first_name','user__last_name'),})
+    return render(request,'payments/admin.html',{'pending':[decorate_payment(p, True) for p in requests.filter(state='pending').prefetch_related(models.Prefetch('request_images', queryset=PaymentRequestImage.objects.only('id','payment_id','clarification_id').order_by('id')))],'active':[decorate_payment(p, True) for p in requests.filter(state='approved')],'paid':paid[:200],'consultants':consultants,'accountants':accountants,'operators':operators,'executive_ids':executive_ids,'staff_members':User.objects.filter(is_active=True,profile__is_active=True,profile__role='consultant').order_by('first_name','last_name'),'permission_profiles': __import__('core.models',fromlist=['EmployeeProfile']).EmployeeProfile.objects.filter(is_active=True,user__is_active=True).exclude(role__in=['referrer','scan_station']).filter(~Q(role='employee') | Q(branch__isnull=False) | (Q(employee_code__isnull=False) & ~Q(employee_code='')) | ~Q(job_title='')).select_related('user','branch').order_by('user__first_name','user__last_name'),})
 
 @login_required
 @require_POST
 def answer_clarification(request,pk):
     with transaction.atomic():
         p=get_object_or_404(PaymentRequest.objects.select_for_update(),pk=pk)
-        if p.state!='needs_info' or p.clarification_assignee_id!=request.user.id:
+        if not request.user.is_active or p.state!='needs_info' or p.clarification_assignee_id!=request.user.id:
             raise PermissionDenied()
         response=request.POST.get('answer','').strip()
         if len(response)<5:
             return HttpResponseBadRequest('پاسخ توضیحی الزامی است.')
-        PaymentClarification.objects.create(payment=p,author=request.user,message=response)
+        uploaded = request.FILES.get('supporting_photo')
+        try:
+            photo = compress_request_image(uploaded) if uploaded else None
+        except ValidationError as exc:
+            return HttpResponseBadRequest(exc.messages[0], content_type='text/plain; charset=utf-8')
+        note = PaymentClarification.objects.create(payment=p,author=request.user,message=response)
+        if photo:
+            PaymentRequestImage.objects.create(payment=p, clarification=note, jpeg=photo)
         p.state='pending'
         p.clarification_assignee=None
         p.save(update_fields=['state','clarification_assignee'])

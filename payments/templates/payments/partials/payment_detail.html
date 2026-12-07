@@ -28,6 +28,16 @@
     </dl>
   </section>
 
+  {% if request_images %}
+  <section class="detail-block" aria-label="مدارک درخواست">
+    <h3>مدارک درخواست</h3>
+    <p class="hint">پیش‌فاکتور یا مدرکِ پیوست‌شده؛ این تصاویر رسید پرداخت نیستند.</p>
+    {% for image in request_images %}
+      <a class="btn quiet compact" href="{% url 'payments_request_image' payment.pk image.pk %}" target="_blank" rel="noopener">مشاهدهٔ عکس {% if image.clarification_id %}توضیحات{% else %}درخواست{% endif %} {{ forloop.counter }}</a>
+    {% endfor %}
+  </section>
+  {% endif %}
+
   <section id="paymentReceipt" class="detail-block" data-detail-section="receipt">
     <h3>اطلاعات پرداخت و رسید</h3>
     {% if payment.state == 'paid' %}
