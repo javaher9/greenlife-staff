@@ -9,6 +9,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.http import JsonResponse
@@ -389,22 +390,28 @@ def doctor_dashboard(request):
                 messages.success(request,'استثنای پزشک برای همین ویزیت ثبت شد.')
             return _redirect_to_appointment(selected.pk,branch.pk if branch else None)
         if action=='send_to_consultant':
-            if selected.status!='arrived' or selected.care_stage!='doctor':
-                messages.error(request,'بیمار باید ابتدا توسط منشی پذیرش شود و در صف پزشک باشد.')
-                return _redirect_to_appointment(None,branch.pk if branch else None)
+            selected_id = selected.pk
+            with transaction.atomic():
+                selected = VisitAppointment.objects.select_for_update().filter(
+                    pk=selected_id, branch_id=branch.pk, appointment_date=today,
+                    status='arrived', care_stage='doctor',
+                ).first()
+                if selected is None:
+                    messages.error(request,'بیمار باید ابتدا توسط منشی پذیرش شود و در صف پزشک باشد.')
+                    return _redirect_to_appointment(None,branch.pk)
 
-            if not readiness_for([selected])[selected.pk].routine_ready:
-                messages.error(request,'برای تکمیل مسیر عادی، فرم اولیه و اسکن همین ویزیت یا استثنای پزشک لازم است.')
-                return _redirect_to_appointment(selected.pk,branch.pk if branch else None)
-            if not (selected.diet_programs.exists() or selected.device_programs.exists() or selected.lipolytic_programs.exists() or selected.care_notes.exists()):
-                messages.error(request,'ابتدا حداقل یک برنامه یا یادداشت پزشکی ثبت کنید.')
-                return _redirect_to_appointment(selected.pk,branch.pk if branch else None)
-            selected.care_stage='consultant'
-            selected.doctor_completed_at=timezone.now()
-            selected.doctor_completed_by=request.user
-            selected.save(update_fields=[
-                'care_stage','doctor_completed_at','doctor_completed_by','updated_at'
-            ])
+                if not readiness_for([selected])[selected.pk].routine_ready:
+                    messages.error(request,'برای تکمیل مسیر عادی، فرم اولیه و اسکن همین ویزیت یا استثنای پزشک لازم است.')
+                    return _redirect_to_appointment(selected.pk,branch.pk)
+                if not (selected.diet_programs.exists() or selected.device_programs.exists() or selected.lipolytic_programs.exists() or selected.care_notes.exists()):
+                    messages.error(request,'ابتدا حداقل یک برنامه یا یادداشت پزشکی ثبت کنید.')
+                    return _redirect_to_appointment(selected.pk,branch.pk)
+                selected.care_stage='consultant'
+                selected.doctor_completed_at=timezone.now()
+                selected.doctor_completed_by=request.user
+                selected.save(update_fields=[
+                    'care_stage','doctor_completed_at','doctor_completed_by','updated_at'
+                ])
 
             consultants=User.objects.filter(
                 is_active=True,
