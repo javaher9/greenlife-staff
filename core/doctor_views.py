@@ -8,7 +8,7 @@ from django.contrib.messages import get_messages
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.http import JsonResponse
@@ -20,6 +20,7 @@ from .call_center_identity import call_center_display_name
 from .patient_ui import attach_patient_photos
 from .device_pricing import apply_effective_device_tariff, from_toman_to_million
 from .scan_analysis_display import SCAN_FIELDS, scan_value
+from .visit_preparation import Readiness, readiness_for, record_waiver
 from .models import (
     BodyAnalysisRecord,
     DayaVisitReview,
@@ -33,6 +34,7 @@ from .models import (
     StaffNotification,
     TreatmentCatalogItem,
     VisitAppointment,
+    VisitPreparation,
     Branch, DeviceBaseTariff, DeviceTypeSchedule, BranchDeviceTypeStatus,
     lead_phone_variants, normalize_lead_phone,
 )
@@ -208,7 +210,13 @@ def _appointment_row(item, now):
     elif item.care_stage=='closed' or item.status=='completed':
         label='تکمیل شده'; tone='done'
     elif item.status=='arrived':
-        label='در کلینیک'; tone='arrived'
+        state = getattr(item,'visit_readiness',Readiness()).state
+        label,tone = {
+            'intake_pending': ('در انتظار فرم اولیه','waiting'),
+            'scan_pending': ('در انتظار اسکن','waiting'),
+            'ready': ('آمادهٔ پزشک','arrived'),
+            'waived': ('آمادهٔ پزشک · استثنا ثبت شد','arrived'),
+        }.get(state,('در کلینیک','arrived'))
     elif item.status=='booked':
         label='ثبت‌شده · پذیرش نشده'; tone='waiting'
     else:
@@ -266,7 +274,7 @@ def _metric_card(analyses, field, label, unit, tone):
     }
 
 
-def _selected_appointment(request, appointments):
+def _selected_appointment(request, appointments, *, default_appointments=None):
     raw=(request.POST.get('appointment_id') if request.method=='POST' else request.GET.get('appointment')) or ''
     if str(raw).isdigit():
         for item in appointments:
@@ -274,6 +282,8 @@ def _selected_appointment(request, appointments):
                 return item
     if request.method=='POST':
         return None  # Never fall back to a different patient when writing clinical data.
+    if default_appointments is not None:
+        appointments=default_appointments
     arrived=next((item for item in appointments if item.status=='arrived' and item.care_stage=='doctor'),None)
     waiting=next((item for item in appointments if item.status=='booked'),None)
     return arrived or waiting or (appointments[0] if appointments else None)
@@ -329,7 +339,19 @@ def doctor_dashboard(request):
         if (item.status=='arrived' and item.care_stage=='doctor')
         or item.doctor_completed_by_id==request.user.pk
     ]
-    selected=_selected_appointment(request,clinical_appointments)
+    readiness_by_id = readiness_for(appointments)
+    def waiting_for_preparation(item):
+        return (
+            item.status == 'arrived' and item.care_stage == 'doctor'
+            and not readiness_by_id[item.pk].routine_ready
+        )
+    for item in appointments:
+        item.visit_readiness = readiness_by_id[item.pk]
+    selected=_selected_appointment(
+        request, clinical_appointments,
+        default_appointments=[item for item in clinical_appointments if not waiting_for_preparation(item)],
+    )
+    selected_readiness = readiness_by_id.get(selected.pk, Readiness()) if selected else Readiness()
     patient=_ensure_patient(selected,request.user) if selected else None
 
     can_record_daya = bool(
@@ -358,11 +380,22 @@ def doctor_dashboard(request):
             return _redirect_to_appointment(None,branch.pk if branch else None)
 
         action=(request.POST.get('action') or '').strip()
+        if action=='preparation_waiver':
+            try:
+                record_waiver(selected, doctor=request.user, reason=request.POST.get('reason'))
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0])
+            else:
+                messages.success(request,'استثنای پزشک برای همین ویزیت ثبت شد.')
+            return _redirect_to_appointment(selected.pk,branch.pk if branch else None)
         if action=='send_to_consultant':
             if selected.status!='arrived' or selected.care_stage!='doctor':
                 messages.error(request,'بیمار باید ابتدا توسط منشی پذیرش شود و در صف پزشک باشد.')
                 return _redirect_to_appointment(None,branch.pk if branch else None)
 
+            if not readiness_for([selected])[selected.pk].routine_ready:
+                messages.error(request,'برای تکمیل مسیر عادی، فرم اولیه و اسکن همین ویزیت یا استثنای پزشک لازم است.')
+                return _redirect_to_appointment(selected.pk,branch.pk if branch else None)
             if not (selected.diet_programs.exists() or selected.device_programs.exists() or selected.lipolytic_programs.exists() or selected.care_notes.exists()):
                 messages.error(request,'ابتدا حداقل یک برنامه یا یادداشت پزشکی ثبت کنید.')
                 return _redirect_to_appointment(selected.pk,branch.pk if branch else None)
@@ -473,7 +506,8 @@ def doctor_dashboard(request):
                 messages.success(request,'یادداشت پزشک ثبت شد.')
             return _redirect_to_appointment(selected.pk,branch.pk if branch else None)
 
-    rows=[_appointment_row(item,now) for item in appointments]
+    rows=[_appointment_row(item,now) for item in appointments if not waiting_for_preparation(item)]
+    preparation_waiting_rows=[_appointment_row(item,now) for item in appointments if waiting_for_preparation(item)]
     all_today=VisitAppointment.objects.filter(branch=branch,appointment_date=today) if branch else VisitAppointment.objects.none()
     stats={
         'total':all_today.exclude(status='cancelled').count(),
@@ -590,6 +624,14 @@ def doctor_dashboard(request):
         'executive_doctor_mode':executive_doctor,
         'today':today,
         'appointment_rows':rows,
+        'preparation_waiting_rows':preparation_waiting_rows,
+        'selected_readiness':selected_readiness,
+        'can_document_preparation_waiver':bool(
+            selected and waiting_for_preparation(selected)
+            and request.user.is_active and profile.is_active and profile.role == 'doctor'
+            and profile.branch_id == selected.branch_id
+        ),
+        'preparation_waiver_reasons':VisitPreparation.Waiver.choices,
         'appointment_stats':stats,
         'selected_appointment':selected,
         'daya_review':getattr(selected, 'daya_review', None),
