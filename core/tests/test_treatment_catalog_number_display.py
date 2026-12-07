@@ -39,7 +39,8 @@ class TreatmentCatalogNumberDisplayTests(TestCase):
 
         response = self.client.get(reverse("treatment_catalog_settings"), {"category": "lipolytic"})
 
-        self.assertContains(response, 'required value="30"')
+        device_response = self.client.get(reverse("treatment_catalog_settings"), {"category": "device"})
+        self.assertContains(device_response, 'required value="30"')
         self.assertContains(response, '<bdi dir="ltr">30.5</bdi>')
         self.assertContains(response, 'step="0.001" value="30.5"')
         self.assertContains(response, '<bdi dir="ltr">0</bdi>')
