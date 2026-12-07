@@ -3,6 +3,8 @@
 {% block content %}
 <div id="agents-room">
 <template id="agents-layout">
+<link rel="stylesheet" href="{% static 'core/animated_centres.css' %}?v=clinic1">
+<link rel="stylesheet" href="{% static 'core/animated_clinic.css' %}?v=clinic1">
 <style>
 :host{display:block;min-width:0;max-width:100%;container-type:inline-size;direction:rtl;color-scheme:dark;font:inherit}
 *,*::after,*::before{box-sizing:border-box}
@@ -81,28 +83,23 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .agent-extensions::before{content:"";position:absolute;inset-inline-start:50%;top:-18px;height:18px;border-inline-start:2px solid #518879}
 .ag-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .ag-title h2{font-size:17px}.ag-title small,.ag-card small,.ag-steps{color:#b4c9d0}
-.ag-branches,.ag-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.ag-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .ag-cards{margin-top:14px}
 .ag-recovery-list{display:grid;gap:3px;margin-top:6px}.ag-recovery-list small{line-height:1.5}
 .ag-card{display:block;min-width:0;border:1px solid #355362;border-radius:12px;background:linear-gradient(155deg,#162e39,#0c1924);padding:10px 12px;color:#edf5f7;text-decoration:none}
 .ag-card:focus-visible{outline:2px solid #88e2ce;outline-offset:2px}.ag-card strong{font-size:14px}
 .ag-card small{display:block;font-size:11px;margin-top:3px}.ag-card.unwired{border-style:dashed;background:#121c29}
 .ag-badge{display:inline-block;border-radius:6px;padding:2px 6px;margin-inline-start:6px;font-size:10px;color:#85e5cd;background:#1a433c}.unwired .ag-badge,.ag-off{color:#c4cdd7;background:#293544}.ag-card.attention .ag-badge{color:#ffd1a2;background:#493329}
-.ag-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:7px}
-.ag-stage{background:#0d202a;border:1px solid #25434e;border-radius:8px;padding:4px;text-align:center;min-width:0;font-size:11px;line-height:1.35}
-.ag-stage b{display:block;font-size:18px;color:#9ae9d6;direction:ltr;font-variant-numeric:tabular-nums}.ag-steps{display:block;font-size:12px;margin-top:5px}
-.ag-stage.changed{animation:ag-shift .85s ease-out both}@keyframes ag-shift{from{border-color:#a3ffe7;background:#245752}to{border-color:#25434e;background:#0d202a}}
-.agent-extensions[data-stale] .ag-branches,.agent-extensions[data-stale] .ag-live{opacity:.63}
-@container(max-width:800px){.ag-branches,.ag-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.agent-extensions[data-stale] .ag-live{opacity:.63}
+@container(max-width:800px){.ag-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:500px){.ag-branches{grid-template-columns:1fr}.ag-card{padding:8px}.ag-card strong{font-size:12px}.ag-stages{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.ag-stage.changed{animation:none}}
 </style>
-<section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
+<section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><a class="clinic-jump" href="#clinic-journey">مسیر مراجعه در مطب ↓</a><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
 <div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div><div class="return-line" hidden><b>مسیر برگشت لیدهای فشرده</b><small></small></div></div>
 <div class="agent-extensions" aria-label="عملیات شعب و ایجنت‌ها">
-  <div class="ag-title"><h2>مطب‌ها زیر مسیر کال‌سنتر</h2><small>فرم اولیه در کال‌سنتر، پیش از مراجعه</small></div>
-  <div class="ag-branches"></div>
+  <section id="centre-floor" tabindex="-1" aria-label="مسیر مراجعه در مطب"></section>
   <div class="ag-cards">
     <a class="ag-card ag-live ag-leads" href="{% url 'management_all_leads' %}?state=new"><strong>ایجنت صف لید</strong><span class="ag-badge">استاف</span><small class="ag-leads-summary"></small><span class="ag-steps">ورودی ← تخصیص ← پیگیری</span></a>
     <div class="ag-card ag-live"><strong>ایجنت ارجاع به تیم</strong><span class="ag-badge">استاف</span><small class="ag-handoff-summary"></small><span class="ag-steps">بدون مسئول و منتظر اقدام تیم</span></div>
@@ -118,7 +115,9 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 <dialog class="source-detail" aria-labelledby="detail-title"><div class="detail-header"><h2 id="detail-title"></h2><button class="detail-close" type="button" aria-label="بستن">×</button></div><div class="detail-state"></div><div class="detail-body" aria-live="polite"></div></dialog>
 </template></div>
 {{ room_data|json_script:"agents-data" }}
-<script src="{% static 'core/animated_hydro.js' %}?v=3"></script>
+<script src="{% static 'core/animated_hydro.js' %}?v=clinic1"></script>
+<script src="{% static 'core/animated_clinic.js' %}?v=clinic1"></script>
+<script src="{% static 'core/animated_centres.js' %}?v=clinic1"></script>
 <script>
 (()=>{
 const host=document.getElementById('agents-room');
@@ -234,16 +233,26 @@ function draw(){
  }
 }
 const agentArea=root.querySelector('.agent-extensions');
-const branchGrid=agentArea.querySelector('.ag-branches');
+const clinicFloor=root.getElementById('centre-floor');
+function jumpToClinic(){
+ clinicFloor.focus({preventScroll:true});
+ clinicFloor.scrollIntoView({block:'start',behavior:'instant'});
+}
+root.querySelector('.clinic-jump').onclick=event=>{
+ event.preventDefault();
+ if(location.hash!=='#clinic-journey') history.pushState(null,'','#clinic-journey');
+ jumpToClinic();
+};
+window.addEventListener('hashchange',()=>{if(location.hash==='#clinic-journey')jumpToClinic()});
 function agentNode(tag,cls,value){
  const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el;
 }
-function renderAgentExtensions(data,previous){
+function renderAgentExtensions(data){
  agentArea.removeAttribute('data-stale');
  agentArea.querySelector('.ag-leads-summary').textContent=data.newCount+' لید جدید در صف';
  agentArea.querySelector('.ag-handoff-summary').textContent=data.unassigned+' لید جدید بدون مسئول';
  const branches=data.clinic?.branches || [];
- const old=previous?.clinic?.branches;
+ renderCentres(clinicFloor, data.centres, data.clinic);
  const pressure=agentArea.querySelector('.ag-pressure');
  pressure.classList.toggle('unwired',!branches.length);
  pressure.querySelector('.ag-pressure-summary').textContent=branches.length
@@ -263,27 +272,11 @@ function renderAgentExtensions(data,previous){
    : 'دادهٔ عدم مراجعه برای این حساب در دسترس نیست';
  recovery.querySelector('.ag-recovery-list').replaceChildren(...branches.map(branch=>
    agentNode('small','',branch.name+'؛ امروز: '+branch.no_shows_today+'، 7 روز قبل: '+branch.no_shows_previous_week)));
- if(previous&&JSON.stringify(old)===JSON.stringify(branches))return;
- if(!branches.length){
-   branchGrid.replaceChildren(agentNode('p','ag-card unwired','دادهٔ مطب برای این حساب در دسترس نیست'));
-   return;
- }
- branchGrid.replaceChildren(...branches.map((branch,index)=>{
-   const row=agentNode('article','ag-card');
-   row.append(agentNode('strong','',branch.name));
-   const stages=agentNode('div','ag-stages');
-   for(const [i,item] of branch.stages.entries()){
-     const previousBranch=old?.[index];
-     const changed=previousBranch?.name===branch.name&&previousBranch.stages[i]?.count!==item.count;
-     const stage=agentNode('div','ag-stage'+(changed?' changed':''));
-     stage.append(agentNode('b','',item.count),agentNode('span','',item.label));stages.append(stage);
-   }
-   row.append(stages);return row;
- }));
+
 }
 
 function paint(data){
- renderAgentExtensions(data,current);
+ renderAgentExtensions(data);
  const returnLine=root.querySelector('.return-line');
  const returned=data.returnLine;
  returnLine.hidden=!returned || !(returned.total || returned.unassigned);
@@ -308,6 +301,10 @@ function paint(data){
 function update(data){for(const flower of data.flowers)flower.id=flower.url;paint(data)}
 update(JSON.parse(document.getElementById('agents-data').textContent));
 new ResizeObserver(draw).observe(root.querySelector('.scene'));
-async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','')}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+if(location.hash==='#clinic-journey'){
+ if(document.readyState==='complete')requestAnimationFrame(jumpToClinic);
+ else window.addEventListener('load',jumpToClinic,{once:true});
+}
+async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
 })();
 </script>{% endblock %}

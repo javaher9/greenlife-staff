@@ -725,6 +725,7 @@ def receptionist_appointment_status(request,pk,status):
             pk=pk,
             branch=request.user.profile.branch,
         )
+        update_fields = ['status', 'updated_at']
         if status == 'arrived':
             from .consultation_deposits import link_deposits_at_reception
             from .reception_patient import ensure_reception_patient
@@ -733,9 +734,11 @@ def receptionist_appointment_status(request,pk,status):
                 messages.error(request, 'برای پذیرش و ساخت پرونده، شماره تماس لازم است.')
                 return redirect('appointment_schedule')
             if item.status in ('booked', 'no_show') and item.care_stage == 'doctor':
+                item.reception_arrived_at = timezone.now()
+                update_fields.append('reception_arrived_at')
                 link_deposits_at_reception(item, patient, user=request.user, request_path=request.path)
         item.status=status
-        item.save(update_fields=['status','updated_at'])
+        item.save(update_fields=update_fields)
         if status in ('cancelled','no_show'):
             SmsScheduledMessage.objects.filter(
                 event_key__in=[

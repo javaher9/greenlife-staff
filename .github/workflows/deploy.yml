@@ -17,7 +17,98 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    outputs:
+      required: ${{ steps.select.outputs.required }}
+    steps:
+      - name: Select the current main release
+        id: select
+        shell: bash
+        env:
+          CHECKOUT_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_PATH: /home/ubuntu/greenlife-staff-runtime
+        run: |
+          set -Eeuo pipefail
+          basic_auth="$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)"
+          remote="https://github.com/${GITHUB_REPOSITORY}.git"
+          head="$(GIT_TERMINAL_PROMPT=0 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic_auth" ls-remote --exit-code "$remote" refs/heads/main | cut -f1)"
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer main release is selected."
+            echo "required=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          marker="$DEPLOY_PATH/.rollback/deployed-commit"
+          if [[ "$EVENT_NAME" == schedule && -f "$marker" && "$(cat "$marker")" == "$GITHUB_SHA" ]]; then
+            services=(greenlife-staff-runtime-web-1)
+            if [[ -f "$DEPLOY_PATH/docker-compose.lan.yml" ]]; then
+              services+=(greenlife-staff-runtime-web_lan-1)
+            fi
+            current=true
+            for service in "${services[@]}"; do
+              state="$(docker inspect -f '{{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$service" 2>/dev/null || true)"
+              if [[ "$state" != "true $GITHUB_SHA" ]]; then current=false; fi
+            done
+            if [[ "$current" == true ]]; then
+              echo "The verified release is already running."
+              echo "required=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "required=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.required == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      archive_sha256: ${{ steps.image.outputs.archive_sha256 }}
+      image_id: ${{ steps.image.outputs.image_id }}
+      config_id: ${{ steps.image.outputs.config_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build and package the approved release image
+        id: image
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          image="greenlife-staff-release:$GITHUB_SHA"
+          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          docker run --rm --entrypoint python "$image" -m pip check
+          docker save "$image" | gzip -1 > "$RUNNER_TEMP/staff-image.tar.gz"
+          sha256="$(sha256sum "$RUNNER_TEMP/staff-image.tar.gz" | cut -d' ' -f1)"
+          echo "archive_sha256=$sha256" >> "$GITHUB_OUTPUT"
+          image_id="$(docker image inspect -f '{{.Id}}' "$image")"
+          config_id="$(python3 scripts/staff_release_config.py "$RUNNER_TEMP/staff-image.tar.gz" "$image")"
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ && "$config_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "Hosted image ID: $image_id; image config ID: $config_id"
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+          echo "config_id=$config_id" >> "$GITHUB_OUTPUT"
+      - name: Upload the image for this production run
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: staff-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/staff-image.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   deploy:
+    needs: build
+    permissions:
+      contents: read
+      actions: read
     # Register the Ubuntu runner with these labels: self-hosted, linux, greenlife-prod
     runs-on: [self-hosted, linux, greenlife-prod]
     timeout-minutes: 60
@@ -80,7 +171,7 @@ jobs:
           fi
 
           df -h / || true
-          docker system df || true
+          timeout 15s docker system df || true
 
       - name: Production disk safety gate
         shell: bash
@@ -101,7 +192,7 @@ jobs:
           if [ "$FREE_GB" -lt "$MIN_FREE_GB" ] || [ "$USED_PERCENT" -ge "$MAX_USED_PERCENT" ]; then
             echo "::error title=Production disk too full::Deploy stopped BEFORE changing production. Free space is ${FREE_GB} GB and disk usage is ${USED_PERCENT}%. Free disk space first, then rerun deployment."
             echo "Largest Docker usage (diagnostic only):"
-            docker system df || true
+            timeout 15s docker system df || true
             echo "Filesystem usage:"
             df -h / || true
             exit 1
@@ -124,31 +215,15 @@ jobs:
           git remote remove origin >/dev/null 2>&1 || true
           git remote add origin "$repo_url"
           basic_auth="$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)"
-          GIT_TERMINAL_PROMPT=0 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic_auth" fetch --no-tags --depth=2 origin "${GITHUB_SHA}"
+          GIT_TERMINAL_PROMPT=0 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic_auth" fetch --no-tags --depth=2 origin refs/heads/main
+          if [[ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]]; then
+            echo "Main advanced during the image build; the next run will release the new revision." >&2
+            exit 1
+          fi
           git checkout --force --detach FETCH_HEAD
           git clean -fdx -q
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo "Approved deployment SHA checked out."
-
-      - name: Classify deployment change
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          if git rev-parse HEAD^ >/dev/null 2>&1; then
-            changed="$(git diff --name-only HEAD^ HEAD)"
-          else
-            changed=""
-          fi
-          echo "Changed files:"
-          printf '%s\n' "$changed"
-
-          if printf '%s\n' "$changed" | grep -Ev '^(\.github/|scripts/|deploy/|instagram_bridge/|docker-compose(\.lan)?\.yml$)' | grep -q .; then
-            echo "APP_BUILD_REQUIRED=1" >> "$GITHUB_ENV"
-            echo "Application build required."
-          else
-            echo "APP_BUILD_REQUIRED=0" >> "$GITHUB_ENV"
-            echo "Infrastructure-only deploy: local approved app image will be reused."
-          fi
 
       - name: Preflight
         shell: bash
@@ -162,6 +237,54 @@ jobs:
           python3 scripts/check_zero_downtime_migrations.py
           bash -n entrypoint.sh
           for script in scripts/*.sh; do bash -n "$script"; done
+
+      - name: Load and verify the release image before changing the live source
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+          IMAGE_ID: ${{ needs.build.outputs.image_id }}
+          CONFIG_ID: ${{ needs.build.outputs.config_id }}
+          ARTIFACT_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ARCHIVE_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ && "$CONFIG_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
+          transport="$(mktemp -d "$RUNNER_TEMP/staff-image.XXXXXXXX")"
+          trap 'rm -rf "$transport"' EXIT
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 3 --connect-timeout 15 --max-time 600 \
+            -H "Authorization: Bearer $ARTIFACT_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            -o "$transport/image.zip"
+          python3 - "$transport" <<'PYTHON'
+          from pathlib import Path
+          import shutil
+          import sys
+          import zipfile
+
+          root = Path(sys.argv[1])
+          with zipfile.ZipFile(root / "image.zip") as archive:
+              with archive.open("staff-image.tar.gz") as source, (root / "staff-image.tar.gz").open("xb") as target:
+                  shutil.copyfileobj(source, target)
+          PYTHON
+          (cd "$transport" && printf '%s  %s\n' "$ARCHIVE_SHA256" staff-image.tar.gz | sha256sum -c -)
+          docker load < "$transport/staff-image.tar.gz"
+          image="greenlife-staff-release:$GITHUB_SHA"
+          actual="$(docker image inspect -f '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.Os}}/{{.Architecture}}' "$image")"
+          read -r local_id revision platform <<< "$actual"
+          engine="$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')"
+          echo "Loaded $local_id (hosted $IMAGE_ID, config $CONFIG_ID), revision $revision, image $platform, engine $engine"
+          if [[ "$local_id" != "$CONFIG_ID" && "$local_id" != "$IMAGE_ID" ]]; then
+            echo "::error::Loaded image does not match either authenticated identity" >&2
+            exit 1
+          fi
+          if [[ "$revision" != "$GITHUB_SHA" || ! "$platform" =~ ^linux/(amd64|x86_64)$ || ! "$engine" =~ ^linux/(amd64|x86_64)$ ]]; then
+            echo "::error::Unexpected image revision or platform; expected $GITHUB_SHA on linux/amd64" >&2
+            exit 1
+          fi
+          echo "VERIFIED_LOCAL_IMAGE_ID=$local_id" >> "$GITHUB_ENV"
 
       - name: Sync source to fixed production directory
         id: sync_source
@@ -315,84 +438,16 @@ jobs:
             docker exec greenlife-staff-runtime-web-1 python -c "import socket; h='$host'; print(sorted({r[4][0] for r in socket.getaddrinfo(h,443,type=socket.SOCK_STREAM)}))"
           done
 
-      - name: Rebase source-only app changes from local runtime image
-        if: ${{ false }}
-        shell: bash
-        env:
-          DEPLOY_PATH: /home/ubuntu/greenlife-staff-runtime
-        run: |
-          set -Eeuo pipefail
-
-          if [[ "${APP_BUILD_REQUIRED:-0}" != "1" ]]; then
-            echo "No application rebuild requested; local source rebase not needed."
-            exit 0
-          fi
-
-          runtime_container="greenlife-staff-runtime-web-1"
-          if ! docker ps --format '{{.Names}}' | grep -qx "$runtime_container"; then
-            echo "Running production web container not found; leaving normal build path enabled."
-            exit 0
-          fi
-
-          current_image="$(docker inspect -f '{{.Image}}' "$runtime_container")"
-          old_requirements="$(mktemp)"
-          old_dockerfile="$(mktemp)"
-          temp_container=""
-          cleanup() {
-            rm -f "$old_requirements" "$old_dockerfile"
-            if [[ -n "$temp_container" ]]; then
-              docker rm -f "$temp_container" >/dev/null 2>&1 || true
-            fi
-          }
-          trap cleanup EXIT
-
-          if ! docker run --rm --entrypoint cat "$current_image" /app/requirements.txt >"$old_requirements" 2>/dev/null \
-            || ! docker run --rm --entrypoint cat "$current_image" /app/Dockerfile >"$old_dockerfile" 2>/dev/null; then
-            echo "Could not inspect current runtime manifests; leaving normal build path enabled."
-            exit 0
-          fi
-
-          if ! cmp -s "$DEPLOY_PATH/requirements.txt" "$old_requirements" \
-            || ! cmp -s "$DEPLOY_PATH/Dockerfile" "$old_dockerfile"; then
-            echo "Dependencies or Dockerfile changed; leaving normal full-build path enabled."
-            exit 0
-          fi
-
-          echo "Source-only application change detected. Rebasing from the local production image without Docker Hub."
-          temp_container="greenlife-source-rebase-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          docker rm -f "$temp_container" >/dev/null 2>&1 || true
-          docker create --name "$temp_container" "$current_image" >/dev/null
-
-          tar \
-            --exclude='.git' \
-            --exclude='.env' \
-            --exclude='docker-compose.yml' \
-            --exclude='backups' \
-            --exclude='.rollback' \
-            --exclude='media' \
-            --exclude='staticfiles' \
-            -C "$DEPLOY_PATH" -cf - . \
-            | docker cp - "$temp_container":/app
-
-          docker export "$temp_container" \
-            | docker import \
-                --change 'WORKDIR /app' \
-                --change 'ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1' \
-                --change 'ENTRYPOINT ["/app/entrypoint.sh"]' \
-                - greenlife-staff-runtime-web:latest >/dev/null
-
-          docker tag greenlife-staff-runtime-web:latest greenlife-staff-runtime-web_lan:latest
-          echo "APP_BUILD_REQUIRED=0" >> "$GITHUB_ENV"
-          echo "LOCAL_SOURCE_REBASE=1" >> "$GITHUB_ENV"
-          echo "Local source rebase image prepared successfully."
-
       - name: Deploy containers
         shell: bash
         env:
           DEPLOY_PATH: /home/ubuntu/greenlife-staff-runtime
         run: |
           set -Eeuo pipefail
-          "$DEPLOY_PATH/scripts/deploy_runner.sh"
+          image="greenlife-staff-release:$GITHUB_SHA"
+          docker tag "$image" greenlife-staff-runtime-web:latest
+          docker tag "$image" greenlife-staff-runtime-web_lan:latest
+          APP_BUILD_REQUIRED=0 "$DEPLOY_PATH/scripts/deploy_runner.sh"
 
       - name: Verify schools access in live web containers
         shell: bash
@@ -413,6 +468,31 @@ jobs:
           for host in api.instagram.com graph.instagram.com; do
             docker exec greenlife-staff-runtime-web-1 python -c "import socket; h='$host'; ips=sorted({r[4][0] for r in socket.getaddrinfo(h,443,type=socket.SOCK_STREAM)}); print(h,'=>',','.join(ips)); assert ips"
           done
+
+      - name: Record the verified production revision
+        shell: bash
+        env:
+          DEPLOY_PATH: /home/ubuntu/greenlife-staff-runtime
+          IMAGE_ID: ${{ needs.build.outputs.image_id }}
+          CONFIG_ID: ${{ needs.build.outputs.config_id }}
+        run: |
+          set -Eeuo pipefail
+          services=(greenlife-staff-runtime-web-1)
+          if [[ -f "$DEPLOY_PATH/docker-compose.lan.yml" ]]; then
+            services+=(greenlife-staff-runtime-web_lan-1)
+          fi
+          for service in "${services[@]}"; do
+            actual="$(docker inspect -f '{{.State.Running}} {{.Image}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$service")"
+            read -r running container_id revision <<< "$actual"
+            echo "$service: running=$running image=$container_id revision=$revision; verified local=$VERIFIED_LOCAL_IMAGE_ID config=$CONFIG_ID hosted=$IMAGE_ID"
+            if [[ "$running" != true || "$revision" != "$GITHUB_SHA" || ( "$container_id" != "$VERIFIED_LOCAL_IMAGE_ID" && "$container_id" != "$CONFIG_ID" ) ]]; then
+              echo "::error::Running container does not match the verified release" >&2
+              exit 1
+            fi
+          done
+          marker="$DEPLOY_PATH/.rollback/deployed-commit"
+          printf '%s\n' "$GITHUB_SHA" > "$marker.$GITHUB_RUN_ID"
+          mv -f "$marker.$GITHUB_RUN_ID" "$marker"
 
       - name: Preserve live service if deployment fails
         if: ${{ failure() && steps.sync_source.outcome == 'success' }}

@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -14,6 +14,9 @@ from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
 from .animated_agent_operations import clinic_snapshot
+from .animated_centres import centre_snapshot
+from .animated_presence import pump_presence
+from .lead_routing import _live_assignment_allowed, eligible_operator_user_ids
 from .call_center_identity import call_center_display_name
 from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SEARCH_REPORT, SITES, detail
 from .lead_management_views import _lead_hub_queryset
@@ -76,7 +79,9 @@ def room(request):
         return JsonResponse(data)
     all_visible_leads = leads
     leads = leads.filter(status='new')
-    counts = dict(leads.order_by().values('assigned_to_id').annotate(n=Count('pk')).values_list('assigned_to_id', 'n'))
+    queue = list(leads.order_by().values('assigned_to_id').annotate(size=Count('pk'), latest=Max('assigned_at')))
+    counts = {row['assigned_to_id']: row['size'] for row in queue}
+    assignments = {row['assigned_to_id']: row['latest'].isoformat() for row in queue if row['latest']}
     staff = EmployeeProfile.objects.filter(role='call_center', is_active=True, user__is_active=True)
     if request.user.profile.role == 'manager':
         staff = staff.filter(branch_id=request.user.profile.branch_id) if request.user.profile.branch_id else staff.none()
@@ -97,8 +102,9 @@ def room(request):
     # Only the admin sees the ownerless slice of the shared cross-market Lead Hub.
     return_unassigned = (overdue.filter(assigned_to__isnull=True).count()
                          if request.user.is_superuser or request.user.profile.role == "admin" else None)
+    eligible = eligible_operator_user_ids(today, now=now) if _live_assignment_allowed(now) else set()
     flowers = [dict(name=call_center_display_name(f), online=f.user_id in present, assigned=counts.get(f.pk, 0),
-                    returnCount=return_counts.get(f.pk, 0), held=None, url=reverse('management_all_leads') + '?state=open&flower=' + str(f.pk))
+                    returnCount=return_counts.get(f.pk, 0), held=f.user_id not in eligible, lastAssignment=assignments.get(f.pk), url=reverse('management_all_leads') + '?state=open&flower=' + str(f.pk))
                for f in staff.select_related('user').order_by('pk')]
     groups = []
     def group(label, names):
@@ -117,7 +123,8 @@ def room(request):
     group('ورودی‌های دیگر', ['شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'])
     data = dict(groups=groups,newCount=sum(counts.values()),unassigned=counts.get(None,0),flowers=flowers,
                 live=True,stamp=now.strftime('%H:%M:%S'),
-                clinic=clinic_snapshot(request.user, now),
+                clinic=clinic_snapshot(request, now), centres=centre_snapshot(request, now),
+                pumpPresent=pump_presence(request, now),
                 returnLine=dict(total=sum(return_counts.values()), unassigned=return_unassigned,
                                 waiting=sum(f["returnCount"] for f in flowers if not f["online"])))
     if request.GET.get('format') == 'json':

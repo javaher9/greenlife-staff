@@ -384,7 +384,8 @@ def consultant_sales_outcomes(request):
             with transaction.atomic():
                 if plan.status!='partial_paid':
                     plan.status='payment_pending'
-                plan.sent_to_reception_at=timezone.now()
+                if selected.care_stage != 'payment' or plan.sent_to_reception_at is None:
+                    plan.sent_to_reception_at = timezone.now()
                 plan.save(update_fields=['status','sent_to_reception_at','updated_at'])
                 selected.care_stage='payment'
                 selected.save(update_fields=['care_stage','updated_at'])

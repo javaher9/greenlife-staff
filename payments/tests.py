@@ -29,6 +29,77 @@ class PaymentWorkflowTests(TestCase):
             description='Approved supplier payout',recipient_name='Supplier',
             recipient_card='1234567890123456',requester=self.worker,branch=self.branch)
 
+    def _document_upload(self):
+        from PIL import Image, ImageDraw
+        pillow_image = Image.new('RGB', (2400, 3200), '#f7f4eb')
+        draw = ImageDraw.Draw(pillow_image)
+        for y in range(180, 3000, 90):
+            draw.text((150, y), 'PRE-INVOICE / Example item / 1,250,000', fill='#202020', font_size=42)
+            draw.line((150, y+62, 2090, y+62), fill='#82817b', width=2)
+        source = BytesIO()
+        exif = Image.Exif()
+        exif[270] = 'Remove this metadata'
+        pillow_image.save(source, 'JPEG', quality=97, exif=exif.tobytes())
+        return SimpleUploadedFile('test-invoice.jpg', source.getvalue(), content_type='image/jpeg')
+
+    def test_request_document_is_compressed_and_private_before_payment(self):
+        from PIL import Image
+        from .models import PaymentRequestImage
+
+        upload = self._document_upload()
+        original_size = upload.size
+        self.client.force_login(self.worker)
+        response = self.client.post(reverse('payments_workspace'), {
+            'operation':'request','req-kind':'payment','req-amount_million':'3',
+            'req-description':'A synthetic document for this request',
+            'req-category':'rent','req-cost_owner':'company',
+            'req-recipient_name':'Synthetic supplier','req-recipient_card':'1234567890123456',
+            'req-supporting_photo':upload,
+        })
+        self.assertEqual(response.status_code, 302)
+        document = PaymentRequestImage.objects.get()
+        payment = document.payment
+        self.assertEqual(payment.amount_toman, 3000000)
+        self.assertFalse(payment.payment_receipt)
+        self.assertFalse(payment.has_payment_evidence)
+        self.assertLess(len(document.jpeg), original_size)
+        self.assertLessEqual(len(document.jpeg), 256 * 1024)
+        with Image.open(BytesIO(bytes(document.jpeg))) as image:
+            self.assertEqual(image.format, 'JPEG')
+            self.assertEqual(max(image.size), 1800)
+            self.assertFalse(image.getexif())
+        link = reverse('payments_request_image', args=[payment.pk, document.pk])
+        self.assertContains(self.client.get(link), b'JFIF')
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(link).status_code, 404)
+        self.client.force_login(self.executive)
+        image_response = self.client.get(link)
+        self.assertEqual(image_response.status_code, 200)
+        self.assertEqual(image_response['Cache-Control'], 'no-store, private')
+        self.assertContains(self.client.get(reverse('payments_admin')), link)
+        self.assertContains(self.client.get(reverse('payments_detail', args=[payment.pk])), link)
+        self.assertEqual(self.client.get(reverse('payments_request_image', args=[self._request().pk, document.pk])).status_code, 404)
+
+    def test_clarification_can_attach_document_but_invalid_upload_leaves_status(self):
+        from .models import PaymentRequestImage
+        payment = self._request()
+        payment.state='needs_info'
+        payment.clarification_assignee=self.worker
+        payment.save(update_fields=['state','clarification_assignee'])
+        self.client.force_login(self.worker)
+        url = reverse('payments_clarification_answer', args=[payment.pk])
+        bad = SimpleUploadedFile('not-an-image.jpg', b'not a photo', content_type='image/jpeg')
+        response = self.client.post(url, {'answer':'Additional evidence','supporting_photo':bad})
+        self.assertEqual(response.status_code, 400)
+        payment.refresh_from_db()
+        self.assertEqual(payment.state, 'needs_info')
+        self.assertFalse(payment.request_images.exists())
+        response = self.client.post(url, {'answer':'Additional evidence','supporting_photo':self._document_upload()})
+        self.assertEqual(response.status_code, 302)
+        payment.refresh_from_db()
+        self.assertEqual(payment.state, 'pending')
+        self.assertEqual(PaymentRequestImage.objects.get().clarification.message, 'Additional evidence')
+
     def test_non_executive_cannot_approve(self):
         p=self._request()
         self.client.force_login(self.worker)
@@ -1380,3 +1451,13 @@ class PaymentApprovalDateDisplayTests(SimpleTestCase):
         self.assertIn('<bdi dir="ltr">1405/09/15 13:13</bdi>', html)
         self.assertIn('<bdi dir="ltr">1405/09/16</bdi>', html)
         self.assertNotIn('2026/12/06', html)
+
+    def test_payment_requests_render_tomans_in_millions_without_changing_amount(self):
+        request = SimpleNamespace(pk=8, amount_toman=30000000, requester=User(username='test-requester'),
+                created_at=datetime(2026,12,6,9,0,tzinfo=datetime_timezone.utc),
+                description='Thirty million', clarifications=SimpleNamespace(all=[]), branch=None,
+                recipient_name='',recipient_iban='',recipient_card='',personal_expense_receipt=None)
+        html=render_to_string('payments/admin.html',{'pending':[request]})
+        self.assertIn('<span class="amount">30 <small>میلیون تومان</small>',html)
+        self.assertNotIn('<span class="amount">3 <small>',html)
+        self.assertEqual(request.amount_toman,30000000)

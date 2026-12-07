@@ -1,0 +1,107 @@
+from datetime import time, timedelta
+import json
+
+from django.contrib.auth.models import User
+from django.test import RequestFactory, TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from core.animated_agent_operations import clinic_snapshot
+from core.models import Branch, ConsultationPlan, EmployeeProfile, PatientCareNote, PatientProfile, VisitAppointment
+
+
+class ClinicJourneyTests(TestCase):
+    def setUp(self):
+        self.branch = Branch.objects.create(name='مسیر آزمایشی')
+        self.other = Branch.objects.create(name='شعبه دیگر آزمایشی')
+        self.today = timezone.localdate()
+        self.request = RequestFactory().get('/')
+        self.request.user = self.staff('manager')
+
+    def staff(self, role):
+        user = User.objects.create_user('journey-' + role)
+        EmployeeProfile.objects.update_or_create(user=user, defaults={'role': role, 'branch': self.branch})
+        user.refresh_from_db()
+        return user
+
+    def visit(self, minute=0, branch=None, **fields):
+        return VisitAppointment.objects.create(
+            appointment_date=self.today, appointment_time=time(9, minute * 15), branch=branch or self.branch,
+            full_name='نمونه مسیر', phone='09000000000', **fields,
+        )
+
+    def current(self, now=None):
+        snapshot = clinic_snapshot(self.request, now or timezone.now())
+        self.assertEqual([b['id'] for b in snapshot['branches']], [self.branch.pk])
+        self.assertNotIn('09000000000', json.dumps(snapshot))
+        return snapshot['branches'][0]
+
+    def at(self, stage):
+        branch = self.current()
+        self.assertEqual([s['key'] for s in branch['stages'] if s['count']], [stage])
+        return branch['events']
+
+    def test_patient_moves_through_the_actual_staff_desks(self):
+        secretary = self.staff('receptionist')
+        doctor = self.staff('doctor')
+        consultant = self.staff('consultant')
+        appointment = self.visit()
+        self.assertEqual(self.current(timezone.localtime().replace(hour=12))['stages'][0]['count'], 1)
+
+        self.client.force_login(secretary)
+        arrive = reverse('receptionist_appointment_status', args=[appointment.pk, 'arrived'])
+        self.assertEqual(self.client.post(arrive).status_code, 302)
+        self.assertEqual(self.at('scan')[-1]['source'], 'booked')
+        appointment.refresh_from_db()
+        first = appointment.reception_arrived_at
+        self.client.post(arrive)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.reception_arrived_at, first)
+        self.assertEqual(len(self.current()['events']), 1)
+
+        self.client.post(reverse('scan_station'), dict(
+            appointment_id=appointment.pk, operator_id=secretary.profile.pk, weight_kg='75', inbody_score='80',
+            skeletal_muscle_kg='30', fat_kg='20', whr='0.8', visceral_fat='8',
+        ))
+        self.assertEqual(self.at('doctor')[-1]['source'], 'scan')
+
+        self.client.force_login(doctor)
+        PatientCareNote.objects.create(appointment=appointment, patient=PatientProfile.objects.get(phone=appointment.phone),
+                                       author=doctor, body='یادداشت آزمایشی')
+        self.client.post(reverse('doctor_dashboard'), {'appointment_id':appointment.pk, 'action':'send_to_consultant'})
+        self.assertEqual(self.at('consultant')[-1]['source'], 'doctor')
+
+        self.client.force_login(consultant)
+        ConsultationPlan.objects.update_or_create(appointment=appointment, defaults={'status':'finalized', 'consultant':consultant})
+        handoff = {'appointment_id':appointment.pk, 'action':'send_to_reception'}
+        self.client.post(reverse('consultant_sales_outcomes'), handoff)
+        self.assertEqual(self.at('payment')[-1]['source'], 'consultant')
+        events = self.current()['events']
+        self.client.post(reverse('consultant_sales_outcomes'), handoff)
+        self.assertEqual(self.current()['events'], events)
+        self.assertEqual([e['target'] for e in events], ['scan','doctor','consultant','payment'])
+
+    def test_online_skips_scan_and_other_branches_do_not_leak(self):
+        now = timezone.now()
+        self.visit(status='arrived', visit_mode='online', reception_arrived_at=now)
+        self.visit(branch=self.other, status='arrived', care_stage='payment')
+        self.visit(1, status='cancelled')
+        self.visit(2, status='no_show')
+        result = self.current(now)
+        self.assertEqual([s['count'] for s in result['stages']], [0,0,1,0,0])
+        self.assertEqual([(e['source'], e['target']) for e in result['events']], [('booked','doctor')])
+        self.assertEqual(result['no_shows_today'], 1)
+        self.request.user.profile.role = 'internal_manager'
+        self.request.user.profile.branch_id = None
+        self.assertFalse(clinic_snapshot(self.request, now)['available'])
+
+    def test_existing_visits_have_counts_without_invented_handoffs(self):
+        now = timezone.localtime().replace(hour=12)
+        self.visit(status='arrived')
+        self.visit(1, status='arrived', care_stage='consultant', doctor_completed_at=now-timedelta(minutes=10))
+        self.visit(2, status='completed', care_stage='closed')
+        VisitAppointment.objects.create(branch=self.branch, appointment_date=self.today, appointment_time=time(18), full_name='نمونه مسیر', phone='09000000000')
+        branch = self.current(now)
+        self.assertEqual([s['count'] for s in branch['stages']], [0,1,0,1,0])
+        self.assertEqual(branch['closed'], 1)
+        self.assertEqual(branch['events'], [])

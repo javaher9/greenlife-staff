@@ -138,6 +138,14 @@ class PaymentClarification(models.Model):
         ordering=['created_at']
 
 
+class PaymentRequestImage(models.Model):
+    """Private supporting document, distinct from final payment receipts."""
+    payment = models.ForeignKey(PaymentRequest, on_delete=models.CASCADE, related_name='request_images')
+    clarification = models.OneToOneField(PaymentClarification, on_delete=models.CASCADE, blank=True, null=True)
+    jpeg = models.BinaryField(editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class SavedPaymentRecipient(models.Model):
     """Private executive address book; no payment amount is stored."""
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='saved_payment_recipients')
