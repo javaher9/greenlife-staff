@@ -291,7 +291,7 @@ def treatment_catalog_admin_required(view):
 def treatment_catalog_settings(request):
     category=(request.GET.get('category') or '').strip()
     category_map=dict(TreatmentCatalogItem.CATEGORY)
-    category_order=('diet','recommendation','print_template','device','lipolytic','daya_package')
+    category_order=('diet','recommendation','print_template','device','lipolytic','daya_package','skin_beauty')
     ordered_categories=[(key,category_map[key]) for key in category_order if key in category_map]
     if category not in dict(ordered_categories):
         category=''
