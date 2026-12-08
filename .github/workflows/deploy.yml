@@ -253,7 +253,7 @@ jobs:
           transport="$(mktemp -d "$RUNNER_TEMP/staff-image.XXXXXXXX")"
           trap 'rm -rf "$transport"' EXIT
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --retry 2 --retry-max-time 2100 --connect-timeout 15 --max-time 1200 \
+            --retry 2 --retry-max-time 2100 --connect-timeout 15 --max-time 3000 \
             -H "Authorization: Bearer $ARTIFACT_TOKEN" \
             -H 'Accept: application/vnd.github+json' \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
