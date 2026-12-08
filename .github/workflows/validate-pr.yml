@@ -233,7 +233,7 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: call-center regression tests
-        run: python manage.py test core.tests.test_call_center_role core.tests.test_call_center_kpis --verbosity 2
+        run: python manage.py test core.tests.test_call_center_role core.tests.test_call_center_kpis core.tests.test_call_center_group_reporting core.tests.test_call_center_group_analysis --verbosity 2
   finance-regressions:
     runs-on: ubuntu-latest
     timeout-minutes: 18
