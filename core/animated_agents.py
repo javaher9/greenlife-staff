@@ -18,7 +18,7 @@ from .animated_centres import centre_snapshot
 from .animated_presence import pump_presence
 from .lead_routing import _live_assignment_allowed, eligible_operator_user_ids
 from .call_center_identity import call_center_display_name
-from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SEARCH_REPORT, SITES, detail
+from .animated_channel_details import HANDLES, PROVIDER_RECEIPTS, SEARCH_REPORT, SITES, detail, seo_plan_status
 from .lead_management_views import _lead_hub_queryset
 from .models import (
     ApiServerSettings, Attendance, EmployeeProfile, InstagramIntegrationSettings, ReferralLead,
@@ -112,7 +112,9 @@ def room(request):
                  for name in names]
         for item in items:
             name = item['name']
-            if name in HANDLES:
+            if name in SITES:
+                item['seo'] = seo_plan_status(name, now)
+            elif name in HANDLES:
                 item.update(instagram_badge(name, ig_health, states.get(name)))
                 item['status_label'] = item['health_label']
                 item['on'] = item['health'] == 'healthy'

@@ -5,10 +5,34 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from core.animated_agents import room_connections
+from core.animated_channel_details import SITES
 from core.models import ApiServerSettings, EmployeeProfile, SmsMessageLog, WebsiteLeadIntegrationSettings, WhatsAppNumber
 
 
 class AnimatedRoomTests(TestCase):
+    @patch('core.animated_agents.room_connections', return_value={})
+    @patch('core.animated_agents.timezone.localtime')
+    def test_website_seo_motors_follow_their_own_campaign_dates(self, localtime, _connections):
+        user = User.objects.create_user('agent-room-seo-test')
+        EmployeeProfile.objects.update_or_create(user=user, defaults={'role': 'admin', 'is_active': True})
+        self.client.force_login(user)
+        url = reverse('animated_agents')
+        domain = 'greenlifeclinics.com'
+
+        localtime.return_value = datetime(2026, 12, 8, 20, 30, tzinfo=timezone.utc)
+        groups = self.client.get(url, {'format': 'json'}).json()['groups']
+        web_items = groups[0]['items']
+        self.assertEqual({item['name'] for item in web_items if 'seo' in item}, set(SITES))
+        self.assertEqual([item['name'] for item in web_items if item.get('seo', {}).get('active')], [domain])
+        website = next(item for item in web_items if item['name'] == domain)
+        self.assertFalse(website['on'])
+        self.assertEqual(website['seo'], self.client.get(url, {'source': domain}).json()['seo'])
+
+        localtime.return_value = datetime(2027, 1, 7, 20, 29, tzinfo=timezone.utc)
+        self.assertTrue(self.client.get(url, {'source': domain}).json()['seo']['active'])
+        localtime.return_value += timedelta(minutes=1)
+        self.assertFalse(self.client.get(url, {'source': domain}).json()['seo']['active'])
+
     @patch('core.animated_agents.timezone.localtime', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc))
     def test_management_view_and_connection_states(self, _localtime):
         url = reverse('animated_agents')
