@@ -1641,10 +1641,14 @@ def call_center_group_create(request):
         messages.error(request,'ساخت گروه فقط برای مدیر یا سرگروه مجاز کال‌سنتر فعال است.')
         return redirect('dashboard')
     if request.method=='GET':
-        groups=CallCenterLeadGroup.objects.annotate(lead_count=Count('leads')).order_by('-is_default','name','id')
-        return render(request,'core/call_center/group_manage.html',{
-            'groups':groups,
-            'can_manage_groups':True,
+        from .call_center_group_reporting import build_group_report, can_view_group_collections
+
+        report = build_group_report(
+            show_collections=can_view_group_collections(request.user),
+        )
+        return render(request, 'core/call_center/group_manage.html', {
+            **report,
+            'can_manage_groups': True,
         })
     if request.method!='POST':
         return redirect('call_center_group_create')
