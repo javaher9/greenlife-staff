@@ -57,7 +57,12 @@ class CallCenterGroupAnalysisTests(TestCase):
             self.assertEqual(self.client.post(self.url).status_code, 403)
             strict = Client(enforce_csrf_checks=True)
             strict.force_login(self.owner)
-            self.assertEqual(strict.post(self.url).status_code, 403)
+            # Staff's CSRF failure view redirects safely to a fresh GET, without executing the POST.
+            group_page = reverse('call_center_group_create')
+            rejected = strict.post(self.url, HTTP_REFERER=group_page)
+            self.assertRedirects(rejected, group_page, fetch_redirect_response=False)
+            self.assertEqual(rejected['Cache-Control'], 'no-store')
+            self.assertFalse(AuditLog.objects.filter(action='group_ai_attempt').exists())
             self.builder.assert_not_called()
             self.provider.assert_not_called()
             csrf = _get_new_csrf_string()
