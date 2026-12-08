@@ -83,7 +83,7 @@
       <div class="cf"><label>عنوان</label><input name="name" placeholder="مثلاً لیپولیتیک گرید ۳" required></div>
       <div class="cf-row">
         <div class="cf"><label>قیمت (میلیون تومان؛ مثلاً 30)</label><input name="price_toman" data-money-exempt="1" inputmode="decimal" type="number" min="0" step="0.001" placeholder="اختیاری"></div>
-        <div class="cf"><label>واحد</label><input name="unit_label" placeholder="جلسه / ناحیه / نسخه"></div>
+        <div class="cf"><label>واحد</label><input name="unit_label" placeholder="جلسه / ناحیه / سی‌سی / واحد / نسخه"></div>
       </div>
       <div class="cf"><label>شعبه</label><select name="branch"><option value="">همه شعب</option>{% for branch in branches %}<option value="{{ branch.id }}">{{ branch.name }}</option>{% endfor %}</select></div>
       <div class="cf-row">
