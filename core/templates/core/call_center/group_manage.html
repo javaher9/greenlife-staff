@@ -1,25 +1,193 @@
-{% extends 'core/base.html' %}{% block content %}
-<style>
-.ccgm{max-width:760px;margin:18px auto 90px;padding:0 12px;display:grid;gap:12px}
-.ccgm-head,.ccgm-card{background:#fff;border:1px solid #dfe7ea;border-radius:20px;box-shadow:0 10px 28px rgba(35,54,68,.06)}
-.ccgm-head{padding:18px 20px}.ccgm-head h1{margin:0;color:#263e4f;font-size:22px}.ccgm-head p{margin:6px 0 0;color:#74848f;font-size:10px;line-height:1.8}
-.ccgm-card{padding:16px}.ccgm-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.ccgm-form input{height:42px!important;background:#fff!important;color:#263e4f!important;border:1.3px solid #d7e2e5!important;border-radius:10px!important;box-shadow:none!important;padding:0 11px!important}
-.ccgm-form button{min-height:42px!important;padding:0 15px!important;border-radius:10px!important;background:#e5f5ed!important;color:#176e4f!important;border:1px solid #c3dfd0!important;box-shadow:none!important;font-weight:900!important}
-.ccgm-note{margin-top:9px;padding:8px 10px;border-radius:9px;background:#fff8e9;border:1px solid #eee0bb;color:#7b642e;font-size:8px;line-height:1.8}
-.ccgm-list{display:grid;gap:7px}.ccgm-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border-radius:12px;background:#f8faf9;border:1px solid #e3e9e7}.ccgm-row strong{color:#2b443e;font-size:10px}.ccgm-row span{color:#7a8984;font-size:8px}
-@media(max-width:640px){.ccgm{padding:0 8px;margin-top:10px}.ccgm-head{padding:14px}.ccgm-form{grid-template-columns:1fr}.ccgm-form button{width:100%}}
-.ccgm-row{flex-wrap:wrap}.ccgm-row details[open]{flex-basis:100%}.ccgm textarea{width:100%;box-sizing:border-box;border:1px solid #d7e2e5;border-radius:9px;background:white;color:#263e4f;padding:8px}</style>
-<section class="ccgm">
-  <header class="ccgm-head"><h1>گروه‌های سراسری کال‌سنتر</h1><p>فقط گروه‌های مصوب نمایش داده می‌شوند؛ لیدها با منبع مناسب در همین گروه‌ها ثبت می‌شوند.</p></header>
-  {% if can_manage_groups %}
-  <article class="ccgm-card">
-    <form method="post" class="ccgm-form">{% csrf_token %}
-      <input name="name" maxlength="80" required placeholder="نام گروه مصوب" aria-label="نام گروه مصوب">
-      <textarea name="guidance" maxlength="2000" aria-label="راهنمای گروه" placeholder="معرفی گروه و جملهٔ پیشنهادی برای شروع تماس"></textarea><button type="submit">ثبت گروه</button>
-    </form>
-  </article>
-  {% endif %}
-  <article class="ccgm-card"><div class="ccgm-list">{% for group in groups %}<div class="ccgm-row"><strong>{{ group.name }}</strong><span>{{ group.lead_count }} لید{% if group.is_default %} · پیش‌فرض{% endif %}</span><details id="guide-{{ group.pk }}"><summary>ویرایش راهنما</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="edit_guidance"><input type="hidden" name="group_id" value="{{ group.pk }}"><textarea name="guidance" rows="5" maxlength="2000" aria-label="راهنمای {{ group.name }}">{{ group.display_guidance }}</textarea><button>ذخیره راهنما</button></form></details></div>{% empty %}<div class="ccgm-row"><strong>هنوز گروهی ثبت نشده است.</strong></div>{% endfor %}</div></article>
+{% extends 'core/base.html' %}{% load l10n %}{% block content %}
+<style id="ccgm-dark-theme">
+html:has(body.gl-page-call_center_group_create),
+body.gl-page-call_center_group_create,
+body.gl-premium-dark.gl-page-call_center_group_create .app-main{
+  background:#0b131c!important;color:#edf5f8!important;color-scheme:dark!important;
+}
+body.gl-premium-dark.gl-page-call_center_group_create .topbar,
+body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock,
+body.gl-role-call-center.gl-page-call_center_group_create .cc-direct-side-entry{
+  background:#111d29!important;border-color:#304252!important;color:#dcebf0!important;
+}
+body.gl-role-call-center.gl-page-call_center_group_create .topbar-search,
+body.gl-role-call-center.gl-page-call_center_group_create .header-person{
+  background:#192937!important;border-color:#304252!important;
+}
+body.gl-role-call-center.gl-page-call_center_group_create .topbar-search input,
+body.gl-role-call-center.gl-page-call_center_group_create .topbar-date,
+body.gl-role-call-center.gl-page-call_center_group_create .header-person strong,
+body.gl-role-call-center.gl-page-call_center_group_create .header-person span,
+body.gl-role-call-center.gl-page-call_center_group_create .gl-country-switcher select{
+  color:#c0d2de!important;
+}
+body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a{
+  color:#c0d2de!important;
+}
+body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a:hover,
+body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.is-active,
+body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.dock-primary{
+  background:#18372f!important;color:#88efc2!important;
+}
+.ccgm,.ccgm *{box-sizing:border-box}
+.ccgm{
+  --ccgm-bg:#0d1722;--ccgm-card:#121f2c;--ccgm-row:#172634;--ccgm-field:#0d1924;
+  --ccgm-border:#334758;--ccgm-text:#ecf5fb;--ccgm-muted:#b2c4d2;--ccgm-mint:#88efc2;
+  position:relative;max-width:1210px;margin:22px auto 90px;padding:0 16px;display:grid;
+  gap:14px;direction:rtl;text-align:start;color:var(--ccgm-text);color-scheme:dark;
+}
+.ccgm-head,.ccgm-card{
+  min-width:0;border:1px solid var(--ccgm-border);border-radius:17px;
+  background:var(--ccgm-card)!important;box-shadow:0 10px 26px rgba(0,0,0,.19);
+}
+.ccgm-head{
+  display:flex;align-items:center;gap:15px;padding:19px 21px;
+  background:radial-gradient(ellipse at 100% 0%,#18372f 0%,var(--ccgm-card) 65%)!important;
+}
+.ccgm-emblem{
+  display:grid;place-items:center;flex-shrink:0;width:51px;height:51px;border-radius:14px;
+  background:#18372f;color:var(--ccgm-mint);border:1px solid #316651;
+}
+.ccgm-emblem svg{width:25px;height:25px}
+.ccgm-kicker{display:block;color:var(--ccgm-mint);font-size:11px;font-weight:800;margin-bottom:3px}
+.ccgm h1,.ccgm h2,.ccgm-row strong{color:var(--ccgm-text)!important;margin:0;font-weight:850}
+.ccgm h1{font-size:clamp(20px,3.4vw,28px);line-height:1.4}
+.ccgm h2{font-size:15px;line-height:1.55}
+.ccgm p{color:var(--ccgm-muted)!important;margin:5px 0 0;font-size:12px;line-height:1.7}
+.ccgm-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.ccgm-card{padding:15px}
+.ccgm-cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.ccgm-cardhead>.ccgm-mark{font-size:11px;color:var(--ccgm-mint);font-weight:750}
+.ccgm-form,.ccgm-edit{display:grid;gap:9px}
+.ccgm-form{grid-template-columns:minmax(170px,.8fr) minmax(0,1.5fr) auto;align-items:end}
+.ccgm-form textarea{min-height:42px!important;height:42px}
+.ccgm-form button{min-width:95px}
+.ccgm-field{display:grid;gap:5px;color:var(--ccgm-muted);font-size:12px;font-weight:700}
+.ccgm input:not([type=hidden]),.ccgm textarea{
+  display:block;width:100%;min-width:0;color:var(--ccgm-text)!important;background:var(--ccgm-field)!important;
+  border:1px solid var(--ccgm-border)!important;border-radius:10px!important;
+  box-shadow:none!important;padding:9px 11px!important;font:inherit;font-size:13px!important;
+  line-height:1.65!important;
+}
+.ccgm input:not([type=hidden]){min-height:42px}
+.ccgm textarea{min-height:84px;resize:vertical}
+.ccgm input::placeholder,.ccgm textarea::placeholder{color:#9aafbf!important;opacity:1}
+.ccgm button,.ccgm-row details>summary{font:inherit;font-size:12px!important;font-weight:800!important;cursor:pointer}
+.ccgm button{
+  min-height:40px;padding:6px 13px!important;border-radius:10px!important;
+  border:1px solid #407c64!important;color:var(--ccgm-mint)!important;background:#18372f!important;box-shadow:none!important;
+}
+.ccgm button:hover{background:#215040!important}
+.ccgm input:focus-visible,.ccgm textarea:focus-visible,.ccgm button:focus-visible,.ccgm summary:focus-visible{
+  outline:2px solid var(--ccgm-mint)!important;outline-offset:2px
+}
+.ccgm-list{display:grid;gap:7px}
+.ccgm-row{
+  display:grid;grid-template-columns:minmax(145px,1fr) minmax(380px,2.6fr) auto;gap:8px 12px;align-items:center;min-width:0;
+  padding:8px 10px;border:1px solid #304252;border-radius:12px;background:var(--ccgm-row)!important;
+}
+.ccgm-row strong{min-width:0;overflow-wrap:anywhere;font-size:13px}
+.ccgm-group-name{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.ccgm-badge-default{
+  padding:2px 6px;border:1px solid #407c64;border-radius:7px;
+  color:var(--ccgm-mint)!important;background:#18372f!important;font-size:10px;font-weight:800;white-space:nowrap;
+}
+.ccgm-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(105px,1.3fr);gap:5px;margin:0;min-width:0}
+.ccgm-metrics.no-collections{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ccgm-metric{
+  min-width:0;margin:0;padding:5px 7px;border-radius:8px;border:1px solid #35495d;
+  background:#1b2d3e!important;text-align:start;
+}
+.ccgm-metric dt{margin:0;color:#b6c9d9!important;font-size:10px;line-height:1.4;font-weight:700}
+.ccgm-metric dd{
+  margin:2px 0 0;color:#d8eaff!important;font-size:13px;font-weight:850;
+  line-height:1.4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+}
+.ccgm-metric.money{background:#123229!important;border-color:#386251}
+.ccgm-metric.money dd{color:var(--ccgm-mint)!important}
+.ccgm-metric small{font-size:9px;color:#b2c4d2}
+.ccgm-metric .ccgm-unknown{color:#b2c4d2!important;font-size:11px;font-weight:650}
+.ccgm-row details{min-width:0}
+.ccgm-row details[open]{grid-column:1/-1}
+.ccgm-row details>summary{
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:4px 8px;
+  list-style:none;border-radius:8px;border:1px solid #3a5265;color:#dbeaf4;background:#1c2d3c;
+  white-space:nowrap;
+}
+.ccgm-row details>summary::-webkit-details-marker{display:none}
+.ccgm-row details>summary::after{content:'⌄';color:var(--ccgm-mint);font-size:14px;line-height:1}
+.ccgm-row details[open]>summary::after{transform:rotate(180deg)}
+.ccgm-edit{margin-block-start:9px;padding:9px;border:1px solid var(--ccgm-border);border-radius:10px;background:var(--ccgm-bg)}
+.ccgm-edit button{justify-self:start}
+.ccgm-empty{
+  margin:0!important;padding:14px;border:1px dashed var(--ccgm-border);border-radius:10px;background:var(--ccgm-bg);
+}
+@media(max-width:840px){
+  .ccgm{padding:0 9px;margin-block-start:12px}
+  .ccgm-row{grid-template-columns:minmax(0,1fr) auto}
+  .ccgm-group-name{grid-row:1;grid-column:1}
+  .ccgm-metrics{grid-row:2;grid-column:1/-1}
+  .ccgm-row details{grid-row:1;grid-column:2}
+  .ccgm-row details[open]{grid-row:3;grid-column:1/-1}
+}
+@media(max-width:460px){
+  .ccgm{padding:0 5px}
+  .ccgm-head{padding:13px 11px;gap:9px}
+  .ccgm-emblem{width:40px;height:40px}
+  .ccgm-emblem svg{width:21px;height:21px}
+  .ccgm-card{padding:10px}
+  .ccgm-form{grid-template-columns:minmax(0,1fr)}
+  .ccgm-row{gap:6px 8px}
+  .ccgm-metrics,.ccgm-metrics.no-collections{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ccgm-metric.money{grid-column:1/-1}
+  .ccgm-row details>summary{padding-inline:6px}
+  .ccgm-edit button{justify-self:stretch}
+}
+</style>
+<section class="ccgm" aria-labelledby="ccgm-title">
+  <header class="ccgm-head">
+    <span class="ccgm-emblem" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="4.1" width="17.2" height="5" rx="1.8"/><rect x="3.4" y="14.9" width="17.2" height="5" rx="1.8"/><path d="M7.2 6.6h.01m-.01 10.8h.01M11 6.6h5.8M11 17.4h5.8"/></svg>
+    </span>
+    <div><span class="ccgm-kicker">مدیریت کال‌سنتر</span><h1 id="ccgm-title">گروه‌های سراسری کال‌سنتر</h1><p>وضعیت پیگیری لیدها و راهنمای تماس هر گروه را یکجا ببینید.</p></div>
+  </header>
+  <div class="ccgm-layout">
+    {% if can_manage_groups %}
+    <article class="ccgm-card" aria-labelledby="ccgm-create-title">
+      <header class="ccgm-cardhead"><h2 id="ccgm-create-title">ثبت گروه مصوب</h2><span class="ccgm-mark">گروه سراسری</span></header>
+      <form method="post" class="ccgm-form">{% csrf_token %}
+        <label class="ccgm-field" for="ccgm-name">نام گروه<input id="ccgm-name" name="name" maxlength="80" required placeholder="نام گروه مصوب"></label>
+        <label class="ccgm-field" for="ccgm-guidance">راهنمای گروه<textarea id="ccgm-guidance" name="guidance" maxlength="2000" rows="3" placeholder="معرفی گروه و جملهٔ پیشنهادی برای شروع تماس"></textarea></label>
+        <button type="submit">ثبت گروه</button>
+      </form>
+    </article>
+    {% endif %}
+    <article class="ccgm-card" aria-labelledby="ccgm-list-title">
+      <header class="ccgm-cardhead"><h2 id="ccgm-list-title">فهرست گروه‌ها</h2><span class="ccgm-mark">{{ groups|length }} گروه</span></header>
+      <div class="ccgm-list">
+        {% for group in groups %}
+        <div class="ccgm-row">
+          <div class="ccgm-group-name"><strong>{{ group.name }}</strong>{% if group.is_default %}<span class="ccgm-badge-default">پیش‌فرض</span>{% endif %}</div>
+          <dl class="ccgm-metrics{% if not show_group_collections %} no-collections{% endif %}" aria-label="آمار گروه {{ group.name }}">
+            <div class="ccgm-metric"><dt>کل لیدها</dt><dd>{{ group.lead_count|unlocalize }}</dd></div>
+            <div class="ccgm-metric"><dt>تماس‌گرفته</dt><dd>{% if group.contacted_count != None %}{{ group.contacted_count|unlocalize }}{% else %}<span class="ccgm-unknown">—</span>{% endif %}</dd></div>
+            <div class="ccgm-metric"><dt>در انتظار</dt><dd>{% if group.waiting_count != None %}{{ group.waiting_count|unlocalize }}{% else %}<span class="ccgm-unknown">—</span>{% endif %}</dd></div>
+            <div class="ccgm-metric"><dt>نوبت‌گرفته</dt><dd>{% if group.booked_count != None %}{{ group.booked_count|unlocalize }}{% else %}<span class="ccgm-unknown">—</span>{% endif %}</dd></div>
+            {% if show_group_collections %}<div class="ccgm-metric money"><dt>وصولی قطعی</dt><dd>{% if group.collected_million != None %}{{ group.collected_million|unlocalize }} <small>میلیون تومان</small>{% else %}<span class="ccgm-unknown">نامشخص</span>{% endif %}</dd></div>{% endif %}
+          </dl>
+          <details id="guide-{{ group.pk }}">
+            <summary>ویرایش راهنما</summary>
+            <form method="post" class="ccgm-edit">{% csrf_token %}
+              <input type="hidden" name="action" value="edit_guidance">
+              <input type="hidden" name="group_id" value="{{ group.pk }}">
+              <label class="ccgm-field" for="ccgm-guide-{{ group.pk }}">راهنمای {{ group.name }}<textarea id="ccgm-guide-{{ group.pk }}" name="guidance" rows="5" maxlength="2000">{{ group.display_guidance }}</textarea></label>
+              <button type="submit">ذخیره راهنما</button>
+            </form>
+          </details>
+        </div>
+        {% empty %}<p class="ccgm-empty">هنوز گروهی ثبت نشده است.</p>{% endfor %}
+      </div>
+    </article>
+  </div>
 </section>
 {% endblock %}
