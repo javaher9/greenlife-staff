@@ -166,3 +166,24 @@ class CallCenterGroupReportingTests(TestCase):
         self.assertEqual(pulse, {"new_leads": 4, "contacts": 2, "bookings": 2, "collected_million": None})
         exact_iran = build_group_report(now=self.now, iran_only=True)["workspace_pulse"]
         self.assertEqual(exact_iran, {"new_leads": 3, "contacts": 2, "bookings": 1, "collected_million": None})
+
+    def test_approved_gross_follows_current_group_membership_without_netting_unrelated_outflow(self):
+        lead = self.lead()
+        appointment = self.booking(lead, 9)
+        self.receipt(appointment)
+        self.receipt(None, amount=30_000_000, entry_type="exp", description="Unlinked synthetic refund")
+
+        def totals():
+            response = self.get_report_page(self.executive)
+            self.assertEqual(response.status_code, 200)
+            return (
+                {group.pk: group.collected_million for group in response.context["groups"]},
+                response.context["workspace_pulse"]["collected_million"],
+            )
+
+        amounts, today = totals()
+        self.assertEqual((amounts[self.group.pk], amounts[self.other_group.pk], today), (5, 0, 5))
+
+        ReferralLead.objects.filter(pk=lead.pk).update(group=self.other_group)
+        amounts, today = totals()
+        self.assertEqual((amounts[self.group.pk], amounts[self.other_group.pk], today), (0, 5, 5))
