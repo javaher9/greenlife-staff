@@ -88,6 +88,11 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
 }
 .ccgm-row strong{min-width:0;overflow-wrap:anywhere;font-size:13px}
 .ccgm-group-name{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.ccgm-group-index{
+  display:inline-grid;place-items:center;min-width:24px;min-height:24px;padding:2px 4px;
+  color:#d8eaff!important;background:#23384d;border:1px solid #47627a;border-radius:7px;
+  font-size:12px;font-weight:850;font-variant-numeric:tabular-nums;
+}
 .ccgm-badge-default{
   padding:2px 6px;border:1px solid #407c64;border-radius:7px;
   color:var(--ccgm-mint)!important;background:#18372f!important;font-size:10px;font-weight:800;white-space:nowrap;
@@ -221,7 +226,7 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
           {% csrf_token %}
           <button id="ccgm-deep-trigger" type="button">تحلیل عمیق‌تر</button>
         </form>
-        <p id="ccgm-deep-status" role="status" aria-live="polite" aria-atomic="true">فقط با درخواست شما اجرا می‌شود.</p>
+        <p id="ccgm-deep-status" role="status" aria-live="polite" aria-atomic="true">فقط با درخواست شما اجرا می‌شود. شماره‌ها به گروه‌های همین فهرست اشاره دارند.</p>
         <p id="ccgm-deep-result" class="ccgm-deep-result" tabindex="-1" hidden></p>
         <noscript><p>برای اجرای دستی، جاوااسکریپت مرورگر باید فعال باشد.</p></noscript>
       </section>
@@ -244,7 +249,7 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
       <div class="ccgm-list">
         {% for group in groups %}
         <div class="ccgm-row">
-          <div class="ccgm-group-name"><strong>{{ group.name }}</strong>{% if group.is_default %}<span class="ccgm-badge-default">پیش‌فرض</span>{% endif %}</div>
+          <div class="ccgm-group-name">{% if show_group_collections and request.country_scope_code == "IR" %}<span class="ccgm-group-index" data-group-position="{{ forloop.counter|unlocalize }}" aria-label="گروه شمارهٔ {{ forloop.counter|unlocalize }}">{{ forloop.counter|unlocalize }}</span>{% endif %}<strong>{{ group.name }}</strong>{% if group.is_default %}<span class="ccgm-badge-default">پیش‌فرض</span>{% endif %}</div>
           <dl class="ccgm-metrics{% if not show_group_collections %} no-collections{% endif %}" aria-label="آمار گروه {{ group.name }}">
             <div class="ccgm-metric"><dt>کل لیدها</dt><dd>{{ group.lead_count|unlocalize }}</dd></div>
             <div class="ccgm-metric"><dt>تماس‌گرفته</dt><dd>{% if group.contacted_count != None %}{{ group.contacted_count|unlocalize }}{% else %}<span class="ccgm-unknown">—</span>{% endif %}</dd></div>
