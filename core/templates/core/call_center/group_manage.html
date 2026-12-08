@@ -143,6 +143,42 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
   .ccgm-row details>summary{padding-inline:6px}
   .ccgm-edit button{justify-self:stretch}
 }
+
+.ccgm-pulse{padding:14px 15px;border:1px solid #355968;border-radius:17px;background:#121f2c!important}
+.ccgm-pulse>.ccgm-cardhead{margin-bottom:9px}
+.ccgm-pulse-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(170px,1fr);gap:8px}
+.ccgm-pulse-grid.no-collections{grid-template-columns:minmax(0,1fr)}
+.ccgm-pulse-funnel,.ccgm-funds,.ccgm-rules,.ccgm-deep{
+  min-width:0;padding:10px 11px;border:1px solid #35495d;border-radius:11px;background:#152534;
+}
+.ccgm-pulse-funnel h3,.ccgm-funds h3,.ccgm-rules h3,.ccgm-deep h3{margin:0;color:var(--ccgm-text)!important;font-size:13px;font-weight:850}
+.ccgm-pulse-funnel ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;list-style:none;margin:8px 0 0;padding:0}
+.ccgm-pulse-funnel li{min-width:0;padding:6px 8px;border-radius:8px;border:1px solid #3b5267;background:#1c3042;line-height:1.4}
+.ccgm-pulse-funnel li>span,.ccgm-funds span{display:block;color:#b6c9d9;font-size:11px}
+.ccgm-pulse-funnel li>b,.ccgm-funds b{display:block;margin-top:2px;color:#d8eaff!important;font-size:18px;font-weight:850;overflow-wrap:anywhere}
+.ccgm-pulse-funnel .ccgm-pulse-missing,.ccgm-funds .ccgm-pulse-missing{font-size:12px;color:#b6c9d9!important}
+.ccgm-funds{background:#123229;border-color:#386251}
+.ccgm-funds b{color:var(--ccgm-mint)!important}
+.ccgm-funds span{margin-block-start:2px}
+.ccgm-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;margin-top:8px}
+.ccgm-actions.no-deep{grid-template-columns:minmax(0,1fr)}
+.ccgm-rules{border-inline-start:2px solid #72d7ad}
+.ccgm-rules .ccgm-insight-action{margin-top:5px;color:var(--ccgm-mint)!important;font-weight:800;overflow-wrap:anywhere}
+.ccgm-deep form{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ccgm-deep button[disabled]{cursor:wait;opacity:.75}
+.ccgm-deep-result{
+  max-height:18em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 9px;border-radius:8px;
+  background:#0d1722;border:1px solid #334758;
+}
+@media(max-width:650px){
+  .ccgm-pulse-grid,.ccgm-actions{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:390px){
+  .ccgm-pulse{padding:9px}
+  .ccgm-pulse-funnel li{padding:4px}
+  .ccgm-pulse-funnel li>b{font-size:15px}
+}
+
 </style>
 <section class="ccgm" aria-labelledby="ccgm-title">
   <header class="ccgm-head">
@@ -151,6 +187,47 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
     </span>
     <div><span class="ccgm-kicker">مدیریت کال‌سنتر</span><h1 id="ccgm-title">گروه‌های سراسری کال‌سنتر</h1><p>وضعیت پیگیری لیدها و راهنمای تماس هر گروه را یکجا ببینید.</p></div>
   </header>
+
+  <section class="ccgm-pulse" aria-labelledby="ccgm-pulse-title">
+    <header class="ccgm-cardhead"><h2 id="ccgm-pulse-title">نبض امروز کال‌سنتر</h2><span class="ccgm-mark">از نیمه‌شب به وقت تهران</span></header>
+    <div class="ccgm-pulse-grid{% if not show_group_collections %} no-collections{% endif %}">
+      <section class="ccgm-pulse-funnel" aria-labelledby="ccgm-funnel-title">
+        <h3 id="ccgm-funnel-title">مسیر لیدهای ثبت‌شدهٔ امروز</h3>
+        <ol>
+          <li><span>ورودی جدید</span>{% if workspace_pulse.new_leads != None %}<b>{{ workspace_pulse.new_leads|unlocalize }}</b>{% else %}<b class="ccgm-pulse-missing">نامشخص</b>{% endif %}</li>
+          <li><span>نتیجه تماس ثبت‌شده</span>{% if workspace_pulse.contacts != None %}<b>{{ workspace_pulse.contacts|unlocalize }}</b>{% else %}<b class="ccgm-pulse-missing">نامشخص</b>{% endif %}</li>
+          <li><span>نوبت ثبت‌شده</span>{% if workspace_pulse.bookings != None %}<b>{{ workspace_pulse.bookings|unlocalize }}</b>{% else %}<b class="ccgm-pulse-missing">نامشخص</b>{% endif %}</li>
+        </ol>
+        <p>اعداد مربوط به لیدهای جدید امروز و عضویت فعلی‌شان در گروه‌هاست؛ نوبت می‌تواند بدون تماس ثبت‌شده هم باشد.</p>
+      </section>
+      {% if show_group_collections %}
+      <section class="ccgm-funds" aria-labelledby="ccgm-funds-title">
+        <h3 id="ccgm-funds-title">وصولی قطعی امروز</h3>
+        {% if workspace_pulse.collected_million != None %}<b>{{ workspace_pulse.collected_million|unlocalize }}</b><span>میلیون تومان</span>{% else %}<b class="ccgm-pulse-missing">نامشخص</b>{% endif %}
+        <p>دریافتی‌های تأییدشدهٔ امروز که به لید گروه‌ها قابل انتساب‌اند؛ محدود به لیدهای جدید نیست.</p>
+      </section>
+      {% endif %}
+    </div>
+    <div class="ccgm-actions{% if not show_group_collections %} no-deep{% endif %}">
+      <section class="ccgm-rules" aria-labelledby="ccgm-rules-title">
+        <h3 id="ccgm-rules-title">الان کجا پیگیری کنیم؟</h3>
+        {% if workspace_analysis.message %}<p>{{ workspace_analysis.message }}</p>{% else %}<p>فعلاً دادهٔ کافی برای تعیین اولویت پیگیری نداریم.</p>{% endif %}
+        {% if workspace_analysis.action %}<p class="ccgm-insight-action">{{ workspace_analysis.action }}</p>{% endif %}
+      </section>
+      {% if show_group_collections %}
+      <section class="ccgm-deep" aria-labelledby="ccgm-deep-title">
+        <h3 id="ccgm-deep-title">تحلیل تکمیلی</h3>
+        <form id="ccgm-deep-form" method="post" action="{% url 'call_center_group_ai_analysis' %}">
+          {% csrf_token %}
+          <button id="ccgm-deep-trigger" type="button">تحلیل عمیق‌تر</button>
+        </form>
+        <p id="ccgm-deep-status" role="status" aria-live="polite" aria-atomic="true">فقط با درخواست شما اجرا می‌شود.</p>
+        <p id="ccgm-deep-result" class="ccgm-deep-result" tabindex="-1" hidden></p>
+        <noscript><p>برای اجرای دستی، جاوااسکریپت مرورگر باید فعال باشد.</p></noscript>
+      </section>
+      {% endif %}
+    </div>
+  </section>
   <div class="ccgm-layout">
     {% if can_manage_groups %}
     <article class="ccgm-card" aria-labelledby="ccgm-create-title">
@@ -190,4 +267,51 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
     </article>
   </div>
 </section>
+
+{% if show_group_collections %}
+<script>
+(() => {
+  const form = document.getElementById('ccgm-deep-form');
+  const trigger = document.getElementById('ccgm-deep-trigger');
+  const status = document.getElementById('ccgm-deep-status');
+  const result = document.getElementById('ccgm-deep-result');
+  if (!form || !trigger || !status || !result) return;
+  const messages = {
+    not_configured: 'تحلیل عمیق هنوز راه‌اندازی نشده است.',
+    insufficient_credit: 'اعتبار تحلیل عمیق کافی نیست.',
+    rate_limited: 'به سقف درخواست رسیده‌اید. کمی بعد دوباره امتحان کنید.',
+    unavailable: 'تحلیل عمیق در دسترس نیست؛ پیشنهاد پیگیری همچنان نمایش داده می‌شود.',
+  };
+  form.addEventListener('submit', event => event.preventDefault());
+  trigger.addEventListener('click', async () => {
+    if (trigger.disabled) return;
+    trigger.disabled = true;
+    form.setAttribute('aria-busy', 'true');
+    result.hidden = true;
+    result.textContent = '';
+    status.textContent = 'تحلیل در حال اجراست…';
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST', credentials: 'same-origin', body: new FormData(form),
+        headers: {'Accept': 'application/json'},
+      });
+      const payload = await response.json();
+      if (response.ok && payload.status === 'ok' && typeof payload.analysis === 'string' && payload.analysis.trim()) {
+        result.textContent = payload.analysis;
+        result.hidden = false;
+        status.textContent = 'تحلیل آماده است.';
+        result.focus();
+      } else {
+        status.textContent = Object.hasOwn(messages, payload.status) ? messages[payload.status] : messages.unavailable;
+      }
+    } catch {
+      status.textContent = messages.unavailable;
+    } finally {
+      form.removeAttribute('aria-busy');
+      trigger.disabled = false;
+    }
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}
