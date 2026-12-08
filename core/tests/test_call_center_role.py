@@ -245,3 +245,32 @@ class CallCenterRoleTests(TestCase):
         response=self.client.get(reverse('task_list'))
         self.assertContains(response,own.title)
         self.assertNotContains(response,other.title)
+
+
+    def test_group_workspace_renders_dark_compact_metrics_and_keeps_form_permissions(self):
+        url=reverse('call_center_group_create')
+        self.assertRedirects(self.client.get(url),reverse('dashboard'),fetch_redirect_response=False)
+        group=CallCenterLeadGroup.objects.create(
+            name='گروه نمایشی تست گردش کار',is_default=True,guidance='راهنمای نمونه',
+        )
+        self.lead_one.group=group
+        self.lead_one.save(update_fields=['group'])
+        self.operator_one.profile.can_manage_call_center_groups=True
+        self.operator_one.profile.save(update_fields=['can_manage_call_center_groups'])
+
+        response=self.client.get(url)
+        self.assertTemplateUsed(response,'core/call_center/group_manage.html')
+        self.assertContains(response,'id="ccgm-dark-theme"')
+        self.assertContains(response,'گروه نمایشی تست گردش کار')
+        self.assertContains(response,'class="ccgm-badge-default">پیش‌فرض')
+        for label in ('کل لیدها','تماس‌گرفته','در انتظار','نوبت‌گرفته'):
+            self.assertContains(response,label)
+        self.assertNotContains(response,'وصولی قطعی')
+        self.assertContains(response,'name="name" maxlength="80" required')
+        self.assertContains(response,'name="action" value="edit_guidance"')
+        self.assertContains(response,f'id="guide-{group.pk}"')
+
+        updated=self.client.post(url,{'action':'edit_guidance','group_id':group.pk,'guidance':'راهنمای به‌روز'})
+        self.assertRedirects(updated,url,fetch_redirect_response=False)
+        group.refresh_from_db()
+        self.assertEqual(group.guidance,'راهنمای به‌روز')
