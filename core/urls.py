@@ -7,7 +7,7 @@ from .website_article_report import website_article_report
 from . import call_plaque_views
 from django.urls import path, re_path
 from . import views
-from . import executive_finance_hub_views
+from . import executive_finance_hub_views, call_center_group_analysis_views
 from . import skin_care_views
 from . import management_alert_views
 from . import action_center_views
@@ -143,6 +143,7 @@ path('call-center/greenlife-me/',me_desk_views.workspace,name='me_desk'),
 path('call-center/greenlife-me/<int:pk>/',me_desk_views.detail,name='me_desk_detail'),
 path('call-center/greenlife-me/<int:pk>/followup/',me_desk_views.followup,name='me_desk_followup'),
 path('call-center/',referral_views.call_center_dashboard,name='call_center_dashboard'),
+path('call-center/groups/ai-analysis/',call_center_group_analysis_views.call_center_group_ai_analysis,name='call_center_group_ai_analysis'),
 path('call-center/groups/new/',referral_views.call_center_group_create,name='call_center_group_create'),path('call-center/quick-message/',referral_views.call_center_quick_message,name='call_center_quick_message'),path('call-center/notebook/',referral_views.call_center_notebook,name='call_center_notebook'),path('call-center/today-appointments/live/',referral_views.call_center_today_appointments_live,name='call_center_today_appointments_live'),
 path('call-center/leads/new/',referral_views.call_center_lead_create,name='call_center_lead_create'),path('call-center/leads/direct/new/',referral_views.call_center_direct_lead_create,name='call_center_direct_lead_create'),
 path('call-center/leads/<int:pk>/',referral_views.call_center_lead,name='call_center_lead'),
