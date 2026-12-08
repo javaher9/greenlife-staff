@@ -765,6 +765,7 @@ class ConsultationPlanItem(models.Model):
         ('device','دستگاه'),
         ('lipolytic','لیپولیتیک'),
         ('daya_package','پکیج دایا'),
+        ('skin_beauty','پوست و زیبایی'),
         ('other','سایر'),
     ]
     SOURCE=[('doctor','پیشنهاد پزشک'),('consultant','افزوده مشاور')]
@@ -824,6 +825,7 @@ class TreatmentCatalogItem(models.Model):
         ('device','دستگاه'),
         ('lipolytic','لیپولیتیک'),
         ('daya_package','پکیج دایا'),
+        ('skin_beauty','پوست و زیبایی'),
         ('print_template','قالب نسخه'),
     ]
     category=models.CharField(max_length=30,choices=CATEGORY,db_index=True)
