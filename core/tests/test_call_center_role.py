@@ -265,7 +265,11 @@ class CallCenterRoleTests(TestCase):
         self.assertContains(response,'class="ccgm-badge-default">پیش‌فرض')
         for label in ('کل لیدها','تماس‌گرفته','در انتظار','نوبت‌گرفته'):
             self.assertContains(response,label)
+        self.assertContains(response,'نبض امروز کال‌سنتر')
+        self.assertContains(response,'مسیر لیدهای ثبت‌شدهٔ امروز')
+        self.assertContains(response,'الان کجا پیگیری کنیم؟')
         self.assertNotContains(response,'وصولی قطعی')
+        self.assertNotContains(response,'تحلیل عمیق‌تر')
         self.assertContains(response,'name="name" maxlength="80" required')
         self.assertContains(response,'name="action" value="edit_guidance"')
         self.assertContains(response,f'id="guide-{group.pk}"')
