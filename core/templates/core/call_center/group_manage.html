@@ -208,13 +208,13 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
       </section>
       {% endif %}
     </div>
-    <div class="ccgm-actions{% if not show_group_collections %} no-deep{% endif %}">
+    <div class="ccgm-actions{% if not show_group_collections or request.country_scope_code != "IR" %} no-deep{% endif %}">
       <section class="ccgm-rules" aria-labelledby="ccgm-rules-title">
         <h3 id="ccgm-rules-title">الان کجا پیگیری کنیم؟</h3>
         {% if workspace_analysis.message %}<p>{{ workspace_analysis.message }}</p>{% else %}<p>فعلاً دادهٔ کافی برای تعیین اولویت پیگیری نداریم.</p>{% endif %}
         {% if workspace_analysis.action %}<p class="ccgm-insight-action">{{ workspace_analysis.action }}</p>{% endif %}
       </section>
-      {% if show_group_collections %}
+      {% if show_group_collections and request.country_scope_code == "IR" %}
       <section class="ccgm-deep" aria-labelledby="ccgm-deep-title">
         <h3 id="ccgm-deep-title">تحلیل تکمیلی</h3>
         <form id="ccgm-deep-form" method="post" action="{% url 'call_center_group_ai_analysis' %}">
@@ -268,7 +268,7 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
   </div>
 </section>
 
-{% if show_group_collections %}
+{% if show_group_collections and request.country_scope_code == "IR" %}
 <script>
 (() => {
   const form = document.getElementById('ccgm-deep-form');
@@ -279,6 +279,7 @@ body.gl-role-call-center.gl-page-call_center_group_create .cc-desktop-dock a.doc
   const messages = {
     not_configured: 'تحلیل عمیق هنوز راه‌اندازی نشده است.',
     insufficient_credit: 'اعتبار تحلیل عمیق کافی نیست.',
+    insufficient_data: 'دادهٔ تأییدشدهٔ امروز برای تحلیل عمیق کافی نیست.',
     rate_limited: 'به سقف درخواست رسیده‌اید. کمی بعد دوباره امتحان کنید.',
     unavailable: 'تحلیل عمیق در دسترس نیست؛ پیشنهاد پیگیری همچنان نمایش داده می‌شود.',
   };
