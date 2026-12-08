@@ -1,6 +1,8 @@
 """Source details for the management room. Public provider receipts are dated."""
 import re
+from datetime import date
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from django.db.models import Count, Max, Q
 from django.urls import reverse
@@ -32,12 +34,31 @@ SEARCH_REPORT = {
 }
 SITES = ('greenlifeclinics.com', 'drjavaherian.com', 'greenlife-international.com',
          'rejim.ir', 'greenliferealstates.com')
+# Confirmed SEO plans, in Tehran local dates. These are separate from search
+# statistics and website lead connectivity.
+SEO_PLAN_DATES = {
+    'greenlifeclinics.com': (date(2026, 12, 9), date(2027, 1, 7)),
+}
 # Display-only accounts: do not change the CRM's Instagram intake choices.
 HANDLES = {
     **{'@' + value.lstrip('@'): key for key, value in INSTAGRAM_PAGE_SOURCES.items()},
     '@greenlifeclinics.tr': None,
     '@greenlifeclinics.slim': None,
 }
+
+
+def seo_plan_status(domain, now):
+    period = SEO_PLAN_DATES.get(domain)
+    if period is None:
+        return {'active': False, 'label': 'برنامه سئو ثبت نشده'}
+    start, end = period
+    today = now.astimezone(ZoneInfo('Asia/Tehran')).date()
+    active = start <= today <= end
+    return {
+        'active': active,
+        'label': 'برنامه سئو فعال' if active else 'برنامه سئو غیرفعال',
+        'ends_on': end.isoformat(),
+    }
 
 
 def detail(name, leads, now):
@@ -51,6 +72,7 @@ def detail(name, leads, now):
         result['search_report'] = SEARCH_REPORT
     if name in SITES:
         result['url'] = 'https://' + name
+        result['seo'] = seo_plan_status(name, now)
         match = Q(source_url__iregex=r'^https?://(www\.)?' + re.escape(name) + r'([/?#:]|$)')
     elif name in HANDLES:
         result['url'] = 'https://www.instagram.com/' + quote(name[1:]) + '/'

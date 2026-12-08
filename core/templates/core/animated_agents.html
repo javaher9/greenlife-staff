@@ -94,6 +94,127 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 @container(max-width:800px){.ag-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:500px){.ag-branches{grid-template-columns:1fr}.ag-card{padding:8px}.ag-card strong{font-size:12px}.ag-stages{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.ag-stage.changed{animation:none}}
+
+.channel.site-channel{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) 40px;
+ gap:5px;
+ padding:0;
+ border:0;
+ background:none;
+}
+.site-channel::after{content:none}
+.seo-column{
+ flex:none;
+ width:40px;
+ margin-inline-start:auto;
+ color:#aababf;
+ font-size:10px;
+ text-align:center;
+}
+.site-plaque{
+ display:grid;
+ grid-template-columns:20px minmax(0,1fr);
+ align-items:center;
+ gap:1px 5px;
+ min-height:34px;
+ padding:4px 5px;
+ border:1px solid #354b58;
+ border-radius:7px;
+ background:linear-gradient(145deg,#243643,#15242f);
+}
+.site-channel .mark{width:20px;height:20px}
+.site-channel .mark svg{width:16px;height:16px}
+.site-plaque bdi{font-size:clamp(10px,1.35cqw,12px)}
+.site-plaque .capability{grid-column:2;justify-self:start;margin:0}
+.site-channel.on .site-plaque{
+ border-color:#44766e;
+ border-inline-start:3px solid var(--brand);
+ background:linear-gradient(145deg,#244741,#172531);
+}
+.site-channel:hover .site-plaque,.site-channel:focus-visible .site-plaque{border-color:#77aaa4}
+
+.seo-motor{
+ --motor-metal:#768590;
+ --motor-edge:#415664;
+ --motor-lamp:#7c8b96;
+ --motor-blade:#8797a2;
+ position:relative;
+ direction:ltr;
+ width:100%;
+ height:30px;
+ color:var(--motor-lamp);
+}
+.seo-motor::before{
+ content:"";
+ position:absolute;
+ inset:8px 10px 7px 2px;
+ border:1px solid var(--motor-edge);
+ border-radius:4px 2px 2px 4px;
+ background:repeating-linear-gradient(90deg,transparent 0 3px,#101d29a8 3px 5px),
+            linear-gradient(180deg,var(--motor-metal),#203440 76%);
+ box-shadow:inset 0 1px #ffffff32;
+}
+.seo-motor::after{
+ content:"";
+ position:absolute;
+ inset:auto 5px 3px 5px;
+ height:4px;
+ border-radius:2px;
+ background:linear-gradient(180deg,var(--motor-edge),#101e2a);
+}
+.seo-rotor{
+ position:absolute;
+ z-index:1;
+ inset-block-start:4px;
+ inset-inline-end:0;
+ width:22px;
+ height:22px;
+ overflow:hidden;
+ border:2px solid var(--motor-edge);
+ border-radius:50%;
+ background:#142531;
+ box-shadow:0 2px 5px #060c13a3,inset 0 0 3px #040b11;
+}
+.seo-rotor::before{
+ content:"";
+ position:absolute;
+ inset:2px;
+ border-radius:50%;
+ background:radial-gradient(circle,var(--motor-blade) 0 19%,transparent 21%),
+            repeating-conic-gradient(from 16deg,var(--motor-blade) 0 14deg,#203540 16deg 60deg);
+}
+.seo-lamp{
+ position:absolute;
+ inset:3px auto auto 3px;
+ width:4px;
+ height:4px;
+ border-radius:50%;
+ background:currentColor;
+}
+.seo-motor[data-active="true"]{
+ --motor-metal:#6fbeae;
+ --motor-edge:#5a9c98;
+ --motor-lamp:#83f3c9;
+ --motor-blade:#8be7d5;
+}
+.seo-motor[data-active="true"] .seo-lamp{box-shadow:0 0 7px #65f5c8}
+.seo-motor[data-active="true"] .seo-rotor{
+ box-shadow:0 0 9px #59efd050,inset 0 0 3px #040b11;
+}
+.seo-motor[data-active="true"] .seo-rotor::before{animation:seo-rotate 2.3s linear infinite}
+@keyframes seo-rotate{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){
+ .seo-motor[data-active="true"] .seo-rotor::before{animation:none}
+}
+@media(pointer:coarse){.channel.site-channel{min-height:48px}}
+@container(max-width:460px){
+ .channel.site-channel{grid-template-columns:minmax(0,1fr) 34px;gap:4px}
+ .seo-column{width:34px}
+ .site-plaque{grid-template-columns:16px minmax(0,1fr);gap:1px 3px;padding-inline:3px}
+ .site-channel .mark{width:16px}
+ .site-channel .mark svg{width:14px;height:14px}
+}
 </style>
 <section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><a class="clinic-jump" href="#clinic-journey">مسیر مراجعه در مطب ↓</a><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
@@ -171,6 +292,10 @@ async function inspect(item,button){
   if(!r.ok)throw Error();
   const d=await r.json();if(request.signal.aborted)return;body.replaceChildren();
   dialog.querySelector('.detail-state').textContent=d.health_label||d.status_label;
+  if(d.seo){
+   const status=element(body,'p',d.seo.label);
+   if(d.seo.active&&d.seo.ends_on)element(status,'bdi',' · '+d.seo.ends_on);
+  }
   if(d.checked_at) element(body,'p','آخرین بررسی اتصال: '+date.format(new Date(d.checked_at)));
   if(d.search_report){
    element(body,'p',d.search_report.provider+' · '+d.search_report.period);
@@ -199,6 +324,7 @@ function renderSources(groups){
  groups.forEach((group,index)=>{
   const box=document.createElement('article');box.className='pod';box.classList.toggle('online',group.items.some(i=>i.on));
   const title=document.createElement('h2');title.className='pod-title';title.append(document.createElement('i'),group.label);
+  if(group.items.some(item=>item.seo))element(title,'span','سئو','seo-column');
   const list=document.createElement('div');list.className='channels';box.append(title,list);
   for(const item of group.items){
    const row=document.createElement('button');row.type='button';row.setAttribute('aria-label',item.name);row.setAttribute('aria-haspopup','dialog');row.onclick=()=>inspect(item,row);row.className='channel'+(item.on?' on':'');row.title=item.status_label;row.setAttribute('aria-description',item.status_label);
@@ -207,9 +333,21 @@ function renderSources(groups){
    row.dataset.brand=kind;
    mark.innerHTML='<svg viewBox="0 0 24 24">'+brandPaths[kind]+'</svg>';
    const name=document.createElement('bdi');name.dir='auto';name.textContent=item.name;
-   row.append(mark,name);
+   const plaque=item.seo?element(row,'span',null,'site-plaque'):row;
+   plaque.append(mark,name);
    if(item.health){const dot=element(row,'span','','ig-health-dot');dot.dataset.state=item.health;dot.setAttribute('aria-hidden','true');}
-   else if(item.on)element(row,'small',item.status_label,'capability');
+   else if(item.on)element(plaque,'small',item.status_label,'capability');
+   if(item.seo){
+    row.classList.add('site-channel');
+    const description=[item.status_label,item.seo.label].join(' · ');
+    row.title=description;
+    row.setAttribute('aria-description',description);
+    const motor=element(row,'span',null,'seo-motor');
+    motor.dataset.active=String(item.seo.active);
+    motor.setAttribute('aria-hidden','true');
+    element(motor,'span',null,'seo-rotor');
+    element(motor,'span',null,'seo-lamp');
+   }
    list.append(row);
   }
   sources.append(box);
