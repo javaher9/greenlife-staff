@@ -31,16 +31,28 @@ class MeDietTests(TestCase):
         MeMealReport.objects.create(member=other,day=today(),meal_key='breakfast',label='خصوصی',status='planned')
         self.assertEqual(self.client.get(self.url).json()['reported'],0)
 
-    def test_every_honest_status_counts_once_and_no_fake_adherence(self):
+    def test_reporting_completion_does_not_infer_adherence_or_award(self):
         keys=['breakfast','lunch','dinner','snacks']
         for k,s in zip(keys,['partial','replacement','skipped','help']):
             r=self.post(action='meal',key=k,status=s,revision=0);self.assertEqual(r.status_code,200)
-        self.assertEqual(r.json()['percent'],100);self.assertEqual(r.json()['hearts'],1)
-        self.assertEqual(MeDailyAward.objects.count(),1)
+        self.assertEqual(r.json()['percent'],100);self.assertEqual(r.json()['hearts'],0)
+        self.assertEqual(r.json()['reward_policy'],'daily_goal_v1')
+        self.assertEqual(MeDailyAward.objects.count(),0)
         self.assertEqual(self.post(action='meal',key='snacks',status='planned',revision=1).status_code,200)
-        self.assertEqual(MeDailyAward.objects.count(),1)
+        self.assertEqual(MeDailyAward.objects.count(),0)
         self.assertEqual(self.post(action='meal',key='snacks',status='partial',revision=1).status_code,409)
-        self.assertEqual(self.member.me_state.values['greenlife-heart-v1']['days'],{})
+        self.assertFalse(hasattr(self.member,'me_state'))
+
+    def test_meal_and_daily_report_paths_preserve_one_goal_award(self):
+        for k in ['breakfast','lunch','dinner','snacks']:
+            self.post(action='meal',key=k,status='skipped',revision=0)
+        self.assertFalse(MeDailyAward.objects.filter(member=self.member).exists())
+        values={'greenlife-heart-v1':{'days':{str(today()):{'food':100,'move':100}}}}
+        response=self.client.post('/customer/me/state/',json.dumps({'values':values,'version':0,'consent':True}),content_type='application/json')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(self.client.get(self.url).json()['hearts'],1)
+        self.post(action='meal',key='breakfast',status='partial',revision=1)
+        self.assertEqual(MeDailyAward.objects.filter(member=self.member).count(),1)
 
     def test_existing_daily_award_never_doubles(self):
         MeDailyAward.objects.create(member=self.member,day=today())
