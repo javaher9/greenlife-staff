@@ -1,9 +1,11 @@
 import copy
+import json
 from django.test import Client
 from core.me_food_table import CATALOG, food_table
 from core.me_diet_models import MeMealReport
 from core.me_sync_models import MeDailyAward
 from core.tests.test_me_diet import MeDietTests
+from core.me_diet_views import today
 
 
 class MeFoodTableTests(MeDietTests):
@@ -49,11 +51,15 @@ class MeFoodTableTests(MeDietTests):
         self.assertEqual(self.post(action='meal',key='lunch',revision=2,status='skipped').status_code,200)
         self.assertEqual(MeMealReport.objects.get().food_table,{})
 
-    def test_heart_award_only_for_complete_day_and_never_twice(self):
+    def test_food_table_completion_requires_daily_goal_and_never_awards_twice(self):
         for key in ['breakfast','lunch','dinner']:
             self.assertEqual(self.submit(key=key).status_code,200)
             self.assertEqual(MeDailyAward.objects.count(),0)
         self.assertEqual(self.submit(key='snacks',status='replacement').status_code,200)
+        self.assertEqual(MeDailyAward.objects.count(),0)
+        values={'greenlife-heart-v1':{'days':{str(today()):{'food':100,'move':100}}}}
+        response=self.client.post('/customer/me/state/',json.dumps({'values':values,'version':0,'consent':True}),content_type='application/json')
+        self.assertEqual(response.status_code,200)
         self.assertEqual(MeDailyAward.objects.count(),1)
         self.assertEqual(self.submit(key='snacks').status_code,409)
         self.assertEqual(self.submit(key='snacks',revision=1).status_code,200)

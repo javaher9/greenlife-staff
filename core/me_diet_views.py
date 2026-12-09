@@ -10,8 +10,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from .customer_portal_views import _member, _branches
 from .diet_companion_views import _content, plan_data
-from .me_sync_views import reply, HEART
-from .me_sync_models import MeAccountState, MeDailyAward
+from .me_sync_views import reply
+from .me_sync_models import MeDailyAward
 from .me_diet_models import MeMealReport
 from .me_food_table import CATALOG, food_table
 from .models import PatientProfile, PatientDietProgram, CustomerPortalMember, CustomerServiceRequest, EmployeeProfile, StaffNotification
@@ -56,6 +56,7 @@ def snapshot(request, member, day):
             'program':{'id':program.pk,'title':program.diet_name,'url':f'/customer/diets/{program.pk}/'} if program else None,
             'meals':cards,'reported':done,'total':len(cards),'percent':round(done/len(cards)*100) if cards else None,
             'hearts':MeDailyAward.objects.filter(member=member).count(),'awarded_today':MeDailyAward.objects.filter(member=member,day=day).exists(),
+            'reward_policy':'daily_goal_v1',
             'branches':[{'id':b.pk,'name':b.name} for b in _branches()],
             'requests':[request_data(r) for r in member.requests.filter(kind='diet').order_by('-created_at')[:8]]}
 
@@ -105,16 +106,9 @@ def diet(request):
                 except ValueError as exc:return reply({'error':str(exc)},400)
             if status=='skipped':table={}
             MeMealReport.objects.update_or_create(member=member,day=day,meal_key=card['key'],defaults={'adherence_percent':adherence,'program':program,'patient':program.patient if program else PatientProfile.objects.filter(phone=member.phone).order_by('pk').first(),'label':card['label'][:200],'status':status,'note':note.strip(),'revision':revision+1,'food_table':table})
-            count=MeMealReport.objects.filter(member=member,day=day,meal_key__in=[c['key'] for c in cards]).count()
-            if cards and count==len(cards):
-                # One daily award across ALL routes; every honest status counts equally.
-                award,created=MeDailyAward.objects.get_or_create(member=member,day=day)
-                if created:
-                    state,_=MeAccountState.objects.get_or_create(member=member)
-                    values=state.values or {};heart=values.get(HEART) or {'version':1,'days':{},'awards':{}}
-                    heart['startedAt']=heart.get('startedAt') or timezone.now().isoformat()
-                    heart['awards']={str(a.day):a.granted_at.isoformat() for a in member.me_awards.all()};values[HEART]=heart
-                    state.values=values;state.version+=1;state.save()
+            # Recording a meal is not evidence of meeting the daily goal. The
+            # explicit food/movement report in me_sync_views owns new awards.
+            # Previously granted awards remain untouched, including legacy ones.
         elif action=='help':
             reason=data.get('reason');note=data.get('note','');name=data.get('name','');label=''
             try:token=uuid.UUID(str(data.get('token','')))
