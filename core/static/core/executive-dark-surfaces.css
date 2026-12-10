@@ -1,0 +1,35 @@
+/* Executive surface variant. Operational roles and explicitly light workspaces
+   are excluded by requiring BOTH server-rendered context classes. KPI tokens. */
+@media screen {
+body.gl-executive-dark-surfaces.gl-premium-dark {
+  --exec-surface:#0d1f2c;--exec-raised:#102331;--exec-border:#254153;
+  --exec-text:#f8fbff;--exec-muted:#b7c7d4;color-scheme:dark;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.ig-card,.notif-item,.notif-empty,.gl-alert-link,.leave-head,.leave-item,.leave-empty,.sms-kpi,.sms-table,.ss-head,.ss-card,.msg-page-head,.msg-contacts,.msg-thread,.msg-contacts-head,.msg-thread-head,.msg-contact-search,.msg-contact,.msg-bubble,.msg-compose) {
+ background:var(--exec-surface)!important;border-color:var(--exec-border)!important;color:var(--exec-text)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.msg-stream,.msg-stat-pill,.msg-room-pill,.msg-day-hint) {
+ background:var(--exec-raised)!important;border-color:var(--exec-border)!important;color:var(--exec-muted)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.ig-card,.notif-item,.notif-empty,.gl-alert-link,.leave-head,.leave-item,.leave-empty,.sms-kpi,.sms-table,.staff-security,.msg-shell) :is(h1,h2,h3,strong,b,label,td) {color:var(--exec-text)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.ig-card,.notif-item,.leave-head,.leave-item,.staff-security,.msg-shell) :is(p,small,.msg-contact-preview,.msg-contact-time) {color:var(--exec-muted)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.ig-field,.staff-security,.msg-shell) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select,textarea) {
+ background:#0b1b27!important;color:var(--exec-text)!important;border-color:#2d4a5c!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.ig-field,.staff-security,.msg-shell) :is(input,textarea)::placeholder{color:var(--exec-muted)!important;opacity:1}
+body.gl-executive-dark-surfaces.gl-premium-dark .sms-table th{background:var(--exec-raised)!important;color:var(--exec-text)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark .sms-table td{border-color:var(--exec-border)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.notif-item.unread,.msg-contact.public,.msg-stat-pill.green,.ss-note){background:#103a2e!important;border-color:#286b52!important;color:#a8ebcb!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.msg-contact.active,.msg-bubble.mine,.msg-stat-pill.purple,.msg-room-pill.private){background:#302148!important;border-color:#7956a4!important;color:#e7d7ff!important}
+body.gl-executive-dark-surfaces.gl-premium-dark .msg-contact:hover{background:#183447!important;border-color:#476d86!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.sms-link,.ss-back){color:#81d9bd!important}
+body.gl-executive-dark-surfaces.gl-premium-dark .ss-save{background:#176e4f!important;color:#fff!important;border-color:#3e9b75!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.ig-field,.staff-security,.msg-shell) :focus-visible{outline:2px solid #7bcaff!important;outline-offset:2px}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(thead th,.tablewrap,.guideline-card){background:var(--exec-surface)!important;border-color:var(--exec-border)!important;color:var(--exec-text)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark .guideline-card :is(h3,p,li){color:var(--exec-text)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead{background:#07131d!important;color:var(--exec-text)!important;--ink:#f8fbff;--muted:#b7c7d4;--line:#254153;--green-soft:#103a2e;--purple-soft:#302148}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .card{background:var(--exec-surface)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead :is(.brand strong,.field>span,.badge,.hint,.brand small){color:var(--exec-muted)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .field :is(input,select,textarea){background:#0b1b27!important;color:var(--exec-text)!important;border-color:var(--exec-border)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead :is(.again,.error){color:#d0aeff!important}
+}
