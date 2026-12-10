@@ -82,11 +82,12 @@ class WeeklyComparisonTests(SimpleTestCase):
     def setUp(self):
         self.start, self.end = date(2026, 12, 5), date(2026, 12, 11)
         self.previous = {'period_start': '2026-11-28', 'period_end': '2026-12-04',
-                         'followers': 10, 'views': 8, 'reach': True, 'interactions': 0}
+                         'followers': 10, 'followers_as_of': '2026-12-04',
+                         'views': 8, 'reach': True, 'interactions': 0}
         self.current = {'followers': 9, 'views': 11, 'reach': 12, 'interactions': 0}
 
     def test_compares_exact_weeks_with_signed_deltas_and_valid_zero(self):
-        result = _weekly_comparison(self.start, self.end, self.current, self.previous)
+        result = _weekly_comparison(self.start, self.end, self.current, self.previous, '2026-12-11')
         self.assertEqual(result['deltas'], {'فالوور': -1, 'بازدید': 3, 'تعامل': 0})
         self.assertIn('بازدید بیشتر شده', _growth_next_step(True, result))
 
@@ -97,13 +98,14 @@ class WeeklyComparisonTests(SimpleTestCase):
         self.assertIsNone(_weekly_comparison(self.start, self.start, self.current, self.previous))
 
     def test_stale_data_only_suggests_rechecking(self):
-        result = _weekly_comparison(self.start, self.end, self.current, self.previous)
+        result = _weekly_comparison(self.start, self.end, self.current, self.previous, '2026-12-11')
         self.assertIn('دادهٔ قدیمی', _growth_next_step(False, result))
         self.assertIn('هفتهٔ قبل', _growth_next_step(True, None))
 
     def test_snapshot_exports_comparison_from_valid_report(self):
         report = dict(self.current, checked_at='2026-12-12T08:00:00+00:00',
                       period_start=self.start.isoformat(), period_end=self.end.isoformat(),
+                      followers_as_of='2026-12-11',
                       previous_period=self.previous)
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as source:
             json.dump({MAIN: report}, source)
@@ -112,3 +114,14 @@ class WeeklyComparisonTests(SimpleTestCase):
                 data = growth_snapshot(NOW)[MAIN]
         self.assertEqual(data['weekly_comparison']['deltas']['فالوور'], -1)
         self.assertTrue(data['fresh'])
+
+    def test_missing_period_end_follower_count_is_omitted_not_assumed(self):
+        result = _weekly_comparison(self.start, self.end, self.current, self.previous)
+        self.assertNotIn('فالوور', result['deltas'])
+
+    def test_profile_link_action_compares_rates_not_just_the_number_of_taps(self):
+        current = dict(profile_views=500, profile_links_taps=10)
+        previous = dict(self.previous, profile_views=200, profile_links_taps=8)
+        result = _weekly_comparison(self.start, self.end, current, previous)
+        self.assertTrue(result['profile_link_rate_declined'])
+        self.assertIn('به نسبت بازدید پروفایل', _growth_next_step(True, result))
