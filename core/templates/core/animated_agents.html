@@ -315,6 +315,17 @@ async function inspect(item,button){
     metrics('آمار واقعی گزارش',g.report.stats);
    }
   }
+  if(d.comment_campaign){
+   const campaign=d.comment_campaign;
+   body.classList.add('growth-stats');
+   metrics(campaign.title,campaign.stats);
+   element(body,'p',campaign.notes);
+   element(body,'p',campaign.callback_message);
+   const link=element(body,'a','باز کردن فرم اختصاصی دیفاین','detail-link');
+   link.href=campaign.form_url;link.target='_blank';link.rel='noopener noreferrer';
+   const post=element(body,'a','باز کردن پست دیفاین','detail-link');
+   post.href=campaign.post_url;post.target='_blank';post.rel='noopener noreferrer';
+  }
   if(d.checked_at) element(body,'p','آخرین بررسی اتصال: '+date.format(new Date(d.checked_at)));
   if(d.search_report){
    element(body,'p',d.search_report.provider+' · '+d.search_report.period);
