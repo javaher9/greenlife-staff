@@ -33,3 +33,31 @@ users cannot access growth analytics. Verify the configured private report file
 on the actual Staff server, its permissions and freshness, and visually inspect
 all eight motors on desktop and tablet. No production deployment is implied by
 this branch.
+
+
+## Executive intelligence deck
+
+The new top deck is executive/admin-only, with competitor radar, 14-day trend
+radar and strategy/profile reports above the existing social source plaques.
+It reads the existing growth snapshot for eight-account coverage and separately
+reads GREENLIFE_IG_INTELLIGENCE_FILE (or GREENLIFE_IG_GROWTH_FILE plus
+.intelligence.json). The latter must be written atomically by an authorized
+collector into a restricted, server-local location. It is never committed.
+
+The separate JSON object has four optional section keys: competitors, trends,
+own_reels, ideas. Each section contains checked_at (offset-aware ISO datetime)
+and items (array). Each item has handle (including @), title, summary, and url
+(a public Instagram post/reel permalink). For competitors, trends and own_reels
+also supply published_at (offset-aware ISO datetime); trends and own_reels must
+be within the previous 14 days. Optional integer metrics: views, likes,
+comments, saves, shares (omit unknown values). Ideas must use one of the
+eight GreenLife handles and a cta; url is the supporting source, not an
+unpublished proposed post. Prefer three actionable ideas per account when
+adequate evidence exists. Never invent sources, counts, or viral claims.
+
+Fresh reports are at most 36 hours old; partial, stale and missing data are
+labeled independently. Animation indicates a fresh received report, not
+continuous network activity. Report content is text-only, links are restricted
+to Instagram permalinks, unknown fields are ignored, and no publishing or
+outreach action is performed. Production requires a verified private handoff
+from the daily analysis job, CI, role checks and mobile/desktop inspection.
