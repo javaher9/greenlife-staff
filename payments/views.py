@@ -665,14 +665,18 @@ def annotate_approval_duplicates(pending):
         amount_toman__in={key[2] for key in wanted},
     ).annotate(approval_day=TruncDate('created_at', tzinfo=tehran)).filter(
         approval_day__range=(min(days), max(days)),
-    ).values_list('pk', 'branch_id', 'recipient_name', 'amount_toman', 'approval_day')
-    matches = defaultdict(set)
-    for pk, branch, recipient, amount, day in candidates.iterator():
+    ).values_list('pk', 'branch_id', 'recipient_name', 'amount_toman', 'approval_day', 'created_at')
+    matches = defaultdict(list)
+    for pk, branch, recipient, amount, day, created_at in candidates.iterator():
         key = approval_duplicate_key(branch, recipient, amount, day)
         if key in wanted:
-            matches[key].add(pk)
+            matches[key].append((created_at, pk))
     for item in pending:
-        item.possible_duplicate_ids = sorted(matches.get(keys[item.pk], set()) - {item.pk})
+        current = (item.created_at, item.pk)
+        item.possible_duplicate_ids = [
+            earlier_id for created_at, earlier_id in sorted(matches.get(keys[item.pk], ()), reverse=True)
+            if (created_at, earlier_id) < current
+        ]
 
 
 @login_required
