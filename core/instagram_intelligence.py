@@ -90,7 +90,9 @@ def _section(payload, kind, now):
             published = _timestamp(item.get('published_at'), now)
             if published is None or published > checked + timedelta(minutes=2):
                 continue
-            if kind == 'trends' and now - published > timedelta(days=14):
+            if kind in ('trends', 'own_reels') and now - published > timedelta(days=14):
+                continue
+            if kind == 'own_reels' and handle not in GROWTH_HANDLES:
                 continue
             key = link.rstrip('/')
         if key in seen:
@@ -101,6 +103,10 @@ def _section(payload, kind, now):
             row['cta'] = cta
         else:
             row['published_at'] = published.isoformat()
+            row['stats'] = {label: item[key] for key, label in (
+                ('views', 'بازدید'), ('likes', 'لایک'), ('comments', 'کامنت'),
+                ('saves', 'ذخیره'), ('shares', 'اشتراک'))
+                if type(item.get(key)) is int and 0 <= item[key] <= 9007199254740991}
         rows.append(row)
         if len(rows) == 60:
             break
@@ -120,6 +126,7 @@ def intelligence_snapshot(now, growth_reports):
         'competitors': _section(payload, 'competitors', now),
         'trends': _section(payload, 'trends', now),
         'ideas': _section(payload, 'ideas', now),
+        'own_reels': _section(payload, 'own_reels', now),
         'profile': {
             'accounts': accounts,
             'fresh_count': sum(bool(row['report'] and row['report']['fresh']) for row in accounts),
