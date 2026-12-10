@@ -46,7 +46,7 @@ class PaymentWorkflowTests(TestCase):
         pending, paid, other_day, other_amount, other_recipient, other_branch = [self._request() for _ in range(6)]
         timestamp = datetime(2026, 12, 6, 21, 0, tzinfo=datetime_timezone.utc)
         PaymentRequest.objects.filter(pk__in=[p.pk for p in (pending, paid, other_day, other_amount, other_recipient, other_branch)]).update(created_at=timestamp)
-        PaymentRequest.objects.filter(pk=paid.pk).update(state='paid', recipient_name='  supplier  ')
+        PaymentRequest.objects.filter(pk=paid.pk).update(recipient_name='  supplier  ', created_at=datetime(2026, 12, 6, 20, 40, tzinfo=datetime_timezone.utc))
         PaymentRequest.objects.filter(pk=other_day.pk).update(created_at=datetime(2026, 12, 6, 19, 0, tzinfo=datetime_timezone.utc))
         PaymentRequest.objects.filter(pk=other_amount.pk).update(amount_toman=3000001)
         PaymentRequest.objects.filter(pk=other_recipient.pk).update(recipient_name='Another supplier')
@@ -54,6 +54,11 @@ class PaymentWorkflowTests(TestCase):
         self.client.force_login(self.executive)
         response = self.client.get(reverse('payments_admin'))
         self.assertContains(response, 'احتمال تکراری', count=1)
+        rows = {row.pk: row for row in response.context['pending']}
+        self.assertEqual(rows[pending.pk].possible_duplicate_ids, [paid.pk])
+        self.assertEqual(rows[paid.pk].possible_duplicate_ids, [])
+        PaymentRequest.objects.filter(pk=paid.pk).update(state='paid')
+        response = self.client.get(reverse('payments_admin'))
         rows = {row.pk: row for row in response.context['pending']}
         self.assertEqual(rows[pending.pk].possible_duplicate_ids, [paid.pk])
         for item in (other_day, other_amount, other_recipient, other_branch):
