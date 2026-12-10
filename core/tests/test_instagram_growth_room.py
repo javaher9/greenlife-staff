@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
-from core.instagram_growth_room import growth_snapshot, growth_status
+from core.instagram_growth_room import GROWTH_HANDLES, growth_snapshot, growth_status
 from core.models import EmployeeProfile
 
 
@@ -53,7 +53,9 @@ class GrowthSnapshotTests(SimpleTestCase):
         self.assertEqual(reports[MAIN]['stats'], {'فالوور': 7, 'بازدید': 0})
         self.assertTrue(growth_status(MAIN, NOW, reports)['running'])
         self.assertFalse(growth_status(SLIM, NOW, reports)['running'])
-        self.assertFalse(growth_status(MAIN, datetime(2026, 12, 18, tzinfo=timezone.utc), reports)['active'])
+        self.assertTrue(growth_status(MAIN, datetime(2026, 12, 18, tzinfo=timezone.utc), reports)['active'])
+        self.assertFalse(growth_status(MAIN, datetime(2026, 12, 18, tzinfo=timezone.utc), {})['running'])
+        self.assertEqual(growth_status('@GreenLifeClinics', NOW, reports), growth_status(MAIN, NOW, reports))
 
 
 class GrowthRoomTests(TestCase):
@@ -68,8 +70,9 @@ class GrowthRoomTests(TestCase):
         self.assertEqual(response.status_code, 200)
         growth = {item['name']: item['growth'] for group in response.json()['groups']
                   for item in group['items'] if 'growth' in item}
-        self.assertEqual(set(growth), {MAIN, SLIM})
+        self.assertEqual({handle.casefold() for handle in growth}, GROWTH_HANDLES)
         self.assertTrue(all(item['active'] and not item['running'] for item in growth.values()))
-        detail = self.client.get(url, {'source': MAIN}).json()['growth']
+        main_handle = next(handle for handle in growth if handle.casefold() == MAIN)
+        detail = self.client.get(url, {'source': main_handle}).json()['growth']
         self.assertIsNone(detail['report'])
-        self.assertEqual(growth[MAIN], {k: v for k, v in detail.items() if k != 'report'})
+        self.assertEqual(growth[main_handle], {k: v for k, v in detail.items() if k != 'report'})
