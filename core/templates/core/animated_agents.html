@@ -282,10 +282,10 @@ const numbers=new Intl.NumberFormat('en-US');
 function element(parent,tag,value,cls){
  const el=document.createElement(tag);if(value!=null)el.textContent=value;if(cls)el.className=cls;parent.append(el);return el;
 }
-function metrics(title,values){
+function metrics(title,values,formatter=numbers){
  element(body,'h3',title);
  const grid=element(body,'div',null,'detail-grid');
- for(const [label,value] of Object.entries(values)){const cell=element(grid,'div',null,'detail-stat');element(cell,'b',numbers.format(value));element(cell,'small',label)}
+ for(const [label,value] of Object.entries(values)){const cell=element(grid,'div',null,'detail-stat');element(cell,'b',formatter.format(value));element(cell,'small',label)}
 }
 async function inspect(item,button){
  controller?.abort();
@@ -313,6 +313,13 @@ async function inspect(item,button){
     element(body,'p','آخرین دریافت: '+date.format(new Date(g.report.checked_at)));
     body.classList.add('growth-stats');
     metrics('آمار واقعی گزارش',g.report.stats);
+    const prior=g.report.weekly_comparison;
+    if(prior){
+     element(body,'p','نسبت به هفتهٔ قبل: '+prior.period_start+' — '+prior.period_end);
+     metrics('تغییر نسبت به هفتهٔ قبل',prior.deltas,new Intl.NumberFormat('en-US',{signDisplay:'exceptZero'}));
+    }else element(body,'p','دادهٔ قابل مقایسه برای هفتهٔ قبل موجود نیست.');
+    element(body,'h3','قدم بعدی');
+    element(body,'p',g.report.next_step);
    }
   }
   if(d.checked_at) element(body,'p','آخرین بررسی اتصال: '+date.format(new Date(d.checked_at)));

@@ -33,3 +33,19 @@ users cannot access growth analytics. Verify the configured private report file
 on the actual Staff server, its permissions and freshness, and visually inspect
 all eight motors on desktop and tablet. No production deployment is implied by
 this branch.
+
+
+## Weekly comparison and next step
+
+An account may include a previous_period object with period_start, period_end and
+the same optional aggregate fields. Supply the two preceding, adjacent complete
+seven-day windows for that same handle; partial, overlapping or unmatched
+windows are not compared. Only matching validated integer metrics get a signed
+delta. To include a follower delta, each snapshot must explicitly declare
+followers_as_of as its own period_end date. A live profile follower count can
+still render as a snapshot, but it is never backdated. These deltas are not
+follows, unfollows, leads or sales. Omit the baseline
+until the collector can supply matched real data. Existing single snapshots
+still render. A rule-based, read-only suggestion is shown for fresh data;
+stale data asks for refresh and never implies live connectivity. No new
+collector, external agent, publishing or outreach is introduced here.
