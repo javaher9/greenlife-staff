@@ -31,6 +31,54 @@ METRICS = {
 }
 
 
+def _validated_stats(report):
+    return {
+        key: report[key] for key in METRICS
+        if type(report.get(key)) is int and 0 <= report[key] <= 9007199254740991
+    }
+
+
+def _weekly_comparison(start, end, stats, previous):
+    if not isinstance(previous, dict) or end - start != timedelta(days=6):
+        return None
+    try:
+        prior_start = date.fromisoformat(previous['period_start'])
+        prior_end = date.fromisoformat(previous['period_end'])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if prior_start != start - timedelta(days=7) or prior_end != start - timedelta(days=1):
+        return None
+    prior_stats = _validated_stats(previous)
+    deltas = {key: value - prior_stats[key] for key, value in stats.items() if key in prior_stats}
+    if not deltas:
+        return None
+    return {
+        'period_start': prior_start.isoformat(),
+        'period_end': prior_end.isoformat(),
+        'deltas': {METRICS[key]: value for key, value in deltas.items()},
+    }
+
+
+def _growth_next_step(fresh, comparison):
+    if not fresh:
+        return 'اول گزارش تازه را بررسی کنید؛ دادهٔ قدیمی مبنای تصمیم نیست.'
+    if not comparison:
+        return 'گزارش هفتهٔ قبل را با همین بازه و معیارها تکمیل کنید.'
+    deltas = comparison['deltas']
+    followers = deltas.get(METRICS['followers'])
+    views = deltas.get(METRICS['views'])
+    profile = deltas.get(METRICS['profile_views'])
+    if views is not None and views > 0 and followers is not None and followers <= 0:
+        return 'بازدید بیشتر شده ولی فالوور رشد نکرده؛ ریلزهای پربازدید و بازدید پروفایل را در Insights مقایسه کنید.'
+    if profile is not None and profile < 0:
+        return 'بازدید پروفایل افت کرده؛ ریلزهایی را که بیشترین بازدید داشته‌اند از نظر دعوت به دیدن پروفایل مرور کنید.'
+    if followers is not None and followers < 0:
+        return 'فالوور کم شده؛ در Insights جداگانه فالوهای جدید و آنفالوها را بررسی کنید.'
+    if views is not None and views < 0:
+        return 'بازدید افت کرده؛ بازدید 3 ریلز اخیر را در این دو هفته مقایسه کنید.'
+    return 'در Insights بهترین محتوای هفته را پیدا کنید و یک نمونهٔ مشابه برای آزمون بعدی انتخاب کنید.'
+
+
 def growth_snapshot(now):
     path = os.environ.get('GREENLIFE_IG_GROWTH_FILE')
     if not path:
@@ -60,18 +108,20 @@ def growth_snapshot(now):
             continue
         if age < -timedelta(minutes=2) or start > end or end >= today:
             continue
-        stats = {
-            label: report[key] for key, label in METRICS.items()
-            if type(report.get(key)) is int and 0 <= report[key] <= 9007199254740991
-        }
-        if not stats:
+        numeric = _validated_stats(report)
+        if not numeric:
             continue
+        stats = {METRICS[key]: value for key, value in numeric.items()}
+        fresh = age <= MAX_AGE and end >= today - timedelta(days=2)
+        comparison = _weekly_comparison(start, end, numeric, report.get('previous_period'))
         reports[handle] = {
             'checked_at': checked.isoformat(),
             'period_start': start.isoformat(),
             'period_end': end.isoformat(),
             'stats': stats,
-            'fresh': age <= MAX_AGE and end >= today - timedelta(days=2),
+            'fresh': fresh,
+            'weekly_comparison': comparison,
+            'next_step': _growth_next_step(fresh, comparison),
         }
     return reports
 
