@@ -11,6 +11,7 @@ from django.views.decorators.http import require_GET
 from .instagram_inbound_setup import last_inbound_message
 from .instagram_room_health import health_snapshot, instagram_badge
 from .instagram_growth_room import growth_snapshot, growth_status
+from .instagram_comment_campaign import PILOT_HANDLE, conversion_snapshot
 from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
@@ -82,6 +83,8 @@ def room(request):
                 growth = growth_status(name, now, growth_reports)
                 if growth is not None:
                     data['growth'] = growth
+                if name.casefold() == PILOT_HANDLE:
+                    data['comment_campaign'] = conversion_snapshot(leads)
         if name == 'تلگرام' and (request.user.is_superuser or _is_executive_user(request.user)):
             data['setup_url'] = public_setup_url()
         return JsonResponse(data)
