@@ -38,7 +38,7 @@ def _validated_stats(report):
     }
 
 
-def _weekly_comparison(start, end, stats, previous):
+def _weekly_comparison(start, end, stats, previous, followers_as_of=None):
     if not isinstance(previous, dict) or end - start != timedelta(days=6):
         return None
     try:
@@ -50,12 +50,23 @@ def _weekly_comparison(start, end, stats, previous):
         return None
     prior_stats = _validated_stats(previous)
     deltas = {key: value - prior_stats[key] for key, value in stats.items() if key in prior_stats}
+    # Don't mistake a current lifetime follower count for a past period-end snapshot.
+    if (followers_as_of != end.isoformat()
+            or previous.get('followers_as_of') != prior_end.isoformat()):
+        deltas.pop('followers', None)
+    rate_declined = False
+    if {'profile_views', 'profile_links_taps'} <= deltas.keys():
+        current_visits, prior_visits = stats['profile_views'], prior_stats['profile_views']
+        if current_visits > 0 and prior_visits > 0:
+            rate_declined = (stats['profile_links_taps'] * prior_visits
+                             < prior_stats['profile_links_taps'] * current_visits)
     if not deltas:
         return None
     return {
         'period_start': prior_start.isoformat(),
         'period_end': prior_end.isoformat(),
         'deltas': {METRICS[key]: value for key, value in deltas.items()},
+        'profile_link_rate_declined': rate_declined,
     }
 
 
@@ -70,6 +81,8 @@ def _growth_next_step(fresh, comparison):
     profile = deltas.get(METRICS['profile_views'])
     if views is not None and views > 0 and followers is not None and followers <= 0:
         return 'بازدید بیشتر شده ولی فالوور رشد نکرده؛ ریلزهای پربازدید و بازدید پروفایل را در Insights مقایسه کنید.'
+    if comparison.get('profile_link_rate_declined'):
+        return 'به نسبت بازدید پروفایل، کلیک دکمه‌ها کمتر شده؛ لینک و متن دعوتِ پروفایل را بررسی کنید.'
     if profile is not None and profile < 0:
         return 'بازدید پروفایل افت کرده؛ ریلزهایی را که بیشترین بازدید داشته‌اند از نظر دعوت به دیدن پروفایل مرور کنید.'
     if followers is not None and followers < 0:
@@ -113,7 +126,8 @@ def growth_snapshot(now):
             continue
         stats = {METRICS[key]: value for key, value in numeric.items()}
         fresh = age <= MAX_AGE and end >= today - timedelta(days=2)
-        comparison = _weekly_comparison(start, end, numeric, report.get('previous_period'))
+        comparison = _weekly_comparison(start, end, numeric, report.get('previous_period'),
+                                        report.get('followers_as_of'))
         reports[handle] = {
             'checked_at': checked.isoformat(),
             'period_start': start.isoformat(),
