@@ -41,8 +41,10 @@ An account may include a previous_period object with period_start, period_end an
 the same optional aggregate fields. Supply the two preceding, adjacent complete
 seven-day windows for that same handle; partial, overlapping or unmatched
 windows are not compared. Only matching validated integer metrics get a signed
-delta. Follower deltas compare two end-of-period snapshots supplied by the
-collector; they are not follows, unfollows, leads or sales. Omit the baseline
+delta. To include a follower delta, each snapshot must explicitly declare
+followers_as_of as its own period_end date. A live profile follower count can
+still render as a snapshot, but it is never backdated. These deltas are not
+follows, unfollows, leads or sales. Omit the baseline
 until the collector can supply matched real data. Existing single snapshots
 still render. A rule-based, read-only suggestion is shown for fresh data;
 stale data asks for refresh and never implies live connectivity. No new
