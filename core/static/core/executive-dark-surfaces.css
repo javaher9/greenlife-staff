@@ -60,6 +60,8 @@ body.gl-executive-dark-surfaces.gl-premium-dark .notif-head {
 }
 body.gl-executive-dark-surfaces.gl-premium-dark .notif-head :is(h1,p) {color:var(--exec-text)!important}
 body.gl-executive-dark-surfaces.gl-premium-dark .notif-head form {margin:0;flex-shrink:0}
+body.gl-executive-dark-surfaces.gl-premium-dark .msg-thread {grid-template-columns:minmax(0,1fr)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark .msg-compose :is(select,textarea,button) {min-width:0!important;max-width:100%}
 body.gl-executive-dark-surfaces.gl-premium-dark :is(.msg-page-head,.msg-thread-head,.msg-contacts-head,.api-hero,.wl-hero,.sms-hero,.rf-hero) {
   position:relative!important;inset:auto!important;height:auto!important;min-height:0!important;
 }
@@ -142,5 +144,9 @@ body.gl-executive-dark-surfaces.gl-premium-dark #glLiveChat :is(.gl-live-chat-co
 }
 @media(max-width:820px) {
   body.gl-executive-dark-surfaces.gl-premium-dark .wl-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:1100px) {
+  body.gl-executive-dark-surfaces.gl-premium-dark .msg-compose {grid-template-columns:minmax(0,1fr)!important}
+  body.gl-executive-dark-surfaces.gl-premium-dark .msg-thread-head {flex-wrap:wrap}
 }
 }

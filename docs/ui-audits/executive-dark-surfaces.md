@@ -31,7 +31,7 @@ Every rule requires `body.gl-executive-dark-surfaces.gl-premium-dark` and is ins
 | Internal messages / chat drawer | Dark conversations, controls and stream on management screens, including mobile drawer; incoming/outgoing and selected states retained |
 | Settings and tables | Scoped headers on API, SMS, referral and monthly-network tables; readable API headings; dark website-integration side card |
 | Other management cards | Dark KPI side panel, QC side panel, empty blackboard row, device filters and Camp quick links |
-| Mobile/tablet layout | Prevent language selector overlapping search; responsive topbar; natural-height content headings; contain wide referral tables and Camp chart; fit website settings, SMS, shift, report and action-center layouts |
+| Mobile/tablet layout | Prevent language selector overlapping search; responsive topbar; natural-height content headings; contain wide referral tables and Camp chart; fit website settings, SMS, shift, report and action-center layouts; stack the message composer in narrow management columns so its fields and send button remain visible |
 | Regression protection | Narrow the former blanket `thead th` override to the four audited management route classes; add role/patient template tests to existing PR CI |
 | Asset cache | Bump the shared stylesheet query version to 2 in both loading templates |
 
@@ -46,7 +46,7 @@ KPI reference inspected: `core/templates/core/kpi_list.html`. Reused surface `#0
 - Open/close chat drawer, open navigation, add/edit an additional phone field, submit an invalid local form, and inspect its validation state at all three widths. The shared chat stream is checked separately from the drawer shell.
 - **54 computed-style/dimension comparisons** with the new stylesheet enabled versus disabled: notification/message pages for eight operational roles, plus admin-viewed patient 360 and customer login, at three widths. No differences. All remaining role choices and guests are also covered by server-rendered class tests.
 - **22 Django tests passed** across executive theme isolation, notifications readability, operational mobile chat, consultant mobile style, patient 360 and Instagram source forms. `manage.py check` passed.
-- CSS parsing/declaration checks passed: **68 scoped rules**, all screen-only. Whitespace checked with CRLF-aware Git settings.
+- CSS parsing/declaration checks passed: **72 scoped rules**, all screen-only. Whitespace checked with CRLF-aware Git settings.
 - New isolation tests are included in the existing role-regressions CI job. The seven historical CI successes belong to the old head; use the PR Checks tab for the updated head's result.
 
 Raw route/viewport evidence: [executive-surfaces-reviewed.json](executive-surfaces-reviewed.json). Original production scan retained as [executive-surfaces-before.json](executive-surfaces-before.json).
