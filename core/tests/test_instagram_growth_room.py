@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import json
 import os
 import tempfile
@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
-from core.instagram_growth_room import GROWTH_HANDLES, growth_snapshot, growth_status
+from core.instagram_growth_room import GROWTH_HANDLES, _growth_next_step, _weekly_comparison, growth_snapshot, growth_status
 from core.models import EmployeeProfile
 
 
@@ -76,3 +76,39 @@ class GrowthRoomTests(TestCase):
         detail = self.client.get(url, {'source': main_handle}).json()['growth']
         self.assertIsNone(detail['report'])
         self.assertEqual(growth[main_handle], {k: v for k, v in detail.items() if k != 'report'})
+
+
+class WeeklyComparisonTests(SimpleTestCase):
+    def setUp(self):
+        self.start, self.end = date(2026, 12, 5), date(2026, 12, 11)
+        self.previous = {'period_start': '2026-11-28', 'period_end': '2026-12-04',
+                         'followers': 10, 'views': 8, 'reach': True, 'interactions': 0}
+        self.current = {'followers': 9, 'views': 11, 'reach': 12, 'interactions': 0}
+
+    def test_compares_exact_weeks_with_signed_deltas_and_valid_zero(self):
+        result = _weekly_comparison(self.start, self.end, self.current, self.previous)
+        self.assertEqual(result['deltas'], {'فالوور': -1, 'بازدید': 3, 'تعامل': 0})
+        self.assertIn('بازدید بیشتر شده', _growth_next_step(True, result))
+
+    def test_no_fake_deltas_for_missing_or_mismatched_baselines(self):
+        for baseline in (None, {'period_start': '2026-12-01', 'period_end': '2026-12-07'},
+                         {'period_start': '2026-11-28', 'period_end': '2026-12-04', 'reach': True}):
+            self.assertIsNone(_weekly_comparison(self.start, self.end, self.current, baseline))
+        self.assertIsNone(_weekly_comparison(self.start, self.start, self.current, self.previous))
+
+    def test_stale_data_only_suggests_rechecking(self):
+        result = _weekly_comparison(self.start, self.end, self.current, self.previous)
+        self.assertIn('دادهٔ قدیمی', _growth_next_step(False, result))
+        self.assertIn('هفتهٔ قبل', _growth_next_step(True, None))
+
+    def test_snapshot_exports_comparison_from_valid_report(self):
+        report = dict(self.current, checked_at='2026-12-12T08:00:00+00:00',
+                      period_start=self.start.isoformat(), period_end=self.end.isoformat(),
+                      previous_period=self.previous)
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as source:
+            json.dump({MAIN: report}, source)
+            source.flush()
+            with patch.dict(os.environ, {'GREENLIFE_IG_GROWTH_FILE': source.name}):
+                data = growth_snapshot(NOW)[MAIN]
+        self.assertEqual(data['weekly_comparison']['deltas']['فالوور'], -1)
+        self.assertTrue(data['fresh'])
