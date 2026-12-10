@@ -1,9 +1,13 @@
+from collections import defaultdict
+from zoneinfo import ZoneInfo
+
 from django import forms
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction, models
 from django.db.models import Sum, Q
+from django.db.models.functions import TruncDate
 from django.core.paginator import Paginator
 from django.utils.dateparse import parse_date
 from django.http import HttpResponse, HttpResponseBadRequest, FileResponse, Http404
@@ -634,6 +638,43 @@ def mark_paid(request,pk):
         )
     return redirect('payments_workspace')
 
+def approval_duplicate_key(branch_id, recipient_name, amount_toman, day):
+    recipient = ' '.join((recipient_name or '').translate(str.maketrans('كيى', 'کیی')).casefold().split())
+    if not branch_id or not recipient:
+        return None
+    return branch_id, recipient, amount_toman, day
+
+
+def annotate_approval_duplicates(pending):
+    # Match the same business date the approval desk shows; only warn.
+    tehran = ZoneInfo('Asia/Tehran')
+    keys = {
+        item.pk: approval_duplicate_key(
+            item.branch_id, item.recipient_name, item.amount_toman,
+            timezone.localdate(item.created_at, timezone=tehran),
+        )
+        for item in pending
+    }
+    wanted = {key for key in keys.values() if key is not None}
+    if not wanted:
+        return
+    days = [key[3] for key in wanted]
+    candidates = PaymentRequest.objects.filter(
+        state__in=('pending', 'needs_info', 'approved', 'paid'),
+        branch_id__in={key[0] for key in wanted},
+        amount_toman__in={key[2] for key in wanted},
+    ).annotate(approval_day=TruncDate('created_at', tzinfo=tehran)).filter(
+        approval_day__range=(min(days), max(days)),
+    ).values_list('pk', 'branch_id', 'recipient_name', 'amount_toman', 'approval_day')
+    matches = defaultdict(set)
+    for pk, branch, recipient, amount, day in candidates.iterator():
+        key = approval_duplicate_key(branch, recipient, amount, day)
+        if key in wanted:
+            matches[key].add(pk)
+    for item in pending:
+        item.possible_duplicate_ids = sorted(matches.get(keys[item.pk], set()) - {item.pk})
+
+
 @login_required
 def admin_dashboard(request):
     if not executive(request.user):
@@ -647,7 +688,9 @@ def admin_dashboard(request):
         is_active=True,username__in=settings.EXECUTIVE_USERNAMES,
     ).values_list('pk',flat=True))
     paid=requests.filter(state='paid')
-    return render(request,'payments/admin.html',{'pending':[decorate_payment(p, True) for p in requests.filter(state='pending').prefetch_related(models.Prefetch('request_images', queryset=PaymentRequestImage.objects.only('id','payment_id','clarification_id').order_by('id')))],'active':[decorate_payment(p, True) for p in requests.filter(state='approved')],'paid':paid[:200],'consultants':consultants,'accountants':accountants,'operators':operators,'executive_ids':executive_ids,'staff_members':User.objects.filter(is_active=True,profile__is_active=True,profile__role='consultant').order_by('first_name','last_name'),'permission_profiles': __import__('core.models',fromlist=['EmployeeProfile']).EmployeeProfile.objects.filter(is_active=True,user__is_active=True).exclude(role__in=['referrer','scan_station']).filter(~Q(role='employee') | Q(branch__isnull=False) | (Q(employee_code__isnull=False) & ~Q(employee_code='')) | ~Q(job_title='')).select_related('user','branch').order_by('user__first_name','user__last_name'),})
+    pending = [decorate_payment(p, True) for p in requests.filter(state='pending').prefetch_related(models.Prefetch('request_images', queryset=PaymentRequestImage.objects.only('id','payment_id','clarification_id').order_by('id')))]
+    annotate_approval_duplicates(pending)
+    return render(request,'payments/admin.html',{'pending':pending,'active':[decorate_payment(p, True) for p in requests.filter(state='approved')],'paid':paid[:200],'consultants':consultants,'accountants':accountants,'operators':operators,'executive_ids':executive_ids,'staff_members':User.objects.filter(is_active=True,profile__is_active=True,profile__role='consultant').order_by('first_name','last_name'),'permission_profiles': __import__('core.models',fromlist=['EmployeeProfile']).EmployeeProfile.objects.filter(is_active=True,user__is_active=True).exclude(role__in=['referrer','scan_station']).filter(~Q(role='employee') | Q(branch__isnull=False) | (Q(employee_code__isnull=False) & ~Q(employee_code='')) | ~Q(job_title='')).select_related('user','branch').order_by('user__first_name','user__last_name'),})
 
 @login_required
 @require_POST
