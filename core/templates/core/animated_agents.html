@@ -222,9 +222,35 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
  .site-channel .mark{width:16px}
  .site-channel .mark svg{width:14px;height:14px}
 }
+
+ /* Executive intelligence: evidence freshness is not proof of a running job. */
+ .intel-deck[hidden]{display:none!important}
+ .intel-deck{margin:0 0 18px;border:1px solid #51466d;border-radius:14px;padding:12px;background:radial-gradient(ellipse at 50% 0,#33274975,transparent 72%),linear-gradient(145deg,#1b2032,#121a29);box-shadow:inset 0 1px #bda3ff16}
+ .intel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+ .intel-head h2{font-size:14px;font-weight:750;display:flex;align-items:center;gap:7px}.intel-head h2::before{content:"";width:8px;height:8px;border-radius:2px;background:#b59ae8;transform:rotate(45deg);box-shadow:0 0 10px #ab8af966}
+ .intel-head small,.intel-foot{font-size:10px;color:#aab5c6}
+ .intel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+ .intel-card{appearance:none;width:100%;min-width:0;display:grid;grid-template-columns:36px minmax(0,1fr);gap:7px;align-items:center;text-align:start;font:inherit;color:#e8e1f8;background:linear-gradient(140deg,#27283e,#181f2e);border:1px solid #55516b;border-radius:10px;padding:9px;cursor:pointer}
+ .intel-card:hover,.intel-card:focus-visible{border-color:#c1a8ff;background:#302844}.intel-card:focus-visible{outline:2px solid #c1a8ff;outline-offset:2px}
+ .intel-rotor{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;position:relative;border:1px solid #74718e;color:#bcb6ca;background:radial-gradient(circle,#393347,#20273a)}
+ .intel-rotor::after{content:"";position:absolute;inset:3px;border:1px dashed #8b83a1;border-radius:50%}
+ .intel-rotor svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ .intel-card[data-state=fresh] .intel-rotor,.intel-card[data-state=partial] .intel-rotor{border-color:#9b80cd;color:#e2d3ff;box-shadow:0 0 12px #b090f02e}
+ .intel-card[data-state=fresh] .intel-rotor::after{border-color:#b99bf7;animation:seo-rotate 12s linear infinite}
+ .intel-card[data-state=stale] .intel-rotor{border-color:#ae8860;color:#f0c48c}
+ .intel-copy{min-width:0;display:grid;gap:2px}.intel-copy strong{font-size:12px;color:#e9e2f8;line-height:1.35}.intel-copy small{font-size:10px;line-height:1.35;color:#bec3d0;overflow-wrap:anywhere}.intel-copy b{font-size:14px;font-weight:700;color:#d2bfff;font-variant-numeric:tabular-nums}
+ .intel-card[data-state=missing] .intel-copy b{color:#9da6b5}.intel-card[data-state=stale] .intel-copy b{color:#e4b57d}
+ .intel-foot{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:9px;text-align:center}.intel-foot::before,.intel-foot::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#78669888,transparent)}
+ .intel-deck[data-stale] .intel-rotor::after{animation:none!important}
+ .intel-entry{border-top:1px solid #5b5472;padding:10px 0;margin-top:7px}.intel-entry h4{font-size:13px;margin:3px 0;color:#efe7ff}.intel-entry bdi,.intel-entry small{color:#b4afc6;font-size:11px}.intel-entry p{white-space:pre-line;overflow-wrap:anywhere}.intel-entry .detail-link{margin-top:3px;font-size:12px}
+ @container(max-width:600px){.intel-card{grid-template-columns:1fr;justify-items:center;text-align:center;gap:4px;padding:7px 4px}.intel-copy{width:100%}.intel-rotor{width:29px;height:29px}.intel-rotor svg{width:16px;height:16px}.intel-copy strong{font-size:11px}.intel-grid{gap:5px}.intel-deck{padding:9px}.intel-copy b{font-size:13px}}
+ @container(max-width:340px){.intel-grid{grid-template-columns:1fr}.intel-card{grid-template-columns:32px minmax(0,1fr);justify-items:start;text-align:start}.intel-copy{grid-template-columns:1fr auto;align-items:center}.intel-copy small{grid-column:1/-1}}
+ @media(prefers-reduced-motion:reduce){.intel-rotor::after{animation:none!important}}
+
 </style>
 <section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><a class="clinic-jump" href="#clinic-journey">مسیر مراجعه در مطب ↓</a><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
+<section class="intel-deck" hidden aria-label="فرماندهی هوشمند رشد اینستاگرام"><div class="intel-head"><h2>فرماندهی هوشمند رشد</h2><small>INSTAGRAM INTELLIGENCE · تحلیل شواهد</small></div><div class="intel-grid"></div><div class="intel-foot">تحلیل بازار ← فرصت محتوا ← رشد هشت پیج ← لید</div></section>
 <div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div><div class="return-line" hidden><b>مسیر برگشت لیدهای فشرده</b><small></small></div></div>
 <div class="agent-extensions" aria-label="عملیات شعب و ایجنت‌ها">
   <section id="centre-floor" tabindex="-1" aria-label="مسیر مراجعه در مطب"></section>
@@ -382,6 +408,60 @@ function renderSources(groups){
   sources.append(box);
  });
 }
+
+const intelDeck=root.querySelector('.intel-deck'),intelGrid=intelDeck.querySelector('.intel-grid');
+const intelIcons={competitors:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12L18 5"/>',trends:'<path d="M3 18l6-7 4 3 8-9M15 5h6v6"/>',profile:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 16v-4m4 4V8m4 8v-6"/>'};
+const intelLabels={fresh:'گزارش به‌روز',stale:'گزارش قدیمی',missing:'داده هنوز دریافت نشده',partial:'پوشش ناقص'};
+function intelDate(value){if(!value)return '';const v=new Date(value);return Number.isNaN(v.getTime())?'':date.format(v)}
+function evidenceList(items){
+ for(const row of items){
+  const entry=element(body,'article',null,'intel-entry');element(entry,'bdi',row.handle);
+  if(row.published_at)element(entry,'small',' · '+intelDate(row.published_at));
+  element(entry,'h4',row.title);element(entry,'p',row.summary);
+  if(row.cta)element(entry,'p','دعوت به اقدام: '+row.cta);
+  const a=element(entry,'a','مشاهده منبع','detail-link');a.href=row.url;a.target='_blank';a.rel='noopener noreferrer';
+ }
+}
+function inspectIntel(kind,button,d){
+ controller?.abort();selected=button;
+ dialog.querySelector('h2').textContent={competitors:'رادار رقبا',trends:'رادار ترند ۱۴ روزه',profile:'مغز استراتژی و عملکرد'}[kind];
+ body.replaceChildren();body.classList.add('growth-stats');
+ dialog.querySelector('.detail-state').textContent='تحلیل اینستاگرام · فقط شواهد ثبت‌شده';
+ if(kind==='profile'){
+  element(body,'p','پوشش گزارش‌های تازه: '+d.profile.fresh_count+' از '+d.profile.total+' پیج. مقایسه فقط در بازه‌های یکسان معتبر است.');
+  for(const account of d.profile.accounts){
+   element(body,'h3',account.handle);
+   if(!account.report){element(body,'p','آمار هنوز دریافت نشده');continue}
+   const r=account.report;
+   element(body,'p',(r.fresh?'گزارش به‌روز':'گزارش قدیمی')+' · '+r.period_start+' — '+r.period_end+' · دریافت: '+intelDate(r.checked_at));metrics('عملکرد گزارش‌شده',r.stats);
+  }
+  const ideas=d.ideas; element(body,'h3','پیشنهاد محتوای اختصاصی');
+  element(body,'p',intelLabels[ideas.state]+(ideas.checked_at?' · '+intelDate(ideas.checked_at):'')+' · پیشنهاد برای بررسی، نه انتشار خودکار');evidenceList(ideas.items);
+ }else{
+  const report=d[kind];element(body,'p',intelLabels[report.state]+(report.checked_at?' · آخرین گزارش: '+intelDate(report.checked_at):''));
+  element(body,'p',kind==='competitors'?'پست‌های بررسی‌شدهٔ رقبا؛ شمارش پیج‌ها از منابع ثبت‌شده.':'موضوعات مستند به پست‌های ۱۴ روز اخیر؛ تکرار به‌تنهایی نشانه وایرال‌شدن نیست.');evidenceList(report.items);
+ }
+ if(!dialog.open)dialog.showModal();
+}
+function renderIntelligence(d){
+ intelDeck.hidden=!d;intelDeck.removeAttribute('data-stale');
+ if(!d){intelGrid.replaceChildren();return}
+ const profile=d.profile,ideas=d.ideas;
+ const profilesState=profile.fresh_count===profile.total&&ideas.state==='fresh'?'fresh':profile.fresh_count||ideas.state==='fresh'?'partial':profile.accounts.some(a=>a.report)||ideas.state==='stale'?'stale':'missing';
+ const counts=new Set(d.competitors.items.map(row=>row.handle)).size;
+ const cards=[
+  {key:'competitors',title:'رادار رقبا',state:d.competitors.state,count:d.competitors.items.length?counts+' پیج':'—',sub:d.competitors.items.length?d.competitors.items.length+' پست مستند · '+intelLabels[d.competitors.state]:intelLabels[d.competitors.state]},
+  {key:'trends',title:'رادار ترند ۱۴ روزه',state:d.trends.state,count:d.trends.items.length?d.trends.items.length+' یافته':'—',sub:intelLabels[d.trends.state]},
+  {key:'profile',title:'مغز استراتژی',state:profilesState,count:profile.fresh_count+' / '+profile.total,sub:'پوشش تازه · '+(ideas.items.length?ideas.items.length+' ایده · '+intelLabels[ideas.state]:'ایده هنوز دریافت نشده')}
+ ];
+ intelGrid.replaceChildren();
+ for(const card of cards){
+  const b=element(intelGrid,'button',null,'intel-card');b.type='button';b.dataset.state=card.state;b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-label',card.title+'؛ '+card.count+'؛ '+card.sub);
+  const rotor=element(b,'span',null,'intel-rotor');rotor.setAttribute('aria-hidden','true');rotor.innerHTML='<svg viewBox="0 0 24 24">'+intelIcons[card.key]+'</svg>';
+  const copy=element(b,'span',null,'intel-copy');element(copy,'strong',card.title);element(copy,'b',card.count);element(copy,'small',card.sub);b.onclick=()=>inspectIntel(card.key,b,d);
+ }
+}
+
 function draw(){
  const port=machine.querySelector('[data-inlet]');if(!port)return;
  const rect=lines.getBoundingClientRect(),inlet=port.getBoundingClientRect();
@@ -444,6 +524,8 @@ function renderAgentExtensions(data){
 
 function paint(data){
  renderAgentExtensions(data);
+ if(!current||JSON.stringify(current.instagramIntelligence)!==JSON.stringify(data.instagramIntelligence))renderIntelligence(data.instagramIntelligence);
+ else intelDeck.removeAttribute('data-stale');
  const returnLine=root.querySelector('.return-line');
  const returned=data.returnLine;
  returnLine.hidden=!returned || !(returned.total || returned.unassigned);
@@ -472,6 +554,6 @@ if(location.hash==='#clinic-journey'){
  if(document.readyState==='complete')requestAnimationFrame(jumpToClinic);
  else window.addEventListener('load',jumpToClinic,{once:true});
 }
-async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');intelDeck.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
 })();
 </script>{% endblock %}
