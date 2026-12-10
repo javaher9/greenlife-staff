@@ -419,6 +419,7 @@ function evidenceList(items){
   if(row.published_at)element(entry,'small',' · '+intelDate(row.published_at));
   element(entry,'h4',row.title);element(entry,'p',row.summary);
   if(row.cta)element(entry,'p','دعوت به اقدام: '+row.cta);
+  if(row.stats&&Object.keys(row.stats).length)element(entry,'p',Object.entries(row.stats).map(([label,value])=>label+': '+numbers.format(value)).join(' · '));
   const a=element(entry,'a','مشاهده منبع','detail-link');a.href=row.url;a.target='_blank';a.rel='noopener noreferrer';
  }
 }
@@ -435,6 +436,8 @@ function inspectIntel(kind,button,d){
    const r=account.report;
    element(body,'p',(r.fresh?'گزارش به‌روز':'گزارش قدیمی')+' · '+r.period_start+' — '+r.period_end+' · دریافت: '+intelDate(r.checked_at));metrics('عملکرد گزارش‌شده',r.stats);
   }
+  const reels=d.own_reels; element(body,'h3','محتوای بررسی‌شدهٔ خودمان در ۱۴ روز اخیر');
+  element(body,'p',intelLabels[reels.state]+(reels.checked_at?' · '+intelDate(reels.checked_at):''));evidenceList(reels.items);
   const ideas=d.ideas; element(body,'h3','پیشنهاد محتوای اختصاصی');
   element(body,'p',intelLabels[ideas.state]+(ideas.checked_at?' · '+intelDate(ideas.checked_at):'')+' · پیشنهاد برای بررسی، نه انتشار خودکار');evidenceList(ideas.items);
  }else{
@@ -447,7 +450,7 @@ function renderIntelligence(d){
  intelDeck.hidden=!d;intelDeck.removeAttribute('data-stale');
  if(!d){intelGrid.replaceChildren();return}
  const profile=d.profile,ideas=d.ideas;
- const profilesState=profile.fresh_count===profile.total&&ideas.state==='fresh'?'fresh':profile.fresh_count||ideas.state==='fresh'?'partial':profile.accounts.some(a=>a.report)||ideas.state==='stale'?'stale':'missing';
+ const profilesState=profile.fresh_count===profile.total&&ideas.state==='fresh'&&d.own_reels.state==='fresh'?'fresh':profile.fresh_count||ideas.state==='fresh'?'partial':profile.accounts.some(a=>a.report)||ideas.state==='stale'?'stale':'missing';
  const counts=new Set(d.competitors.items.map(row=>row.handle)).size;
  const cards=[
   {key:'competitors',title:'رادار رقبا',state:d.competitors.state,count:d.competitors.items.length?counts+' پیج':'—',sub:d.competitors.items.length?d.competitors.items.length+' پست مستند · '+intelLabels[d.competitors.state]:intelLabels[d.competitors.state]},
