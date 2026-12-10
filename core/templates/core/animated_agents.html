@@ -307,7 +307,7 @@ async function inspect(item,button){
    const g=d.growth;
    element(body,'h3','موتور رشد اینستاگرام');
    element(body,'p',g.label+' · '+g.data_label);
-   element(body,'p',g.starts_on+' — '+g.ends_on);
+   element(body,'p',g.ends_on ? g.starts_on+' — '+g.ends_on : 'از '+g.starts_on+' · مستمر');
    if(g.report){
     element(body,'p','بازه گزارش: '+g.report.period_start+' — '+g.report.period_end);
     element(body,'p','آخرین دریافت: '+date.format(new Date(g.report.checked_at)));
