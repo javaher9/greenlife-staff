@@ -2,6 +2,7 @@ from .lead_contacts import create_with_contacts
 from .lead_phone_forms import LeadPhonesCreateMixin
 from .lead_group_names import operational_group_name
 from .instagram_ad_attribution import normalize_ad_page
+from .instagram_comment_campaign import is_define_pilot, pilot_form_url, PILOT_KEY
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
@@ -235,9 +236,11 @@ def instagram_ads_link_builder(request):
 def _public_instagram_lead(request, *, advertising):
     page_slug, page_label = _instagram_page_source(request.GET.get('source'))
     advertiser_page = normalize_ad_page(request.GET.get('ad_page')) if advertising else ''
-    # All Instagram public entry points share the approved three-field form.
-    form_class = InstagramAdsLeadForm
-    form = form_class(request.POST or None)
+    # The pilot alone requires explicit consent. Preserve existing ad/organic forms.
+    pilot = is_define_pilot(request, advertising=advertising)
+    form_class = InstagramLeadForm if pilot else InstagramAdsLeadForm
+    form = form_class(request.POST if request.method == 'POST' else None,
+                      initial={'interested_service': 'مشاوره دیفاین'} if pilot else None)
     completed = False
     if request.method == 'POST' and form.is_valid():
         data = form.cleaned_data
@@ -250,15 +253,17 @@ def _public_instagram_lead(request, *, advertising):
                 f'ورودی مستقیم فرم اینستاگرام | پیج: {page_label} | '
                 f'[instagram_page:{page_slug}]'
             )
+            if pilot:
+                notes += ' | ' + PILOT_KEY
         try:
             lead = ReferralLead.objects.create(
                 referrer=_instagram_source_profile(),
                 full_name=data['full_name'].strip(),
                 phone=data['phone'],
-                interested_service=(data.get('interested_service') or '').strip(),
+                interested_service=(data.get('interested_service') or ('مشاوره دیفاین' if pilot else '')).strip(),
                 status='new',
                 source='link',
-                source_url=request.build_absolute_uri()[:500],
+                source_url=request.build_absolute_uri(pilot_form_url() if pilot else None)[:500],
                 notes=notes,
             )
         except DuplicateLeadError:
@@ -275,7 +280,8 @@ def _public_instagram_lead(request, *, advertising):
         'form': form,
         'completed': completed,
         'instagram_page': page_label,
-        'advertising': True,  # same approved visual, independently classified source
+        'advertising': not pilot,  # keep all pre-existing form visuals unchanged
+        'define_pilot': pilot,
     })
 
 
