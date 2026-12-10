@@ -11,6 +11,7 @@ from django.views.decorators.http import require_GET
 from .instagram_inbound_setup import last_inbound_message
 from .instagram_room_health import health_snapshot, instagram_badge
 from .instagram_growth_room import growth_snapshot, growth_status
+from .instagram_intelligence import intelligence_snapshot
 from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
@@ -141,6 +142,8 @@ def room(request):
                 pumpPresent=pump_presence(request, now),
                 returnLine=dict(total=sum(return_counts.values()), unassigned=return_unassigned,
                                 waiting=sum(f["returnCount"] for f in flowers if not f["online"])))
+    if can_view_growth:
+        data['instagramIntelligence'] = intelligence_snapshot(now, growth_reports)
     if request.GET.get('format') == 'json':
         return JsonResponse(data)
     return render(request,'core/animated_agents.html',{'room_data':data})
