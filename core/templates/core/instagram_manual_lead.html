@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -31,8 +32,9 @@
     @media(max-width:480px){body{align-items:flex-start;padding-top:22px}.card{padding:23px 17px 19px;border-radius:24px}}
   </style>
 {% include "core/call_center/_contact_assets.html" %}
+<link rel="stylesheet" href="{% static 'core/executive-dark-surfaces.css' %}?v=2">
 </head>
-<body>
+<body class="{% if executive_access or user.profile.role == 'admin' %}gl-executive-dark-surfaces gl-premium-dark gl-manual-lead{% endif %}">
 <main class="wrap">
   <div class="brand"><strong>GreenLife</strong><small>INSTAGRAM · MANUAL LEAD</small></div>
   <section class="card">
@@ -45,7 +47,7 @@
           {% if lead_assigned %}
             <p class="lead">لید با برچسب «اینستاگرام - دستی» ثبت و به صف کال‌سنتر تخصیص داده شد.</p>
           {% else %}
-            <p class="lead" style="color:#966018;font-weight:800">لید در سامانه ذخیره شد، اما فعلاً اپراتور فعالی برای تخصیص پیدا نشد. شماره پیگیری را برای مدیر کال‌سنتر ارسال کنید.</p>
+            <p class="lead manual-lead-warning" style="color:#966018;font-weight:800">لید در سامانه ذخیره شد، اما فعلاً اپراتور فعالی برای تخصیص پیدا نشد. شماره پیگیری را برای مدیر کال‌سنتر ارسال کنید.</p>
           {% endif %}
         {% else %}
           <p class="lead">این شماره با برچسب «اینستاگرام - دستی» وارد صف کال‌سنتر شد.</p>
@@ -56,7 +58,7 @@
       <div class="badge">اینستاگرام - دستی</div>
       <h1>ثبت لید از دایرکت</h1>
       <p class="lead">شماره‌ای را که مخاطب در دایرکت فرستاده اینجا وارد کنید تا مستقیم وارد App و صف کال‌سنتر شود.</p>
-      {% if form.errors %}<div role="alert" style="padding:12px;margin-bottom:12px;background:#fff0f1;color:#a32c40;border:2px solid #c83e51;border-radius:12px;font-size:16px">ثبت انجام نشد. خطاهای فرم را اصلاح کنید.{{ form.non_field_errors }}</div>{% endif %}
+      {% if form.errors %}<div class="manual-lead-errors" role="alert" style="padding:12px;margin-bottom:12px;background:#fff0f1;color:#a32c40;border:2px solid #c83e51;border-radius:12px;font-size:16px">ثبت انجام نشد. خطاهای فرم را اصلاح کنید.{{ form.non_field_errors }}</div>{% endif %}
       <form method="post" id="manualInstagramForm">{% csrf_token %}
         <label class="field"><span>نام / آیدی اینستاگرام</span>{{ form.full_name }}{% for error in form.full_name.errors %}<em class="error">{{ error }}</em>{% endfor %}</label>
         <label class="field"><span>{{ form.phone.label }}</span>{{ form.phone }}{% for error in form.phone.errors %}<em class="error">{{ error }}</em>{% endfor %}</label>
