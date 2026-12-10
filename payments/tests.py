@@ -42,6 +42,25 @@ class PaymentWorkflowTests(TestCase):
         pillow_image.save(source, 'JPEG', quality=97, exif=exif.tobytes())
         return SimpleUploadedFile('test-invoice.jpg', source.getvalue(), content_type='image/jpeg')
 
+    def test_approval_warns_only_for_same_recipient_branch_amount_and_tehran_day(self):
+        pending, paid, other_day, other_amount, other_recipient, other_branch = [self._request() for _ in range(6)]
+        timestamp = datetime(2026, 12, 6, 21, 0, tzinfo=datetime_timezone.utc)
+        PaymentRequest.objects.filter(pk__in=[p.pk for p in (pending, paid, other_day, other_amount, other_recipient, other_branch)]).update(created_at=timestamp)
+        PaymentRequest.objects.filter(pk=paid.pk).update(state='paid', recipient_name='  supplier  ')
+        PaymentRequest.objects.filter(pk=other_day.pk).update(created_at=datetime(2026, 12, 6, 19, 0, tzinfo=datetime_timezone.utc))
+        PaymentRequest.objects.filter(pk=other_amount.pk).update(amount_toman=3000001)
+        PaymentRequest.objects.filter(pk=other_recipient.pk).update(recipient_name='Another supplier')
+        PaymentRequest.objects.filter(pk=other_branch.pk).update(branch=Branch.objects.create(name='Another approval branch'))
+        self.client.force_login(self.executive)
+        response = self.client.get(reverse('payments_admin'))
+        self.assertContains(response, 'احتمال تکراری', count=1)
+        rows = {row.pk: row for row in response.context['pending']}
+        self.assertEqual(rows[pending.pk].possible_duplicate_ids, [paid.pk])
+        for item in (other_day, other_amount, other_recipient, other_branch):
+            self.assertEqual(rows[item.pk].possible_duplicate_ids, [])
+        pending.refresh_from_db()
+        self.assertEqual(pending.state, 'pending')
+
     def test_request_document_is_compressed_and_private_before_payment(self):
         from PIL import Image
         from .models import PaymentRequestImage
@@ -1451,6 +1470,17 @@ class PaymentApprovalDateDisplayTests(SimpleTestCase):
         self.assertIn('<bdi dir="ltr">1405/09/15 13:13</bdi>', html)
         self.assertIn('<bdi dir="ltr">1405/09/16</bdi>', html)
         self.assertNotIn('2026/12/06', html)
+
+    def test_without_document_keeps_an_explicit_disabled_control(self):
+        request = SimpleNamespace(pk=8, amount_toman=30000000, requester=User(username='test-requester'),
+                created_at=datetime(2026,12,6,9,0,tzinfo=datetime_timezone.utc),
+                description='Without invoice', clarifications=SimpleNamespace(all=[]), branch=None,
+                recipient_name='',recipient_iban='',recipient_card='',personal_expense_receipt=None,
+                possible_duplicate_ids=[12])
+        html = render_to_string('payments/admin.html', {'pending': [request]})
+        self.assertIn('disabled aria-disabled="true">فاکتور / پیش‌فاکتور · بدون پیوست', html)
+        self.assertIn('احتمال تکراری', html)
+        self.assertIn(reverse('payments_detail', args=[12]), html)
 
     def test_payment_requests_render_tomans_in_millions_without_changing_amount(self):
         request = SimpleNamespace(pk=8, amount_toman=30000000, requester=User(username='test-requester'),
