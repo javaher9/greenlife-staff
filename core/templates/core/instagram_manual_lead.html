@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -31,8 +32,9 @@
     @media(max-width:480px){body{align-items:flex-start;padding-top:22px}.card{padding:23px 17px 19px;border-radius:24px}}
   </style>
 {% include "core/call_center/_contact_assets.html" %}
+<link rel="stylesheet" href="{% static 'core/executive-dark-surfaces.css' %}?v=1">
 </head>
-<body>
+<body class="{% if executive_access or user.profile.role == 'admin' %}gl-executive-dark-surfaces gl-premium-dark gl-manual-lead{% endif %}">
 <main class="wrap">
   <div class="brand"><strong>GreenLife</strong><small>INSTAGRAM · MANUAL LEAD</small></div>
   <section class="card">
