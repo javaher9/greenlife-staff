@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="{% static 'core/ui-readability-v41.css' %}?v=v41.0.0">
   <link rel="stylesheet" href="{% static 'core/noto-sans-referral-preview.css' %}?v=2">
 
-<link rel="stylesheet" href="{% static 'core/executive-dark-surfaces.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'core/executive-dark-surfaces.css' %}?v=2">
 <link rel="manifest" href="/static/core/manifest.webmanifest?v=v41.1.0">
 <link rel="icon" href="/static/core/gl-logo.svg?v=v41.1.0" type="image/svg+xml">
 <meta name="theme-color" content="#15945f">
@@ -754,7 +754,7 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
   {% for message in messages %}<div class="msg {{ message.tags }}">{{ message }}</div>{% endfor %}
   {% if user.is_authenticated %}
   <div style="display:flex;justify-content:flex-end;margin:6px 12px 0;direction:rtl">
-    <a href="{% url 'management_alert_center' %}" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid #c9ddd3;background:#f7fbf9;color:#155e43;border-radius:12px;text-decoration:none;font-weight:800;font-size:13px" aria-label="باز کردن مرکز هشدارها">🔔 هشدارها و اقدامات ←</a>
+    <a class="gl-alert-link" href="{% url 'management_alert_center' %}" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid #c9ddd3;background:#f7fbf9;color:#155e43;border-radius:12px;text-decoration:none;font-weight:800;font-size:13px" aria-label="باز کردن مرکز هشدارها">🔔 هشدارها و اقدامات ←</a>
   </div>
   {% endif %}
   {% if request.path == '/' and user.is_authenticated and user.profile.is_active and user.profile.can_execute_payments and user.profile.role != 'consultant' and user.profile.role != 'quality_control' %}

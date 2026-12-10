@@ -25,11 +25,122 @@ body.gl-executive-dark-surfaces.gl-premium-dark .msg-contact:hover{background:#1
 body.gl-executive-dark-surfaces.gl-premium-dark :is(.sms-link,.ss-back){color:#81d9bd!important}
 body.gl-executive-dark-surfaces.gl-premium-dark .ss-save{background:#176e4f!important;color:#fff!important;border-color:#3e9b75!important}
 body.gl-executive-dark-surfaces.gl-premium-dark :is(.ig-field,.staff-security,.msg-shell) :focus-visible{outline:2px solid #7bcaff!important;outline-offset:2px}
-body.gl-executive-dark-surfaces.gl-premium-dark :is(thead th,.tablewrap,.guideline-card){background:var(--exec-surface)!important;border-color:var(--exec-border)!important;color:var(--exec-text)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.tablewrap,.guideline-card){background:var(--exec-surface)!important;border-color:var(--exec-border)!important;color:var(--exec-text)!important}
 body.gl-executive-dark-surfaces.gl-premium-dark .guideline-card :is(h3,p,li){color:var(--exec-text)!important}
 body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead{background:#07131d!important;color:var(--exec-text)!important;--ink:#f8fbff;--muted:#b7c7d4;--line:#254153;--green-soft:#103a2e;--purple-soft:#302148}
 body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .card{background:var(--exec-surface)!important}
 body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead :is(.brand strong,.field>span,.badge,.hint,.brand small){color:var(--exec-muted)!important}
 body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .field :is(input,select,textarea){background:#0b1b27!important;color:var(--exec-text)!important;border-color:var(--exec-border)!important}
-body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead :is(.again,.error){color:#d0aeff!important}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .again{color:#d0aeff!important}
+
+/* Scope legacy table headings to the audited management screens. Preserve
+   specialized column colors in clinical, KPI and other workspaces. */
+body.gl-executive-dark-surfaces.gl-premium-dark:is(.gl-page-api_server_settings,.gl-page-monthly_staff_network_report,.gl-page-referral_dashboard,.gl-page-sms_management) thead th {
+  background:var(--exec-surface)!important;
+  border-color:var(--exec-border)!important;
+  color:var(--exec-text)!important;
+}
+
+/* Legacy global header/aside rules must not win over these content cards. */
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.notif-head,.wl-card,.qc-panel,.kpanel.top-panel,.gl-empty-row) {
+  background:var(--exec-surface)!important;
+  border-color:var(--exec-border)!important;
+  color:var(--exec-text)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-page-notifications .app-main {
+  background:#07131d!important;
+  color:var(--exec-text)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark .notif-head {
+  position:relative!important;
+  inset:auto!important;
+  height:auto!important;
+  min-height:0!important;
+  backdrop-filter:none!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark .notif-head :is(h1,p) {color:var(--exec-text)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark .notif-head form {margin:0;flex-shrink:0}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.msg-page-head,.msg-thread-head,.msg-contacts-head,.api-hero,.wl-hero,.sms-hero,.rf-hero) {
+  position:relative!important;inset:auto!important;height:auto!important;min-height:0!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark .gl-alert-link {color:#a8ebcb!important}
+body.gl-executive-dark-surfaces.gl-premium-dark .required-pill {background:#493619!important;color:#ffe0a0!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.device-filter a,.camp-v18-shell .quick-grid>a) {
+  background:var(--exec-raised)!important;color:var(--exec-text)!important;border-color:var(--exec-border)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark .api-page :is(h2,h3,strong) {color:var(--exec-text)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark .wl-grid {grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr)}
+body.gl-executive-dark-surfaces.gl-premium-dark .wl-card {min-width:0;overflow-wrap:anywhere}
+body.gl-executive-dark-surfaces.gl-premium-dark .wl-copy input {min-width:0}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.sms-center,.rf-shell) {
+  grid-template-columns:minmax(0,1fr);min-width:0;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.sms-center,.rf-shell)>* {min-width:0}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.tablewrap,.camp-v18-shell .cost-chart) {overflow-x:auto}
+body.gl-executive-dark-surfaces.gl-premium-dark .rf-live-card {min-width:0;max-width:100%;overflow-x:auto}
+
+/* Additional-phone controls are shared with light operational workspaces. */
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.lead-contact-dialog,.lead-contact-history) {
+  background:var(--exec-surface)!important;color:var(--exec-text)!important;border-color:var(--exec-border)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.lead-contact-dialog,.lead-extra-fields) :is(h2,label,p,small) {
+  color:var(--exec-muted)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.lead-contact-dialog,.lead-extra-fields,.lead-contact-control) :is(input[type=tel],textarea,select) {
+  background:#0b1b27!important;color:var(--exec-text)!important;border-color:#2d4a5c!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.lead-contact-dialog,.lead-extra-fields,.lead-contact-control) button {
+  background:#302148!important;color:#e7d7ff!important;border-color:#7956a4!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark .lead-contact-dialog [data-contact-save] {
+  background:#103a2e!important;color:#a8ebcb!important;border-color:#286b52!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .manual-lead-errors {
+  background:#421e2a!important;color:#ffc4ce!important;border-color:#c85d76!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .error,
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.lead-contact-error,[data-contact-message]) {color:#ffacbc!important}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .success .lead {color:#a8ebcb!important}
+body.gl-executive-dark-surfaces.gl-premium-dark.gl-manual-lead .success .manual-lead-warning {color:#ffe0a0!important}
+body.gl-executive-dark-surfaces.gl-premium-dark :is(.gl-manual-lead .field,.lead-extra-fields,.lead-contact-dialog) :focus-visible {
+  outline:2px solid #7bcaff!important;outline-offset:2px;
+}
+
+/* The same chat drawer stays light for operational roles on phones. */
+body.gl-executive-dark-surfaces.gl-premium-dark #glLiveChat :is(.gl-live-chat-drawer,.gl-live-chat-head,.gl-live-chat-contacts,.gl-live-chat-thread,.gl-live-chat-stream,.gl-live-chat-person,.gl-live-chat-compose,.gl-live-chat-bubble) {
+  background:var(--exec-surface)!important;color:var(--exec-text)!important;border-color:var(--exec-border)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark #glLiveChat :is(strong,b,p) {color:var(--exec-text)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark #glLiveChat :is(small,.gl-live-chat-empty) {color:var(--exec-muted)!important}
+body.gl-executive-dark-surfaces.gl-premium-dark #glLiveChat :is(.gl-live-chat-contact,.gl-live-chat-close,textarea) {
+  background:#0b1b27!important;color:var(--exec-text)!important;border-color:var(--exec-border)!important;
+}
+body.gl-executive-dark-surfaces.gl-premium-dark #glLiveChat :is(.gl-live-chat-contact.active,.gl-live-chat-bubble.mine) {
+  background:#302148!important;color:#e7d7ff!important;border-color:#7956a4!important;
+}
+@media(max-width:800px) {
+  body.gl-executive-dark-surfaces.gl-premium-dark .topbar {
+    max-width:100%!important;min-width:0!important;height:auto!important;
+    grid-template-columns:minmax(0,1fr) auto!important;padding:10px 12px!important;
+  }
+  body.gl-executive-dark-surfaces.gl-premium-dark .gl-workspace-switchers {position:static!important;transform:none!important;grid-row:2;grid-column:1/-1;justify-self:center}
+  body.gl-executive-dark-surfaces.gl-premium-dark .topbar-search {min-width:0;width:100%}
+}
+@media(min-width:801px) and (max-width:1100px) {
+  body.gl-executive-dark-surfaces.gl-premium-dark .topbar {
+    grid-template-columns:minmax(0,1fr) auto!important;
+    height:auto!important;padding-top:12px!important;padding-bottom:12px!important;
+  }
+  body.gl-executive-dark-surfaces.gl-premium-dark .topbar-search {min-width:0;width:100%}
+  body.gl-executive-dark-surfaces.gl-premium-dark .schedule-shell {grid-template-columns:minmax(0,1fr)}
+  body.gl-executive-dark-surfaces.gl-premium-dark .schedule-shell>* {min-width:0}
+  body.gl-executive-dark-surfaces.gl-premium-dark .schedule-hero {flex-wrap:wrap}
+  body.gl-executive-dark-surfaces.gl-premium-dark .reports-toolbar {grid-template-columns:minmax(0,1fr) auto}
+  body.gl-executive-dark-surfaces.gl-premium-dark .reports-toolbar select {grid-column:1/-1;grid-row:2}
+  body.gl-executive-dark-surfaces.gl-premium-dark .action-center-row-v36 {grid-template-columns:minmax(0,1fr)!important}
+  body.gl-executive-dark-surfaces.gl-premium-dark .action-center-buttons-v36 {justify-content:flex-start}
+}
+@media(max-width:820px) {
+  body.gl-executive-dark-surfaces.gl-premium-dark .wl-grid {grid-template-columns:minmax(0,1fr)}
+}
 }

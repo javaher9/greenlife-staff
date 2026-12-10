@@ -1,0 +1,1953 @@
+{
+  "date": "2026-12-10",
+  "environment": "Local Django test settings, isolated SQLite, synthetic fixtures; not production",
+  "base_main": "f718d2bbbb8b108f35279df8f1b3667c9a1b6136",
+  "viewports": [
+    390,
+    820,
+    1440
+  ],
+  "routes": 54,
+  "renders": 162,
+  "results": [
+    {
+      "route": "/payments/",
+      "width": 390,
+      "status": 200,
+      "final": "/payments/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sms/groups/",
+      "width": 390,
+      "status": 200,
+      "final": "/sms/groups/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-bulk_sms_groups gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/access/",
+      "width": 390,
+      "status": 200,
+      "final": "/settings/access/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-credential_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/instagram-ai/",
+      "width": 390,
+      "status": 200,
+      "final": "/settings/instagram-ai/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-instagram_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/website-leads/",
+      "width": 390,
+      "status": 200,
+      "final": "/settings/website-leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-website_lead_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/recruitment/",
+      "width": 390,
+      "status": 200,
+      "final": "/management/recruitment/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/live/",
+      "width": 390,
+      "status": 200,
+      "final": "/live/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-branch_live_dashboard gl-authenticated     gl-manager-dashboard",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/phone-center/",
+      "width": 390,
+      "status": 200,
+      "final": "/management/phone-center/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/lead-management/",
+      "width": 390,
+      "status": 200,
+      "final": "/lead-management/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-lead_management_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/instagram/manual/",
+      "width": 390,
+      "status": 200,
+      "final": "/instagram/manual/",
+      "body": "gl-executive-dark-surfaces gl-premium-dark gl-manual-lead",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/meeting-minutes/",
+      "width": 390,
+      "status": 200,
+      "final": "/meeting-minutes/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-meeting_minute_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/shifts/today/",
+      "width": 390,
+      "status": 200,
+      "final": "/shifts/today/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-shift_today_bulk gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sop/",
+      "width": 390,
+      "status": 200,
+      "final": "/sop/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sop_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/service-requests/",
+      "width": 390,
+      "status": 200,
+      "final": "/service-requests/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-internal_requests gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/notifications/",
+      "width": 390,
+      "status": 200,
+      "final": "/notifications/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-notifications gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/device-issues/manage/",
+      "width": 390,
+      "status": 200,
+      "final": "/device-issues/manage/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-device_issue_manage gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/profile/",
+      "width": 390,
+      "status": 200,
+      "final": "/profile/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-profile gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/my-office/",
+      "width": 390,
+      "status": 200,
+      "final": "/my-office/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-executive_workspace gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/finance/",
+      "width": 390,
+      "status": 200,
+      "final": "/finance/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-finance_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/quality-center/",
+      "width": 390,
+      "status": 200,
+      "final": "/quality-center/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-quality_command_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sales-targets/",
+      "width": 390,
+      "status": 200,
+      "final": "/sales-targets/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sales_targets_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/api/",
+      "width": 390,
+      "status": 200,
+      "final": "/settings/api/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-api_server_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/server-health/",
+      "width": 390,
+      "status": 200,
+      "final": "/server-health/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-server_health gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/schools/",
+      "width": 390,
+      "status": 200,
+      "final": "/schools/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-schools_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/",
+      "width": 390,
+      "status": 200,
+      "final": "/my-office/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-executive_workspace gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/action-center/",
+      "width": 390,
+      "status": 200,
+      "final": "/action-center/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-action_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/animated-agents/",
+      "width": 390,
+      "status": 200,
+      "final": "/management/animated-agents/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-animated_agents gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/all-leads/",
+      "width": 390,
+      "status": 200,
+      "final": "/management/all-leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-management_all_leads gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/reports/",
+      "width": 390,
+      "status": 200,
+      "final": "/reports/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-report_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/kpi/",
+      "width": 390,
+      "status": 200,
+      "final": "/kpi/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-kpi_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/greenlife-me/members/",
+      "width": 390,
+      "status": 200,
+      "final": "/greenlife-me/members/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-me_members gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/staff-monthly/",
+      "width": 390,
+      "status": 200,
+      "final": "/referrals/staff-monthly/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-monthly_staff_network_report gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/lead-command/",
+      "width": 390,
+      "status": 200,
+      "final": "/lead-command/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-lead_command_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/leads/",
+      "width": 390,
+      "status": 200,
+      "final": "/referrals/leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-referral_lead_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/whatsapp/",
+      "width": 390,
+      "status": 200,
+      "final": "/whatsapp/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-whatsapp_hub gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/",
+      "width": 390,
+      "status": 200,
+      "final": "/referrals/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-referral_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/call-center/greenlife-me/",
+      "width": 390,
+      "status": 200,
+      "final": "/call-center/greenlife-me/",
+      "body": "",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "A",
+          "cls": "btn small ghost",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 135,
+          "h": 44
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 175,
+          "h": 111
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 175,
+          "h": 111
+        },
+        {
+          "tag": "A",
+          "cls": "due",
+          "id": "",
+          "bg": "rgb(255, 245, 223)",
+          "w": 175,
+          "h": 111
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 175,
+          "h": 111
+        },
+        {
+          "tag": "SECTION",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 360,
+          "h": 266
+        },
+        {
+          "tag": "INPUT",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(251, 253, 250)",
+          "w": 324,
+          "h": 50
+        },
+        {
+          "tag": "SELECT",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(251, 253, 250)",
+          "w": 324,
+          "h": 48
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel desk-empty",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 360,
+          "h": 166
+        }
+      ]
+    },
+    {
+      "route": "/staff/customer-requests/",
+      "width": 390,
+      "status": 200,
+      "final": "/staff/customer-requests/",
+      "body": "",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "DIV",
+          "cls": "hero",
+          "id": "",
+          "bg": "rgb(220, 239, 224)",
+          "w": 370,
+          "h": 190
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 370,
+          "h": 339
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 163,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 163,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 163,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 163,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn ghost",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 163,
+          "h": 66
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 370,
+          "h": 88
+        }
+      ]
+    },
+    {
+      "route": "/payments/expenses/",
+      "width": 390,
+      "status": 200,
+      "final": "/payments/expenses/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/accounting/",
+      "width": 390,
+      "status": 200,
+      "final": "/payments/accounting/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-payments_accounting gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/executive/new/",
+      "width": 390,
+      "status": 200,
+      "final": "/payments/executive/new/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/admin/",
+      "width": 390,
+      "status": 200,
+      "final": "/payments/admin/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/guidelines/",
+      "width": 390,
+      "status": 200,
+      "final": "/guidelines/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-my_guidelines gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/messages/",
+      "width": 390,
+      "status": 200,
+      "final": "/messages/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-internal_messages gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/employees/",
+      "width": 390,
+      "status": 200,
+      "final": "/employees/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-employee_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/blackboard/",
+      "width": 390,
+      "status": 200,
+      "final": "/blackboard/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-blackboard_manage gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payroll/",
+      "width": 390,
+      "status": 200,
+      "final": "/payroll/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-payroll_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/camp/",
+      "width": 390,
+      "status": 200,
+      "final": "/camp/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-camp_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/catalog/",
+      "width": 390,
+      "status": 200,
+      "final": "/settings/catalog/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-treatment_catalog_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/treatment-content/",
+      "width": 390,
+      "status": 200,
+      "final": "/settings/treatment-content/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-treatment_content_library gl-authenticated     ",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(238, 248, 240)",
+          "w": 320,
+          "h": 79
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(238, 248, 240)",
+          "w": 320,
+          "h": 79
+        }
+      ]
+    },
+    {
+      "route": "/settings/sms/",
+      "width": 390,
+      "status": 200,
+      "final": "/settings/sms/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sms_management gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/call-center/groups/new/",
+      "width": 390,
+      "status": 200,
+      "final": "/call-center/groups/new/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-call_center_group_create gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/device-capacity/",
+      "width": 390,
+      "status": 200,
+      "final": "/settings/device-capacity/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-device_capacity_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/staff-panel-preview/",
+      "width": 390,
+      "status": 200,
+      "final": "/staff-panel-preview/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-staff_panel_preview gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/",
+      "width": 820,
+      "status": 200,
+      "final": "/payments/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sms/groups/",
+      "width": 820,
+      "status": 200,
+      "final": "/sms/groups/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-bulk_sms_groups gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/access/",
+      "width": 820,
+      "status": 200,
+      "final": "/settings/access/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-credential_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/instagram-ai/",
+      "width": 820,
+      "status": 200,
+      "final": "/settings/instagram-ai/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-instagram_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/website-leads/",
+      "width": 820,
+      "status": 200,
+      "final": "/settings/website-leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-website_lead_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/recruitment/",
+      "width": 820,
+      "status": 200,
+      "final": "/management/recruitment/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/live/",
+      "width": 820,
+      "status": 200,
+      "final": "/live/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-branch_live_dashboard gl-authenticated     gl-manager-dashboard",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/phone-center/",
+      "width": 820,
+      "status": 200,
+      "final": "/management/phone-center/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/lead-management/",
+      "width": 820,
+      "status": 200,
+      "final": "/lead-management/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-lead_management_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/instagram/manual/",
+      "width": 820,
+      "status": 200,
+      "final": "/instagram/manual/",
+      "body": "gl-executive-dark-surfaces gl-premium-dark gl-manual-lead",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/meeting-minutes/",
+      "width": 820,
+      "status": 200,
+      "final": "/meeting-minutes/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-meeting_minute_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/shifts/today/",
+      "width": 820,
+      "status": 200,
+      "final": "/shifts/today/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-shift_today_bulk gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sop/",
+      "width": 820,
+      "status": 200,
+      "final": "/sop/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sop_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/service-requests/",
+      "width": 820,
+      "status": 200,
+      "final": "/service-requests/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-internal_requests gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/notifications/",
+      "width": 820,
+      "status": 200,
+      "final": "/notifications/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-notifications gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/device-issues/manage/",
+      "width": 820,
+      "status": 200,
+      "final": "/device-issues/manage/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-device_issue_manage gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/profile/",
+      "width": 820,
+      "status": 200,
+      "final": "/profile/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-profile gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/my-office/",
+      "width": 820,
+      "status": 200,
+      "final": "/my-office/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-executive_workspace gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/finance/",
+      "width": 820,
+      "status": 200,
+      "final": "/finance/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-finance_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/quality-center/",
+      "width": 820,
+      "status": 200,
+      "final": "/quality-center/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-quality_command_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sales-targets/",
+      "width": 820,
+      "status": 200,
+      "final": "/sales-targets/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sales_targets_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/api/",
+      "width": 820,
+      "status": 200,
+      "final": "/settings/api/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-api_server_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/server-health/",
+      "width": 820,
+      "status": 200,
+      "final": "/server-health/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-server_health gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/schools/",
+      "width": 820,
+      "status": 200,
+      "final": "/schools/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-schools_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/",
+      "width": 820,
+      "status": 200,
+      "final": "/my-office/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-executive_workspace gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/action-center/",
+      "width": 820,
+      "status": 200,
+      "final": "/action-center/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-action_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/animated-agents/",
+      "width": 820,
+      "status": 200,
+      "final": "/management/animated-agents/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-animated_agents gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/all-leads/",
+      "width": 820,
+      "status": 200,
+      "final": "/management/all-leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-management_all_leads gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/reports/",
+      "width": 820,
+      "status": 200,
+      "final": "/reports/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-report_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/kpi/",
+      "width": 820,
+      "status": 200,
+      "final": "/kpi/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-kpi_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/greenlife-me/members/",
+      "width": 820,
+      "status": 200,
+      "final": "/greenlife-me/members/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-me_members gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/staff-monthly/",
+      "width": 820,
+      "status": 200,
+      "final": "/referrals/staff-monthly/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-monthly_staff_network_report gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/lead-command/",
+      "width": 820,
+      "status": 200,
+      "final": "/lead-command/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-lead_command_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/leads/",
+      "width": 820,
+      "status": 200,
+      "final": "/referrals/leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-referral_lead_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/whatsapp/",
+      "width": 820,
+      "status": 200,
+      "final": "/whatsapp/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-whatsapp_hub gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/",
+      "width": 820,
+      "status": 200,
+      "final": "/referrals/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-referral_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/call-center/greenlife-me/",
+      "width": 820,
+      "status": 200,
+      "final": "/call-center/greenlife-me/",
+      "body": "",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "A",
+          "cls": "btn small ghost",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 135,
+          "h": 44
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 182,
+          "h": 127
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 182,
+          "h": 127
+        },
+        {
+          "tag": "A",
+          "cls": "due",
+          "id": "",
+          "bg": "rgb(255, 245, 223)",
+          "w": 182,
+          "h": 127
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 182,
+          "h": 127
+        },
+        {
+          "tag": "SECTION",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 770,
+          "h": 135
+        },
+        {
+          "tag": "INPUT",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(251, 253, 250)",
+          "w": 415,
+          "h": 50
+        },
+        {
+          "tag": "SELECT",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(251, 253, 250)",
+          "w": 207,
+          "h": 48
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel desk-empty",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 770,
+          "h": 166
+        }
+      ]
+    },
+    {
+      "route": "/staff/customer-requests/",
+      "width": 820,
+      "status": 200,
+      "final": "/staff/customer-requests/",
+      "body": "",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "MAIN",
+          "cls": "shell",
+          "id": "",
+          "bg": "rgb(248, 252, 248)",
+          "w": 680,
+          "h": 960
+        },
+        {
+          "tag": "DIV",
+          "cls": "hero",
+          "id": "",
+          "bg": "rgb(220, 239, 224)",
+          "w": 642,
+          "h": 194
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 642,
+          "h": 367
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 287,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 287,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 287,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 287,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn ghost",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 287,
+          "h": 66
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 642,
+          "h": 108
+        }
+      ]
+    },
+    {
+      "route": "/payments/expenses/",
+      "width": 820,
+      "status": 200,
+      "final": "/payments/expenses/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/accounting/",
+      "width": 820,
+      "status": 200,
+      "final": "/payments/accounting/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-payments_accounting gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/executive/new/",
+      "width": 820,
+      "status": 200,
+      "final": "/payments/executive/new/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/admin/",
+      "width": 820,
+      "status": 200,
+      "final": "/payments/admin/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/guidelines/",
+      "width": 820,
+      "status": 200,
+      "final": "/guidelines/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-my_guidelines gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/messages/",
+      "width": 820,
+      "status": 200,
+      "final": "/messages/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-internal_messages gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/employees/",
+      "width": 820,
+      "status": 200,
+      "final": "/employees/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-employee_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/blackboard/",
+      "width": 820,
+      "status": 200,
+      "final": "/blackboard/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-blackboard_manage gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payroll/",
+      "width": 820,
+      "status": 200,
+      "final": "/payroll/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-payroll_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/camp/",
+      "width": 820,
+      "status": 200,
+      "final": "/camp/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-camp_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/catalog/",
+      "width": 820,
+      "status": 200,
+      "final": "/settings/catalog/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-treatment_catalog_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/treatment-content/",
+      "width": 820,
+      "status": 200,
+      "final": "/settings/treatment-content/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-treatment_content_library gl-authenticated     ",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(238, 248, 240)",
+          "w": 415,
+          "h": 79
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(238, 248, 240)",
+          "w": 415,
+          "h": 79
+        }
+      ]
+    },
+    {
+      "route": "/settings/sms/",
+      "width": 820,
+      "status": 200,
+      "final": "/settings/sms/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sms_management gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/call-center/groups/new/",
+      "width": 820,
+      "status": 200,
+      "final": "/call-center/groups/new/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-call_center_group_create gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/device-capacity/",
+      "width": 820,
+      "status": 200,
+      "final": "/settings/device-capacity/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-device_capacity_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/staff-panel-preview/",
+      "width": 820,
+      "status": 200,
+      "final": "/staff-panel-preview/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-staff_panel_preview gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/",
+      "width": 1440,
+      "status": 200,
+      "final": "/payments/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sms/groups/",
+      "width": 1440,
+      "status": 200,
+      "final": "/sms/groups/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-bulk_sms_groups gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/access/",
+      "width": 1440,
+      "status": 200,
+      "final": "/settings/access/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-credential_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/instagram-ai/",
+      "width": 1440,
+      "status": 200,
+      "final": "/settings/instagram-ai/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-instagram_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/website-leads/",
+      "width": 1440,
+      "status": 200,
+      "final": "/settings/website-leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-website_lead_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/recruitment/",
+      "width": 1440,
+      "status": 200,
+      "final": "/management/recruitment/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/live/",
+      "width": 1440,
+      "status": 200,
+      "final": "/live/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-branch_live_dashboard gl-authenticated     gl-manager-dashboard",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/phone-center/",
+      "width": 1440,
+      "status": 200,
+      "final": "/management/phone-center/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/lead-management/",
+      "width": 1440,
+      "status": 200,
+      "final": "/lead-management/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-lead_management_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/instagram/manual/",
+      "width": 1440,
+      "status": 200,
+      "final": "/instagram/manual/",
+      "body": "gl-executive-dark-surfaces gl-premium-dark gl-manual-lead",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/meeting-minutes/",
+      "width": 1440,
+      "status": 200,
+      "final": "/meeting-minutes/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-meeting_minute_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/shifts/today/",
+      "width": 1440,
+      "status": 200,
+      "final": "/shifts/today/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-shift_today_bulk gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sop/",
+      "width": 1440,
+      "status": 200,
+      "final": "/sop/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sop_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/service-requests/",
+      "width": 1440,
+      "status": 200,
+      "final": "/service-requests/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-internal_requests gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/notifications/",
+      "width": 1440,
+      "status": 200,
+      "final": "/notifications/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-notifications gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/device-issues/manage/",
+      "width": 1440,
+      "status": 200,
+      "final": "/device-issues/manage/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-device_issue_manage gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/profile/",
+      "width": 1440,
+      "status": 200,
+      "final": "/profile/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-profile gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/my-office/",
+      "width": 1440,
+      "status": 200,
+      "final": "/my-office/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-executive_workspace gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/finance/",
+      "width": 1440,
+      "status": 200,
+      "final": "/finance/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-finance_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/quality-center/",
+      "width": 1440,
+      "status": 200,
+      "final": "/quality-center/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-quality_command_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/sales-targets/",
+      "width": 1440,
+      "status": 200,
+      "final": "/sales-targets/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sales_targets_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/api/",
+      "width": 1440,
+      "status": 200,
+      "final": "/settings/api/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-api_server_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/server-health/",
+      "width": 1440,
+      "status": 200,
+      "final": "/server-health/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-server_health gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/schools/",
+      "width": 1440,
+      "status": 200,
+      "final": "/schools/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-schools_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/",
+      "width": 1440,
+      "status": 200,
+      "final": "/my-office/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-executive_workspace gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/action-center/",
+      "width": 1440,
+      "status": 200,
+      "final": "/action-center/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-action_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/animated-agents/",
+      "width": 1440,
+      "status": 200,
+      "final": "/management/animated-agents/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-animated_agents gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/management/all-leads/",
+      "width": 1440,
+      "status": 200,
+      "final": "/management/all-leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-management_all_leads gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/reports/",
+      "width": 1440,
+      "status": 200,
+      "final": "/reports/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-report_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/kpi/",
+      "width": 1440,
+      "status": 200,
+      "final": "/kpi/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-kpi_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/greenlife-me/members/",
+      "width": 1440,
+      "status": 200,
+      "final": "/greenlife-me/members/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-me_members gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/staff-monthly/",
+      "width": 1440,
+      "status": 200,
+      "final": "/referrals/staff-monthly/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-monthly_staff_network_report gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/lead-command/",
+      "width": 1440,
+      "status": 200,
+      "final": "/lead-command/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-lead_command_center gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/leads/",
+      "width": 1440,
+      "status": 200,
+      "final": "/referrals/leads/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-referral_lead_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/whatsapp/",
+      "width": 1440,
+      "status": 200,
+      "final": "/whatsapp/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-whatsapp_hub gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/referrals/",
+      "width": 1440,
+      "status": 200,
+      "final": "/referrals/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-referral_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/call-center/greenlife-me/",
+      "width": 1440,
+      "status": 200,
+      "final": "/call-center/greenlife-me/",
+      "body": "",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "A",
+          "cls": "btn small ghost",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 135,
+          "h": 44
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 307,
+          "h": 127
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 307,
+          "h": 127
+        },
+        {
+          "tag": "A",
+          "cls": "due",
+          "id": "",
+          "bg": "rgb(255, 245, 223)",
+          "w": 307,
+          "h": 127
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 307,
+          "h": 127
+        },
+        {
+          "tag": "SECTION",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 1270,
+          "h": 135
+        },
+        {
+          "tag": "INPUT",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(251, 253, 250)",
+          "w": 748,
+          "h": 50
+        },
+        {
+          "tag": "SELECT",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(251, 253, 250)",
+          "w": 374,
+          "h": 48
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel desk-empty",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 1270,
+          "h": 166
+        }
+      ]
+    },
+    {
+      "route": "/staff/customer-requests/",
+      "width": 1440,
+      "status": 200,
+      "final": "/staff/customer-requests/",
+      "body": "",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "MAIN",
+          "cls": "shell",
+          "id": "",
+          "bg": "rgb(248, 252, 248)",
+          "w": 680,
+          "h": 960
+        },
+        {
+          "tag": "DIV",
+          "cls": "hero",
+          "id": "",
+          "bg": "rgb(220, 239, 224)",
+          "w": 642,
+          "h": 194
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 642,
+          "h": 367
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 287,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 287,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 287,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn alt",
+          "id": "",
+          "bg": "rgb(234, 246, 237)",
+          "w": 287,
+          "h": 64
+        },
+        {
+          "tag": "A",
+          "cls": "btn ghost",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 287,
+          "h": 66
+        },
+        {
+          "tag": "DIV",
+          "cls": "panel",
+          "id": "",
+          "bg": "rgb(255, 255, 255)",
+          "w": 642,
+          "h": 108
+        }
+      ]
+    },
+    {
+      "route": "/payments/expenses/",
+      "width": 1440,
+      "status": 200,
+      "final": "/payments/expenses/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/accounting/",
+      "width": 1440,
+      "status": 200,
+      "final": "/payments/accounting/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-payments_accounting gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/executive/new/",
+      "width": 1440,
+      "status": 200,
+      "final": "/payments/executive/new/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payments/admin/",
+      "width": 1440,
+      "status": 200,
+      "final": "/payments/admin/",
+      "body": "",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/guidelines/",
+      "width": 1440,
+      "status": 200,
+      "final": "/guidelines/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-my_guidelines gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/messages/",
+      "width": 1440,
+      "status": 200,
+      "final": "/messages/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-internal_messages gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/employees/",
+      "width": 1440,
+      "status": 200,
+      "final": "/employees/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-employee_list gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/blackboard/",
+      "width": 1440,
+      "status": 200,
+      "final": "/blackboard/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-blackboard_manage gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/payroll/",
+      "width": 1440,
+      "status": 200,
+      "final": "/payroll/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-payroll_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/camp/",
+      "width": 1440,
+      "status": 200,
+      "final": "/camp/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-camp_dashboard gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/catalog/",
+      "width": 1440,
+      "status": 200,
+      "final": "/settings/catalog/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-treatment_catalog_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/treatment-content/",
+      "width": 1440,
+      "status": 200,
+      "final": "/settings/treatment-content/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-treatment_content_library gl-authenticated     ",
+      "overflow": false,
+      "light": [
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(238, 248, 240)",
+          "w": 511,
+          "h": 79
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "id": "",
+          "bg": "rgb(238, 248, 240)",
+          "w": 511,
+          "h": 79
+        }
+      ]
+    },
+    {
+      "route": "/settings/sms/",
+      "width": 1440,
+      "status": 200,
+      "final": "/settings/sms/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sms_management gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/call-center/groups/new/",
+      "width": 1440,
+      "status": 200,
+      "final": "/call-center/groups/new/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-call_center_group_create gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/settings/device-capacity/",
+      "width": 1440,
+      "status": 200,
+      "final": "/settings/device-capacity/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-device_capacity_settings gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    },
+    {
+      "route": "/staff-panel-preview/",
+      "width": 1440,
+      "status": 200,
+      "final": "/staff-panel-preview/",
+      "body": "gl-executive-nav-enabled gl-executive-dark-surfaces gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-staff_panel_preview gl-authenticated     ",
+      "overflow": false,
+      "light": []
+    }
+  ]
+}
