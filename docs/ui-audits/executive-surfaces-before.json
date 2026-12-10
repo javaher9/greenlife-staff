@@ -1,0 +1,350 @@
+[
+  {
+    "route": "https://app.greenlifeclinics.com/payments/#requestPanel",
+    "body": "",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/sms/groups/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-bulk_sms_groups gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/settings/access/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-credential_settings gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/settings/instagram-ai/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-instagram_settings gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/settings/website-leads/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-website_lead_settings gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/management/recruitment/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-dashboard gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/live/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-branch_live_dashboard gl-authenticated     gl-manager-dashboard",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/management/phone-center/",
+    "body": "",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/lead-management/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-lead_management_dashboard gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/instagram/manual/",
+    "body": "",
+    "white": [
+      {
+        "class": "card",
+        "color": "rgb(255, 255, 255)",
+        "tag": "SECTION"
+      },
+      {
+        "class": "",
+        "color": "rgb(251, 252, 251)",
+        "tag": "INPUT"
+      },
+      {
+        "class": "",
+        "color": "rgb(251, 252, 251)",
+        "tag": "SELECT"
+      },
+      {
+        "class": "",
+        "color": "rgb(251, 252, 251)",
+        "tag": "TEXTAREA"
+      }
+    ]
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/meeting-minutes/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-meeting_minute_list gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/shifts/today/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-shift_today_bulk gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/sop/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sop_list gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/service-requests/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-internal_requests gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/notifications/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-notifications gl-authenticated     ",
+    "white": [
+      {
+        "class": "notif-item unread",
+        "color": "rgb(251, 254, 252)",
+        "tag": "ARTICLE"
+      }
+    ]
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/device-issues/manage/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-device_issue_manage gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/profile/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-profile gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/my-office/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-executive_workspace gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/finance/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-finance_dashboard gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/quality-center/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-quality_command_center gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/sales-targets/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sales_targets_dashboard gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/settings/api/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-api_server_settings gl-authenticated     ",
+    "white": [
+      {
+        "class": "",
+        "color": "rgb(245, 249, 247)",
+        "tag": "TH"
+      }
+    ]
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/server-health/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-server_health gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/schools/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-schools_dashboard gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-executive_workspace gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/action-center/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-action_center gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/management/animated-agents/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-animated_agents gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/management/all-leads/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-management_all_leads gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/reports/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-report_list gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/kpi/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-kpi_list gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/greenlife-me/members/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-me_members gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/referrals/staff-monthly/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-monthly_staff_network_report gl-authenticated     ",
+    "white": [
+      {
+        "class": "",
+        "color": "rgb(245, 249, 247)",
+        "tag": "TH"
+      }
+    ]
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/lead-command/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-lead_command_center gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/referrals/leads/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-referral_lead_list gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/whatsapp/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-whatsapp_hub gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/referrals/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-referral_dashboard gl-authenticated     ",
+    "white": [
+      {
+        "class": "",
+        "color": "rgb(245, 249, 247)",
+        "tag": "TH"
+      }
+    ]
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/call-center/greenlife-me/",
+    "body": "",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/staff/customer-requests/",
+    "body": "",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/payments/expenses/",
+    "body": "",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/payments/accounting/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-payments_accounting gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/payments/executive/new/",
+    "body": "",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/payments/admin/",
+    "body": "",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/guidelines/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-my_guidelines gl-authenticated     ",
+    "white": [
+      {
+        "class": "guideline-card",
+        "color": "rgb(255, 255, 255)",
+        "tag": "ARTICLE"
+      }
+    ]
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/messages/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-internal_messages gl-authenticated     ",
+    "white": [
+      {
+        "class": "msg-contacts-head",
+        "color": "rgb(255, 255, 255)",
+        "tag": "DIV"
+      },
+      {
+        "class": "msg-contact-search",
+        "color": "rgb(255, 255, 255)",
+        "tag": "DIV"
+      },
+      {
+        "class": "msg-thread",
+        "color": "rgb(255, 255, 255)",
+        "tag": "SECTION"
+      },
+      {
+        "class": "msg-stream",
+        "color": "rgb(248, 250, 252)",
+        "tag": "DIV"
+      }
+    ]
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/employees/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-employee_list gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/blackboard/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-blackboard_manage gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/payroll/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-payroll_dashboard gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/camp/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-camp_dashboard gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/settings/catalog/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-treatment_catalog_settings gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/settings/treatment-content/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-treatment_content_library gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/settings/sms/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-sms_management gl-authenticated     ",
+    "white": [
+      {
+        "class": "",
+        "color": "rgb(245, 249, 247)",
+        "tag": "TH"
+      }
+    ]
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/call-center/groups/new/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-call_center_group_create gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/settings/device-capacity/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-device_capacity_settings gl-authenticated     ",
+    "white": []
+  },
+  {
+    "route": "https://app.greenlifeclinics.com/staff-panel-preview/",
+    "body": "gl-executive-nav-enabled gl-app gl-premium-dark gl-lang-fa gl-dir-rtl gl-page-staff_panel_preview gl-authenticated     ",
+    "white": []
+  }
+]
