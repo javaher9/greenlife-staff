@@ -8,9 +8,17 @@ import os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-PILOT_HANDLES = frozenset(('@greenlifeclinics', '@greenlifeclinics.slim'))
-PILOT_START = date(2026, 12, 11)
-PILOT_END = date(2026, 12, 17)
+GROWTH_HANDLES = frozenset((
+    '@greenlifeclinics',
+    '@greenlifeclinics.slim',
+    '@greenlife.rejim.ir',
+    '@greenlife.cafe',
+    '@greenlife.camp',
+    '@greenlifeclinics.tr',
+    '@drjavaherian',
+    '@greenlife.before.after',
+))
+GROWTH_START = date(2026, 12, 10)
 MAX_AGE = timedelta(hours=36)
 MAX_BYTES = 32768
 METRICS = {
@@ -39,7 +47,7 @@ def growth_snapshot(now):
         return {}
     reports = {}
     today = now.astimezone(ZoneInfo('Asia/Tehran')).date()
-    for handle in PILOT_HANDLES:
+    for handle in GROWTH_HANDLES:
         report = payload.get(handle)
         if not isinstance(report, dict):
             continue
@@ -69,12 +77,12 @@ def growth_snapshot(now):
 
 
 def growth_status(handle, now, reports):
-    if handle not in PILOT_HANDLES:
+    handle = handle.casefold()
+    if handle not in GROWTH_HANDLES:
         return None
     today = now.astimezone(ZoneInfo('Asia/Tehran')).date()
-    active = PILOT_START <= today <= PILOT_END
-    label = ('پایلوت برنامه‌ریزی شده' if today < PILOT_START else
-             'پایلوت فعال' if active else 'پایلوت پایان یافته')
+    active = today >= GROWTH_START
+    label = 'پایش رشد برنامه‌ریزی شده' if not active else 'پایش روزانه رشد فعال'
     report = reports.get(handle)
     fresh = bool(report and report['fresh'])
     data_label = ('گزارش دریافتی و به‌روز' if fresh else
@@ -84,7 +92,7 @@ def growth_status(handle, now, reports):
         'running': active and fresh,
         'label': label,
         'data_label': data_label,
-        'starts_on': PILOT_START.isoformat(),
-        'ends_on': PILOT_END.isoformat(),
+        'starts_on': GROWTH_START.isoformat(),
+        'ends_on': None,
         'report': report,
     }
