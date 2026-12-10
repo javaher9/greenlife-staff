@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET
 
 from .instagram_inbound_setup import last_inbound_message
 from .instagram_room_health import health_snapshot, instagram_badge
+from .instagram_growth_room import growth_snapshot, growth_status
 from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
@@ -66,6 +67,9 @@ def room(request):
     leads = _lead_hub_queryset(request, ReferralLead.objects.all())
     states = room_connections(now)
     ig_health = health_snapshot(now)
+    can_view_growth = (request.user.is_superuser or request.user.profile.role == 'admin'
+                       or _is_executive_user(request.user))
+    growth_reports = growth_snapshot(now) if can_view_growth else {}
     if 'source' in request.GET:
         name = request.GET['source']
         if name not in {*SITES, *HANDLES, 'ورودی مشترک وب', 'یوتیوب', 'تلگرام', 'بله', 'واتساپ', 'پیامک', 'لینکدین', 'شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'}:
@@ -74,6 +78,10 @@ def room(request):
         data['status_label'] = states.get(name, 'تأیید نشده')
         if name in HANDLES:
             data.update(instagram_badge(name, ig_health, states.get(name)))
+            if can_view_growth:
+                growth = growth_status(name, now, growth_reports)
+                if growth is not None:
+                    data['growth'] = growth
         if name == 'تلگرام' and (request.user.is_superuser or _is_executive_user(request.user)):
             data['setup_url'] = public_setup_url()
         return JsonResponse(data)
@@ -118,6 +126,10 @@ def room(request):
                 item.update(instagram_badge(name, ig_health, states.get(name)))
                 item['status_label'] = item['health_label']
                 item['on'] = item['health'] == 'healthy'
+                if can_view_growth:
+                    growth = growth_status(name, now, growth_reports)
+                    if growth is not None:
+                        item['growth'] = {k: v for k, v in growth.items() if k != 'report'}
         groups.append({'label': label, 'items': items})
     group('وب‌سایت‌ها', ['ورودی مشترک وب', *SITES])
     group('اینستاگرام', HANDLES)
