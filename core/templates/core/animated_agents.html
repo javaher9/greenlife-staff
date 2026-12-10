@@ -204,6 +204,13 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 }
 .seo-motor[data-active="true"] .seo-rotor::before{animation:seo-rotate 2.3s linear infinite}
 @keyframes seo-rotate{to{transform:rotate(1turn)}}
+.growth-motor[data-active="true"]{
+ --motor-metal:#c47bc2;--motor-edge:#a55da8;--motor-lamp:#ffadf2;--motor-blade:#efb6fa;
+}
+.growth-motor[data-active="true"] .seo-lamp{box-shadow:0 0 8px #ff8de5}
+.growth-motor[data-planned="true"][data-active="false"] .seo-lamp{background:#d5a25f}
+.site-plaque bdi .ig-health-dot{display:inline-block;vertical-align:middle;margin-inline-start:4px}
+.growth-stats .detail-grid{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(prefers-reduced-motion:reduce){
  .seo-motor[data-active="true"] .seo-rotor::before{animation:none}
 }
@@ -290,11 +297,23 @@ async function inspect(item,button){
  try{
   const r=await fetch('?source='+encodeURIComponent(item.name),{cache:'no-store',signal:request.signal});
   if(!r.ok)throw Error();
-  const d=await r.json();if(request.signal.aborted)return;body.replaceChildren();
+  const d=await r.json();if(request.signal.aborted)return;body.replaceChildren();body.classList.remove('growth-stats');
   dialog.querySelector('.detail-state').textContent=d.health_label||d.status_label;
   if(d.seo){
    const status=element(body,'p',d.seo.label);
    if(d.seo.active&&d.seo.ends_on)element(status,'bdi',' · '+d.seo.ends_on);
+  }
+  if(d.growth){
+   const g=d.growth;
+   element(body,'h3','موتور رشد اینستاگرام');
+   element(body,'p',g.label+' · '+g.data_label);
+   element(body,'p',g.starts_on+' — '+g.ends_on);
+   if(g.report){
+    element(body,'p','بازه گزارش: '+g.report.period_start+' — '+g.report.period_end);
+    element(body,'p','آخرین دریافت: '+date.format(new Date(g.report.checked_at)));
+    body.classList.add('growth-stats');
+    metrics('آمار واقعی گزارش',g.report.stats);
+   }
   }
   if(d.checked_at) element(body,'p','آخرین بررسی اتصال: '+date.format(new Date(d.checked_at)));
   if(d.search_report){
@@ -325,6 +344,7 @@ function renderSources(groups){
   const box=document.createElement('article');box.className='pod';box.classList.toggle('online',group.items.some(i=>i.on));
   const title=document.createElement('h2');title.className='pod-title';title.append(document.createElement('i'),group.label);
   if(group.items.some(item=>item.seo))element(title,'span','سئو','seo-column');
+  else if(group.items.some(item=>item.growth))element(title,'span','رشد','seo-column');
   const list=document.createElement('div');list.className='channels';box.append(title,list);
   for(const item of group.items){
    const row=document.createElement('button');row.type='button';row.setAttribute('aria-label',item.name);row.setAttribute('aria-haspopup','dialog');row.onclick=()=>inspect(item,row);row.className='channel'+(item.on?' on':'');row.title=item.status_label;row.setAttribute('aria-description',item.status_label);
@@ -333,9 +353,9 @@ function renderSources(groups){
    row.dataset.brand=kind;
    mark.innerHTML='<svg viewBox="0 0 24 24">'+brandPaths[kind]+'</svg>';
    const name=document.createElement('bdi');name.dir='auto';name.textContent=item.name;
-   const plaque=item.seo?element(row,'span',null,'site-plaque'):row;
+   const plaque=(item.seo||item.growth)?element(row,'span',null,'site-plaque'):row;
    plaque.append(mark,name);
-   if(item.health){const dot=element(row,'span','','ig-health-dot');dot.dataset.state=item.health;dot.setAttribute('aria-hidden','true');}
+   if(item.health){const dot=element(item.growth?name:row,'span','','ig-health-dot');dot.dataset.state=item.health;dot.setAttribute('aria-hidden','true');}
    else if(item.on)element(plaque,'small',item.status_label,'capability');
    if(item.seo){
     row.classList.add('site-channel');
@@ -347,6 +367,15 @@ function renderSources(groups){
     motor.setAttribute('aria-hidden','true');
     element(motor,'span',null,'seo-rotor');
     element(motor,'span',null,'seo-lamp');
+   }
+   if(item.growth){
+    row.classList.add('site-channel');
+    const g=item.growth,description=[item.status_label,g.label,g.data_label].join(' · ');
+    row.title=description;row.setAttribute('aria-description',description);
+    const motor=element(row,'span',null,'seo-motor growth-motor');
+    motor.dataset.active=String(g.running);motor.dataset.planned=String(g.active);
+    motor.setAttribute('aria-hidden','true');
+    element(motor,'span',null,'seo-rotor');element(motor,'span',null,'seo-lamp');
    }
    list.append(row);
   }
