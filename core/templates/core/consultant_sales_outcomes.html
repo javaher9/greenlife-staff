@@ -1054,6 +1054,21 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
           {% for item,new_price in untracked_tariffs %}<div>{{ item.title }}: ثبت‌شده {{ item.unit_price_toman|toman_million }}، تعرفه امروز {{ new_price|toman_million }} میلیون تومان / واحد</div>{% endfor %}
         </div>
         {% endif %}
+        {% if late_doctor_devices %}
+        <div class="status-note">
+          <p>این دستگاه‌ها در نسخهٔ پزشک هستند، اما هنوز به این پیش‌نویس اضافه نشده‌اند. برای ویرایش، به پکیج اضافه‌شان کنید.</p>
+          {% for item in late_doctor_devices %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="import_doctor_device">
+            <input type="hidden" name="appointment_id" value="{{ selected.pk }}">
+            <input type="hidden" name="doctor_device_id" value="{{ item.pk }}">
+            <span>{{ item.device_name }} · {{ item.area|default:"—" }}</span>
+            <button type="submit" class="save">افزودن به پکیج نهایی</button>
+          </form>
+          {% endfor %}
+        </div>
+        {% endif %}
         {% for item in plan_items %}
         <form method="post" class="item {{ item.source }}">{% csrf_token %}<input type="hidden" name="action" value="update_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><input type="hidden" name="item_id" value="{{ item.pk }}">
           <label>{% gl_t 'common.service' %}<input name="title" value="{{ item.title }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
