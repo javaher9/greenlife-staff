@@ -1,0 +1,41 @@
+<section id="flower-comparison" class="fc" data-endpoint="{% url 'management_all_leads_comparison' %}" aria-labelledby="fc-title">
+  <div class="fc-heading">
+    <div><h2 id="fc-title">عملکرد گل‌ها</h2><p>لیدهای ثبت‌شده در بازهٔ انتخابی، بر اساس مسئول و وضعیت فعلی</p></div>
+    <div class="fc-period-controls">
+      <div class="fc-switch fc-periods" role="group" aria-label="بازهٔ ثبت لید به وقت تهران">
+        {% for id, label in comparison_periods %}<button class="fc-control" type="button" data-period="{{ id }}" aria-pressed="{% if id == 'week' %}true{% else %}false{% endif %}">{{ label }}</button>{% endfor %}
+      </div>
+      <span class="fc-date" id="fc-date"></span>
+    </div>
+  </div>
+  <p id="fc-message" class="fc-message" role="status">در حال دریافت آمار گل‌ها…</p>
+  <button id="fc-retry" class="fc-control fc-retry" type="button" hidden>تلاش دوباره</button>
+  <div id="fc-content" hidden>
+    <div id="fc-kpis" class="fc-kpis" aria-label="خلاصه عملکرد تیم"></div>
+    <div class="fc-overview">
+      <section class="fc-panel fc-chart" aria-labelledby="fc-chart-title">
+        <div class="fc-panel-head">
+          <div><h3 id="fc-chart-title">وضعیت لیدها به تفکیک گل</h3><p id="fc-chart-hint"></p></div>
+          <div class="fc-switch" role="group" aria-label="مقیاس نمودار">
+            <button type="button" class="fc-control" data-mode="count" aria-pressed="true">تعداد</button>
+            <button type="button" class="fc-control" data-mode="share" aria-pressed="false">درصد</button>
+          </div>
+        </div>
+        <ul class="fc-legend" id="fc-legend" aria-label="راهنمای رنگ‌ها"></ul>
+        <div id="fc-bars"></div>
+      </section>
+      <section class="fc-panel fc-insights" aria-labelledby="fc-insights-title">
+        <h3 id="fc-insights-title">نکات این بازه</h3>
+        <div id="fc-insight-cards"></div>
+        <p>نرخ نوبت‌دهی برابر است با سهم لیدهای دارای نوبت ثبت‌شده از کل لیدهای دریافتی.</p>
+      </section>
+    </div>
+    <section class="fc-panel fc-matrix" aria-labelledby="fc-matrix-title">
+      <div class="fc-panel-head"><div><h3 id="fc-matrix-title">مقایسهٔ دقیق گل‌ها</h3><p>عنوان ستون برای مرتب‌سازی، عدد برای دیدن لیدهای همان وضعیت</p></div><span class="fc-team" id="fc-team"></span></div>
+      <p class="fc-mobile-hint">برای دیدن ستون‌های بیشتر، جدول را افقی پیمایش کنید.</p>
+      <div class="fc-table-scroll" tabindex="0" role="region" aria-label="جدول مقایسهٔ گل‌ها با پیمایش افقی">
+        <table id="fc-table" aria-labelledby="fc-matrix-title"><thead></thead><tbody></tbody><tfoot></tfoot></table>
+      </div>
+    </section>
+  </div>
+</section>

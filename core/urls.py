@@ -82,6 +82,7 @@ path('lead-management/follow-ups/',follow_up_views.management_follow_up_agenda,n
 path('management/all-leads/',all_leads_views.all_leads,name='management_all_leads'),
 path('management/website-articles/',website_article_report,name='management_website_articles'),
 path('management/all-leads/data/',all_leads_views.all_leads_data,name='management_all_leads_data'),
+path('management/all-leads/comparison/',all_leads_views.all_leads_comparison,name='management_all_leads_comparison'),
 path('api/leads/last-arrival/',lead_freshness_views.live_last_lead,name='live_last_lead'),
 path('skin-care/',skin_care_views.skin_care_home,name='skin_care_home'),
 path('finance/executive/',executive_finance_hub_views.executive_finance_hub,name='executive_finance_hub'),
