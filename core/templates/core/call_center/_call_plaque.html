@@ -1,11 +1,19 @@
 {% load static %}
-<link rel="stylesheet" href="{% static 'core/call-plaque.css' %}?v=intake-plaque-1">
+<link rel="stylesheet" href="{% static 'core/call-plaque.css' %}?v=contact-continuity-1">
 <dialog id="glCallPlaque" aria-labelledby="cpTitle" aria-describedby="cpSubtitle" data-operator="{{ user.get_full_name|default:user.username }}">
   <div class="cp-shell">
     <header class="cp-header">
       <div><div class="cp-eyebrow" id="cpSubtitle">پلاک تماس · پرونده و راهنمای مکالمه</div><h2 id="cpTitle">پلاک تماس</h2><div class="cp-muted" data-cp-identity></div></div>
       <div class="cp-header-actions"><a data-cp-dial hidden>شماره‌گیری</a><a data-cp-book data-cp-edit-only target="_blank" rel="noopener" hidden>نوبت‌دهی</a><button type="button" data-cp-font aria-pressed="false">متن درشت‌تر</button><button type="button" data-cp-close aria-label="بستن پلاک تماس">بستن ×</button></div>
     </header>
+    <div class="cp-contact" data-cp-contact data-cp-edit-only hidden>
+      <div class="cp-contact-number" data-cp-contact-number hidden>
+        <span>شماره مخاطب</span><bdi dir="ltr" data-cp-phone></bdi>
+        <button type="button" data-cp-copy-phone aria-label="کپی شماره مخاطب">کپی شماره</button>
+      </div>
+      <a data-cp-lead-link target="_blank" rel="noopener">پرونده مخاطب</a>
+      <span class="cp-contact-feedback" data-cp-contact-feedback role="status"></span>
+    </div>
     <div class="cp-summary-bar">
       <div class="cp-readiness"><div><strong data-cp-score>—</strong><span data-cp-score-label>اطلاعات ناکافی</span></div><div class="cp-meter" role="meter" aria-label="امتیاز آمادگی ثبت‌شده" aria-valuemin="0" aria-valuemax="100"><i data-cp-meter></i></div><small data-cp-confidence>امتیاز آمادگی است؛ درصد احتمال خرید نیست.</small></div>
       <div class="cp-summary-meta"><span data-cp-rating>برداشت کارشناس: —</span><span data-cp-style>سبک توضیح: هنوز مشخص نشده</span><span data-cp-save-state>در حال دریافت پرونده…</span></div>
@@ -125,4 +133,4 @@
 })();
 </script>
 <script src="{% static 'core/call-plaque-calendar.js' %}?v=1"></script>
-<script src="{% static 'core/call-plaque.js' %}?v=intake-plaque-2"></script>
+<script src="{% static 'core/call-plaque.js' %}?v=contact-continuity-1"></script>
