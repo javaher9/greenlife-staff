@@ -162,6 +162,30 @@ def _doctor_name(program):
     return user.get_full_name() or user.username
 
 
+def _doctor_device_quote_row(plan, appointment, item, order):
+    """Copy the doctor's order into an independently editable quote line."""
+    qty=max(1,item.sessions_prescribed or 1)
+    price=_catalog_price(appointment.branch,'device',item.device_name)
+    device_code, device_unit = quote_device_identity(item.device_name)
+    return ConsultationPlanItem(
+        plan=plan,kind='device',source='doctor',source_pk=item.pk,
+        title=item.device_name,area=item.area or '',quantity=qty,
+        unit_price_toman=price,catalog_tariff_toman=price,
+        device_schedule_code=device_code,device_quote_unit=device_unit,
+        note=item.note or '',sort_order=order,
+        doctor_snapshot={
+            'title':item.device_name,'area':item.area,'quantity':qty,
+            'note':item.note,'doctor':_doctor_name(item),
+        },
+    )
+
+
+def _missing_doctor_devices(appointment, plan):
+    # Excluded rows still count as imported. Never undo a consultant's choice.
+    imported = set(plan.items.filter(kind='device',source='doctor').values_list('source_pk',flat=True))
+    return [item for item in appointment.device_programs.all() if item.pk not in imported]
+
+
 def _ensure_plan(appointment,consultant):
     plan,created=ConsultationPlan.objects.get_or_create(
         appointment=appointment,
@@ -189,20 +213,7 @@ def _ensure_plan(appointment,consultant):
             },
         )); order+=10
     for item in appointment.device_programs.all():
-        qty=max(1,item.sessions_prescribed or 1)
-        price=_catalog_price(appointment.branch,'device',item.device_name)
-        device_code, device_unit = quote_device_identity(item.device_name)
-        rows.append(ConsultationPlanItem(
-            plan=plan,kind='device',source='doctor',source_pk=item.pk,
-            title=item.device_name,area=item.area or '',quantity=qty,
-            unit_price_toman=price,catalog_tariff_toman=price,
-            device_schedule_code=device_code,device_quote_unit=device_unit,
-            note=item.note or '',sort_order=order,
-            doctor_snapshot={
-                'title':item.device_name,'area':item.area,'quantity':qty,
-                'note':item.note,'doctor':_doctor_name(item),
-            },
-        )); order+=10
+        rows.append(_doctor_device_quote_row(plan, appointment, item, order)); order+=10
     for item in appointment.lipolytic_programs.all():
         qty=max(1,item.sessions_prescribed or 1)
         rows.append(ConsultationPlanItem(
@@ -313,6 +324,26 @@ def consultant_sales_outcomes(request):
         if plan.status == 'paid' and action in ('update_item', 'add_item', 'finalize'):
             messages.error(request, 'پکیج تسویه شده است؛ تغییر را از مسیر اصلاح مالی پیگیری کنید.')
             return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+
+        if action == 'import_doctor_device':
+            back = f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}"
+            if (
+                not request.user.is_active or not profile.is_active
+                or plan.status != 'draft' or deposits.exists()
+                or _recorded_receipt_total_toman(selected) > 0
+            ):
+                messages.error(request, 'افزودن دستگاه‌های تازه فقط در پیش‌نویس بدون رسید یا بیعانه ممکن است.')
+                return redirect(back)
+            source_id = request.POST.get('doctor_device_id', '')
+            item = next((row for row in _missing_doctor_devices(selected, plan) if str(row.pk) == source_id), None)
+            if item is None:
+                messages.info(request, 'این دستگاه در نسخهٔ این پرونده نیست یا قبلاً به پکیج اضافه شده است.')
+                return redirect(back)
+            order = (plan.items.order_by('-sort_order').values_list('sort_order',flat=True).first() or 0) + 10
+            _doctor_device_quote_row(plan, selected, item, order).save()
+            _recalculate(plan)
+            messages.success(request, 'دستگاه به پکیج اضافه شد و قابل ویرایش است؛ نسخهٔ پزشک تغییر نکرد.')
+            return redirect(back)
 
         if action == 'refresh_device_tariffs':
             stale, _ = draft_device_tariff_review(
@@ -620,7 +651,14 @@ def consultant_sales_outcomes(request):
     )
     instant_pending = bool(selected and plan and pending_promo(selected.pk))
     instant_offer = checkout_offer(plan) if plan else None
+    late_doctor_devices = (
+        _missing_doctor_devices(selected, plan)
+        if selected and plan and request.user.is_active and profile.is_active
+        and plan.status == 'draft' and not instant_pending and not receipts and _recorded_receipt_total_toman(selected) == 0
+        else []
+    )
     return render(request,'core/consultant_sales_outcomes.html',{
+        'late_doctor_devices': late_doctor_devices,
         'instant_pending': instant_pending, 'instant_offer': instant_offer,
         'package_locked': bool(instant_pending or (plan and plan.status=='paid')),
         'stale_tariffs': stale_tariffs, 'untracked_tariffs': untracked_tariffs,
