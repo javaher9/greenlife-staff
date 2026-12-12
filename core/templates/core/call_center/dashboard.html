@@ -1335,6 +1335,12 @@ body.gl-page-call_center_dashboard .ccx .ccx-follow-footer [data-follow-cancel]{
 .cc-cb-advice{margin:8px 0 0;color:#66788b!important;font:11px/1.9 Tahoma,sans-serif}
 @media(max-width:880px){.cc-cb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:470px){.cc-callbacks{padding:10px}.cc-cb-grid{gap:7px}.cc-cb-card{padding:9px}.cc-cb-card b{font-size:24px}.cc-cb-card strong{font-size:10px}}
+
+#ccxRecentContact[hidden]{display:none!important}
+#ccxRecentContact{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:8px 13px;background:#edf6f1;border:1px solid #cce0d5;border-radius:12px;color:#294a3d!important;font-size:12px}
+#ccxRecentContact a{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 10px;text-decoration:none;color:#154f3d!important}
+#ccxRecentContact a :is(strong,bdi){color:inherit!important;font-size:13px;font-weight:800;-webkit-text-fill-color:currentColor!important}
+#ccxRecentContact a:hover strong{text-decoration:underline}
 </style>
 
 <section class="cc-callbacks" aria-label="پیگیری‌های زمان‌بندی‌شده">
@@ -1399,6 +1405,13 @@ body.gl-page-call_center_dashboard .ccx .ccx-follow-footer [data-follow-cancel]{
     <a href="{% url 'call_center_dashboard' %}" class="{% if not group_filter %}active{% endif %}">همه</a>
     {% for group in groups %}<span class="ccx-group-pair"><a href="?group={{ group.pk }}" class="{% if group_filter == group.pk|stringformat:'s' %}active{% endif %}">{{ group.name }} <b>{{ group.lead_count }}</b></a><button type="button" class="ccx-group-guide" data-group-guide="{{ group.name }}" data-guidance="{{ group.display_guidance }}" data-group-id="{{ group.pk }}" title="راهنمای مکالمه {{ group.name }}" aria-label="راهنمای مکالمه {{ group.name }}">؟</button></span>{% endfor %}
   </nav>
+
+  <div class="ccx-recent-contact" id="ccxRecentContact" {% if not latest_call %}hidden{% endif %}>
+    <span>آخرین تماس ثبت‌شدهٔ من</span>
+    <a {% if latest_call %}href="{% url 'call_center_lead' latest_call.lead_id %}"{% endif %}>
+      <strong>{{ latest_call.lead.full_name }}</strong><bdi dir="ltr">{{ latest_call.lead.phone }}</bdi>
+    </a>
+  </div>
 
   <details class="ccx-card" id="ccxLeadHistory" {% if group_filter or history_q %}open{% endif %} style="padding:12px 15px;border:1px solid #dce8e5;border-radius:14px;background:#fff">
     <summary style="cursor:pointer;font-weight:850;color:#263f51;font-size:13px">همه لیدهای من در این گروه — {{ history_page.paginator.count }} مورد <span style="font-size:11px;color:#667587;font-weight:500">(شامل سوابق خارج از صف امروز)</span></summary>
@@ -1699,6 +1712,14 @@ body.gl-page-call_center_dashboard .ccx .ccx-follow-footer [data-follow-cancel]{
 
   document.addEventListener('call-plaque-saved', function(event) {
     if (event.detail.action !== 'finalize') return;
+    var recent = document.getElementById('ccxRecentContact');
+    if (event.detail.leadUrl) {
+      var link = recent.querySelector('a');
+      link.href = event.detail.leadUrl;
+      link.querySelector('strong').textContent = event.detail.leadName;
+      link.querySelector('bdi').textContent = event.detail.phone || '';
+      recent.hidden = false;
+    }
     var row = rows().find(function(item){return item.dataset.leadId === String(event.detail.leadId)});
     if (row) {
       row.dataset.done = '1';

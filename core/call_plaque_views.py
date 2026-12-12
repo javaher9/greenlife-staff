@@ -99,6 +99,10 @@ def _payload(lead, user, *, editable, restricted, profile=None):
             'intake_appointments': _intake_appointments(lead) if editable else [],
             'appointment_url': reverse('appointment_schedule') + f'?lead={lead.pk}' if editable else '',
             'deposit_url': reverse('call_center_lead_deposit', args=[lead.pk]) if editable else '',
+            **({
+                'phone': lead.phone,
+                'lead_url': reverse('call_center_lead', args=[lead.pk]),
+            } if editable else {}),
         },
         'ok': True, 'lead': {'id': lead.pk, 'name': lead.full_name, 'group': lead.group.name if lead.group_id else '',
                             'group_id': lead.group_id, 'owner': _actor(lead.assigned_to.user) if lead.assigned_to_id else ''},
