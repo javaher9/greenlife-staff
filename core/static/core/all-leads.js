@@ -5,6 +5,7 @@
   const form = document.getElementById('al-filters'), grid = document.getElementById('al-grid');
   const scroll = document.getElementById('al-scroll'), message = document.getElementById('al-message');
   const more = document.getElementById('al-more'), total = document.getElementById('al-total');
+  const flowerScope = document.getElementById('al-flower-scope');
   const before = document.getElementById('al-before'), after = document.getElementById('al-after');
   let items = [], cursor = null, done = false, busy = false, controller, generation = 0, timer, frame;
   const rowHeight = 90;
@@ -79,12 +80,16 @@
     clearTimeout(timer); generation++; if (controller) controller.abort();
     items = []; cursor = null; done = false; busy = false; scroll.scrollTop = 0; total.textContent = '';
     more.hidden = false; more.textContent = 'دریافت ادامه'; draw();
+    flowerScope.hidden = form.elements.namedItem('scope').value !== 'flowers';
     history.replaceState(null, '', `${location.pathname}?${params()}`); load();
   }
   form.addEventListener('submit', event => {event.preventDefault(); reload();});
   form.addEventListener('change', reload);
   form.addEventListener('input', event => { if (event.target.matches('input:not([type=checkbox])')) {clearTimeout(timer); timer = setTimeout(reload, 400);} });
-  form.addEventListener('reset', () => setTimeout(reload, 0));
+  form.addEventListener('reset', () => {
+    form.elements.namedItem('scope').value = '';
+    setTimeout(reload, 0);
+  });
   document.getElementById('al-refresh').addEventListener('click', reload);
   document.getElementById('al-all-dates').addEventListener('click', () => {form.elements.namedItem('from').value = ''; form.elements.namedItem('to').value = ''; reload();});
   more.addEventListener('click', load);

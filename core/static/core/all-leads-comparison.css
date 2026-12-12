@@ -1,0 +1,141 @@
+.fc {
+  --fc-panel: #151d29;
+  --fc-border: #2b374b;
+  --fc-muted: #b7c7d4;
+  --fc-text: #f3f5ff;
+  --fc-purple: #cabaff;
+  --fc-green: #55dabb;
+  --fc-ink: #1a2433;
+  container-type: inline-size;
+  margin-bottom: 20px;
+  min-width: 0;
+  color: var(--fc-text);
+  font-variant-numeric: tabular-nums;
+}
+.fc [hidden] { display: none !important }
+.fc h2, .fc h3, .fc p { margin: 0 }
+#flower-comparison :is(h2,h3,.fc-number) { color: var(--fc-text) !important }
+.fc h2 { font-size: clamp(24px, 3vw, 36px); font-weight: 800; line-height: 1.4 }
+.fc h3 { font-size: 17px; font-weight: 800; line-height: 1.5 }
+.fc p, .fc-date { color: var(--fc-muted); font-size: 12px; line-height: 1.65 }
+.fc [data-tone='new'] { --tone: #a192f8 }
+.fc [data-tone='booked'], .fc [data-tone='appointment'] { --tone: var(--fc-green) }
+.fc [data-tone='no_answer'] { --tone: #f3bc75 }
+.fc [data-tone='follow_up'] { --tone: #80b4fd }
+.fc [data-tone='contacted'] { --tone: #79b7c3 }
+.fc [data-tone='visited'] { --tone: #f1a8ca }
+.fc [data-tone='other'] { --tone: #929cb7 }
+.fc-control {
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The shared dark shell applies raised green styling to every button. */
+#flower-comparison .fc-control {
+  color: var(--fc-button-color, inherit) !important;
+  background: var(--fc-button-bg, transparent) !important;
+  border: var(--fc-button-border, 0) !important;
+  box-shadow: var(--fc-button-shadow, none) !important;
+  transform: none !important;
+  min-height: var(--fc-min-height, 0);
+  font-size: var(--fc-button-size, 12px);
+  line-height: 1.55;
+}
+.fc-control:disabled { cursor: default }
+.fc-heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 13px }
+.fc-period-controls { display: grid; justify-items: end; gap: 4px }
+.fc-switch { display: inline-flex; gap: 3px; border: 1px solid #37425a; border-radius: 10px; padding: 4px; background: #141b28 }
+.fc-switch button, .fc-retry { padding: 4px 11px; --fc-button-border: 1px solid transparent; border-radius: 7px; --fc-button-color: var(--fc-muted); font-size: 12px; white-space: nowrap }
+.fc-switch button:hover, .fc-retry:hover { --fc-button-color: var(--fc-text); --fc-button-bg: #253147 }
+.fc-switch button[aria-pressed='true'], .fc-retry { --fc-button-bg: #302846; --fc-button-border: 1px solid #675690; --fc-button-color: #efe7ff; font-weight: 700 }
+.fc .fc-message { padding-block: 4px }
+.fc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px }
+.fc-kpi {
+  --tone: var(--fc-purple);
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  text-align: start;
+  padding: 12px 14px;
+  border-radius: 14px;
+  --fc-button-border: 1px solid var(--fc-border);
+  --fc-button-bg: radial-gradient(ellipse at 6% 3%, color-mix(in srgb, var(--tone) 16%, transparent), transparent 70%), var(--fc-panel);
+  --fc-button-shadow: inset 0 2px color-mix(in srgb, var(--tone) 35%, transparent);
+}
+.fc-kpi:hover:not(:disabled), .fc-insight:hover:not(:disabled) { --fc-button-border: 1px solid var(--tone) }
+.fc-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: #e4e9f9; font-size: 13px; font-weight: 700 }
+.fc-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, #151d29); border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--fc-border)); border-radius: 8px; font: 20px/1 system-ui, sans-serif }
+.fc-number { color: var(--fc-text); font-size: clamp(26px, 3vw, 37px); font-weight: 800; line-height: 1.2 }
+.fc-caption { color: var(--fc-muted); font-size: 11px }
+.fc-overview { display: grid; grid-template-columns: minmax(0, 2.45fr) minmax(220px, 1fr); gap: 12px; margin-bottom: 12px }
+.fc-panel { min-width: 0; border: 1px solid var(--fc-border); border-radius: 15px; background: var(--fc-panel) }
+.fc-chart, .fc-insights { padding: 12px 14px }
+.fc-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px }
+.fc-legend { display: flex; flex-wrap: wrap; gap: 3px 12px; list-style: none; margin: 10px 0 8px; padding: 0; color: var(--fc-muted); font-size: 11px }
+.fc-legend li { display: flex; align-items: center; gap: 5px }
+.fc-dot { display: inline-block; flex: 0 0 7px; width: 7px; height: 7px; border-radius: 2px; background: var(--tone) }
+.fc-bar { display: grid; grid-template-columns: 90px minmax(0,1fr) 50px; gap: 7px; align-items: center; min-height: 32px }
+.fc-flower { display: flex; align-items: center; gap: 6px; max-width: 100%; text-align: start; font-size: 12px; font-weight: 700 }
+.fc-flower > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.fc-flower:hover:not(:disabled), .fc-sort:hover { --fc-button-color: var(--fc-purple) }
+.fc-avatar { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; color: var(--fc-purple); border: 1px solid #534667; border-radius: 7px; background: #29233d }
+.fc-track { height: 14px; border-radius: 5px; background: repeating-linear-gradient(to left,#2d3b50 0,#2d3b50 1px,transparent 1px,transparent 25%), #1e2939 }
+.fc-segments { display: flex; gap: 1px; height: 100%; border-radius: inherit; overflow: hidden }
+.fc-segment { flex: var(--size) 1 0; --fc-button-bg: var(--tone); border-radius: 0 }
+.fc-segment:hover { filter: brightness(1.25) }
+.fc-segment:focus-visible { outline: 2px solid white; outline-offset: -2px }
+.fc-bar-total { text-align: end; font-size: 12px; font-weight: 700 }
+.fc-insights { background: radial-gradient(ellipse at 85% 0, #2a263e, transparent 80%), var(--fc-panel) }
+#fc-insight-cards { display: grid; gap: 8px; margin-block: 8px }
+.fc-insight { display: grid; gap: 4px; width: 100%; text-align: start; --fc-button-border: 1px solid #3c465d; border-radius: 10px; padding: 7px 10px; --fc-button-bg: #141c2a }
+.fc-insight span { color: var(--fc-muted); font-size: 11px }
+.fc-insight .fc-insight-main { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 7px; color: var(--fc-text); font-size: 14px; font-weight: 700 }
+#flower-comparison .fc-insight-main b { color: var(--tone) !important; font-size: 21px }
+.fc-matrix { overflow: hidden }
+.fc-matrix .fc-panel-head { padding: 10px 13px }
+.fc-team { border: 1px solid #45506a; border-radius: 6px; padding: 2px 7px; color: #d3cbf0; font-size: 11px; white-space: nowrap }
+.fc-table-scroll { overflow: auto; scrollbar-color: #776a9c #1a2332; scrollbar-width: thin }
+.fc-table-scroll:focus-visible { outline-offset: -3px }
+.fc #fc-table { width: 100%; min-width: 850px; border-collapse: separate; border-spacing: 0; margin: 0; text-align: center }
+.fc #fc-table :is(thead,tbody,tfoot,tr) { background: var(--fc-panel) !important }
+.fc #fc-table :is(th,td) { padding: 3px 6px; border: 0; border-bottom: 1px solid #29374a !important; font-size: 12px; background: var(--fc-panel) !important; color: var(--fc-text) !important }
+.fc #fc-table thead th { background: var(--fc-ink) !important; color: #c9d4eb !important; font-size: 11px; white-space: nowrap }
+.fc #fc-table :is(th,td):first-child { position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; padding-inline-start: 11px; min-width: 88px }
+.fc #fc-table tbody tr:hover :is(th,td) { background: #192333 !important }
+.fc #fc-table tfoot th, .fc #fc-table tfoot td { color: #eef4fa !important; background: var(--fc-ink) !important; border-bottom: 0 !important; font-weight: 700 }
+.fc-sort { display: inline-flex; align-items: center; gap: 4px; padding-block: 5px; white-space: nowrap; --fc-button-size: 11px; font-weight: 700 }
+.fc-sort-arrow { color: var(--fc-purple) }
+.fc-cell { display: block; width: 100%; padding: 3px; --fc-min-height: 26px; --fc-button-border: 1px solid transparent; border-radius: 6px; font-size: 12px; font-weight: 700; --fc-button-color: var(--cell-color, var(--fc-text)); --fc-button-bg: var(--cell-bg, transparent) }
+.fc-cell:hover:not(:disabled) { --fc-button-border: 1px solid currentColor }
+.fc-cell:disabled { --fc-button-color: var(--fc-muted) }
+.fc-mobile-hint { display: none }
+@container (max-width: 940px) { .fc-mobile-hint { display: block; padding: 0 13px 7px } }
+@container (max-width: 670px) {
+  .fc-overview { grid-template-columns: minmax(0,1fr) }
+  #fc-insight-cards { grid-template-columns: repeat(2, minmax(0,1fr)) }
+  .fc-kpi { padding: 9px }
+  .fc-kpi-top { font-size: 12px }
+}
+@container (max-width: 510px) {
+  .fc-heading { display: grid; grid-template-columns: minmax(0,1fr) }
+  .fc-period-controls { justify-items: start }
+  .fc-periods { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); width: 100% }
+  .fc-switch button { padding-inline: 5px }
+  .fc-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+  .fc-icon { width: 25px; height: 25px; flex-basis: 25px; font-size: 16px }
+  .fc-chart, .fc-insights { padding-inline: 10px }
+  .fc h3 { font-size: 15px }
+  .fc-bar { grid-template-columns: 83px minmax(0,1fr) 40px; gap: 5px }
+  .fc #fc-table { table-layout: fixed; width: 850px }
+  .fc #fc-table th:nth-child(1) { width: 86px }
+  .fc #fc-table th:nth-child(2) { width: 48px }
+  .fc #fc-table th:nth-child(3) { width: 46px }
+  .fc #fc-table th:nth-child(4) { width: 85px }
+  .fc #fc-table th:nth-child(5) { width: 75px }
+}
