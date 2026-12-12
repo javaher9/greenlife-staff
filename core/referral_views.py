@@ -1,5 +1,6 @@
 from .lead_contacts import create_with_contacts
 from .call_plaque import call_plaque_summaries, lead_do_not_contact
+from .call_plaque_models import LeadCallSession
 import csv
 import io
 import os
@@ -990,15 +991,20 @@ def call_center_dashboard(request):
     # The work queue changes when a call result or follow-up date changes.
     # Keep every lead owned by this operator reachable from its group, including
     # contacted and closed records that are no longer actionable today.
-    history_q=(request.GET.get('history_q') or '').strip()[:100]
+    latest_call = LeadCallSession.objects.filter(
+        actor=request.user, state='final', lead__assigned_to=operator,
+    ).select_related('lead').first()
+    queue_search=(request.GET.get('q') or '').strip()[:200]
+    history_q=(request.GET.get('history_q', queue_search) or '').strip()[:100]
     history_search=history_q.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','01234567890123456789'))
     history_scope=queue_scope.select_related('group').order_by('-assigned_at','-created_at','-id')
     if history_search:
         history_scope=history_scope.filter(
             Q(full_name__icontains=history_search) |
             Q(phone__icontains=history_search) |
-            Q(alternate_phone__icontains=history_search)
-        )
+            Q(alternate_phone__icontains=history_search) |
+            Q(extra_phones__phone__icontains=history_search)
+        ).distinct()
     history_page=Paginator(history_scope,50).get_page(request.GET.get('history_page'))
     history_params=request.GET.copy()
     history_params.pop('history_page',None)
@@ -1147,7 +1153,6 @@ def call_center_dashboard(request):
     queue_filter=request.GET.get('queue','all')
     if queue_filter not in category_counts:
         queue_filter='all'
-    queue_search=(request.GET.get('q') or '').strip()[:200]
     search_key=queue_search.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','01234567890123456789')).casefold()
     filtered_queue=[]
     for item in work_queue:
@@ -1351,6 +1356,7 @@ def call_center_dashboard(request):
         'queue_category_counts':category_counts,'upcoming_followups':upcoming_followups,
         'today_assigned_history':today_assigned_history,'today_assigned_count':today_leads.count(),
         'history_page':history_page,'history_q':history_q,'history_page_base':history_page_base,
+        'latest_call':latest_call,
     })
 
 
