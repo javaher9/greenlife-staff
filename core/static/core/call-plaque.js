@@ -43,7 +43,6 @@
     const op=payload.operational||{};
     const contact=$('[data-cp-contact]');
     const leadLink=$('[data-cp-lead-link]');
-    if(payload.editable) phone=phone||dialable(op.phone);
     contact.hidden=!payload.editable||!(phone||op.lead_url);
     $('[data-cp-contact-number]').hidden=contact.hidden||!phone;
     $('[data-cp-phone]').textContent=contact.hidden?'':phone;

@@ -84,7 +84,7 @@ class CallPlaqueIntegrationTests(TestCase):
         self.assertEqual(saved.status_code, 200)
         details_url = reverse('call_center_lead', args=[self.lead.pk])
         self.assertEqual(saved.json()['operational']['lead_url'], details_url)
-        self.assertEqual(saved.json()['operational']['phone'], self.lead.phone)
+        self.assertNotIn(self.lead.phone, saved.content.decode())
         self.lead.refresh_from_db()
         self.assertEqual(self.lead.status, 'contacted')
         self.assertIsNone(self.lead.next_follow_up)
@@ -92,7 +92,7 @@ class CallPlaqueIntegrationTests(TestCase):
         page = self.client.get(reverse('call_center_dashboard'), {'q': self.lead.phone})
         self.assertEqual(page.context['latest_call'].lead_id, self.lead.pk)
         self.assertEqual(list(page.context['history_page'].object_list), [self.lead])
-        self.assertContains(page, f'<bdi dir="ltr">{self.lead.phone}</bdi>', html=True)
+        self.assertContains(page, f'<bdi dir="ltr">{self.lead.phone}</bdi>')
         self.assertContains(page, f'href="{details_url}"')
         self.assertFalse(page.context['queue_page'].object_list)
 
