@@ -162,6 +162,39 @@ def _doctor_name(program):
     return user.get_full_name() or user.username
 
 
+def _doctor_treatment_quote_row(plan, appointment, item, order, kind):
+    """Snapshot a prescribed device or lipolytic in a separate sales row."""
+    title = item.device_name if kind == 'device' else item.protocol_name
+    qty = max(1, item.sessions_prescribed or 1)
+    price = _catalog_price(appointment.branch, kind, title)
+    device_code, device_unit = quote_device_identity(title) if kind == 'device' else ('', '')
+    return ConsultationPlanItem(
+        plan=plan, kind=kind, source='doctor', source_pk=item.pk,
+        title=title, area=item.area or '', quantity=qty, unit_price_toman=price,
+        catalog_tariff_toman=price if kind == 'device' else None,
+        device_schedule_code=device_code, device_quote_unit=device_unit,
+        note=item.note or '', sort_order=order,
+        doctor_snapshot={
+            'title':title, 'area':item.area, 'quantity':qty,
+            'note':item.note, 'doctor':_doctor_name(item),
+        },
+    )
+
+
+def _missing_doctor_treatments(appointment, plan):
+    # Include excluded rows in this check. A consultant can restore rather than re-import.
+    imported = set(plan.items.filter(kind__in=('device','lipolytic'),source='doctor').values_list('kind','source_pk'))
+    return [
+        {'kind': kind, 'pk': item.pk, 'title': getattr(item, field), 'area': item.area, 'record': item}
+        for kind, programs, field in (
+            ('device', appointment.device_programs, 'device_name'),
+            ('lipolytic', appointment.lipolytic_programs, 'protocol_name'),
+        )
+        for item in programs.all()
+        if (kind, item.pk) not in imported
+    ]
+
+
 def _ensure_plan(appointment,consultant):
     plan,created=ConsultationPlan.objects.get_or_create(
         appointment=appointment,
@@ -189,32 +222,9 @@ def _ensure_plan(appointment,consultant):
             },
         )); order+=10
     for item in appointment.device_programs.all():
-        qty=max(1,item.sessions_prescribed or 1)
-        price=_catalog_price(appointment.branch,'device',item.device_name)
-        device_code, device_unit = quote_device_identity(item.device_name)
-        rows.append(ConsultationPlanItem(
-            plan=plan,kind='device',source='doctor',source_pk=item.pk,
-            title=item.device_name,area=item.area or '',quantity=qty,
-            unit_price_toman=price,catalog_tariff_toman=price,
-            device_schedule_code=device_code,device_quote_unit=device_unit,
-            note=item.note or '',sort_order=order,
-            doctor_snapshot={
-                'title':item.device_name,'area':item.area,'quantity':qty,
-                'note':item.note,'doctor':_doctor_name(item),
-            },
-        )); order+=10
+        rows.append(_doctor_treatment_quote_row(plan, appointment, item, order, 'device')); order+=10
     for item in appointment.lipolytic_programs.all():
-        qty=max(1,item.sessions_prescribed or 1)
-        rows.append(ConsultationPlanItem(
-            plan=plan,kind='lipolytic',source='doctor',source_pk=item.pk,
-            title=item.protocol_name,area=item.area or '',quantity=qty,
-            unit_price_toman=_catalog_price(appointment.branch,'lipolytic',item.protocol_name),
-            note=item.note or '',sort_order=order,
-            doctor_snapshot={
-                'title':item.protocol_name,'area':item.area,'quantity':qty,
-                'note':item.note,'doctor':_doctor_name(item),
-            },
-        )); order+=10
+        rows.append(_doctor_treatment_quote_row(plan, appointment, item, order, 'lipolytic')); order+=10
     if rows:
         ConsultationPlanItem.objects.bulk_create(rows)
     _recalculate(plan)
@@ -314,6 +324,30 @@ def consultant_sales_outcomes(request):
             messages.error(request, 'پکیج تسویه شده است؛ تغییر را از مسیر اصلاح مالی پیگیری کنید.')
             return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
 
+        if action == 'import_doctor_treatment':
+            back = f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}"
+            if (
+                not request.user.is_active or not profile.is_active
+                or plan.status != 'draft' or deposits.exists()
+                or _recorded_receipt_total_toman(selected) > 0
+            ):
+                messages.error(request, 'افزودن خدمات تازهٔ پزشک فقط در پیش‌نویس بدون رسید یا بیعانه ممکن است.')
+                return redirect(back)
+            source_id = request.POST.get('doctor_treatment_id', '')
+            kind = request.POST.get('doctor_treatment_kind', '')
+            item = next((
+                row for row in _missing_doctor_treatments(selected, plan)
+                if row['kind'] == kind and str(row['pk']) == source_id
+            ), None)
+            if item is None:
+                messages.info(request, 'این خدمت در نسخهٔ این پرونده نیست یا قبلاً به پکیج اضافه شده است.')
+                return redirect(back)
+            order = (plan.items.order_by('-sort_order').values_list('sort_order',flat=True).first() or 0) + 10
+            _doctor_treatment_quote_row(plan, selected, item['record'], order, kind).save()
+            _recalculate(plan)
+            messages.success(request, 'خدمت به پکیج اضافه شد و قابل ویرایش است؛ نسخهٔ پزشک تغییر نکرد.')
+            return redirect(back)
+
         if action == 'refresh_device_tariffs':
             stale, _ = draft_device_tariff_review(
                 plan, has_recorded_receipt=_recorded_receipt_total_toman(selected)>0,
@@ -363,33 +397,41 @@ def consultant_sales_outcomes(request):
             if is_daya and not daya_quote_editable:
                 messages.error(request,'این پکیج دایا ثبت شده است؛ تعرفه و تعداد آن تغییر نکرد.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
-            if not is_daya:
-                new_title=(request.POST.get('title') or item.title).strip()[:180]
-                if item.kind=='device' and new_title.casefold()!=item.title.casefold():
-                    # Renaming an agreed line does not establish new bank/price provenance.
-                    item.device_schedule_code=item.device_quote_unit=''
-                item.title=new_title
-                item.area=(request.POST.get('area') or '').strip()[:140]
-            previous_quantity=item.quantity
-            try:
-                item.quantity=max(1,min(99,int(request.POST.get('quantity') or 1)))
-            except (TypeError,ValueError):
-                item.quantity=1
-            if is_daya and item.quantity!=previous_quantity:
-                item.complimentary_sessions=daya_complimentary_sessions(item.quantity)
-            try:
-                amount = None if is_daya else to_toman_from_million(request.POST.get('unit_price_million'))
-                if amount is not None:
-                    item.unit_price_toman = amount
-            except ValueError as exc:
-                messages.error(request, str(exc))
-                return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
-            try:
-                item.units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1)))
-            except (TypeError,ValueError):
-                item.units_per_session=1
-            item.included=request.POST.get('included')=='1'
-            item.note=(request.POST.get('item_note') or '').strip()[:2000]
+            membership = request.POST.get('item_membership')
+            if membership is not None:
+                if item.kind not in ('device', 'lipolytic') or membership not in ('remove', 'restore'):
+                    messages.error(request, 'درخواست تغییر وضعیت این ردیف معتبر نیست.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                item.included = membership == 'restore'
+            else:
+                if not is_daya:
+                    new_title=(request.POST.get('title') or item.title).strip()[:180]
+                    if item.kind=='device' and new_title.casefold()!=item.title.casefold():
+                        # Renaming an agreed line does not establish new bank/price provenance.
+                        item.device_schedule_code=item.device_quote_unit=''
+                    item.title=new_title
+                    item.area=(request.POST.get('area') or '').strip()[:140]
+                previous_quantity=item.quantity
+                try:
+                    item.quantity=max(1,min(99,int(request.POST.get('quantity') or 1)))
+                except (TypeError,ValueError):
+                    item.quantity=1
+                if is_daya and item.quantity!=previous_quantity:
+                    item.complimentary_sessions=daya_complimentary_sessions(item.quantity)
+                try:
+                    amount = None if is_daya else to_toman_from_million(request.POST.get('unit_price_million'))
+                    if amount is not None:
+                        item.unit_price_toman = amount
+                except ValueError as exc:
+                    messages.error(request, str(exc))
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                try:
+                    item.units_per_session=1 if is_daya else max(1,min(12,int(request.POST.get('units_per_session') or 1)))
+                except (TypeError,ValueError):
+                    item.units_per_session=1
+                item.included=request.POST.get('included')=='1'
+                if 'item_note' in request.POST:
+                    item.note=(request.POST.get('item_note') or '').strip()[:2000]
             allocation = deposit_summary(deposits)['by_item'].get(item.pk, 0)
             if allocation > item.line_total_toman:
                 messages.error(request, 'ابتدا مبلغ بیعانهٔ تخصیص‌یافته به این خدمت را اصلاح کنید.')
@@ -620,7 +662,14 @@ def consultant_sales_outcomes(request):
     )
     instant_pending = bool(selected and plan and pending_promo(selected.pk))
     instant_offer = checkout_offer(plan) if plan else None
+    late_doctor_treatments = (
+        _missing_doctor_treatments(selected, plan)
+        if selected and plan and request.user.is_active and profile.is_active
+        and plan.status == 'draft' and not instant_pending and not receipts and _recorded_receipt_total_toman(selected) == 0
+        else []
+    )
     return render(request,'core/consultant_sales_outcomes.html',{
+        'late_doctor_treatments': late_doctor_treatments,
         'instant_pending': instant_pending, 'instant_offer': instant_offer,
         'package_locked': bool(instant_pending or (plan and plan.status=='paid')),
         'stale_tariffs': stale_tariffs, 'untracked_tariffs': untracked_tariffs,

@@ -1054,14 +1054,42 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
           {% for item,new_price in untracked_tariffs %}<div>{{ item.title }}: ثبت‌شده {{ item.unit_price_toman|toman_million }}، تعرفه امروز {{ new_price|toman_million }} میلیون تومان / واحد</div>{% endfor %}
         </div>
         {% endif %}
+        {% if late_doctor_treatments %}
+        <div class="status-note">
+          <p>این خدمات در نسخهٔ پزشک هستند، اما هنوز به این پیش‌نویس اضافه نشده‌اند. برای ویرایش، به پکیج اضافه‌شان کنید.</p>
+          {% for item in late_doctor_treatments %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="import_doctor_treatment">
+            <input type="hidden" name="appointment_id" value="{{ selected.pk }}">
+            <input type="hidden" name="doctor_treatment_id" value="{{ item.pk }}">
+            <input type="hidden" name="doctor_treatment_kind" value="{{ item.kind }}">
+            <span>{{ item.title }} · {{ item.area|default:"—" }}</span>
+            <button type="submit" class="save">افزودن به پکیج نهایی</button>
+          </form>
+          {% endfor %}
+        </div>
+        {% endif %}
         {% for item in plan_items %}
         <form method="post" class="item {{ item.source }}">{% csrf_token %}<input type="hidden" name="action" value="update_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><input type="hidden" name="item_id" value="{{ item.pk }}">
-          <label>{% gl_t 'common.service' %}<input name="title" value="{{ item.title }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          <label>{% gl_t 'con.area' %}<input name="area" value="{{ item.area }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          <label>{% gl_t 'con.quantity' %}<input name="quantity" type="number" min="1" max="99" value="{{ item.quantity }}" {% if package_paid or item.kind == 'daya_package' and not daya_quote_editable %}readonly{% endif %}></label>
-          <label>{% gl_t 'con.units_per_session' %}<input name="units_per_session" type="number" min="1" max="12" value="{{ item.units_per_session }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          <label>قیمت واحد (میلیون تومان)<input name="unit_price_million" data-money-exempt="1" type="number" min="0" step="0.001" value="{{ item.unit_price_toman|toman_million }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          <div class="item-actions"><label class="toggle"><input type="checkbox" name="included" value="1" {% if item.included %}checked{% endif %}{% if package_paid or item.kind == 'daya_package' and not daya_quote_editable %} disabled{% endif %}> {% gl_t 'con.in_package' %}</label>{% if not package_locked %}{% if item.kind != 'daya_package' or daya_quote_editable %}<button class="save" type="submit">{% gl_t 'common.save' %}</button>{% endif %}{% endif %}</div>
+          <label>{% gl_t 'common.service' %}<input name="title" value="{{ item.title }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
+          <label>{% gl_t 'con.area' %}<input name="area" value="{{ item.area }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
+          <label>{% gl_t 'con.quantity' %}<input name="quantity" type="number" min="1" max="99" value="{{ item.quantity }}" {% if package_locked or item.kind == 'daya_package' and not daya_quote_editable %}readonly{% endif %}></label>
+          <label>{% gl_t 'con.units_per_session' %}<input name="units_per_session" type="number" min="1" max="12" value="{{ item.units_per_session }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
+          <label>قیمت واحد (میلیون تومان)<input name="unit_price_million" data-money-exempt="1" type="number" min="0" step="0.001" value="{{ item.unit_price_toman|toman_million }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
+          <div class="item-actions"><label class="toggle"><input type="checkbox" name="included" value="1" {% if item.included %}checked{% endif %}{% if package_locked or item.kind == 'daya_package' and not daya_quote_editable %} disabled{% endif %}> {% gl_t 'con.in_package' %}</label>{% if not package_locked %}{% if item.kind != 'daya_package' or daya_quote_editable %}<button class="save" type="submit">{% gl_t 'common.save' %}</button>{% endif %}{% endif %}</div>
+          {% if item.kind == 'device' or item.kind == 'lipolytic' %}
+            <div class="original">
+              {% if not item.included %}<span>خارج از پکیج</span>{% endif %}
+              {% if not package_locked %}
+                {% if item.included %}
+                  <button type="submit" class="save" name="item_membership" value="remove" formnovalidate>حذف از پکیج</button>
+                {% else %}
+                  <button type="submit" class="save" name="item_membership" value="restore" formnovalidate>برگرداندن به پکیج</button>
+                {% endif %}
+              {% endif %}
+            </div>
+          {% endif %}
           {% if item.kind == 'daya_package' and item.complimentary_sessions %}<div class="original">دایا: {{ item.quantity }} جلسه، {{ item.billable_quantity }} جلسه قابل پرداخت، 1 جلسه هدیه. مبلغ ردیف: {{ item.line_total_toman|toman_million }} میلیون تومان.</div>{% endif %}
           {% if item.source == 'doctor' %}<div class="original">{% gl_t "con.doctor_original" title=item.doctor_snapshot.title area=item.doctor_snapshot.area|default:"" qty=item.doctor_snapshot.quantity %}</div>{% endif %}
         </form>
