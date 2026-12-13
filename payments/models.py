@@ -90,6 +90,13 @@ class PaymentRequest(models.Model):
     )
     deletion_reason = models.CharField(max_length=16, choices=DELETION_REASONS, null=True, blank=True)
 
+    # Reporting corrections never rewrite evidence of an executed transfer.
+    expense_report_amount_toman = models.PositiveBigIntegerField(null=True, blank=True)
+    expense_duplicate_of = models.ForeignKey(
+        'self', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='expense_report_duplicates',
+    )
+
     objects = ActivePaymentRequestManager()
     all_objects = models.Manager()
 

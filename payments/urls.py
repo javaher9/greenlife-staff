@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import expense_corrections, views
 urlpatterns=[
  path('',views.workspace,name='payments_workspace'),
  path('history/<int:pk>/',views.payment_detail,name='payments_detail'),
@@ -20,5 +20,6 @@ urlpatterns=[
  path('petty-receipt/<int:pk>/',views.petty_receipt,name='payments_petty_receipt'),
  path('admin/',views.admin_dashboard,name='payments_admin'),
  path('expenses/',views.expenses_dashboard,name='payments_expenses'),
+ path('expenses/<int:pk>/correct/',expense_corrections.correct_expense,name='payments_correct_expense'),
  path('accounting/',views.accounting_hub,name='payments_accounting'),
 ]

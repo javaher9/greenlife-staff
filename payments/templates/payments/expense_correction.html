@@ -1,0 +1,66 @@
+{% load jalali_tags %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اصلاح هزینه | گرین‌لایف</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11182b;color:#eff2ff;font:16px/1.7 system-ui,sans-serif}
+main{max-width:680px;margin:32px auto;padding:16px}a{color:#d8bfff}section{background:#1b2440;border:1px solid #49577a;border-radius:14px;padding:18px;margin:16px 0}
+h1,h2,p{margin:0 0 10px}label:not(.check){display:block;font-weight:600;margin-top:8px}
+input:not([type=checkbox]){background:#121a31;color:#fff;border:1px solid #67769b;border-radius:8px;padding:8px;width:100%;font:inherit}
+button{color:white;background:#58398c;border:1px solid #9072be;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer;margin-top:10px}
+button.danger{background:#642b4d;border-color:#a86386}.muted{color:#c6cce3}.error{color:#ffe1e2;background:#652b43;padding:10px;border-radius:8px}.check{display:block;margin-top:10px}
+</style>
+</head>
+<body><main>
+<a href="{% url 'payments_expenses' %}">بازگشت به هزینه‌ها</a>
+<h1>هزینه #{{ expense.pk|stringformat:"d" }}</h1>
+<p>{{ expense.description }}</p>
+<p class="muted">{{ expense.branch|default:"بدون شعبه" }} | {{ expense.recipient_name|default:"بدون نام گیرنده" }} | {{ expense.get_state_display }}</p>
+<p>مبلغ اولیه: <b>{{ expense.amount_toman|toman_million }}</b> میلیون تومان</p>
+{% if error %}<p role="alert" class="error">{{ error }}</p>{% endif %}
+{% if expense.state == 'paid' %}
+<p class="muted">اصلاح فقط روی گزارش هزینه اثر می‌گذارد؛ مبلغ اصلی، رسید و گردش بانکی تغییر نمی‌کند.</p>
+{% elif expense.state == 'approved' %}
+<p class="muted">با اصلاح مبلغ، این درخواست از صف پرداخت خارج می‌شود تا دوباره تأیید شود.</p>
+{% endif %}
+{% if not expense.expense_duplicate_of_id %}
+<section>
+<h2>اصلاح مبلغ</h2>
+<form method="post">
+ {% csrf_token %}<input type="hidden" name="version" value="{{ version }}"><input type="hidden" name="action" value="amount">
+ <label for="amount">مبلغ به میلیون تومان، مثلاً 43.2</label>
+ <input id="amount" name="amount_million" dir="ltr" lang="en" inputmode="decimal" maxlength="24" value="{{ amount_input }}" required>
+ <label for="reason-fix">دلیل اصلاح</label><input id="reason-fix" name="reason" minlength="5" maxlength="150" required>
+ <label class="check"><input type="checkbox" name="confirmed" required> مبلغ و واحد را بررسی کردم.</label>
+ <button type="submit">ذخیرهٔ مبلغ</button>
+</form>
+</section>
+{% endif %}
+{% if expense.state == 'paid' %}
+ {% if expense.expense_duplicate_of_id or expense.expense_report_amount_toman %}
+ <section>
+ <h2>{% if expense.expense_duplicate_of_id %}بازگرداندن ردیف تکراری{% else %}برگرداندن مبلغ اولیه به گزارش{% endif %}</h2>
+ {% if expense.expense_duplicate_of_id %}<p>ردیف مرجع #{{ expense.expense_duplicate_of_id|stringformat:"d" }}</p>{% endif %}
+ <form method="post">
+ {% csrf_token %}<input type="hidden" name="version" value="{{ version }}"><input type="hidden" name="action" value="restore">
+ <label for="reason-restore">دلیل بازگرداندن</label><input id="reason-restore" name="reason" minlength="5" maxlength="150" required>
+ <label class="check"><input type="checkbox" name="confirmed" required> بازگرداندن در گزارش هزینه را تأیید می‌کنم.</label>
+ <button type="submit">بازگرداندن</button>
+ </form></section>
+ {% endif %}
+ {% if not expense.expense_duplicate_of_id %}
+ <section>
+ <h2>کنارگذاری از جمع هزینه‌ها</h2>
+ <p class="muted">اگر همین هزینه دوبار ثبت شده، شمارهٔ ردیفی را وارد کنید که باید در جمع بماند. سند و سابقه حذف نمی‌شوند. اگر پول واقعاً دوبار منتقل شده، از این گزینه استفاده نکنید.</p>
+ <form method="post">
+ {% csrf_token %}<input type="hidden" name="version" value="{{ version }}"><input type="hidden" name="action" value="duplicate">
+ <label for="keep">شمارهٔ ردیف اصلی</label><input id="keep" name="keep_id" dir="ltr" inputmode="numeric" maxlength="19" required>
+ <label for="reason-duplicate">دلیل تکراری بودن</label><input id="reason-duplicate" name="reason" minlength="5" maxlength="150" required>
+ <label class="check"><input type="checkbox" name="confirmed" required> بررسی کردم که دو ردیف مربوط به یک پرداخت‌اند.</label>
+ <button class="danger" type="submit">کنارگذاری از گزارش هزینه</button>
+ </form></section>
+ {% endif %}
+{% endif %}
+</main></body></html>
