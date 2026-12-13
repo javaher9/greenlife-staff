@@ -1496,3 +1496,117 @@ class PaymentApprovalDateDisplayTests(SimpleTestCase):
         self.assertIn('<span class="amount">30 <small>میلیون تومان</small>',html)
         self.assertNotIn('<span class="amount">3 <small>',html)
         self.assertEqual(request.amount_toman,30000000)
+
+
+@override_settings(EXECUTIVE_USERNAMES={'expense-admin', 'expense-other-executive'})
+class ExpenseCorrectionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_user(username='expense-admin')
+        cls.worker = User.objects.create_user(username='expense-worker')
+        cls.other_executive = User.objects.create_user(username='expense-other-executive')
+        cls.branch = Branch.objects.create(name='Expense corrections test')
+        EmployeeProfile.objects.update_or_create(
+            user=cls.admin, defaults={'role': 'admin', 'is_active': True},
+        )
+        EmployeeProfile.objects.update_or_create(
+            user=cls.other_executive, defaults={'role': 'manager', 'is_active': True},
+        )
+
+    def entry(self, state='paid', amount=8_000_000_000_000, reference='', kind='payment'):
+        return PaymentRequest.objects.create(
+            kind=kind, state=state, amount_toman=amount, description='Synthetic expense',
+            requester=self.worker, branch=self.branch, payment_reference=reference,
+        )
+
+    def change(self, row, action='amount', version=None, **data):
+        url = reverse('payments_correct_expense', args=[row.pk])
+        first = self.client.get(url)
+        if version is None:
+            self.assertEqual(first.status_code, 200)
+            version = first.context['version']
+        return self.client.post(url, {
+            'version': version, 'action': action, 'reason': 'Verified against the receipt',
+            'confirmed': 'on', **data,
+        })
+
+    def test_only_active_finance_admin_can_access_change(self):
+        row = self.entry()
+        url = reverse('payments_correct_expense', args=[row.pk])
+        for member in [self.worker, self.other_executive]:
+            self.client.force_login(member)
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.post(url, {'amount_million': '8'}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse('payments_expenses')), url)
+        self.assertContains(self.client.get(url), 'میلیون تومان')
+
+    def test_paid_amount_correction_changes_report_not_transfer(self):
+        self.client.force_login(self.admin)
+        row = self.entry(reference='bank-ref-A')
+        self.assertRedirects(self.change(row, amount_million='۸'), reverse('payments_expenses'))
+        row.refresh_from_db()
+        self.assertEqual(row.amount_toman, 8_000_000_000_000)
+        self.assertEqual(row.payment_reference, 'bank-ref-A')
+        self.assertEqual(row.expense_report_amount_toman, 8_000_000)
+        summary = self.client.get(reverse('payments_expenses')).context['summary']
+        self.assertEqual(summary['paid_costs'], 8_000_000)
+        self.assertEqual(summary['paid_transfers'], 8_000_000_000_000)
+        event = row.events.get(action='expense_amount_fix')
+        self.assertEqual(event.actor, self.admin)
+        self.assertIn('8000000', event.notes)
+
+    def test_duplicate_exclusion_is_reversible_and_never_removes_receipt(self):
+        self.client.force_login(self.admin)
+        row = self.entry(amount=3_000_000, reference='same')
+        row.payment_receipt = 'payment_receipts/test/synthetic.pdf'
+        row.save(update_fields=['payment_receipt'])
+        keep = self.entry(amount=3_000_000, reference='same')
+        self.assertRedirects(self.change(row, 'duplicate', keep_id=keep.pk), reverse('payments_expenses'))
+        row.refresh_from_db()
+        self.assertEqual(row.expense_duplicate_of_id, keep.pk)
+        self.assertEqual(row.payment_receipt.name, 'payment_receipts/test/synthetic.pdf')
+        response = self.client.get(reverse('payments_expenses'))
+        self.assertEqual(response.context['summary']['paid_costs'], 3_000_000)
+        self.assertEqual(response.context['summary']['paid_transfers'], 6_000_000)
+        self.assertContains(response, 'خارج از جمع هزینه‌ها')
+        self.assertRedirects(self.change(row, 'restore'), reverse('payments_expenses'))
+        row.refresh_from_db()
+        self.assertIsNone(row.expense_duplicate_of_id)
+        self.assertEqual(self.client.get(reverse('payments_expenses')).context['summary']['paid_costs'], 6_000_000)
+        self.assertEqual(list(row.events.values_list('action', flat=True)), ['expense_duplicate', 'expense_restore'])
+
+    def test_different_bank_references_and_self_match_are_rejected(self):
+        self.client.force_login(self.admin)
+        row = self.entry(reference='first')
+        other = self.entry(reference='second')
+        self.assertEqual(self.change(row, 'duplicate', keep_id=other.pk).status_code, 400)
+        self.assertEqual(self.change(row, 'duplicate', keep_id=row.pk).status_code, 400)
+        self.assertEqual(row.events.count(), 0)
+
+    def test_approved_unpaid_goes_back_for_review_and_stale_form_cannot_overwrite(self):
+        self.client.force_login(self.admin)
+        row = self.entry(state='approved')
+        row.assigned_to = self.worker
+        row.channel = 'staff'
+        row.save(update_fields=['assigned_to', 'channel'])
+        url = reverse('payments_correct_expense', args=[row.pk])
+        version = self.client.get(url).context['version']
+        self.assertRedirects(self.change(row, version=version, amount_million='43.2'), reverse('payments_expenses'))
+        row.refresh_from_db()
+        self.assertEqual(row.amount_toman, 43_200_000)
+        self.assertEqual(row.state, 'pending')
+        self.assertIsNone(row.assigned_to_id)
+        self.assertEqual(self.change(row, version=version, amount_million='4').status_code, 409)
+        row.refresh_from_db()
+        self.assertEqual(row.amount_toman, 43_200_000)
+
+    def test_no_payment_or_deletion_of_a_paid_request(self):
+        self.client.force_login(self.admin)
+        row = self.entry(reference='bank-ref')
+        self.assertEqual(self.client.post(reverse('payments_executive_delete', args=[row.pk]), {
+            'reason': 'duplicate', 'confirm_delete': 'yes',
+        }).status_code, 400)
+        self.assertTrue(PaymentRequest.objects.filter(pk=row.pk).exists())
+        self.assertEqual(self.change(row, amount_million='NaN').status_code, 400)
+        self.assertFalse(row.events.exists())

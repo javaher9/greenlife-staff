@@ -19,6 +19,7 @@ from django.contrib import messages
 from django.urls import reverse
 from .models import PaymentRequest, PaymentEvent, PettyCashExpense, PaymentClarification, SavedPaymentRecipient, PaymentRequestImage
 from .request_images import compress_request_image
+from .expense_corrections import may_correct_expenses
 from .history import (
     EVENT_LABELS, decorate_payment, display_name, history_context,
     presentation_queryset, visible_payments,
@@ -341,7 +342,10 @@ def payment_detail(request, pk):
         presentation_queryset(visible_payments(request.user, is_executive)), pk=pk,
     )
     decorate_payment(payment, is_executive)
-    timeline = list(payment.events.select_related('actor').order_by('created_at', 'pk'))
+    events = payment.events.select_related('actor').order_by('created_at', 'pk')
+    if not may_correct_expenses(request.user):
+        events = events.exclude(action__in=('expense_amount_fix', 'expense_duplicate', 'expense_restore'))
+    timeline = list(events)
     for event in timeline:
         event.action_label = EVENT_LABELS.get(event.action, 'رویداد ثبت‌شده')
         event.actor_name = display_name(event.actor)
@@ -761,14 +765,19 @@ def expenses_dashboard(request):
     def amount(qs):
         return qs.aggregate(total=Sum('amount_toman'))['total'] or 0
 
+    paid_expenses = base_requests.filter(state='paid', kind='payment', expense_duplicate_of__isnull=True)
+    def report_amount(qs):
+        from django.db.models.functions import Coalesce
+        return qs.aggregate(total=Sum(Coalesce('expense_report_amount_toman', 'amount_toman')))['total'] or 0
+
     summary = {
         'pending': amount(base_requests.filter(state__in=['pending', 'needs_info'])),
         'approved': amount(base_requests.filter(state='approved')),
         'paid_transfers': amount(base_requests.filter(state='paid')),
-        'paid_costs': amount(base_requests.filter(state='paid', kind='payment')) + amount(base_expenses),
+        'paid_costs': report_amount(paid_expenses) + amount(base_expenses),
         'petty_disbursed': amount(base_requests.filter(state='paid', kind='petty_cash')),
         'petty_spent': amount(base_expenses),
-        'personal_costs': amount(base_requests.filter(state='paid', kind='payment', cost_owner='personal')) +
+        'personal_costs': report_amount(paid_expenses.filter(cost_owner='personal')) +
                           amount(base_expenses.filter(cost_owner='personal')),
     }
 
@@ -813,6 +822,7 @@ def expenses_dashboard(request):
     from .models import EXPENSE_CATEGORIES, COST_OWNERS
     return render(request, 'payments/expenses_dashboard.html', {
         'summary': summary, 'requests_page': requests_page, 'petty_page': petty_page,
+        'can_correct_expenses': may_correct_expenses(request.user),
         'categories': EXPENSE_CATEGORIES, 'owners': COST_OWNERS,
         'selected_category': selected_category, 'selected_owner': selected_owner,
         'selected_status': selected_status, 'query': query,
