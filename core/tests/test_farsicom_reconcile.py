@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
-from core.farsicom_reconcile import apply, plan
+from core.farsicom_reconcile import apply, hold, plan
 from core.models import Branch, FinancialTransaction, PatientProfile, ReferralLead
 
 
@@ -62,3 +62,12 @@ class ArchiveReconciliationTests(TestCase):
         result=self.client.post(url,{'token':response.context['token']})
         self.assertContains(result,'ثبت و تطبیق انجام شد')
         self.assertEqual(PatientProfile.objects.count(),1)
+
+    def test_disputed_source_replay_has_no_operational_effect(self):
+        self.data['hold_reason'] = 'shared business number'
+        item = hold(self.data,self.actor)
+        self.assertEqual(item.pk,hold(self.data,self.actor).pk)
+        self.assertFalse(PatientProfile.objects.exists())
+        self.assertFalse(ReferralLead.objects.exists())
+        self.tx.refresh_from_db()
+        self.assertEqual(self.tx.patient_ref,self.data['name'])

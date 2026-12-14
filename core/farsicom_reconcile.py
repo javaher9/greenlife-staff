@@ -19,7 +19,7 @@ from .call_center_identity import call_center_display_name
 from .farsicom_admin import may_manage_patients
 from .farsicom_import import Evidence, SourceRow, archive_key, name_key, normalized
 from .lead_contacts import lock_numbers, valid_phone
-from .models import AuditLog, Branch, EmployeeProfile, FinancialTransaction, PatientProfile, ReferralLead, ReferralProfile, normalize_lead_phone
+from .models import AuditLog, Branch, EmployeeProfile, FinancialTransaction, FarsicomReviewCase, PatientProfile, ReferralLead, ReferralProfile, normalize_lead_phone
 
 
 class ArchiveForm(forms.Form):
@@ -34,6 +34,8 @@ class ArchiveForm(forms.Form):
     lead_id = forms.IntegerField(required=False, min_value=1, label='شناسه لید موجود')
     receipts = forms.CharField(required=False, max_length=8000, widget=forms.Textarea(attrs={'rows': 4}),
         label='رسیدهای بررسی‌شده', help_text='در هر سطر شماره رسید استاف | تاریخ میلادی | مبلغ تومان | روش ثبت‌شده در استاف | نام روی رسید')
+
+    hold_reason = forms.CharField(required=False, max_length=600, label='علت مغایرت (برای نگهداری جداگانه)')
 
     def clean_receipts(self):
         result = []
@@ -193,7 +195,20 @@ def apply(data, version, actor):
     return patient, lead, changed
 
 
-@sensitive_post_parameters('token','phone','name','receipts')
+@transaction.atomic
+def hold(data, actor):
+    facts = {k:v for k,v in data.items() if k not in ('hold_reason','lead_id','patient_id')}
+    record, created = FarsicomReviewCase.objects.get_or_create(crm_id=data['code'], defaults={
+        'source_record':facts, 'reason':data['hold_reason']})
+    require(record.source_record == facts and record.reason == data['hold_reason'] and not record.resolved,
+            'برای این کد یک مورد بررسی متفاوت یا مختومه ثبت شده است.')
+    if created:
+        AuditLog.objects.create(actor=actor,action='farsicom_hold',object_type='FarsicomReviewCase',
+            object_id=str(record.pk),method='POST',path='/admin/core/patientprofile/farsicom/reconcile/')
+    return record
+
+
+@sensitive_post_parameters('token','phone','name','receipts','hold_reason')
 def reconcile_view(request):
     if not (may_manage_patients(request.user) and request.user.has_perms([
             'core.add_patientprofile','core.add_referrallead','core.change_referrallead','core.change_financialtransaction'])):
@@ -205,16 +220,24 @@ def reconcile_view(request):
             if request.POST.get('token'):
                 review = signing.loads(request.POST['token'],salt=salt,max_age=1800)
                 require(review['actor'] == request.user.pk, 'پیش‌نمایش برای کاربر دیگری است.')
-                patient, lead, changed = apply(review['data'],review['version'],request.user)
-                ctx.update(saved=True, patient=patient, lead=lead, changed=changed)
+                if review.get('hold'):
+                    ctx['held'] = hold(review['data'],request.user)
+                else:
+                    patient, lead, changed = apply(review['data'],review['version'],request.user)
+                    ctx.update(saved=True, patient=patient, lead=lead, changed=changed)
             else:
                 form = ctx['form'] = ArchiveForm(request.POST)
                 if form.is_valid():
                     data = form.cleaned_data
-                    patient,lead,make_lead,owner,branch,payments,version = plan(data)
-                    ctx.update(review=data, patient=patient, lead=lead, make_lead=make_lead,
-                               payments=payments, owner=owner, token=signing.dumps(
-                                   {'data':data,'version':version,'actor':request.user.pk},salt=salt,compress=True))
+                    review = {'data':data,'actor':request.user.pk}
+                    if request.POST.get('hold'):
+                        require(bool(data['hold_reason']), 'علت مغایرت را وارد کنید.')
+                        review['hold'] = ctx['hold'] = True
+                    else:
+                        patient,lead,make_lead,owner,branch,payments,version = plan(data)
+                        ctx.update(patient=patient, lead=lead, make_lead=make_lead, payments=payments, owner=owner)
+                        review['version'] = version
+                    ctx.update(review=data, token=signing.dumps(review,salt=salt,compress=True))
         except (ValueError,ValidationError) as exc:
             ctx['error'] = str(exc)
         except signing.BadSignature:

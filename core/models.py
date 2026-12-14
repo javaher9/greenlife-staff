@@ -558,6 +558,17 @@ class VisitAppointment(models.Model):
 
 
 
+class FarsicomReviewCase(models.Model):
+    crm_id = models.CharField('کد فارسیکام', max_length=120, unique=True)
+    source_record = models.JSONField('داده بایگانی بررسی‌شده')
+    reason = models.TextField('علت باز ماندن')
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved = models.BooleanField('رفع مغایرت شد', default=False)
+
+    def __str__(self):
+        return f"{self.crm_id} · {self.source_record.get('name', '')}"
+
+
 class PatientProfile(models.Model):
     """Longitudinal clinic patient record shared across appointments and care modules."""
     SEX=[('female','زن'),('male','مرد'),('other','سایر')]
@@ -578,8 +589,8 @@ class PatientProfile(models.Model):
     case_number = models.CharField('شماره پرونده بایگانی', max_length=64, blank=True, null=True, db_index=True)
     landline = models.CharField('تلفن ثابت', max_length=30, blank=True, null=True)
     email = models.EmailField('ایمیل بیمار', blank=True, null=True)
-    farsicom_name = models.CharField('نام در فارسیکام', max_length=140, blank=True, default='')
-    farsicom_source = models.CharField('ورودی سرنخ در فارسیکام', max_length=160, blank=True, default='')
+    farsicom_name = models.CharField('نام در فارسیکام', max_length=140, blank=True, null=True)
+    farsicom_source = models.CharField('ورودی سرنخ در فارسیکام', max_length=160, blank=True, null=True)
     farsicom_lead = models.OneToOneField(ReferralLead, on_delete=models.PROTECT, null=True, blank=True, related_name='farsicom_patient')
     farsicom_status = models.CharField(
         'خرید قبلی در فارسیکام', max_length=12, blank=True, null=True, editable=False,
