@@ -521,7 +521,7 @@ def patient_360(request, pk):
         receipt.amount_toman = receipt.amount / 10
     independent_requests=IndependentTreatmentRequest.objects.filter(
         patient_id__in=sibling_ids,
-    ).select_related('branch','consultant','medical_reviewed_by','actual_appointment')
+    ).select_related('branch','consultant','medical_reviewed_by','actual_appointment','call_center_owner')
     if not (request.user.is_superuser or profile.role in ('admin','internal_manager')):
         independent_requests=independent_requests.filter(branch_id=profile.branch_id)
     if profile.role=='call_center':
