@@ -484,6 +484,7 @@ class VisitAppointment(models.Model):
     SOURCE=[
         ('call_center','کال‌سنتر'),
         ('receptionist','منشی'),
+        ('independent','نوبت واقعی خدمات خارج از چرخه'),
         ('admin','مدیریت'),
     ]
     lead=models.ForeignKey(
