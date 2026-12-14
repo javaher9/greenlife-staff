@@ -952,7 +952,7 @@ class ConsultantFinanceEntryForm(forms.ModelForm):
         if appointment:
             if not self.consultant_profile or appointment.branch_id!=self.consultant_profile.branch_id:
                 self.add_error('appointment','این نوبت متعلق به شعبه شما نیست.')
-            data['sale_origin']='afsariyeh'
+            data['sale_origin']='branch_walk_in' if appointment.source=='independent' else 'afsariyeh'
             data['person_name']=appointment.full_name
         elif data.get('sale_origin')=='afsariyeh' and data.get('sale_reason')!='skin_care':
             self.add_error('appointment','برای فروش افسریه باید نوبت مرتبط را انتخاب کنید.')
