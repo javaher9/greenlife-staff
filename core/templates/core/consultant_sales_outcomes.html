@@ -1031,6 +1031,25 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
     </aside>
     {% endif %}
   </section>
+  <section class="consultant-independent-panel" style="border:1px solid #d6e5dc;border-radius:17px;background:#fff;padding:13px 15px;box-shadow:0 6px 21px rgba(28,78,56,.055)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <strong style="display:block;font-size:13px;color:#245942">خدمات خارج از چرخه</strong>
+        <small style="font-size:10px;color:#73867b">ثبت پیشنهاد مستقل برای بیمار، بررسی پزشکی و پیگیری تا نوبت و مالی</small>
+      </div>
+      <a href="{% url 'independent_treatment_home' %}" style="display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 13px;border-radius:10px;background:#e5f4ec;border:1px solid #badcc8;color:#206c4e;font-size:11px;font-weight:900;text-decoration:none">＋ ثبت بیمار / پیشنهاد مستقل</a>
+    </div>
+    {% if independent_requests %}
+    <div style="display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:3px">
+    {% for req in independent_requests %}
+      <a href="{% url 'independent_treatment_detail' req.pk %}" style="flex:0 0 auto;min-width:145px;border:1px solid #e0e9e4;border-radius:11px;background:#f7fbf9;padding:9px 11px;text-decoration:none">
+        <strong style="display:block;color:#32594b;font-size:11px">{{ req.patient.full_name }}</strong>
+        <small style="display:block;margin-top:4px;color:#6b8276;font-size:9px">#{{ req.pk }} · {{ req.get_status_display }}</small>
+      </a>
+    {% endfor %}
+    </div>
+    {% endif %}
+  </section>
   <section class="care-metrics" aria-label="{% gl_t 'con.work_status' %}">
     <div class="care-metric"><small>{% gl_t 'con.today_appointments' %}</small><strong>{{ kpis.appointments_today }}</strong><em>{% gl_t 'con.branch_cases' %}</em><span class="metric-ico">✓</span></div>
     <div class="care-metric"><small>{% gl_t 'con.waiting_consult' %}</small><strong>{{ kpis.awaiting_consultation }}</strong><em>{% gl_t 'con.ready_package' %}</em><span class="metric-ico">●</span></div>
