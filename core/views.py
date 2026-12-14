@@ -1729,6 +1729,8 @@ def finance_entry(request):
             pk=int(requested_appointment),branch=profile.branch
         ).select_related('consultation_plan').first()
         if preset_appointment:
+            if preset_appointment.source=='independent':
+                initial['sale_origin']='branch_walk_in'
             initial['person_name']=preset_appointment.full_name
             plan=getattr(preset_appointment,'consultation_plan',None)
             if plan and plan.status in ('finalized','payment_pending','partial_paid'):
