@@ -26,6 +26,7 @@ from .models import (
 )
 from .forms import visit_appointment_time_choices
 from .device_bundle_checkout import quote_device_identity
+from .independent_treatment_attribution import existing_flower_for_patient
 
 
 def _profile(request):
@@ -133,8 +134,10 @@ def independent_treatment_home(request):
                 except ValueError as exc:
                     messages.error(request,str(exc))
                 else:
+                    lead, flower_user_id=existing_flower_for_patient(patient)
                     row=IndependentTreatmentRequest.objects.create(
                         patient=patient, branch=branch, consultant=request.user,
+                        attributed_lead=lead, call_center_owner_id=flower_user_id,
                     )
                     messages.success(request,'پیشنهاد مستقل ساخته شد؛ این اقدام ویزیت پزشک ثبت نمی‌کند.')
                     return _redirect(row)
@@ -297,9 +300,20 @@ def independent_treatment_detail(request,pk):
                     return _redirect(row)
                 try:
                     with transaction.atomic():
+                        # Preserve the patient's pre-existing call-center flower.
+                        # If a lead was assigned after initial proposal creation,
+                        # recover it now; never attribute income to the consultant.
+                        lead=row.attributed_lead
+                        flower_user_id=row.call_center_owner_id
+                        if not flower_user_id:
+                            lead,flower_user_id=existing_flower_for_patient(row.patient)
+                        if flower_user_id:
+                            row.attributed_lead=lead
+                            row.call_center_owner_id=flower_user_id
                         appt=VisitAppointment.objects.create(
                             branch=row.branch,full_name=row.patient.full_name,
-                            phone=row.patient.phone,service='خدمات خارج از چرخه',
+                            phone=row.patient.phone,lead=lead if flower_user_id else None,
+                            service='خدمات خارج از چرخه',
                             appointment_date=day,appointment_time=tm,
                             status='booked',care_stage='payment',source='independent',
                             notes=(f'نوبت واقعی مربوط به درخواست مستقل #{row.pk}. '
@@ -334,7 +348,10 @@ def independent_treatment_detail(request,pk):
                             )
                         row.actual_appointment=appt
                         row.status='scheduled'
-                        row.save(update_fields=['actual_appointment','status','updated_at'])
+                        row.save(update_fields=[
+                            'actual_appointment','status','attributed_lead',
+                            'call_center_owner','updated_at',
+                        ])
                         # Notify reception of the REAL, scheduled appointment;
                         # it is never reported as an already-performed doctor visit.
                         for secretary in EmployeeProfile.objects.filter(
@@ -368,6 +385,7 @@ def independent_treatment_detail(request,pk):
         'case':row,'items':items,'can_edit':can_edit,'can_review':can_review,
         'device_options':choices['devices'],'lipolytic_options':choices['lipolytics'],
         'body_areas':choices['areas'],'appointment_times':visit_appointment_time_choices(),
+        'flower_owner':row.call_center_owner,
         'received_toman':received/Decimal(10),
         'finance_complete':bool(row.actual_appointment_id and received>=row.total_toman*10),
     })
