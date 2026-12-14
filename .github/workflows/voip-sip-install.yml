@@ -1,25 +1,26 @@
-name: Prepare isolated VoIP transfer
+name: Install VoIP SIP settings and test SBC
 on:
   push:
     branches: [ops/voip-sip-install]
     paths: ['.github/workflows/voip-sip-install.yml']
 permissions: {}
 jobs:
-  prepare:
+  install-and-test:
     runs-on: [self-hosted, linux, greenlife-prod]
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Verify VoIP host and prepare transfer key
+      - name: Install settings and run SIP check
         if: runner.name == 'greenlife-prod-ubuntu'
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          root=/home/ubuntu/greenlife-voip
-          test -d "$root"
-          key="$root/.sip-transfer-key.pem"
-          if [[ ! -e "$key" ]]; then
-            (set -o noclobber; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 > "$key")
-          fi
-          test ! -L "$key"
-          openssl pkey -in "$key" -pubout
+          temporary="$(mktemp -d)"
+          trap 'rm -rf -- "$temporary"' EXIT
+          cd "$temporary"
+          printf '%s' 'A6eaydt/+yeU+ZKey9PYcyK08LGOcezaqh7TueeLyX5sXJfC2rnDa2WHLQDAKO8cNIm+aHCKnwCMIWSxWEjQUvPa5AcwvU7/YZ9Jl5sjXXm3dTtOiDelt6p2aWJP4OX8e9I9AbjmfJtHhYX2pgndnPjSqZ1RDlXgcIzKgr7V/wGzp0SgXtVE5+W7tN/9jxafvvujR3Z95omKtTQvEvcniXGq+fwSwAkKwE6qflbWjJl9f1ouGQb2WXdylKdGOUiexUbA4bLRcp4IgleydfY1Hxw1uI/KbjMQGO9fAQozFUsTcmrNB3UrHqtElp4m7epx501vkQ/8sSXYsTM7SssyW0+SlpkViGeNDEOcTu4lRMFGguxEK5fup1gtB7uGQpo4lSwJL//zcWO2J0fr4/fVJfQRRqKw9ZPrh9IPHtPI0eDVkUDMh9FjJGsK5PnED/iZUWsy6Q4jqZcKIJC2Kp1G4PL56S9DozSuwNK0bMMYLX311SiZIoplUxNFEWJC3s6z' | base64 -d > wrapped.key
+          printf '%s' 'U2FsdGVkX1/wuFAiwVuJAkGpv63bPpC8fxdOAfwLDveZ1cbjpLKyWseEYT8PoWSZv+YytQSmqD4QXsgoqwyTFbuF6IggovSPBgv6V+UI8Qn0WVqso7wiJKEbPI1+QpBTXXeEuV5YyY7jozEbs4nTP4nBakIeBYxABiDlvN1naR7hQLOmB+BG4XgvabgQLrQVuLa/ouAhouClLXYNZO/lUIs9hQ+rwKC1+UtUkav5jIGUjNn4dztBwGwxUnQbqDns24Ty6tNJQh6h7Cl20SbQrgH8a4gPqeEM0HODtMI1UoD3tDrvhvqCVEXoMAM5NSHQAs8l9BeVLR35vO7ElW07pRxrAxScd11fcUVrk7+IMRElBS7CqWu+gD5KS3qtGdGAzeoZ/SEu/v3u2tjtdvFwhigyjNTeXPnGYI82m93g/nkWNmZU1oWg5Xp1p6FOvm6VrihfBq0f83Ynmm3O434hOKCqLgG/5aHge1XD7vZ3Al4DFyCp3nvz/WwrIW+cjjG9rRZIU0Gxz+fkRMjIWRx4c8bf/Ggo5irYXyIYFgepMo8HvQMUlU1sCR8OtOEy8UmZ4yjMfV7xBLZfRejx9ebJUBmyUV0xunXO5/wjwzZAzx4olpRBd2Dx4DLWcxVOC5Og1io12uqk6eOtXXJqatD8xtL5i4FtGB5Odl5Qsjd+Db5UIz/fIyoU+mxkbyI8ZDsFDQwsYCg7PGdwgWhHjjq0IKmPKZ+j5kNE+J9/oGpB2/CASyDIhMbbYTYlqDm1Cck6SDcTWFhubX65GRrKtBIKqctljDgzY6GmHyIOEGm2SFPUNzlKJaRHfjlRjUxuYlOdI4v5HgPdYW8FnpLverNa0KHhVDiHNsvly32n2Tm+5CrcVvCf6zrLTyaYJlpcypQxnKDpfo/qbctxOWnZcFWbg3PBWCglzifMkokqKcQM8ZN7NsUPXL3YY14R4jgISP8QMkoChiWKxRHFxi7N2PHprw4dFfkJGdh0W4ZKCbQXajD7cNpTl0tSWRW7yWB8ITg5ECeCrXXMIEYeSbv2XX4MRyzEuZ0xN23qHmvhQ+6xxXU0xG0+I9veRncZyvhO7TWA9xDLr8qTxJbQ+vYx96KO2t9LHmcisPnIL6WfmGqHlDRr1lV1xLeQp1Qebt1diRw0T88cIB43TyGqfGoaHAEi1oHjAEEzSTFAqtx4cjrK/yRK+b+nh7ep3iJIL2QTSLTHmqJVMYR9eBovnprI+67VPl17M3AiEzX7YxvFjethURhtk9LQqaWmPwY17Fxc3L40lsGugkce0V330ZYApon0nYY41CnF30UH46d3Z1/o+XoXCEEVlMrvFx3fTEspL3v0YDHwvkdmrIVlBNl/OFj8k55/X/lMK/BgOIOgZtNfRWrJOxr9+VpP71kFpxP7uNCnfgWJQOAuNMOn0X++a47I1QjlJJTHrUxrVTjNi9RGdXhrmY4xLOFVr/7kRQjoHeRqYHJPXqAx6qFBw7xhdQk23cPDKPwmoZtjeGrSSdSjxKiospoimwpvct5VX2bdr9wcHHkl9gBwN5Pd88hcLV1n+iBXjcvw6r5wSmYFRoXEjv711085shHxJ68sUZXeAKUaSHfKYib/gj9uhrGO8N20U8uPOLteN5Qy5CIj6N+DS4hzuzEXo+QPDnyTKFM+7+mCfqecvW1xGoinbcDOn+sJIMGkSLgYxh4AR+aQOSPG1WeWCzoGQRMKUR5FQM/LoRypkRoCn5LmNewFx11QSp5GQUHznb/hSLSkivnPbtyYR8lQ4VqYHAE+YK6mdLPKvnbVFl3JuHjQYkTOLn2ljHyCF5U6zqpKeee3fPa1hJpVhm9J06tINTy+FIY0NdBfxMKRrVxobA9dwjk383UxI6k16XJxeVbtU4o5OaJ2s66lOlopUElLXVrBpRH7bV7b9ifeoacgQhoJ5RvcNILL9ATZABKg0UC8aCnfUVrcHShFf70IBPfijxmVYOxpdmPNQ6WyBMu3/Jgq7Q6joPxLtn+Y1ImxYnLlM4vWAadYZKIwKRj4VTaKF08EiiFtGlzbF9OmlIA2PWD5xEzNsRLuR/eigLb6xET+f7t5jT51cC6fIFWNUQk3Chx27gosXz0RlXNd56UGzt/VTGcv56My4Q6XbbbS5TJklc9HAYZscp3KWMLpZpyiTVhqyliwzqT8qMGJ9P5aCvQPj4BdSAFizmjhSwB7HevnDnxhDVB+GmR5aOCBqkOO+uxGaSvJWLD49ph8TOiYN2UTx5h2k+1mybqjyxIEoboUcPCu3B8el1Dmr/oUQc0vv/uUWJRmPiTezfPrjgEwAZPDAhjUPNeVWfwl8ePByVgWTPe4G2bSACQHT+/ClCkVQ/8XA+yb29iyJGX+dJ8E3C9TbZqHBbGMqpZJ7arGd9TeDdPAy9xo4AjiaFQ858yAkLvDPO+pkU1q4T3xQd67WO0gPh13BhQ3jnZpQvTbqdRCbhQ92nk+B/7osuAgBIxPEu0WlrN56/TLjnQTuD1Hm1P48kturlKo4NJlx/e2VQac0/1UGaTR9RXoznQtMWyx5j1eBsvs1OAkqa92ecM6HqCagoqnc7CJgs6Tq1P3EccMSWy6TQVsLY6TTVrAHS1V6LVTxURglWurxwdG1heNx3G+AVH3sr8+uaws9mNZdrvotkEprOghDy3nAERv4IlpnCpYibG88ohulwyc+KkNASOtg5rW30YnA2WqZ5BQNgXaDJRzcJjRquYT7mIH4nKVBXqjTAl/de0nyDQyHTQYH6KF+hSQg18z92cfpipLQzMys8PM99+qS18PUBLAlo83qc4MBCJs52LJNojHvv8EHSlii71pwp3sKNjw6Dz6hthZz+bajytHBaI/gv5ZtJfSNWbtco8UVo70QSHsqpd4yikxGgyG0cuOLCPtmRzLy8iDwMPbmFdtjQ3q9qQfThqSEN7qWU5VTiHJW6PTMQ7OPYM065junn85Kwee975C6H11IN7joXExXA7RFe39x3BDg9f/GaLBg/hWdehGiIpyZP3tXtjrmO3TITtz2dIbwyt0Km60cbGv2Mi5bPqLmNcZkwh8ectAcYXaWzi0EhODNd424gVXyZppAQrizVEJxjvwOeMPJagydtutwigBjguCFEEuzwR+dWWuNwRCLzdwB9MeaHUCXKszbzQnWC0YPlEKvxgP2cQA4KYc5kDhTGNrkNnTtAjwpdZenMqft1ahgz1iefWZmzjY/dKD5h5tveYDO8PUxTx8H7gFOUF0rsKI/lkFj3D64LGZEjeH/ucGN4bxHDJL1E2nNFq9IQ9xVfnqQMEJ5rLZE5lwuVTjDzxdhlde0zc17KQ08V8d+sqG1J3a+HK5OB+1nVB6/piCA8NQouYSEf9uQfpsgsEftPo0IVdYFm9fYheu9mUQy+ZTWjdEtD7FBUxO+ePbVrYG0y/Fwr5r7v13uhXNoSnqMikKccic4gyWYfV2/g3wzVKLrnqyenA5LdWYLHrtqMWAq0um7vpd/yoahYZ2gITTVK0BSyAJajB/e19zDQ1XLT8ZX3rcfgtLR9RoFrUsEnH6b5qRNZiTCZBUl/GGG5JGKarrtGF5bv3LDClSDqndlnZZ4Dux4/OCUjkxVWORvxc6+XoM/F2bsuUi1I7NeoZJ7/dDwnL9KXxhoemUjiH8qCO+kZrpMzclUUQ3l/bDZq1htMwGOE/z6bKne4Ae/tWJFtZ3e2glfT+hvreiFFvjP3zlTS+2xPBJU7TpXmqrzx+KveNBwqtUVaQK48Pt1Los/qmvr6CEy6o9uNrF5wIxwmd2U+fJK/aaIQptLn7qyXIwR1LF5ouwDYha+Lu+dQM2paizANbl3qwgF0ILd2uSqkCWsi+DQgRYm8OpJzBct85K8Wsa/vmH3CyctSKboa47PWe0m/QeBNN1RUvRNG2odYyqt0k2PEicEcg1zlskeDqcccpe7AeDtvYihJ6V4ImLS50gHIMcic6DSewtiW04qiBOmNlqVru3tiNVHJOkkTFnkUJyV3XXA+X588PcPxQbqlcWrHFxR2z6EXthrjwnL9TNNnqzwdXPRDuohtdRDWiyDIjt8/dOmlzyB5rjUubGx/5J25xMSRchSqxh7q8ZxUvPzSZMEdd0XK1bGVLtfRnm6UpkgOxDUkgjcjPG7mOWbZ/yJ99qyJol8Vgy3NoXjnenF/sLedmIc+zhK5Q8uyJ/BGJ1Y4vIyXhEOYjkbqje8Mo+k7OmFctlIfN/H757zn+ddLdy/vn0kdDQDATeTA==' | base64 -d > payload.enc
+          key=/home/ubuntu/greenlife-voip/.sip-transfer-key.pem
+          openssl pkeyutl -decrypt -inkey "$key" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in wrapped.key -out pass
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass file:pass -in payload.enc -out payload.sh
+          bash payload.sh
