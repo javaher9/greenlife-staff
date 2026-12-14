@@ -1,0 +1,129 @@
+from dataclasses import asdict
+from hashlib import sha256
+
+from django import forms
+from django.contrib import admin
+from django.core import signing
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import OperationalError
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+from django.utils.html import format_html
+from django.views.decorators.debug import sensitive_post_parameters
+
+from .farsicom_import import SourceRow, apply_review, parse_source, preview, seal
+from .lead_contacts import valid_phone
+from .models import PatientProfile
+
+
+def may_manage_patients(user):
+    if not user.is_active or not user.is_staff:
+        return False
+    if user.is_superuser:
+        return True
+    profile = getattr(user, 'profile', None)
+    return bool(profile and profile.is_active and profile.role == 'admin'
+                and user.has_perm('core.change_patientprofile'))
+
+
+class PatientContactForm(forms.ModelForm):
+    class Meta:
+        model = PatientProfile
+        fields = ('case_number', 'landline', 'email')
+
+    def clean_landline(self):
+        raw = self.cleaned_data.get('landline')
+        if not raw:
+            return raw
+        value = valid_phone(raw)
+        if value.startswith('09'):
+            raise ValidationError('تلفن ثابت را همراه کد شهر وارد کنید.')
+        return value
+
+
+@admin.register(PatientProfile)
+class PatientProfileAdmin(admin.ModelAdmin):
+    form = PatientContactForm
+    change_list_template = 'admin/core/patientprofile/change_list.html'
+    search_fields = ('full_name', 'phone', 'crm_id', 'case_number')
+    list_display = ('full_name', 'crm_id', 'case_number', 'farsicom_status', 'profile_link')
+    list_filter = ('farsicom_status',)
+    fields = ('full_name', 'phone', 'crm_id', 'case_number', 'landline', 'email',
+              'farsicom_status', 'profile_link')
+    readonly_fields = ('full_name', 'phone', 'crm_id', 'farsicom_status', 'profile_link')
+
+    @admin.display(description='پرونده ۳۶۰')
+    def profile_link(self, patient):
+        return format_html('<a href="{}">باز کردن پرونده</a>', reverse('patient_360', args=[patient.pk]))
+
+    def has_module_permission(self, request):
+        return may_manage_patients(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return may_manage_patients(request.user)
+
+    def has_change_permission(self, request, obj=None):
+        return may_manage_patients(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        changed = [field for field in PatientContactForm.Meta.fields if field in form.changed_data]
+        if changed:
+            obj.save(update_fields=[*changed, 'updated_at'])
+
+    def get_urls(self):
+        return [path('farsicom/', self.admin_site.admin_view(self.import_view), name='core_farsicom_pilot'),
+                *super().get_urls()]
+
+    def import_view(self, request):
+        if not may_manage_patients(request.user):
+            raise PermissionDenied
+        return import_view(request, self.admin_site)
+
+
+SALT = 'core.farsicom.purchases.v1'
+
+
+@sensitive_post_parameters('token', 'pilot_rows')
+def import_view(request, site):
+    context = {**site.each_context(request), 'title': 'انتقال مشتریان فارسیکام',
+               'opts': PatientProfile._meta}
+    if request.method == 'POST':
+        try:
+            if request.POST.get('action') == 'apply':
+                data = signing.loads(request.POST.get('token', ''), salt=SALT, max_age=1800)
+                if data['user'] != request.user.pk:
+                    raise PermissionDenied
+                rows = [SourceRow(**r) for r in data['rows']]
+                context['decisions'] = apply_review(rows, data['decisions'], actor=request.user, batch=data['batch'])
+                context['completed'] = True
+            else:
+                upload = request.FILES.get('workbook')
+                paste = request.POST.get('pilot_rows', '').strip()
+                if bool(upload) == bool(paste):
+                    raise ValueError('فقط یک فایل یا یک جدول کپی‌شده وارد کنید.')
+                raw = upload.read(300_001) if upload else paste.encode()
+                rows = parse_source(raw, pasted=not upload)
+                decisions = preview(rows)
+                context['decisions'] = decisions
+                if any(d.action in ('create', 'fill') for d in decisions):
+                    context['token'] = signing.dumps({
+                        'user': request.user.pk, 'batch': sha256(raw).hexdigest(),
+                        'rows': [asdict(r) for r in rows],
+                        'decisions': [[d.action, seal(d)] for d in decisions],
+                    }, compress=True, salt=SALT)
+        except signing.BadSignature:
+            context['error'] = 'پیش‌نمایش منقضی یا نامعتبر است. فایل را دوباره بررسی کنید.'
+        except (ValueError, UnicodeError) as exc:
+            context['error'] = str(exc)
+        except OperationalError as exc:
+            cause = exc.__cause__
+            if getattr(cause, 'sqlstate', None) not in ('40001', '40P01', '55P03'):
+                raise
+            context['error'] = 'ثبت به‌دلیل ویرایش هم‌زمان برگشت داده شد. پیش‌نمایش تازه بگیرید.'
+    return TemplateResponse(request, 'admin/core/patientprofile/farsicom.html', context)

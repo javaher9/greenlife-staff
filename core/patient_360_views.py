@@ -41,6 +41,9 @@ def _can_view_full_phone(request, profile):
 
 
 def _assert_patient_access(request, patient, profile):
+    if patient.farsicom_status == 'won' and not patient.home_branch_id:
+        if not (request.user.is_superuser or profile.role in {'admin', 'internal_manager'}):
+            raise PermissionDenied('شعبه پرونده واردشده هنوز تأیید نشده است.')
     variants=lead_phone_variants(patient.phone)
     if profile.role=='call_center':
         allowed=ReferralLead.objects.filter(phone__in=variants).filter(
@@ -85,7 +88,8 @@ def _hydrate_from_siblings(patient, siblings):
     for field in fields:
         if getattr(patient,field):
             continue
-        value=next((getattr(item,field) for item in siblings if getattr(item,field)),None)
+        value=next((getattr(item,field) for item in siblings if getattr(item,field)
+                    and (field != 'crm_id' or item.farsicom_status != 'won')),None)
         if value:
             setattr(patient,field,value)
             changed.append(field)
@@ -293,9 +297,8 @@ def patient_360(request, pk):
     variants=lead_phone_variants(patient.phone)
     siblings=_phone_matched_profiles(patient.phone)
     sibling_ids=[item.pk for item in siblings] or [patient.pk]
-    _hydrate_from_siblings(patient,siblings)
-
     _assert_patient_access(request,patient,profile)
+    _hydrate_from_siblings(patient,siblings)
 
     appointment_qs=(
         VisitAppointment.objects
