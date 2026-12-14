@@ -169,7 +169,7 @@ def staff_live_status_api(request):
         qs=(
             DeviceSessionBooking.objects
             .filter(branch=branch,starts_at__date=today)
-            .select_related('appointment','device','secondary_device','plan_item','branch')
+            .select_related('appointment','patient','device','secondary_device','plan_item','branch')
             .order_by('starts_at','id')
         )
         for item in qs[:50]:
@@ -183,15 +183,15 @@ def staff_live_status_api(request):
             devices.append({
                 'id':item.pk,
                 'appointment_id':item.appointment_id,
-                'name':item.appointment.full_name,
-                'phone':item.appointment.phone,
+                'name':item.contact.full_name,
+                'phone':item.contact.phone,
                 'time':timezone.localtime(item.starts_at).strftime('%H:%M'),
                 'device':device_name,
                 'service':service,
                 'status_key':key,
                 'status_label':label,
                 'needs_action':needs_action,
-                'patient_url':reverse('patient_360_from_appointment',args=[item.appointment_id]),
+                'patient_url':reverse('patient_360',args=[item.patient_id]) if item.patient_id else reverse('patient_360_from_appointment',args=[item.appointment_id]),
             })
 
     response=JsonResponse({

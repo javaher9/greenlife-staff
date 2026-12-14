@@ -384,7 +384,7 @@ def patient_360(request, pk):
     )
     my_rating=PatientTeamRating.objects.filter(patient=patient,author=request.user).first()
     device_sessions=list(
-        DeviceSessionBooking.objects.filter(appointment_id__in=appointment_ids)
+        DeviceSessionBooking.objects.filter(Q(appointment_id__in=appointment_ids)|Q(patient_id__in=sibling_ids))
         .select_related('device','secondary_device','appointment','plan_item')
         .order_by('-starts_at')[:60]
     )
@@ -396,6 +396,8 @@ def patient_360(request, pk):
         ).values('plan_item_id').annotate(count=Count('id'))
     }
     for session in device_sessions:
+        if not session.plan_item_id:
+            continue
         total=max(1,int(session.plan_item.quantity or 1))
         completed=min(completed_by_item.get(session.plan_item_id,0),total)
         session.progress_total=total

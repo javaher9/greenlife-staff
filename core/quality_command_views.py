@@ -74,7 +74,7 @@ def _physical_state(device, bookings, issues, now):
          and b.starts_at <= now < b.treatment_ends_at), None
     )
     if ongoing:
-        return "busy", "جلسه ثبت‌شده", ongoing.appointment.full_name, (
+        return "busy", "جلسه ثبت‌شده", ongoing.contact.full_name, (
             timezone.localtime(ongoing.treatment_ends_at).strftime("%H:%M")
         )
     pending = next(
@@ -82,7 +82,7 @@ def _physical_state(device, bookings, issues, now):
          and b.starts_at <= now < b.blocked_until), None
     )
     if pending:
-        return "review", "نوبت شروع‌نشده", pending.appointment.full_name, (
+        return "review", "نوبت شروع‌نشده", pending.contact.full_name, (
             timezone.localtime(pending.starts_at).strftime("%H:%M")
         )
     future = sorted(
@@ -91,7 +91,7 @@ def _physical_state(device, bookings, issues, now):
     )
     if future:
         booking = future[0]
-        return "reserved", "نوبت بعدی", booking.appointment.full_name, (
+        return "reserved", "نوبت بعدی", booking.contact.full_name, (
             timezone.localtime(booking.starts_at).strftime("%H:%M")
         )
     return "idle", "نوبت جاری ندارد", "", ""
@@ -133,7 +133,7 @@ def build_quality_snapshot(user):
     bookings = list(
         DeviceSessionBooking.objects.filter(
             branch_id__in=branch_ids, starts_at__date=today
-        ).select_related("appointment", "device", "secondary_device")
+        ).select_related("appointment", "patient", "device", "secondary_device")
         .order_by("starts_at", "id")
     )
     issues = list(
