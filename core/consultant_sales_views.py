@@ -19,6 +19,7 @@ from .patient_ui import attach_patient_photos, patient_photo_url_for_phone
 from .daya_catalog import DAYA_KIND, daya_complimentary_sessions, daya_tariff
 from .device_bundle_checkout import checkout_offer, pending_promo, quote_device_identity
 from .device_pricing import device_unit_price, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
+from .doctor_views import _catalog_options, BODY_AREAS, DEVICE_OPTIONS
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from datetime import datetime, time
@@ -295,6 +296,17 @@ def _service_summary(plan):
     return ' | '.join(parts)[:1500]
 
 
+
+def _consultant_quote_items_for_display(plan, device_names, body_areas):
+    """Mark legacy rows for a selected fallback without changing DB content."""
+    rows=list(plan.items.all()) if plan else []
+    for row in rows:
+        if row.kind=='device':
+            row.catalog_device_known=row.title in device_names
+            row.catalog_area_known=not row.area or row.area in body_areas
+    return rows
+
+
 @login_required
 @transaction.atomic
 def consultant_sales_outcomes(request):
@@ -303,6 +315,11 @@ def consultant_sales_outcomes(request):
         messages.error(request,'این بخش فقط برای مشاور فعال است.')
         return redirect('dashboard')
 
+    # Reuse the doctor panel's exact active device list, including per-branch
+    # disabled types. No second, drifting catalog for consultant sales rows.
+    device_options=_catalog_options('device',profile.branch,DEVICE_OPTIONS)
+    device_names={option['name'] for option in device_options}
+    body_areas=BODY_AREAS
     appointments=_queue(profile)
     selection = appointments.select_for_update(of=('self',)) if request.method == 'POST' else appointments
     selected_id=(request.POST.get('appointment_id') if request.method=='POST' else request.GET.get('appointment')) or ''
@@ -406,11 +423,22 @@ def consultant_sales_outcomes(request):
             else:
                 if not is_daya:
                     new_title=(request.POST.get('title') or item.title).strip()[:180]
-                    if item.kind=='device' and new_title.casefold()!=item.title.casefold():
-                        # Renaming an agreed line does not establish new bank/price provenance.
-                        item.device_schedule_code=item.device_quote_unit=''
+                    new_area=(request.POST.get('area') or '').strip()[:140]
+                    if item.kind=='device':
+                        # Old imported names remain valid while unchanged, but
+                        # any newly chosen device/area must be from the same
+                        # doctor panel dropdown for this branch.
+                        if new_title!=item.title and new_title not in device_names:
+                            messages.error(request,'دستگاه را فقط از فهرست دستگاه‌های فعال شعبه انتخاب کنید.')
+                            return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                        if new_area!=item.area and new_area and new_area not in body_areas:
+                            messages.error(request,'ناحیه دستگاه را فقط از فهرست نواحی پزشک انتخاب کنید.')
+                            return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                        if new_title.casefold()!=item.title.casefold():
+                            # Renaming an agreed line does not establish new bank/price provenance.
+                            item.device_schedule_code=item.device_quote_unit=''
                     item.title=new_title
-                    item.area=(request.POST.get('area') or '').strip()[:140]
+                    item.area=new_area
                 previous_quantity=item.quantity
                 try:
                     item.quantity=max(1,min(99,int(request.POST.get('quantity') or 1)))
@@ -469,6 +497,13 @@ def consultant_sales_outcomes(request):
             if not title:
                 messages.error(request,'نام خدمت جدید را وارد کنید.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+            if kind=='device':
+                if title not in device_names:
+                    messages.error(request,'دستگاه جدید باید از فهرست دستگاه‌های فعال شعبه انتخاب شود.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                if (request.POST.get('area') or '').strip() not in ('', *body_areas):
+                    messages.error(request,'ناحیه دستگاه باید از فهرست نواحی پزشک انتخاب شود.')
+                    return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             try:
                 qty=max(1,min(99,int(request.POST.get('quantity') or 1)))
             except (TypeError,ValueError):
@@ -675,12 +710,14 @@ def consultant_sales_outcomes(request):
         'stale_tariffs': stale_tariffs, 'untracked_tariffs': untracked_tariffs,
         'deposit_credit': deposit_credit, 'deposit_allocation_form': allocation_form,
         'pending':pending,'selected':selected,'plan':plan,
-        'plan_items':list(plan.items.all()) if plan else [],
+        'plan_items':_consultant_quote_items_for_display(plan,device_names,body_areas),
         'package_paid': bool(plan and plan.status == 'paid'),
         'doctor_notes':doctor_notes,'recent_paid':recent_paid,'kpis':kpis,
         'branch_target':_consultant_branch_target(profile),
         'personal_performance':_personal_consultant_performance(profile),
         'item_kinds':[(key,label) for key,label in ConsultationPlanItem.KIND if key!=DAYA_KIND],
+        'device_options':device_options,
+        'body_areas':body_areas,
         'daya_quote_editable':daya_quote_editable,
         'daya_tariff':daya_tariff() if daya_quote_editable and not plan.items.filter(kind=DAYA_KIND).exists() else None,
         'failure_reasons':[
