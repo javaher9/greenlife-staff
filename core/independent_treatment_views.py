@@ -42,7 +42,7 @@ def _is_doctor(request, profile):
 
 
 def _can_view(request, profile, row):
-    return bool(request.user.is_superuser
+    return bool(request.user.is_superuser or _is_executive_doctor(request.user)
                 or profile.role in ('admin','internal_manager')
                 or (profile.branch_id==row.branch_id
                     and profile.role in ('doctor','manager','consultant')))
@@ -333,6 +333,20 @@ def independent_treatment_detail(request,pk):
                         row.actual_appointment=appt
                         row.status='scheduled'
                         row.save(update_fields=['actual_appointment','status','updated_at'])
+                        # Notify reception of the REAL, scheduled appointment;
+                        # it is never reported as an already-performed doctor visit.
+                        for secretary in EmployeeProfile.objects.filter(
+                            branch=row.branch,role='receptionist',
+                            is_active=True,user__is_active=True,
+                        ).select_related('user'):
+                            StaffNotification.objects.create(
+                                user=secretary.user,
+                                title='نوبت واقعی خدمات مستقل ثبت شد',
+                                message=f'{row.patient.full_name} · {day.isoformat()} '
+                                        f'{raw_time} · درخواست مستقل #{row.pk}',
+                                notification_type='appointment',
+                                related_date=day,
+                            )
                 except IntegrityError:
                     messages.error(request,'نوبت هم‌زمان توسط فرد دیگری رزرو شد؛ ساعت دیگری انتخاب کنید.')
                 else:
