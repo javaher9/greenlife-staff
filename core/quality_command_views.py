@@ -57,6 +57,10 @@ def _visit_detail(item, now):
     }
 
 
+def _device_contact(booking):
+    return booking.patient if getattr(booking, 'patient_id', None) else booking.appointment
+
+
 def _physical_state(device, bookings, issues, now):
     """Never equate an app booking with an electronic device heartbeat."""
     if not device.is_active:
@@ -74,7 +78,7 @@ def _physical_state(device, bookings, issues, now):
          and b.starts_at <= now < b.treatment_ends_at), None
     )
     if ongoing:
-        return "busy", "جلسه ثبت‌شده", ongoing.contact.full_name, (
+        return "busy", "جلسه ثبت‌شده", _device_contact(ongoing).full_name, (
             timezone.localtime(ongoing.treatment_ends_at).strftime("%H:%M")
         )
     pending = next(
@@ -82,7 +86,7 @@ def _physical_state(device, bookings, issues, now):
          and b.starts_at <= now < b.blocked_until), None
     )
     if pending:
-        return "review", "نوبت شروع‌نشده", pending.contact.full_name, (
+        return "review", "نوبت شروع‌نشده", _device_contact(pending).full_name, (
             timezone.localtime(pending.starts_at).strftime("%H:%M")
         )
     future = sorted(
@@ -91,7 +95,7 @@ def _physical_state(device, bookings, issues, now):
     )
     if future:
         booking = future[0]
-        return "reserved", "نوبت بعدی", booking.contact.full_name, (
+        return "reserved", "نوبت بعدی", _device_contact(booking).full_name, (
             timezone.localtime(booking.starts_at).strftime("%H:%M")
         )
     return "idle", "نوبت جاری ندارد", "", ""
