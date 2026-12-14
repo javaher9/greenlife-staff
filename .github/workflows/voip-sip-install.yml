@@ -1,0 +1,25 @@
+name: Prepare isolated VoIP transfer
+on:
+  push:
+    branches: [ops/voip-sip-install]
+    paths: ['.github/workflows/voip-sip-install.yml']
+permissions: {}
+jobs:
+  prepare:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Verify VoIP host and prepare transfer key
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          root=/home/ubuntu/greenlife-voip
+          test -d "$root"
+          key="$root/.sip-transfer-key.pem"
+          if [[ ! -e "$key" ]]; then
+            (set -o noclobber; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 > "$key")
+          fi
+          test ! -L "$key"
+          openssl pkey -in "$key" -pubout
