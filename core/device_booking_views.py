@@ -635,6 +635,20 @@ def device_booking_schedule(request):
         ):
             messages.error(request,'ابتدا پکیج بیمار را نهایی کنید.')
             return redirect('device_booking_schedule')
+        # Independent proposals have a stricter, intentionally separate gate.
+        # Neither an approved sales proposal nor a pending receipt is enough
+        # to start physical treatment without clinical + finance clearance.
+        if appointment.source=='independent':
+            independent=appointment.independent_treatment_request
+            paid_rial=FinancialTransaction.objects.filter(
+                appointment=appointment,source='manual',entry_type='inc',
+                review_status='approved',
+            ).aggregate(v=Sum('amount'))['v'] or 0
+            if (independent.status!='scheduled' or not independent.medical_reviewed_by_id
+                    or not independent.medical_reviewed_at
+                    or paid_rial < plan.final_amount_toman*10):
+                messages.error(request,'برای خدمات خارج از چرخه، تأیید پزشکی و تسویه تأییدشده مالی لازم است.')
+                return redirect(f'/device-bookings/?appointment={appointment.pk}')
         with transaction.atomic():
             # A branch-wide DB lock serialises concurrent machine allocation even
             # if two consultants click at the same instant.
@@ -869,6 +883,15 @@ def device_booking_schedule(request):
 
     bookable_plan_statuses=('finalized','payment_pending','partial_paid','paid')
     plan_ready=bool(plan and plan.status in bookable_plan_statuses)
+    if plan_ready and appointment and appointment.source=='independent':
+        independent=appointment.independent_treatment_request
+        cleared=FinancialTransaction.objects.filter(
+            appointment=appointment,source='manual',entry_type='inc',
+            review_status='approved',
+        ).aggregate(v=Sum('amount'))['v'] or 0
+        plan_ready=bool(independent.status=='scheduled' and independent.medical_reviewed_by_id
+                        and independent.medical_reviewed_at
+                        and cleared>=plan.final_amount_toman*10)
     previous_day=day-timedelta(days=1)
     next_day=day+timedelta(days=1)
     return render(request,'core/device_booking_schedule.html',{
