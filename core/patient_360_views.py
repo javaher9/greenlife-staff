@@ -23,6 +23,7 @@ from .jalali import format_jalali
 from intake.models import IntakeInvitation
 from .intake_summary import compact_medical_summary
 from .me_diet_models import MeMealReport
+from .independent_treatment_models import IndependentTreatmentRequest
 from .scan_analysis_display import scan_summary, scan_history_rows
 
 
@@ -518,7 +519,18 @@ def patient_360(request, pk):
     finance_rows = list(finance_qs[:50])
     for receipt in finance_rows:
         receipt.amount_toman = receipt.amount / 10
+    independent_requests=IndependentTreatmentRequest.objects.filter(
+        patient_id__in=sibling_ids,
+    ).select_related('branch','consultant','medical_reviewed_by','actual_appointment')
+    if not (request.user.is_superuser or profile.role in ('admin','internal_manager')):
+        independent_requests=independent_requests.filter(branch_id=profile.branch_id)
+    if profile.role=='call_center':
+        independent_requests=independent_requests.none()
     context={
+        'independent_requests':list(independent_requests[:40]),
+        'can_create_independent':bool(profile.role=='consultant' and profile.is_active and profile.branch_id
+            and (patient.home_branch_id in (None,profile.branch_id)
+            or VisitAppointment.objects.filter(branch_id=profile.branch_id,phone__in=variants).exists())),
         'me_meal_reports': MeMealReport.objects.filter(Q(patient_id=patient.pk) | Q(patient__isnull=True, member__phone=patient.phone)).select_related('program').order_by('-day','-updated_at')[:60] if profile.role in {'admin','internal_manager'} or (profile.role in {'doctor','consultant','manager'} and profile.branch_id) else None,
         'medical_intake_summary':medical_intake_summary,
         'complete_weight_intake': latest_intake.answers if latest_intake and latest_intake.answers.get('form_version') == 'weight-loss-v2' and profile.role in {'doctor','admin','internal_manager'} else None,
