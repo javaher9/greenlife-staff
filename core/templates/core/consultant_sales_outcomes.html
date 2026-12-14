@@ -1044,7 +1044,7 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
     {% for req in independent_requests %}
       <a href="{% url 'independent_treatment_detail' req.pk %}" style="flex:0 0 auto;min-width:145px;border:1px solid #e0e9e4;border-radius:11px;background:#f7fbf9;padding:9px 11px;text-decoration:none">
         <strong style="display:block;color:#32594b;font-size:11px">{{ req.patient.full_name }}</strong>
-        <small style="display:block;margin-top:4px;color:#6b8276;font-size:9px">#{{ req.pk }} · {{ req.get_status_display }}</small>
+        <small style="display:block;margin-top:4px;color:#6b8276;font-size:9px">#{{ req.pk }} · {{ req.get_status_display }} · گل مالی: {% if req.call_center_owner %}{{ req.call_center_owner.get_full_name|default:req.call_center_owner.username }}{% else %}بدون انتساب{% endif %}</small>
       </a>
     {% endfor %}
     </div>
