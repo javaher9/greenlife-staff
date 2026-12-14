@@ -358,10 +358,11 @@ html,body{background:#0a1520!important}
     </nav>
     <div class="doctor-side-foot">
       {% if executive_doctor_mode %}<a href="/my-office/"><span class="doctor-side-ico">↩</span><span>{% gl_t 'doc.back_management' %}</span></a>{% else %}<a href="/profile/"><span class="doctor-side-ico">◉</span><span>{% gl_t 'common.profile' %}</span></a>{% endif %}
-      <a href="/logout/"><span class="doctor-side-ico">↪</span><span>{% gl_t 'common.logout' %}</span></a>
+      {% if request.session.impersonator_user_id %}{% if request.session.impersonator_user_id %}<form method="post" action="{% url 'impersonate_return' %}" style="margin:0">{% csrf_token %}<button type="submit" style="width:100%;min-height:42px;padding:8px 12px;border:1px solid #8d7cff;border-radius:11px;background:#30265e;color:#fff;font-weight:800;cursor:pointer">↩ بازگشت به پنل ادمین</button></form>{% endif %}{% else %}      <a href="/logout/"><span class="doctor-side-ico">↪</span><span>{% gl_t 'common.logout' %}</span></a>{% endif %}
     </div>
   </aside>
   <div class="doctor-canvas">
+    {% if request.session.impersonator_user_id %}<div style="margin-bottom:12px;max-width:300px">{% if request.session.impersonator_user_id %}<form method="post" action="{% url 'impersonate_return' %}" style="margin:0">{% csrf_token %}<button type="submit" style="width:100%;min-height:42px;padding:8px 12px;border:1px solid #8d7cff;border-radius:11px;background:#30265e;color:#fff;font-weight:800;cursor:pointer">↩ بازگشت به پنل ادمین</button></form>{% endif %}</div>{% endif %}
     <section class="doctor-card doctor-intro">
       <div class="doctor-intro-avatar">{% if doctor_profile.avatar %}<img src="{{ doctor_profile.avatar.url }}" alt="عکس پزشک">{% else %}✚{% endif %}</div>
       <div><h1>سلام دکتر {{ doctor_name }}</h1><p>به پنل تخصصی پزشکی گرین‌لایف خوش آمدید.</p><div class="doctor-intro-tags"><span>شعبه: {{ doctor_branch|default:"انتخاب نشده" }}</span><span>{{ today|jdate_en }}</span><span>نوبت‌های امروز: {{ appointment_stats.total }}</span></div></div>
