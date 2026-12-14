@@ -1813,8 +1813,23 @@ def finance_entry(request):
                 owner=(VisitAppointment.objects.filter(
                     lead_id=appointment.lead_id,source='call_center',created_by__isnull=False,
                 ).order_by('created_at','id').values_list('created_by',flat=True).first() if appointment.lead_id else None)
-            obj.call_center_owner_id=(None if appointment.source=='independent'
-                                      else (getattr(owner,'pk',owner) or appointment.created_by_id))
+            if appointment.source=='independent':
+                independent=getattr(appointment,'independent_treatment_request',None)
+                obj.call_center_owner_id=(
+                    getattr(independent,'call_center_owner_id',None)
+                    if independent else None
+                )
+                if not obj.call_center_owner_id and appointment.lead_id:
+                    if appointment.lead.first_appointment_by_id:
+                        obj.call_center_owner_id=appointment.lead.first_appointment_by_id
+                    elif (appointment.lead.assigned_to_id
+                          and appointment.lead.assigned_to.role=='call_center'):
+                        obj.call_center_owner_id=appointment.lead.assigned_to.user_id
+                # A consultant who creates the independent appointment must
+                # never inherit the call-center flower field by default.
+            else:
+                obj.call_center_owner_id=(getattr(owner,'pk',owner)
+                                          or appointment.created_by_id)
         if is_skin_care:
             obj.call_center_owner_id=None
             obj.appointment=None
@@ -1835,7 +1850,14 @@ def finance_entry(request):
             'appointment_id':appointment.pk if appointment else None,
             'lead_id':appointment.lead_id if appointment else None,
             'call_center_user_id':obj.call_center_owner_id if appointment else None,
-            'first_appointment_owner_id':obj.call_center_owner_id if appointment else None,
+            'first_appointment_owner_id':(
+                appointment.lead.first_appointment_by_id
+                if appointment and appointment.source=='independent' and appointment.lead_id
+                else (obj.call_center_owner_id if appointment and appointment.source!='independent' else None)
+            ),
+            'existing_flower_owner_id':(
+                obj.call_center_owner_id if appointment and appointment.source=='independent' else None
+            ),
             'payment_method':obj.payment_method,
             'cash_currency':obj.cash_currency,
             'cash_amount':str(obj.cash_amount) if obj.cash_amount is not None else None,
