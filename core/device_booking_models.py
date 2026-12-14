@@ -82,11 +82,15 @@ class DeviceSessionBooking(models.Model):
         ('rescheduled','جابجا شد'),
     ]
     branch=models.ForeignKey('core.Branch',on_delete=models.PROTECT,related_name='device_session_bookings')
-    appointment=models.ForeignKey('core.VisitAppointment',on_delete=models.PROTECT,related_name='device_sessions')
-    plan_item=models.ForeignKey('core.ConsultationPlanItem',on_delete=models.PROTECT,related_name='device_sessions')
+    appointment=models.ForeignKey('core.VisitAppointment',on_delete=models.PROTECT,related_name='device_sessions',null=True,blank=True)
+    plan_item=models.ForeignKey('core.ConsultationPlanItem',on_delete=models.PROTECT,related_name='device_sessions',null=True,blank=True)
     cabin=models.ForeignKey(DeviceCabin,on_delete=models.PROTECT,related_name='device_sessions')
     device=models.ForeignKey(PhysicalDevice,on_delete=models.PROTECT,related_name='primary_device_sessions')
     secondary_device=models.ForeignKey(PhysicalDevice,on_delete=models.PROTECT,null=True,blank=True,related_name='secondary_device_sessions')
+    patient=models.ForeignKey('core.PatientProfile',on_delete=models.PROTECT,null=True,blank=True,related_name='imported_device_sessions')
+    farsicom_id=models.CharField(max_length=100,null=True,blank=True,unique=True)
+    farsicom_details=models.JSONField(null=True,blank=True)
+    operator=models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name='operated_device_sessions')
     starts_at=models.DateTimeField(db_index=True)
     treatment_ends_at=models.DateTimeField()
     blocked_until=models.DateTimeField(db_index=True)
@@ -103,5 +107,13 @@ class DeviceSessionBooking(models.Model):
         ordering=['starts_at','id']
         indexes=[models.Index(fields=['branch','starts_at','blocked_until'],name='device_booking_branch_range')]
 
+    @property
+    def contact(self):
+        return self.patient if self.patient_id else self.appointment
+
+    @property
+    def display_service(self):
+        return self.plan_item.title if self.plan_item_id else self.device.name
+
     def __str__(self):
-        return f'{self.appointment.full_name} - {self.device.name} - {self.starts_at}'
+        return f'{self.contact.full_name} - {self.device.name} - {self.starts_at}'

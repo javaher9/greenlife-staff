@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if results %}
+<table><thead><tr><th>شناسه فارسیکام</th><th>پرونده</th><th>دستگاه</th><th>بازه فایل</th><th>شروع تقویم</th><th>پایان درمان</th><th>نتیجه</th><th>شماره نوبت</th></tr></thead>
+<tbody>{% for r in results %}<tr><td>{{ r.ref }}</td><td>{% if r.patient_pk %}<a href="{% url 'patient_360' r.patient_pk %}">{{ r.patient }}</a>{% else %}{{ r.crm }}{% endif %}</td><td>{{ r.device }}</td><td><bdi>{{ r.from }} / {{ r.source_end }}</bdi></td><td><bdi>{{ r.start }}</bdi></td><td><bdi>{{ r.end }}</bdi></td><td>{{ r.result }}</td><td>{{ r.booking|default:"—" }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+{% if token %}
+<form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}"><button>ثبت نوبت‌های بررسی‌شده</button></form>
+{% else %}
+<form method="post">{% csrf_token %}
+<label for="id_rows">شناسه مبدأ | کد مشتری | دستگاه | شروع میلادی | پایان میلادی | وضعیت | نام کاربری اپراتور | ثبت‌کننده مبدأ</label>
+<p><textarea name="rows" id="id_rows" rows="10" cols="110" maxlength="45000" required></textarea></p><button>پیش‌نمایش نوبت‌ها</button></form>
+{% endif %}
+{% endblock %}

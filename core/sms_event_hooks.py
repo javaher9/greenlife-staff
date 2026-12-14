@@ -57,6 +57,8 @@ def appointment_sms_events(sender,instance,created,**kwargs):
 
 @receiver(post_save,sender=DeviceSessionBooking)
 def device_session_sms_events(sender,instance,created,**kwargs):
+    if instance.farsicom_id:
+        return
     a=instance.appointment
     context=_appointment_context(a,'جلسه دستگاه')
     context['service']=getattr(instance.device,'name','') or a.service
