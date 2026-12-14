@@ -20,6 +20,7 @@ from .daya_catalog import DAYA_KIND, daya_complimentary_sessions, daya_tariff
 from .device_bundle_checkout import checkout_offer, pending_promo, quote_device_identity
 from .device_pricing import device_unit_price, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
 from .doctor_views import _catalog_options, BODY_AREAS, DEVICE_OPTIONS
+from .independent_treatment_models import IndependentTreatmentRequest
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from datetime import datetime, time
@@ -715,6 +716,11 @@ def consultant_sales_outcomes(request):
         'doctor_notes':doctor_notes,'recent_paid':recent_paid,'kpis':kpis,
         'branch_target':_consultant_branch_target(profile),
         'personal_performance':_personal_consultant_performance(profile),
+        'independent_requests':list(
+            IndependentTreatmentRequest.objects.filter(
+                branch_id=profile.branch_id,consultant=request.user,
+            ).select_related('patient','branch').order_by('-created_at')[:8]
+        ),
         'item_kinds':[(key,label) for key,label in ConsultationPlanItem.KIND if key!=DAYA_KIND],
         'device_options':device_options,
         'body_areas':body_areas,
