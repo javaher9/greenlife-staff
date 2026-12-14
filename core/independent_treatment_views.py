@@ -142,7 +142,7 @@ def independent_treatment_home(request):
                     messages.success(request,'پیشنهاد مستقل ساخته شد؛ این اقدام ویزیت پزشک ثبت نمی‌کند.')
                     return _redirect(row)
         return redirect('independent_treatment_home')
-    rows=IndependentTreatmentRequest.objects.select_related('patient','branch','consultant')
+    rows=IndependentTreatmentRequest.objects.select_related('patient','branch','consultant','call_center_owner')
     if not (request.user.is_superuser or profile.role in ('admin','internal_manager')):
         rows=rows.filter(branch_id=profile.branch_id)
         if profile.role=='consultant':
