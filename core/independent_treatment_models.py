@@ -18,6 +18,14 @@ class IndependentTreatmentRequest(models.Model):
                                related_name='independent_treatment_requests')
     consultant = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
                                    related_name='independent_treatment_requests')
+    # A previous real call-center owner survives this independent clinical path.
+    # This is explicitly NOT the consultant or the person collecting payment.
+    attributed_lead = models.ForeignKey(
+        'core.ReferralLead', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='independent_treatment_requests')
+    call_center_owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='independent_attributed_treatments')
     status = models.CharField(max_length=20, choices=STATUS, default='draft', db_index=True)
     consultant_note = models.TextField(blank=True, max_length=2000)
     medical_note = models.TextField(blank=True, max_length=2500)
