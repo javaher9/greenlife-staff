@@ -1,7 +1,9 @@
 """Safety regression: true out-of-cycle proposals cannot fake clinical visits."""
 from datetime import timedelta, time
+from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -9,7 +11,7 @@ from django.utils import timezone
 from core.models import (
     Branch, ConsultationPlan, DeviceTypeSchedule, EmployeeProfile,
     IndependentTreatmentRequest, IndependentTreatmentItem, PatientProfile,
-    VisitAppointment,
+    ReferralLead, ReferralProfile, FinancialTransaction, ReferralSale, VisitAppointment,
 )
 
 
@@ -167,3 +169,114 @@ class IndependentTreatmentWorkflowTests(TestCase):
         case.refresh_from_db()
         self.assertEqual(case.status,'rejected')
         self.assertFalse(VisitAppointment.objects.exists())
+
+    def _existing_flower(self, *, booked=False, assigned=True):
+        flower=User.objects.create_user('independent-flower',password='test')
+        EmployeeProfile.objects.update_or_create(
+            user=flower,defaults={'role':'call_center','branch':self.branch,'is_active':True},
+        )
+        source_user=User.objects.create_user('independent-source',password='test')
+        source=ReferralProfile.objects.create(
+            user=source_user,referral_code='IND-FLOWER-ATTR-1',
+        )
+        lead=ReferralLead.objects.create(
+            referrer=source,phone=self.patient.phone,
+            full_name=self.patient.full_name,
+            first_appointment_by=flower if booked else None,
+            assigned_to=flower.profile if assigned else None,
+        )
+        return flower,lead
+
+    def _book_approved_case(self, case):
+        self.client.force_login(self.consultant)
+        self.add_device(case)
+        page=reverse('independent_treatment_detail',args=[case.pk])
+        self.client.post(page,{'action':'submit'})
+        self.client.force_login(self.doctor)
+        response=self.client.post(page,{
+            'action':'approve',
+            'medical_note':'ارزیابی بالینی مورد نیاز ثبت و شرایط بیمار بررسی شد.',
+            'clinical_review_attested':'1',
+        })
+        self.assertEqual(response.status_code,302)
+        self.client.force_login(self.consultant)
+        day=timezone.localdate()+timedelta(days=1)
+        while day.weekday()==4:day+=timedelta(days=1)
+        response=self.client.post(page,{
+            'action':'schedule','appointment_date':day.isoformat(),
+            'appointment_time':'09:15',
+        })
+        self.assertEqual(response.status_code,302)
+        case.refresh_from_db()
+        self.assertEqual(case.status,'scheduled')
+        return case.actual_appointment
+
+    def test_existing_booked_flower_wins_over_different_assigned_flower(self):
+        old_flower,lead=self._existing_flower(booked=True)
+        other_flower=User.objects.create_user('independent-new-owner',password='test')
+        EmployeeProfile.objects.update_or_create(
+            user=other_flower,defaults={'role':'call_center','branch':self.branch,'is_active':True},
+        )
+        lead.assigned_to=other_flower.profile
+        lead.save(update_fields=['assigned_to'])
+        case=self.make_request()
+        self.assertEqual(case.attributed_lead_id,lead.pk)
+        self.assertEqual(case.call_center_owner_id,old_flower.pk)
+        appt=self._book_approved_case(case)
+        self.assertEqual(appt.lead_id,lead.pk)
+        self.assertEqual(case.call_center_owner_id,old_flower.pk)
+        self.assertNotEqual(case.call_center_owner_id,other_flower.pk)
+
+    def test_assigned_only_flower_is_preserved_in_real_finance_and_sales(self):
+        flower,lead=self._existing_flower(booked=False)
+        case=self.make_request()
+        self.assertEqual(case.attributed_lead_id,lead.pk)
+        self.assertEqual(case.call_center_owner_id,flower.pk)
+        appt=self._book_approved_case(case)
+        self.assertEqual(appt.lead_id,lead.pk)
+        self.assertIsNone(lead.first_appointment_by_id)
+        # Real consultant financial entry, not a synthetic attribution mock:
+        self.client.force_login(self.consultant)
+        from core.jalali import format_jalali
+        receipt=SimpleUploadedFile(
+            'independent-test.gif',
+            b'GIF87a\\x01\\x00\\x01\\x00\\x80\\x01\\x00\\x00\\x00\\x00ccc,'
+            b'\\x00\\x00\\x00\\x00\\x01\\x00\\x01\\x00\\x00\\x02\\x02D\\x01\\x00;',
+            content_type='image/gif',
+        )
+        response=self.client.post(reverse('finance_entry'),{
+            'date':format_jalali(timezone.localdate()),
+            'entry_type':'inc','appointment':str(appt.pk),
+            'person_name':self.patient.full_name,'amount':'1000000',
+            'sale_reason':'device_package','sale_origin':'branch_walk_in',
+            'payment_method':'Pos S','service':'پکیج دستگاه مستقل',
+            'tracking_number':'FLOWER-REC-1',
+            'terminal_or_payee':'نیاوران','description':'تست ثبت دریافت واقعی',
+            'receipt_image':receipt,
+        })
+        self.assertEqual(response.status_code,302)
+        tx=FinancialTransaction.objects.get(
+            appointment=appt,tracking_number='FLOWER-REC-1',
+        )
+        self.assertEqual(tx.call_center_owner_id,flower.pk)
+        self.assertEqual(tx.sale_origin,'branch_walk_in')
+        self.assertNotEqual(tx.call_center_owner_id,self.consultant.pk)
+        self.assertIsNone(ReferralSale.objects.filter(lead=lead).first())
+        tx.review_status='approved'
+        tx.save(update_fields=['review_status'])
+        sale=ReferralSale.objects.get(lead=lead)
+        self.assertEqual(sale.amount,Decimal('1000000'))
+        self.assertEqual(sale.recorded_by_id,flower.pk)
+
+    def test_no_prior_flower_never_credits_the_consultant(self):
+        case=self.make_request()
+        self.assertIsNone(case.attributed_lead_id)
+        self.assertIsNone(case.call_center_owner_id)
+        appt=self._book_approved_case(case)
+        self.assertIsNone(appt.lead_id)
+        # Finance UI still permits branch-direct payment without inventing a flower.
+        self.client.force_login(self.consultant)
+        response=self.client.get(
+            reverse('independent_treatment_detail',args=[case.pk]),
+        )
+        self.assertContains(response,'هنوز گل مرتبط معتبری شناسایی نشده')
