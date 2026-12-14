@@ -43,7 +43,7 @@ from . import device_booking_views
 from . import consultant_expense_views
 from . import body_progress_views
 from . import scan_station_views
-from . import patient_360_views
+from . import patient_360_views, patient_360_search
 from . import phone_center_views, server_health_views
 from . import assistant_queue_views, phone_call_metrics, phone_control_views, phone_ratings
 from . import phone_voice_samples
@@ -125,6 +125,7 @@ path('workspace/language/',views.language_switch,name='language_switch'),
 path('workspace/country/',views.country_switch,name='country_switch'),
 path('settings/device-capacity/',device_booking_views.device_capacity_settings,name='device_capacity_settings'),
 path('device-bookings/',device_booking_views.device_booking_schedule,name='device_booking_schedule'),
+path('patients/search/',patient_360_search.patient_360_search,name='patient_360_search'),
 path('patients/<int:pk>/',patient_360_views.patient_360,name='patient_360'),
 path('patients/<int:pk>/sms/',patient_360_views.patient_360_send_sms,name='patient_360_send_sms'),
 path('patients/<int:pk>/photo/',patient_360_views.patient_360_photo,name='patient_360_photo'),
