@@ -578,6 +578,9 @@ class PatientProfile(models.Model):
     case_number = models.CharField('شماره پرونده بایگانی', max_length=64, blank=True, null=True, db_index=True)
     landline = models.CharField('تلفن ثابت', max_length=30, blank=True, null=True)
     email = models.EmailField('ایمیل بیمار', blank=True, null=True)
+    farsicom_name = models.CharField('نام در فارسیکام', max_length=140, blank=True, default='')
+    farsicom_source = models.CharField('ورودی سرنخ در فارسیکام', max_length=160, blank=True, default='')
+    farsicom_lead = models.OneToOneField(ReferralLead, on_delete=models.PROTECT, null=True, blank=True, related_name='farsicom_patient')
     farsicom_status = models.CharField(
         'خرید قبلی در فارسیکام', max_length=12, blank=True, null=True, editable=False,
         choices=[('won', 'مشتری با خرید قبلی')],

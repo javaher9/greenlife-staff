@@ -77,7 +77,9 @@ class PatientProfileAdmin(admin.ModelAdmin):
             obj.save(update_fields=[*changed, 'updated_at'])
 
     def get_urls(self):
-        return [path('farsicom/', self.admin_site.admin_view(self.import_view), name='core_farsicom_pilot'),
+        from .farsicom_reconcile import reconcile_view
+        return [path('farsicom/reconcile/', self.admin_site.admin_view(reconcile_view), name='core_farsicom_reconcile'),
+                path('farsicom/', self.admin_site.admin_view(self.import_view), name='core_farsicom_pilot'),
                 *super().get_urls()]
 
     def import_view(self, request):
