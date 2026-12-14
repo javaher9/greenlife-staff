@@ -25,6 +25,7 @@ from .intake_summary import compact_medical_summary
 from .me_diet_models import MeMealReport
 from .independent_treatment_models import IndependentTreatmentRequest
 from .scan_analysis_display import scan_summary, scan_history_rows
+from .patient_360_search import can_search_patient_360
 
 
 ALLOWED_ROLES={'admin','internal_manager','manager','doctor','consultant','receptionist','call_center'}
@@ -528,6 +529,7 @@ def patient_360(request, pk):
         independent_requests=independent_requests.none()
     context={
         'independent_requests':list(independent_requests[:40]),
+        'can_search_patient_360':can_search_patient_360(request.user, profile),
         'can_create_independent':bool(profile.role=='consultant' and profile.is_active and profile.branch_id
             and (patient.home_branch_id in (None,profile.branch_id)
             or VisitAppointment.objects.filter(branch_id=profile.branch_id,phone__in=variants).exists())),

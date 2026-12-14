@@ -530,7 +530,10 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
           {% endif %}
         </div>
       </div>
-      <a class="p360-back" href="{{ back_url }}">← بازگشت</a>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">
+        {% if can_search_patient_360 %}<a class="p360-back" href="{% url 'patient_360_search' %}">جست‌وجوی پروندهٔ 360</a>{% endif %}
+        <a class="p360-back" href="{{ back_url }}">← بازگشت</a>
+      </div>
     </div>
     <div class="p360-facts">
       {% if patient.case_number %}<div class="p360-fact"><b>شماره پرونده بایگانی</b><span><bdi dir="ltr">{{ patient.case_number }}</bdi></span></div>{% endif %}

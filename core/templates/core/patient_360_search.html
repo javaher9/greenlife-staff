@@ -1,0 +1,52 @@
+{% extends 'core/base.html' %}
+{% block content %}
+<style>
+.p360-search{direction:rtl;max-width:920px;margin:12px auto 40px;padding:clamp(12px,3vw,26px);border:1px solid #dfeae6;border-radius:20px;background:#fff;color:#25483d}
+.p360-search h1{font-size:clamp(19px,4vw,25px);margin:0 0 7px;color:#245640}
+.p360-search p{color:#51665e;line-height:1.75;margin:8px 0}
+.p360-search form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:18px 0;align-items:end}
+.p360-search label{display:grid;gap:5px;font-weight:700;min-width:0}
+.p360-search form input{box-sizing:border-box;width:100%;min-height:44px;background:#fff;color:#18392e;border:1px solid #aebfb7;border-radius:10px;padding:8px 12px}
+.p360-search form button{min-height:44px;padding:8px 18px;background:#25775a;color:#fff;border:0;border-radius:10px;cursor:pointer}
+.p360-search a:focus-visible,.p360-search button:focus-visible,.p360-search input:focus-visible{outline:2px solid #634ca2;outline-offset:3px}
+.p360-search ul{display:grid;gap:8px;list-style:none;padding:0;margin:0}
+.p360-search .p360-search-result{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid #dfeae6;border-radius:12px;color:#236046;text-decoration:none;background:#f8fbf9}
+.p360-search .p360-search-result:hover{background:#edf6f1}
+.p360-search strong{overflow-wrap:anywhere}
+.p360-search .p360-search-facts{display:flex;flex-wrap:wrap;gap:4px 12px;color:#4b6258;font-size:12px;overflow-wrap:anywhere}
+@media(max-width:480px){.p360-search form{grid-template-columns:1fr}}
+</style>
+<section class="p360-search" aria-labelledby="p360-search-heading">
+  <h1 id="p360-search-heading">جست‌وجوی پروندهٔ 360</h1>
+  <p>با نام و نام خانوادگی، شمارهٔ کامل موبایل یا شمارهٔ پرونده جست‌وجو کنید. فقط پرونده‌های مجاز نمایش داده می‌شوند.</p>
+  <form method="post" action="{% url 'patient_360_search' %}" autocomplete="off">{% csrf_token %}
+    <label for="p360-search-q">نام بیمار، موبایل یا شمارهٔ پرونده
+      <input id="p360-search-q" name="q" dir="auto" type="search" required maxlength="140" enterkeyhint="search">
+    </label>
+    <button type="submit">جست‌وجو</button>
+  </form>
+  {% if submitted %}
+    <section aria-label="نتیجهٔ جست‌وجو" aria-live="polite">
+    {% if not valid %}
+      <p>برای جست‌وجو دست‌کم 3 نویسه وارد کنید.</p>
+    {% elif not matches %}
+      <p>در پرونده‌های قابل دسترسی نتیجه‌ای پیدا نشد. شمارهٔ کامل یا نام دقیق‌تر را امتحان کنید.</p>
+    {% else %}
+      <ul>
+      {% for row in matches %}
+        <li><a class="p360-search-result" href="{% url 'patient_360' row.pk %}">
+          <strong>{{ row.name }}</strong>
+          <span class="p360-search-facts">
+            {% if row.branch %}<span>شعبه: {{ row.branch }}</span>{% endif %}
+            {% if row.last_four %}<span>پایان موبایل: <bdi dir="ltr">{{ row.last_four }}</bdi></span>{% endif %}
+            <span>پرونده: <bdi dir="ltr">{{ row.number }}</bdi></span>
+          </span>
+        </a></li>
+      {% endfor %}
+      </ul>
+      {% if more %}<p>نتایج بیشتری هست؛ برای پیدا کردن پروندهٔ درست، جست‌وجو را دقیق‌تر کنید.</p>{% endif %}
+    {% endif %}
+    </section>
+  {% endif %}
+</section>
+{% endblock %}
