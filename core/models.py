@@ -2384,3 +2384,6 @@ class InstagramRoomSnapshot(models.Model):
 
 # Register the internal notification models without coupling the clinical domain.
 from .clinic_followup_models import ClinicFollowupReminderEvent, ClinicFollowupReminderPreference  # noqa: E402,F401
+
+# Patient-linked proposals outside the ordinary receptionist → doctor → consultant queue.
+from .independent_treatment_models import IndependentTreatmentRequest, IndependentTreatmentItem  # noqa: E402,F401
