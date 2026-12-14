@@ -38,7 +38,9 @@ def _profile(request):
 
 
 def _is_doctor(request, profile):
-    return profile.role == 'doctor' or _is_executive_doctor(request.user)
+    # Technical administrator permissions are not a medical qualification.
+    # An approval must be attributed to an active clinician account.
+    return profile.role == 'doctor'
 
 
 def _can_view(request, profile, row):
