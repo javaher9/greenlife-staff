@@ -178,7 +178,8 @@ def _ensure_patient(appointment, doctor):
     for field in stable_fields:
         if getattr(patient,field):
             continue
-        value=next((getattr(item,field) for item in matches if getattr(item,field)),None)
+        value=next((getattr(item,field) for item in matches if getattr(item,field)
+                    and (field != 'crm_id' or item.farsicom_status != 'won')),None)
         if value:
             setattr(patient,field,value)
             changed.append(field)

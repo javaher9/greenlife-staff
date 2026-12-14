@@ -147,3 +147,5 @@ admin.site.register(MeetingMinute)
 admin.site.register(MeetingActionItem)
 admin.site.register(MeetingActionStep)
 admin.site.register(MeetingActionUpdate)
+
+from . import farsicom_admin  # Register the restricted patient archive and import view.

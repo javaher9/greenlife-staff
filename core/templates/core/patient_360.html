@@ -521,7 +521,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
         <div>
           <h1>{{ patient.full_name }}</h1>
           <p><bdi class="p360-phone" dir="ltr">{{ patient_phone_display }}</bdi>{% if patient.home_branch %} · شعبه {{ patient.home_branch.name }}{% endif %} · عضو از {{ customer_since|date:"Y/m/d" }} · {{ appointment_count }} مراجعه ثبت‌شده</p>
-          <div class="p360-tags"><span class="p360-active">● بیمار فعال</span>{% if patient.is_vip %}<span>VIP</span>{% endif %}{% if linked_profile_count > 1 %}<span>اطلاعات موبایل یکپارچه شده</span>{% endif %}</div>
+          <div class="p360-tags"><span class="p360-active">● بیمار فعال</span>{% if patient.farsicom_status == "won" %}<span>مشتری با خرید قبلی · فارسیکام</span>{% endif %}{% if patient.is_vip %}<span>VIP</span>{% endif %}{% if linked_profile_count > 1 %}<span>اطلاعات موبایل یکپارچه شده</span>{% endif %}</div>
           {% if can_capture_photo %}
           <div class="p360-photo-actions">
             <button type="button" class="p360-mini-btn" id="p360-open-camera">📷 گرفتن عکس با دوربین</button>
@@ -533,6 +533,12 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
       <a class="p360-back" href="{{ back_url }}">← بازگشت</a>
     </div>
     <div class="p360-facts">
+      {% if patient.case_number %}<div class="p360-fact"><b>شماره پرونده بایگانی</b><span><bdi dir="ltr">{{ patient.case_number }}</bdi></span></div>{% endif %}
+      {% if can_view_full_phone %}
+        {% if patient.crm_id %}<div class="p360-fact"><b>کد مشتری CRM</b><span><bdi dir="ltr">{{ patient.crm_id }}</bdi></span></div>{% endif %}
+        {% if patient.landline %}<div class="p360-fact"><b>تلفن ثابت</b><span><bdi dir="ltr">{{ patient.landline }}</bdi></span></div>{% endif %}
+        {% if patient.email %}<div class="p360-fact"><b>ایمیل بیمار</b><span><bdi dir="ltr">{{ patient.email }}</bdi></span></div>{% endif %}
+      {% endif %}
       <div class="p360-fact"><b>موبایل</b><span class="p360-phone" dir="ltr">{{ patient_phone_display }}</span></div>
       <div class="p360-fact"><b>سن / جنسیت</b><span>{% if age %}{{ age }} سال{% else %}—{% endif %}{% if patient.sex %} · {{ patient.get_sex_display }}{% endif %}</span></div>
       <div class="p360-fact"><b>قد</b><span>{% if patient.height_cm %}{{ patient.height_cm }} cm{% else %}—{% endif %}</span></div>

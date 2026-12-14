@@ -1,6 +1,8 @@
 SENSITIVE_KEYS={'password','password_confirm','new_password','csrfmiddlewaretoken','token','api_key','secret','authorization'}
 
 def _safe_payload(request):
+    if request.path.startswith('/admin/core/patientprofile/'):
+        return {}  # Patient contacts and signed import previews stay out of the general request log.
     if request.path.startswith('/intake/preview/') or getattr(getattr(request, 'resolver_match', None), 'url_name', None) in {'intake_public_form', 'intake_questions'}:
         return {}  # Keep intake answers and phone verification out of general audit records.
     if request.path.startswith(('/schools/', '/customer/family/', '/customer/schools/')):

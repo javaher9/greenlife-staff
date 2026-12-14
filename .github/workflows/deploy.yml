@@ -494,6 +494,14 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > "$marker.$GITHUB_RUN_ID"
           mv -f "$marker.$GITHUB_RUN_ID" "$marker"
 
+      - name: Verify the pre-migration backup for the Farsicom patient schema
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! git diff --quiet HEAD^1 HEAD -- core/migrations/0155_farsicom_patient_purchases.py; then
+            bash scripts/verify_farsicom_backup.sh
+          fi
+
       - name: Preserve live service if deployment fails
         if: ${{ failure() && steps.sync_source.outcome == 'success' }}
         shell: bash

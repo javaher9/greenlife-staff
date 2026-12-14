@@ -83,7 +83,7 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: appointments regression tests
-        run: python manage.py test core.tests.test_appointments --verbosity 2
+        run: python manage.py test core.tests.test_appointments core.tests.test_farsicom_import --verbosity 2
       - name: Verified Me account and cross-device sync tests
         run: python manage.py test core.tests.test_me_sync core.tests.test_customer_portal core.tests.test_me_diet core.tests.test_diet_companion core.tests.test_me_members core.tests.test_clinic_followup_reminders --verbosity 2
   lead-routing:

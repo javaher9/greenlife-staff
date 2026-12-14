@@ -575,6 +575,13 @@ class PatientProfile(models.Model):
     medical_history=models.TextField(blank=True)
     is_vip=models.BooleanField(default=False,db_index=True)
     crm_id=models.CharField(max_length=120,blank=True,null=True,db_index=True)
+    case_number = models.CharField('شماره پرونده بایگانی', max_length=64, blank=True, null=True, db_index=True)
+    landline = models.CharField('تلفن ثابت', max_length=30, blank=True, null=True)
+    email = models.EmailField('ایمیل بیمار', blank=True, null=True)
+    farsicom_status = models.CharField(
+        'خرید قبلی در فارسیکام', max_length=12, blank=True, null=True, editable=False,
+        choices=[('won', 'مشتری با خرید قبلی')],
+    )
     created_by=models.ForeignKey(
         User,on_delete=models.SET_NULL,null=True,blank=True,related_name='created_patient_profiles'
     )
@@ -583,6 +590,14 @@ class PatientProfile(models.Model):
 
     class Meta:
         ordering=['full_name','id']
+        constraints = [
+            models.UniqueConstraint(fields=['crm_id'], condition=models.Q(farsicom_status='won'),
+                                    name='uniq_farsicom_purchased_crm'),
+            models.CheckConstraint(condition=(
+                models.Q(farsicom_status__isnull=True) |
+                (models.Q(farsicom_status='won', crm_id__isnull=False) & ~models.Q(crm_id=''))
+            ), name='farsicom_purchase_has_crm'),
+        ]
 
     def __str__(self):
         return self.full_name

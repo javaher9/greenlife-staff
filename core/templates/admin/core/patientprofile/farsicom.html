@@ -1,0 +1,39 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.fc-pilot{max-width:1050px;direction:rtl;text-align:right}.fc-pilot form,.fc-results{margin-block:18px}
+.fc-pilot textarea{width:min(96%,700px);min-height:68px}.fc-pilot .errornote{max-width:700px}
+.fc-scroll{overflow:auto}.fc-scroll table{width:100%;min-width:620px}.fc-scroll td,.fc-scroll th{text-align:right;padding:10px}
+.fc-pilot details{margin-block:14px}.fc-pilot td small{display:block}.fc-pilot button{cursor:pointer}
+</style>{% endblock %}
+{% block content %}
+<div class="fc-pilot">
+  <p><a href="{% url 'admin:core_patientprofile_changelist' %}">جست‌وجوی پرونده‌های بیمار</a></p>
+  {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    <label for="workbook">فایل اکسل مشتریان (حداکثر ۱۰ ردیف)</label>
+    <input id="workbook" name="workbook" type="file" accept=".xlsx">
+    <details><summary>چسباندن جدول از اکسل</summary>
+      <label for="pilot_rows">جدول را با سطر عنوان کپی کنید.</label><br>
+      <textarea id="pilot_rows" name="pilot_rows" maxlength="20000" autocomplete="off"></textarea>
+    </details>
+    <button class="button" name="action" value="preview">بررسی بدون ثبت</button>
+  </form>
+  {% if decisions %}
+  <section class="fc-results" aria-live="polite">
+    <h2>{% if completed %}نتیجه ثبت در پرونده ۳۶۰{% else %}پیش‌نمایش تطبیق{% endif %}</h2>
+    <div class="fc-scroll"><table><thead><tr><th>نام</th><th>کد مشتری</th><th>شماره بایگانی</th>
+      <th>پرونده / لید / مالی CRM</th><th>نتیجه</th><th>دلیل</th><th>پرونده ۳۶۰</th></tr></thead>
+      <tbody>{% for d in decisions %}<tr>
+        <td>{{ d.row.name }}</td><td><bdi>{{ d.row.code }}</bdi></td><td><bdi>{{ d.row.case }}</bdi></td>
+        <td><bdi>{{ d.profiles }} / {{ d.leads }} / {{ d.receipts }}</bdi></td>
+        <td>{{ d.label }}</td><td>{{ d.reason }}{% if d.landline_note %}<small>{{ d.landline_note }}</small>{% endif %}</td>
+        <td>{% if d.patient and d.action != 'review' %}<a href="{% url 'patient_360' d.patient.pk %}">پرونده {{ d.patient.pk }}</a>{% else %}—{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div>
+    {% if token %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+      <button class="button default" name="action" value="apply">ثبت فقط موارد قطعی</button>
+    </form>{% endif %}
+  </section>{% endif %}
+</div>
+{% endblock %}
