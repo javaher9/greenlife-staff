@@ -719,7 +719,7 @@ def consultant_sales_outcomes(request):
         'independent_requests':list(
             IndependentTreatmentRequest.objects.filter(
                 branch_id=profile.branch_id,consultant=request.user,
-            ).select_related('patient','branch').order_by('-created_at')[:8]
+            ).select_related('patient','branch','call_center_owner').order_by('-created_at')[:8]
         ),
         'item_kinds':[(key,label) for key,label in ConsultationPlanItem.KIND if key!=DAYA_KIND],
         'device_options':device_options,
