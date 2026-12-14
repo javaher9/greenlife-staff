@@ -13,7 +13,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 
 from .farsicom_import import SourceRow, apply_review, parse_source, preview, seal
 from .lead_contacts import valid_phone
-from .models import PatientProfile
+from .models import FarsicomReviewCase, PatientProfile
 
 
 def may_manage_patients(user):
@@ -77,7 +77,9 @@ class PatientProfileAdmin(admin.ModelAdmin):
             obj.save(update_fields=[*changed, 'updated_at'])
 
     def get_urls(self):
-        return [path('farsicom/', self.admin_site.admin_view(self.import_view), name='core_farsicom_pilot'),
+        from .farsicom_reconcile import reconcile_view
+        return [path('farsicom/reconcile/', self.admin_site.admin_view(reconcile_view), name='core_farsicom_reconcile'),
+                path('farsicom/', self.admin_site.admin_view(self.import_view), name='core_farsicom_pilot'),
                 *super().get_urls()]
 
     def import_view(self, request):
@@ -127,3 +129,20 @@ def import_view(request, site):
                 raise
             context['error'] = 'ثبت به‌دلیل ویرایش هم‌زمان برگشت داده شد. پیش‌نمایش تازه بگیرید.'
     return TemplateResponse(request, 'admin/core/patientprofile/farsicom.html', context)
+
+
+@admin.register(FarsicomReviewCase)
+class FarsicomReviewAdmin(admin.ModelAdmin):
+    list_display = ('crm_id', '__str__', 'resolved', 'created_at')
+    search_fields = ('crm_id',)
+    readonly_fields = ('crm_id', 'source_record', 'reason', 'created_at')
+    def has_module_permission(self, request):
+        return may_manage_patients(request.user)
+    def has_view_permission(self, request, obj=None):
+        return may_manage_patients(request.user)
+    def has_change_permission(self, request, obj=None):
+        return may_manage_patients(request.user) and request.user.has_perm('core.change_farsicomreviewcase')
+    def has_add_permission(self, request):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
