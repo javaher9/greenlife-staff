@@ -44,15 +44,16 @@
     <h2>{% if can_create %}پیشنهادهای من{% else %}پیشنهادهای خارج از چرخه{% endif %}</h2>
     <div style="overflow:auto">
       <table class="ind-table">
-        <thead><tr><th>بیمار</th><th>شعبه</th><th>مشاور</th><th>وضعیت</th><th>ثبت</th><th>جزئیات</th></tr></thead>
+        <thead><tr><th>بیمار</th><th>شعبه</th><th>مشاور</th><th>گل قبلی</th><th>وضعیت</th><th>ثبت</th><th>جزئیات</th></tr></thead>
         <tbody>
         {% for item in requests %}
           <tr><td>{{ item.patient.full_name }}</td><td>{{ item.branch.name }}</td>
           <td>{{ item.consultant.get_full_name|default:item.consultant.username }}</td>
+          <td>{% if item.call_center_owner %}{{ item.call_center_owner.get_full_name|default:item.call_center_owner.username }}{% else %}بدون گل{% endif %}</td>
           <td><strong>{{ item.get_status_display }}</strong></td>
           <td>{{ item.created_at|jdate }}</td>
           <td><a href="{% url 'independent_treatment_detail' item.pk %}">مشاهده / ادامه ←</a></td></tr>
-        {% empty %}<tr><td colspan="6" class="ind-muted">درخواستی ثبت نشده است.</td></tr>{% endfor %}
+        {% empty %}<tr><td colspan="7" class="ind-muted">درخواستی ثبت نشده است.</td></tr>{% endfor %}
         </tbody>
       </table>
     </div>
