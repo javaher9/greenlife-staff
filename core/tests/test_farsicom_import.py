@@ -88,6 +88,18 @@ class FarsicomPurchaseTests(TestCase):
         self.assertEqual(self.execute().action, 'review')
         self.assertFalse(PatientProfile.objects.exists())
 
+    def test_namesake_with_another_phone_cannot_create_a_second_patient(self):
+        existing = self.patient(phone='09120000456')
+        self.receipt()
+        result = self.execute()
+        self.assertEqual(result.action, 'review')
+        self.assertIn('نام کامل', result.reason)
+        self.assertEqual(list(PatientProfile.objects.values_list('pk', flat=True)), [existing.pk])
+        existing.delete()
+        self.lead(phone='09120000456')
+        self.assertEqual(self.execute().action, 'review')
+        self.assertFalse(PatientProfile.objects.exists())
+
     def test_needs_real_corroboration_then_real_visit_is_recognized(self):
         self.assertEqual(self.execute().action, 'review')
         lead = self.lead()

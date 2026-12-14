@@ -26,14 +26,20 @@ for _ in {1..60}; do
   sleep 1
 done
 docker exec -i "$restore" pg_restore -h 127.0.0.1 -U postgres -d pilot_restore \
-  --exit-on-error --no-owner --no-privileges <"$dump" >/dev/null
+  --exit-on-error --no-owner --no-privileges <"$dump" >/dev/null 2>&1 || {
+    echo 'The isolated database restore failed.' >&2
+    exit 1
+  }
 sql() { docker exec "$restore" psql -h 127.0.0.1 -U postgres -d pilot_restore -XAt -v ON_ERROR_STOP=1 -c "$1"; }
 counts='select (select count(*) from core_patientprofile), (select count(*) from core_referrallead), (select count(*) from core_financialtransaction), (select count(*) from core_visitappointment), (select count(*) from core_smsmessagelog)'
 before=$(sql "$counts")
 docker run --rm --pull=never --network "container:$restore" --cpus=1 --entrypoint python \
   -e SECRET_KEY=isolated-restore-only -e POSTGRES_HOST=127.0.0.1 -e POSTGRES_USER=postgres \
   -e POSTGRES_DB=pilot_restore -e POSTGRES_PASSWORD=isolated -e POSTGRES_PORT=5432 \
-  "$app_image" manage.py migrate --noinput
+  "$app_image" manage.py migrate --noinput >/dev/null 2>&1 || {
+    echo 'The patient schema could not be applied to the isolated database.' >&2
+    exit 1
+  }
 test "$(sql "$counts")" = "$before"
 test "$(sql "select count(*) from information_schema.columns where table_name='core_patientprofile' and column_name in ('case_number','landline','email','farsicom_status')")" = 4
 test "$(sql "select count(*) from pg_indexes where tablename='core_patientprofile' and indexname='uniq_farsicom_purchased_crm'")" = 1

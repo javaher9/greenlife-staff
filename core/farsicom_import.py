@@ -126,6 +126,10 @@ class Evidence:
         by_code = {r.code: r.number for r in rows}
         by_phone = {r.phone: r.number for r in rows}
         by_case = {archive_key(r.case): r.number for r in rows}
+        by_name = defaultdict(set)
+        for row in rows:
+            by_name[name_key(row.name)].add(row.number)
+        self.other_name_matches = set()
         self.patients = defaultdict(list)
         self.leads = defaultdict(list)
         self.visits = defaultdict(list)
@@ -141,6 +145,7 @@ class Evidence:
         ).order_by().iterator():
             owners = {by_phone.get(normalize_lead_phone(patient.phone)), by_code.get(normalized(patient.crm_id)),
                       by_case.get(archive_key(patient.case_number))}
+            self.other_name_matches.update(by_name.get(name_key(patient.full_name), set()) - owners)
             for owner in owners - {None}:
                 self.patients[owner].append(patient)
         for lead in ReferralLead.objects.only(
@@ -150,6 +155,7 @@ class Evidence:
                       by_phone.get(normalize_lead_phone(lead.alternate_phone)),
                       by_code.get(normalized(lead.crm_id))}
             owners.update(self.extra_contacts.get(lead.pk, ()))
+            self.other_name_matches.update(by_name.get(name_key(lead.full_name), set()) - owners)
             for owner in owners - {None}:
                 self.leads[owner].append(lead)
         for phone, name, status, branch_id in VisitAppointment.objects.order_by().values_list(
@@ -215,6 +221,8 @@ def match(row, evidence):
         return outcome('review', 'کد، موبایل یا شماره بایگانی به چند پرونده بیمار می‌رسد.')
     if len(leads) > 1:
         return outcome('review', 'روی این هویت چند سابقه لید هست. انتخاب پرونده به بررسی دستی نیاز دارد.')
+    if row.number in evidence.other_name_matches:
+        return outcome('review', 'نام کامل در سابقه دیگری با موبایل یا شناسه متفاوت نیز دیده شد.')
     if patient and (normalize_lead_phone(patient.phone) != row.phone
                     or (patient.crm_id and normalized(patient.crm_id) != row.code)
                     or (patient.case_number and archive_key(patient.case_number) != archive_key(row.case))):
