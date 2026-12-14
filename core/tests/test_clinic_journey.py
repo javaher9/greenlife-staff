@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from core.animated_agent_operations import clinic_snapshot
 from core.jalali import format_jalali
-from core.models import Branch, ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff, EmployeeProfile, FinancialTransaction, PatientCareNote, PatientDeviceProgram, PatientProfile, StaffNotification, VisitAppointment
+from core.models import Branch, ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff, DeviceTypeSchedule, EmployeeProfile, FinancialTransaction, PatientCareNote, PatientDeviceProgram, PatientProfile, StaffNotification, VisitAppointment
 
 
 class ClinicJourneyTests(TestCase):
@@ -194,6 +194,10 @@ class ClinicJourneyTests(TestCase):
 
     def test_new_device_quote_snapshots_shared_base_and_preserves_older_package(self):
         consultant = self.staff('consultant')
+        # A new quote must use the active device from the same dropdown as the doctor.
+        define, _ = DeviceTypeSchedule.objects.update_or_create(
+            code='DIF70', defaults={'name': 'DEFINE', 'price_unit': 'cup', 'is_active': True},
+        )
         first = self.visit(status='arrived', care_stage='consultant')
         patient, _ = PatientProfile.objects.get_or_create(
             phone=first.phone, defaults={'full_name': first.full_name},
@@ -211,7 +215,7 @@ class ClinicJourneyTests(TestCase):
         second = self.visit(minute=1, status='arrived', care_stage='consultant')
         self.client.post(desk, {
             'appointment_id': second.pk, 'action': 'add_item', 'kind': 'device',
-            'title': 'Double Define', 'unit_price_million': '1',
+            'title': define.name, 'unit_price_million': '1',
             'quantity': 2, 'units_per_session': 3,
         })
         added = ConsultationPlanItem.objects.get(plan__appointment=second, kind='device')
@@ -226,6 +230,10 @@ class ClinicJourneyTests(TestCase):
 
     def test_part_paid_package_keeps_twenty_million_due_after_new_visit_tariff(self):
         consultant = self.staff('consultant')
+        # A new quote must use the active device from the same dropdown as the doctor.
+        define, _ = DeviceTypeSchedule.objects.update_or_create(
+            code='DIF70', defaults={'name': 'DEFINE', 'price_unit': 'cup', 'is_active': True},
+        )
         first = self.visit(status='arrived', care_stage='payment')
         plan = ConsultationPlan.objects.create(
             appointment=first, consultant=consultant, status='partial_paid',
@@ -247,7 +255,7 @@ class ClinicJourneyTests(TestCase):
         second = self.visit(minute=1, status='arrived', care_stage='consultant')
         self.assertEqual(second.phone, first.phone)
         self.client.post(desk, {'appointment_id': second.pk, 'action':'add_item',
-                                'kind':'device', 'title':'DEFINE', 'quantity':'1'})
+                                'kind':'device', 'title':define.name, 'quantity':'1'})
         newer = ConsultationPlanItem.objects.get(plan__appointment=second)
         self.assertEqual(newer.unit_price_toman, 14_000_000)
         plan.refresh_from_db()
