@@ -1805,7 +1805,7 @@ def finance_entry(request):
         if checkout_mode==INSTANT and (not appointment or is_skin_care or obj.entry_type!='inc'):
             messages.error(request, 'تسویهٔ آنی فقط برای دریافت کامل پکیج نوبتِ واجد شرایط است.')
             return redirect('finance_entry')
-        obj.sale_origin='afsariyeh' if appointment else 'branch_walk_in'
+        obj.sale_origin=('branch_walk_in' if appointment.source=='independent' else 'afsariyeh') if appointment else 'branch_walk_in'
         if appointment:
             obj.person_name=appointment.full_name
             owner=appointment.lead.first_appointment_by if appointment.lead_id else None
@@ -1813,7 +1813,8 @@ def finance_entry(request):
                 owner=(VisitAppointment.objects.filter(
                     lead_id=appointment.lead_id,source='call_center',created_by__isnull=False,
                 ).order_by('created_at','id').values_list('created_by',flat=True).first() if appointment.lead_id else None)
-            obj.call_center_owner_id=getattr(owner,'pk',owner) or appointment.created_by_id
+            obj.call_center_owner_id=(None if appointment.source=='independent'
+                                      else (getattr(owner,'pk',owner) or appointment.created_by_id))
         if is_skin_care:
             obj.call_center_owner_id=None
             obj.appointment=None
