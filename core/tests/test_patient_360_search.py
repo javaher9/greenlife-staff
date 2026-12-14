@@ -39,7 +39,7 @@ class Patient360SearchTests(TestCase):
         response = self.client.get(self.url, {'q': 'کیان'})
         self.assertNotContains(response, self.patient.full_name)
         self.assertIn('no-store', response['Cache-Control'])
-        self.assertEqual('no-referrer', response['Referrer-Policy'])
+        self.assertEqual('same-origin', response['Referrer-Policy'])
 
     def test_name_normalizes_letter_variants_and_allows_reverse_order(self):
         response = self.search('آزمایشی کیان')
@@ -96,7 +96,7 @@ class Patient360SearchTests(TestCase):
         self.assertRedirects(rejected, self.url, fetch_redirect_response=False)
         self.assertIn('no-store', rejected['Cache-Control'])
         token=browser.get(self.url).cookies['csrftoken'].value
-        self.assertEqual(browser.post(self.url, {'q':'کیان','csrfmiddlewaretoken':token}).status_code,200)
+        self.assertEqual(browser.post(self.url, {'q':'کیان','csrfmiddlewaretoken':token}, HTTP_ORIGIN='http://testserver').status_code,200)
 
     def test_result_cap_and_no_data_changes(self):
         for number in range(30):

@@ -100,5 +100,5 @@ def patient_360_search(request):
         'submitted': submitted,
         'valid': valid,
     })
-    response['Referrer-Policy'] = 'no-referrer'
+    response['Referrer-Policy'] = 'same-origin'
     return response
