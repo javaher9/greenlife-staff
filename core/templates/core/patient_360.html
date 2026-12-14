@@ -597,7 +597,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
       {% for req in independent_requests %}
       <a href="{% url 'independent_treatment_detail' req.pk %}" style="display:flex;align-items:center;justify-content:space-between;gap:11px;flex-wrap:wrap;text-decoration:none;border:1px solid #e1ebe6;padding:12px;border-radius:13px;background:#f8fbf9;color:#2e5748">
         <div><strong style="display:block;color:#264e3f">درخواست #{{ req.pk }} · {{ req.branch.name }}</strong>
-          <span style="font-size:10px;color:#73857e">مشاور: {{ req.consultant.get_full_name|default:req.consultant.username }} · {{ req.created_at|date:"Y/m/d" }}</span>
+          <span style="font-size:10px;color:#73857e">مشاور: {{ req.consultant.get_full_name|default:req.consultant.username }} · گل مالی: {% if req.call_center_owner %}{{ req.call_center_owner.get_full_name|default:req.call_center_owner.username }}{% else %}بدون انتساب{% endif %} · {{ req.created_at|date:"Y/m/d" }}</span>
         </div>
         <span style="background:#eff0fa;color:#68559d;border-radius:999px;padding:6px 10px;font-size:10px;font-weight:900">{{ req.get_status_display }}</span>
       </a>
