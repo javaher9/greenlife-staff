@@ -240,8 +240,8 @@ class IndependentTreatmentWorkflowTests(TestCase):
         from core.jalali import format_jalali
         receipt=SimpleUploadedFile(
             'independent-test.gif',
-            b'GIF87a\\x01\\x00\\x01\\x00\\x80\\x01\\x00\\x00\\x00\\x00ccc,'
-            b'\\x00\\x00\\x00\\x00\\x01\\x00\\x01\\x00\\x00\\x02\\x02D\\x01\\x00;',
+            b'GIF87a\x01\x00\x01\x00\x80\x01\x00\x00\x00\x00ccc,'
+            b'\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;',
             content_type='image/gif',
         )
         response=self.client.post(reverse('finance_entry'),{
