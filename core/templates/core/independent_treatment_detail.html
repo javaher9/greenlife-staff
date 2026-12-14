@@ -27,6 +27,11 @@
     <p>بیمار: <strong>{{ case.patient.full_name }}</strong> · شعبه: {{ case.branch.name }} · مشاور: {{ case.consultant.get_full_name|default:case.consultant.username }}</p>
     <span class="ind-tag">{{ case.get_status_display }}</span>
     <p>این درخواست مستقل از چرخه عادی ویزیت است. تأیید درمان فقط با تصمیم ثبت‌شده پزشک مجاز است.</p>
+    {% if flower_owner %}
+      <p style="color:#275c47;font-weight:900">گل کال‌سنترِ متصل از قبل: {{ flower_owner.get_full_name|default:flower_owner.username }} · درآمد تأییدشده همین درمان به این گل منتسب می‌شود.</p>
+    {% else %}
+      <p style="color:#7d8177">در این پرونده هنوز گل مرتبط معتبری شناسایی نشده؛ درآمد بدون انتساب ساختگی به گل ثبت می‌شود.</p>
+    {% endif %}
     <a class="ind-btn alt" href="{% url 'patient_360' case.patient.pk %}">پرونده ۳۶۰ بیمار</a>
     <a class="ind-btn alt" href="{% url 'independent_treatment_home' %}">فهرست درخواست‌ها</a>
   </header>
