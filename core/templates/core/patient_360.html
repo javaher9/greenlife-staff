@@ -576,6 +576,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
   <nav class="p360-quicknav" aria-label="دسترسی سریع پرونده">
     <a href="#p360-analysis">آنالیز بدن</a>
     <a href="#p360-visits">ویزیت‌ها و برنامه‌ها</a>
+    <a href="#p360-independent-treatment">خدمات مستقل</a>
     <a href="#p360-devices">جلسات دستگاه</a>
     {% if followup_rows %}<a href="#p360-followup">پیگیری نتیجه</a>{% endif %}
     {% if can_rate_patient %}<a href="#p360-rating">ارزیابی تیم</a>{% endif %}
@@ -585,6 +586,24 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
     <a href="#p360-notes">یادداشت‌های بالینی</a>
   </nav>
 
+  <section class="p360-card" id="p360-independent-treatment" style="border:1px solid #d5e5de;border-radius:19px;background:#fff;margin:12px 0;overflow:hidden">
+    <div class="p360-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div><h2 style="margin:0;color:#255442">خدمات خارج از چرخه</h2><span style="font-size:10px;color:#71877c">پیشنهاد مشاور، بررسی پزشک، سپس نوبت واقعی؛ مستقل از ویزیت‌های عادی</span></div>
+      {% if can_create_independent %}
+      <a href="{% url 'independent_treatment_home' %}?patient={{ patient.pk }}" style="display:inline-flex;padding:9px 13px;border-radius:10px;background:#e6f4ee;color:#1b7956;text-decoration:none;font-size:11px;font-weight:900;border:1px solid #badcc9">＋ پیشنهاد جدید برای این بیمار</a>
+      {% endif %}
+    </div>
+    <div class="p360-body" style="display:grid;gap:8px">
+      {% for req in independent_requests %}
+      <a href="{% url 'independent_treatment_detail' req.pk %}" style="display:flex;align-items:center;justify-content:space-between;gap:11px;flex-wrap:wrap;text-decoration:none;border:1px solid #e1ebe6;padding:12px;border-radius:13px;background:#f8fbf9;color:#2e5748">
+        <div><strong style="display:block;color:#264e3f">درخواست #{{ req.pk }} · {{ req.branch.name }}</strong>
+          <span style="font-size:10px;color:#73857e">مشاور: {{ req.consultant.get_full_name|default:req.consultant.username }} · {{ req.created_at|date:"Y/m/d" }}</span>
+        </div>
+        <span style="background:#eff0fa;color:#68559d;border-radius:999px;padding:6px 10px;font-size:10px;font-weight:900">{{ req.get_status_display }}</span>
+      </a>
+      {% empty %}<p style="font-size:11px;color:#788c82">هنوز پیشنهادی خارج از چرخه برای این بیمار ثبت نشده است.</p>{% endfor %}
+    </div>
+  </section>
   <div class="p360-grid">
     <div class="p360-col">
       {% if me_meal_reports != None %}<section class="p360-card" id="p360-meals">
