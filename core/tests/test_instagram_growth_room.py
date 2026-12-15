@@ -68,6 +68,7 @@ class GrowthRoomTests(TestCase):
         url = reverse('animated_agents')
         response = self.client.get(url, {'format': 'json'})
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['instagramIntelligence']['profile']['total'], 8)
         growth = {item['name']: item['growth'] for group in response.json()['groups']
                   for item in group['items'] if 'growth' in item}
         self.assertEqual({handle.casefold() for handle in growth}, GROWTH_HANDLES)
@@ -76,3 +77,56 @@ class GrowthRoomTests(TestCase):
         detail = self.client.get(url, {'source': main_handle}).json()['growth']
         self.assertIsNone(detail['report'])
         self.assertEqual(growth[main_handle], {k: v for k, v in detail.items() if k != 'report'})
+
+
+class InstagramIntelligenceTests(SimpleTestCase):
+    def test_evidence_validation_and_freshness(self):
+        from core.instagram_intelligence import intelligence_snapshot
+
+        checked = '2026-12-12T08:00:00+00:00'
+        valid = {
+            'handle': '@external.example', 'title': 'Evidence',
+            'summary': 'Observation', 'url': 'https://www.instagram.com/reel/example/',
+            'published_at': '2026-12-11T08:00:00+00:00',
+            'views': 0, 'likes': True,
+        }
+        payload = {
+            'competitors': {'checked_at': checked, 'items': [
+                valid, valid, dict(valid, url='https://evil.example/p/abc/'),
+                dict(valid, handle=MAIN, url='https://www.instagram.com/p/own/'),
+            ]},
+            'trends': {'checked_at': checked, 'items': [
+                valid, dict(valid, published_at='2026-11-01T08:00:00+00:00',
+                            url='https://www.instagram.com/p/old/'),
+            ]},
+            'ideas': {'checked_at': '2026-12-01T08:00:00+00:00', 'items': [
+                dict(valid, handle=MAIN, cta='Ask a question'),
+                dict(valid, handle='@other', cta='Invalid account'),
+            ]},
+            'own_reels': {'checked_at': checked, 'items': [
+                dict(valid, handle=MAIN), valid,
+            ]},
+        }
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as source:
+            json.dump(payload, source)
+            source.flush()
+            with patch.dict(os.environ, {'GREENLIFE_IG_INTELLIGENCE_FILE': source.name}):
+                result = intelligence_snapshot(NOW, {})
+        self.assertEqual(result['competitors']['state'], 'fresh')
+        self.assertEqual(len(result['competitors']['items']), 1)
+        self.assertEqual(result['competitors']['items'][0]['stats'], {'بازدید': 0})
+        self.assertEqual(len(result['trends']['items']), 1)
+        self.assertEqual(result['ideas']['state'], 'stale')
+        self.assertEqual(len(result['ideas']['items']), 1)
+        self.assertEqual(len(result['own_reels']['items']), 1)
+        self.assertEqual(result['profile']['fresh_count'], 0)
+        self.assertEqual(result['profile']['total'], 8)
+
+    def test_missing_report_is_explicit(self):
+        from core.instagram_intelligence import intelligence_snapshot
+
+        with patch.dict(os.environ, {'GREENLIFE_IG_INTELLIGENCE_FILE': '/nonexistent/report'}):
+            result = intelligence_snapshot(NOW, {})
+        for kind in ('competitors', 'trends', 'ideas', 'own_reels'):
+            self.assertEqual(result[kind]['state'], 'missing')
+            self.assertEqual(result[kind]['items'], [])
