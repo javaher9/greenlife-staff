@@ -270,7 +270,7 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: finance-regressions regression tests
-        run: python manage.py test core.tests.test_appointment_payment_visibility core.tests.test_consultant_finance core.tests.test_clinic_journey core.tests.test_daya_package_catalog --verbosity 2
+        run: python manage.py test core.tests.test_appointment_payment_visibility core.tests.test_consultant_finance core.tests.test_clinic_journey core.tests.test_daya_package_catalog core.tests.test_independent_treatment_workflow --verbosity 2
   external-leads:
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -344,7 +344,7 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: doctor-device regression tests
-        run: python manage.py test core.tests.test_doctor_dashboard core.tests.test_six_scan_display core.tests.test_patient_360 core.tests.test_unified_device_pricing core.tests.test_treatment_catalog_settings core.tests.test_treatment_catalog_number_display core.tests.test_treatment_master_data core.tests.test_daya_visit_review --verbosity 2
+        run: python manage.py test core.tests.test_doctor_dashboard core.tests.test_six_scan_display core.tests.test_patient_360 core.tests.test_unified_device_pricing core.tests.test_treatment_catalog_settings core.tests.test_treatment_catalog_number_display core.tests.test_treatment_master_data core.tests.test_daya_visit_review core.tests.test_consultant_device_dropdowns --verbosity 2
   diets:
     runs-on: ubuntu-latest
     timeout-minutes: 18
