@@ -17,3 +17,85 @@ jobs:
           set -euo pipefail
           test "$RUNNER_NAME" = "greenlife-prod-ubuntu"
           docker exec greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'from core.mcp import _daily_reports, _attendance_summary; from core.finance import finance_summary; from cryptography.hazmat.primitives.ciphers.aead import AESGCM; from django.db import connection; assert connection.vendor == "postgresql"' >/dev/null 2>&1
+      - name: Summarize the selected day inside a read-only transaction
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dest="$RUNNER_TEMP/summary-$GITHUB_RUN_ID.enc"
+          docker exec -i greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'import sys; exec(sys.stdin.read())' 2>/dev/null <<'PY' | sed -n 's/^SEALED\.\([A-Za-z0-9+\/=]*\)$/\1/p' > "$dest"
+          from datetime import date
+          import base64, json, os, re, zlib
+          from django.db import transaction, connection
+          from django.db.models import Count
+          from django.utils import timezone
+          from core.mcp import _daily_reports, _attendance_summary
+          from core.finance import finance_summary
+          from core.models import VisitAppointment, ReferralLead, LeadFollowUpLog
+          from core.call_center_identity import call_center_display_name
+          from django.contrib.auth.models import User
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          
+          day = date(2026, 12, 15)
+          def grouped(qs, *fields):
+              return list(qs.order_by().values(*fields).annotate(n=Count('pk')).order_by(*fields))
+          def redact(value):
+              return re.sub(r'(?:\+?\d[\s()\-]*){7,}|https?://\S+|\S+@\S+', '[redacted]', value or '')[:480]
+          with transaction.atomic():
+              with connection.cursor() as c:
+                  c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+                  c.execute("SET LOCAL statement_timeout = '10s'")
+              att = _attendance_summary(day.isoformat())
+              reports = _daily_reports(day.isoformat())
+              assert att['gregorian_date'] == reports['gregorian_date'] == str(day)
+              attendance = {}
+              for row in att['rows']:
+                  branch = row['branch'] or '—'
+                  counts = attendance.setdefault(branch,dict(profiles=0,checked_in=0,open_shift=0,status={}))
+                  counts['profiles'] += 1
+                  counts['checked_in'] += bool(row['check_in'])
+                  counts['open_shift'] += bool(row['check_in'] and not row['check_out'])
+                  st = row['status']
+                  counts['status'][st] = counts['status'].get(st, 0) + 1
+              appointments = VisitAppointment.objects.filter(appointment_date=day)
+              intake = VisitAppointment.objects.filter(created_at__date=day,source='call_center')
+              leads = ReferralLead.objects.filter(created_at__date=day)
+              calls = LeadFollowUpLog.objects.filter(created_at__date=day,action='attempt')
+              bookings = grouped(intake,'created_by_id')
+              attempts = grouped(calls,'actor_id')
+              ids = {x['created_by_id'] for x in bookings} | {x['actor_id'] for x in attempts}
+              aliases = {u.pk:call_center_display_name(u) for u in User.objects.filter(pk__in=ids)}
+              data = dict(day=str(day),generated=timezone.localtime().isoformat(),
+                  finance=finance_summary(day),attendance=attendance,
+                  attendance_totals={k:att[k] for k in ['employees','present','missing','late','off','leave']},
+                  reports={k:reports[k] for k in ['report_count','reporter_count','needs_processing']},
+                  entries=[dict(branch=x['branch'],staff=x['name'],summary=redact(x['content']),
+                               source=x['content_source'],follow_up=redact(x['follow_up'])) for x in reports['reports']],
+                  visits=grouped(appointments,'branch__name','status'),
+                  leads=grouped(leads,'status'),unassigned=leads.filter(assigned_to__isnull=True).count(),
+                  bookings=[[aliases.get(x['created_by_id'],'—'),x['n']] for x in bookings],
+                  follow_up_attempts=[[aliases.get(x['actor_id'],'—'),x['n']] for x in attempts])
+          public_key = serialization.load_der_public_key(base64.b64decode('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArfguaLKvdPI83ge2ZqtTAdGis2gpmL3EY0/v3rLYnvbEcvX3M8WG7Py1Rx+cBDHZlKteMqfTQHa1eXnRMgjH+fMziBqMr/A4ZuL4s/4GiOuAbKX0975D6BUsJSswpvdVxACskPfLNaJ5Gpo8NczUbPwH7LGQUIPu5S3NXiLgc6PkTZ7eBlRDKAPZtsQeT1KXo3aXjtJ50NuD0YGaHKRcPRGolEcfhtcHCySMARHV6fbRcBK/NyeK92qWy7BJac6AJXVC+G7Oj5falJtUuPdwvV7MFu9hVNEsaJ59FkEoTIPcyNrr9yUT02DbKJu2wKpuwD5emgDoyEyiHyB7M5+adCR+P4Pk/UVJpb1IU50ow4NWZvx8CU+iYL1dhsY+7bo7j6xM8SVa/4rBFkT4botrMCaYztsOwdCd6ddisncllmJ3c1m4Alj/ECtDxBkgeIvwytlpR+IXFbODobfnsHOPnV4q2nCgjdv91Bat652OS0Sg832tWQ7r3s7i9XeWmJRRAgMBAAE='))
+          key = AESGCM.generate_key(bit_length=256)
+          nonce = os.urandom(12)
+          raw = zlib.compress(json.dumps(data, ensure_ascii=False, default=str).encode())
+          envelope = public_key.encrypt(key,padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+          ciphertext = AESGCM(key).encrypt(nonce,raw,str(day).encode())
+          print('SEALED.' + base64.b64encode(envelope + nonce + ciphertext).decode())
+          PY
+          test -s "$dest"
+          test "$(wc -l < "$dest")" -eq 1
+      - name: Save encrypted summary for one day
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: staff-summary-sealed
+          path: ${{ runner.temp }}/summary-${{ github.run_id }}.enc
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Clean up encrypted working copy
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/summary-$GITHUB_RUN_ID.enc"
