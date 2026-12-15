@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.models import (
-    Branch, ConsultationPlan, DeviceTypeSchedule, EmployeeProfile,
+    Branch, ConsultationPlan, DeviceBaseTariff, DeviceTypeSchedule, EmployeeProfile,
     IndependentTreatmentRequest, IndependentTreatmentItem, PatientProfile,
     ReferralLead, ReferralProfile, FinancialTransaction, ReferralSale, VisitAppointment,
 )
@@ -35,6 +35,11 @@ class IndependentTreatmentWorkflowTests(TestCase):
         self.patient=PatientProfile.objects.create(
             full_name='بیمار مستقل تست',phone='09120004512',
             home_branch=self.branch,
+        )
+        # Independent services use the real shared branch tariff, never a
+        # price invented by the test or accepted from the client.
+        DeviceBaseTariff.objects.update_or_create(
+            pk=1,defaults={'price_toman':Decimal('3000000')},
         )
         self.device=DeviceTypeSchedule.objects.create(
             code='IND-DEVICE-1',name='Independent Device A',is_active=True,
