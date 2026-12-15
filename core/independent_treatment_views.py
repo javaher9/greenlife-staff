@@ -166,7 +166,7 @@ def independent_treatment_detail(request,pk):
     row=get_object_or_404(
         IndependentTreatmentRequest.objects.select_related(
             'patient','branch','consultant','medical_reviewed_by','actual_appointment',
-        ).select_for_update() if request.method=='POST'
+        ).select_for_update(of=('self',)) if request.method=='POST'
         else IndependentTreatmentRequest.objects.select_related(
             'patient','branch','consultant','medical_reviewed_by','actual_appointment',
         ),
