@@ -1,0 +1,19 @@
+name: Staff daily reporting
+on:
+  push:
+    branches: [ops/staff-report-14050924]
+    paths: [.github/workflows/staff-day-report.yml]
+permissions:
+  contents: read
+jobs:
+  report:
+    if: github.repository == 'javaher9/greenlife-staff' && github.ref == 'refs/heads/ops/staff-report-14050924'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - name: Check reporting dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = "greenlife-prod-ubuntu"
+          docker exec greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'from core.mcp import _daily_reports, _attendance_summary; from core.finance import finance_summary; from cryptography.hazmat.primitives.ciphers.aead import AESGCM; from django.db import connection; assert connection.vendor == "postgresql"' >/dev/null 2>&1
