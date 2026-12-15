@@ -77,6 +77,28 @@ jobs:
                   leads=grouped(leads,'status'),unassigned=leads.filter(assigned_to__isnull=True).count(),
                   bookings=[[aliases.get(x['created_by_id'],'—'),x['n']] for x in bookings],
                   follow_up_attempts=[[aliases.get(x['actor_id'],'—'),x['n']] for x in attempts])
+              from datetime import timedelta
+              from core.models import FinancialTransaction
+              from core.device_booking_models import DeviceSessionBooking
+              from django.db.models import Sum
+              from collections import Counter
+              new_appointments=VisitAppointment.objects.filter(created_at__date=day)
+              by_creator=Counter()
+              by_first_owner=Counter()
+              for a in new_appointments.select_related('created_by','branch','lead__first_appointment_by'):
+                  by_creator[(call_center_display_name(a.created_by),a.source,a.branch.name,a.status)] += 1
+                  by_first_owner[call_center_display_name(a.lead.first_appointment_by) if a.lead_id else '—'] += 1
+              data['created_by_source']=[[*k,v] for k,v in by_creator.items()]
+              data['first_owner']=dict(by_first_owner)
+              data['follow_up_booked']=dict(Counter(call_center_display_name(x.actor) for x in LeadFollowUpLog.objects.filter(created_at__date=day,result='appointment').select_related('actor')))
+              data['tomorrow_visits']=grouped(VisitAppointment.objects.filter(appointment_date=day+timedelta(days=1)),'branch__name','status')
+              data['device_sessions']=grouped(DeviceSessionBooking.objects.filter(starts_at__date=day),'branch__name','status')
+              data['financial_checks']=list(FinancialTransaction.objects.filter(occurred_at__date=day,entry_type='inc').order_by().values('review_status','branch__name','source','sale_reason').annotate(n=Count('pk'),value=Sum('amount')))
+              data['unassigned_new']=leads.filter(assigned_to__isnull=True,status='new').count()
+              data['open_shifts']=[x['name'] for x in att['rows'] if x['check_in'] and not x['check_out']]
+              data['pending_late']=[(x['branch'],x['name'],x['check_in']) for x in att['late_people']]
+              data['profiles_no_checkin']=grouped(User.objects.filter(pk__in=[x['id'] for x in att['missing_people']]),'profile__role')
+              data['in_no_report']=[x['name'] for x in att['rows'] if x['check_in'] and x['name'] not in reports['reporters']]
           public_key = serialization.load_der_public_key(base64.b64decode('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArfguaLKvdPI83ge2ZqtTAdGis2gpmL3EY0/v3rLYnvbEcvX3M8WG7Py1Rx+cBDHZlKteMqfTQHa1eXnRMgjH+fMziBqMr/A4ZuL4s/4GiOuAbKX0975D6BUsJSswpvdVxACskPfLNaJ5Gpo8NczUbPwH7LGQUIPu5S3NXiLgc6PkTZ7eBlRDKAPZtsQeT1KXo3aXjtJ50NuD0YGaHKRcPRGolEcfhtcHCySMARHV6fbRcBK/NyeK92qWy7BJac6AJXVC+G7Oj5falJtUuPdwvV7MFu9hVNEsaJ59FkEoTIPcyNrr9yUT02DbKJu2wKpuwD5emgDoyEyiHyB7M5+adCR+P4Pk/UVJpb1IU50ow4NWZvx8CU+iYL1dhsY+7bo7j6xM8SVa/4rBFkT4botrMCaYztsOwdCd6ddisncllmJ3c1m4Alj/ECtDxBkgeIvwytlpR+IXFbODobfnsHOPnV4q2nCgjdv91Bat652OS0Sg832tWQ7r3s7i9XeWmJRRAgMBAAE='))
           key = AESGCM.generate_key(bit_length=256)
           nonce = os.urandom(12)
