@@ -83,7 +83,9 @@ jobs:
           set -Eeuo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           image="greenlife-staff-release:$GITHUB_SHA"
-          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          # This build uses only public images. Isolate it from stale registry logins on hosted runners.
+          public_config="$(mktemp -d "$RUNNER_TEMP/staff-public-build.XXXXXXXX")"
+          docker --config "$public_config" build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
           docker run --rm --entrypoint python "$image" -m pip check
           docker save "$image" | gzip -1 > "$RUNNER_TEMP/staff-image.tar.gz"
           sha256="$(sha256sum "$RUNNER_TEMP/staff-image.tar.gz" | cut -d' ' -f1)"
