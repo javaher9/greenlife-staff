@@ -14,7 +14,9 @@ from .instagram_growth_room import growth_snapshot, growth_status
 from .telegram_setup import public_setup_url
 from .views import _is_executive_user
 from .all_leads_views import management_required
-from .animated_agent_operations import clinic_snapshot
+from .animated_agent_operations import TEHRAN, clinic_snapshot
+from .animated_lead_journey import flower_waits
+from .me_members_views import may_manage
 from .animated_centres import centre_snapshot
 from .animated_presence import pump_presence
 from .lead_routing import _live_assignment_allowed, eligible_operator_user_ids
@@ -74,7 +76,16 @@ def room(request):
         name = request.GET['source']
         if name not in {*SITES, *HANDLES, 'ورودی مشترک وب', 'یوتیوب', 'تلگرام', 'بله', 'واتساپ', 'پیامک', 'لینکدین', 'شبکه فروش', 'GreenLife ME', 'مدارس', 'کمپ'}:
             return JsonResponse({'error': 'unknown source'}, status=404)
-        data = detail(name, leads, now)
+        period = request.GET.get('period', 'today')
+        cursor = request.GET.get('before', '')
+        if period not in ('today', 'all') or (cursor and not (cursor.isascii() and cursor.isdigit() and len(cursor) <= 18)):
+            return JsonResponse({'error': 'invalid filter'}, status=400)
+        since = now.astimezone(TEHRAN).replace(hour=0, minute=0, second=0, microsecond=0) if period == 'today' else None
+        finance = may_manage(request.user) and getattr(request, 'country_scope_code', '') in ('', 'IR', 'ALL')
+        if request.user.profile.role == 'manager' and not request.user.is_superuser:
+            branch_id = request.user.profile.branch_id
+            leads = leads.filter(assigned_to__branch_id=branch_id) if branch_id else leads.none()
+        data = detail(name, leads, now, since=since, before=int(cursor) if cursor else None, finance=finance)
         data['status_label'] = states.get(name, 'تأیید نشده')
         if name in HANDLES:
             data.update(instagram_badge(name, ig_health, states.get(name)))
@@ -111,7 +122,9 @@ def room(request):
     return_unassigned = (overdue.filter(assigned_to__isnull=True).count()
                          if request.user.is_superuser or request.user.profile.role == "admin" else None)
     eligible = eligible_operator_user_ids(today, now=now) if _live_assignment_allowed(now) else set()
-    flowers = [dict(name=call_center_display_name(f), online=f.user_id in present, assigned=counts.get(f.pk, 0),
+    waits = flower_waits(all_visible_leads, staff, now)
+    flowers = [dict(firstWait=waits.get(f.pk, {"count": 0, "oldestMinutes": None}),
+                    name=call_center_display_name(f), online=f.user_id in present, assigned=counts.get(f.pk, 0),
                     returnCount=return_counts.get(f.pk, 0), held=f.user_id not in eligible, lastAssignment=assignments.get(f.pk), url=reverse('management_all_leads') + '?state=open&flower=' + str(f.pk))
                for f in staff.select_related('user').order_by('pk')]
     groups = []

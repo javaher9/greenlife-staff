@@ -14,11 +14,13 @@ function renderHydro(host, state, actions) {
   const pumpEnd = vesselY + 269 * vesselScale;
   const pumpOn = state.pumpPresent === true;
   const pumpText = pumpOn ? 'حاضر · روشن' : state.pumpPresent === false ? 'خارج از شیفت · خاموش' : 'حضور نامشخص';
-  const laneWidth = width < 570 ? 89 : 72;
+  const showWaits = flowers.some(flower => flower.firstWait);
+  const laneWidth = showWaits ? 122 : width < 570 ? 89 : 72;
   const capacity = Math.min(10, Math.max(2, Math.floor((width - 18) / laneWidth)));
   const rows = Math.ceil(flowers.length / capacity);
   const columns = rows ? Math.ceil(flowers.length / rows) : 1;
-  const rowHeight = 136;
+  const rowHeight = showWaits ? 192 : 136;
+  const railOffset = rowHeight - 16;
   const firstRail = pumpEnd + 12;
   const height = Math.ceil(firstRail + (rows ? rows * rowHeight + 10 : 37));
   const motionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -295,14 +297,14 @@ function renderHydro(host, state, actions) {
   for (let row = 0; row < rows; row++) {
     const rowPorts = ports.slice(row * columns, (row + 1) * columns);
     const left = rowPorts.at(-1).x, right = rowPorts[0].x;
-    const join = rowPorts[0].y + 120;
+    const join = rowPorts[0].y + railOffset;
     for (const port of rowPorts) {
       pipes.push(`<path d="M${port.x} ${join - 7} V${join}" fill="none" stroke="#658785" stroke-width="1"/>`);
     }
     const inner = row === rows - 1 ? left : outletSide;
     pipes.push(`<path d="M${right} ${join} H${inner}" fill="none" stroke="#608989" stroke-width="1.1"/>`);
     if (row === rows - 1) {
-      if (rows > 1) pipes.push(`<path d="M${outletSide} ${firstRail + 120} V${join} H${left}" fill="none" stroke="#608989" stroke-width="1.1"/>`);
+      if (rows > 1) pipes.push(`<path d="M${outletSide} ${firstRail + railOffset} V${join} H${left}" fill="none" stroke="#608989" stroke-width="1.1"/>`);
       pipes.push(`<path d="M${center} ${join} V${height}" fill="none" stroke="#80aaa6" stroke-width="1.4"/>`);
     }
   }
@@ -378,7 +380,7 @@ function renderHydro(host, state, actions) {
     v.disabled = !valveAllowed;
     if (open !== null) v.setAttribute('aria-pressed',String(open));
     const b = addButton('gh-flower',name+'؛ '+(item.virtual?'ایجنت':'کال‌سنتر')+'؛ '+presence+'؛ '+valveLabel+'؛ '+stockLabel,
-      x,flowerY+29,pitch-3,80,()=>host._hydroFrame.actions.onFlower(name,item.id));
+      x,flowerY+(showWaits ? 54 : 29),pitch-3,showWaits ? 130 : 80,()=>host._hydroFrame.actions.onFlower(name,item.id));
     b.dataset.flower = name;
     b.dataset.focusKey = 'flower:' + String(item.id ?? name);
     b.dataset.presence = item.online === true ? 'present' : 'absent';
@@ -393,6 +395,22 @@ function renderHydro(host, state, actions) {
     status.className = 'gh-valve-state';
     status.textContent = presence + ' · ' + valveLabel;
     txt.append(label,stock,status);
+    if (item.firstWait) {
+      const wait = item.firstWait;
+      const metrics = [wait.count + ' منتظر تماس اول'];
+      if (wait.oldestMinutes !== null) {
+        const hours = Math.floor(wait.oldestMinutes / 60);
+        metrics.push('قدیمی‌ترین: ' + (hours ? hours + ' ساعت' : 'کمتر از ۱ ساعت'));
+      }
+      for (const text of metrics) {
+        const line = document.createElement('small');
+        line.className = 'gh-first-wait';
+        line.textContent = text;
+        txt.append(line);
+      }
+      b.title += '؛ ' + metrics.join('؛ ');
+      b.setAttribute('aria-label', b.title);
+    }
     if (item.returnCount > 0) {
       const returned = document.createElement('small');
       returned.className = 'gh-return-count';
@@ -487,6 +505,7 @@ function renderHydro(host, state, actions) {
 
 }
 renderHydro.css=`
+.gl-hydro .gh-caption .gh-first-wait{color:#dfede9;white-space:normal;line-height:1.4}
 .gl-hydro .gh-caption .gh-return-count{color:#f2ca91;font-weight:650}
 .gl-hydro{position:relative;min-width:0;color:#d8e9ee;container-type:inline-size}
 .gl-hydro .gh-plate{width:100%;position:relative;direction:ltr;overflow:visible}
