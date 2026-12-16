@@ -227,8 +227,17 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
  .site-channel .mark{width:16px}
  .site-channel .mark svg{width:14px;height:14px}
 }
+.franchise-motor{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#102833;color:#79ebca;border:1px solid #285364;border-radius:13px;padding:9px 14px;text-decoration:none;font-size:13px;margin-top:14px}
+.franchise-motor .seo-motor{width:42px}
+.franchise-counts{margin-inline-end:auto;color:#d0e2ee}
 </style>
 <section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><a class="clinic-jump" href="#clinic-journey">مسیر مراجعه در مطب ↓</a><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
+{% if room_data.franchise %}
+<a class="franchise-motor" href="{% url 'franchise_board' %}">
+  <span class="seo-motor" aria-hidden="true"><span class="seo-rotor"></span><span class="seo-lamp"></span></span>
+  <b>جذب نمایندگی</b><span class="franchise-counts"></span><span>بررسی مراکز ←</span>
+</a>
+{% endif %}
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
 <div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div><div class="return-line" hidden><b>مسیر برگشت لیدهای فشرده</b><small></small></div></div>
 <div class="agent-extensions" aria-label="عملیات شعب و ایجنت‌ها">
@@ -485,6 +494,18 @@ function renderAgentExtensions(data){
 
 function paint(data){
  renderAgentExtensions(data);
+ const franchise=root.querySelector('.franchise-motor');
+ if(franchise){
+   const summary=data.franchise;
+   franchise.style.display=summary?'flex':'none';
+   if(summary){
+     franchise.querySelector('.seo-motor').dataset.active=String(summary.recent);
+     franchise.querySelector('.franchise-counts').textContent=[
+       summary.total+' مرکز',summary.waiting+' در انتظار تأیید متن',summary.due+' پیگیری سررسیده',
+       summary.recent?'ورودی در ۳۶ ساعت اخیر':'بدون ورودی تازه'
+     ].join(' · ');
+   }
+ }
  const returnLine=root.querySelector('.return-line');
  const returned=data.returnLine;
  returnLine.hidden=!returned || !(returned.total || returned.unassigned);

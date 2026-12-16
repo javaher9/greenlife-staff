@@ -2388,3 +2388,5 @@ from .clinic_followup_models import ClinicFollowupReminderEvent, ClinicFollowupR
 
 # Patient-linked proposals outside the ordinary receptionist → doctor → consultant queue.
 from .independent_treatment_models import IndependentTreatmentRequest, IndependentTreatmentItem  # noqa: E402,F401
+
+from .franchise_models import FranchiseProspect, FranchiseEvent  # noqa: E402,F401
