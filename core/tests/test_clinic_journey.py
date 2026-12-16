@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from core.animated_agent_operations import clinic_snapshot
 from core.jalali import format_jalali
-from core.models import Branch, ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff, DeviceTypeSchedule, EmployeeProfile, FinancialTransaction, PatientCareNote, PatientDeviceProgram, PatientProfile, StaffNotification, VisitAppointment
+from core.models import Branch, ConsultationPlan, ConsultationPlanItem, DeviceBaseTariff, DeviceTypeSchedule, EmployeeProfile, FinancialTransaction, PatientCareNote, PatientDeviceProgram, PatientProfile, StaffNotification, TreatmentCatalogItem, VisitAppointment
 
 
 class ClinicJourneyTests(TestCase):
@@ -125,8 +125,9 @@ class ClinicJourneyTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.quantity, 20)
         self.assertEqual(item.doctor_snapshot, originally)
+        treatment = TreatmentCatalogItem.objects.create(category='lipolytic', branch=self.branch, name='آیتم آزمایشی')
         self.client.post(desk, {'appointment_id':visit.pk, 'action':'add_item', 'kind':'lipolytic',
-                                'title':'آیتم آزمایشی', 'quantity':1, 'unit_price_million':'5.5'})
+                                'title':treatment.name, 'quantity':1, 'unit_price_million':'5.5'})
         proposal = plan.items.get(source='consultant')
         self.assertEqual(proposal.unit_price_toman, 5_500_000)
         self.client.post(desk, dict(payload, included='0'))
