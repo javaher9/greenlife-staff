@@ -210,7 +210,12 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .growth-motor[data-active="true"] .seo-lamp{box-shadow:0 0 8px #ff8de5}
 .growth-motor[data-planned="true"][data-active="false"] .seo-lamp{background:#d5a25f}
 .site-plaque bdi .ig-health-dot{display:inline-block;vertical-align:middle;margin-inline-start:4px}
-.growth-stats .detail-grid{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+.journey-periods{display:flex;gap:8px;margin-block:8px}
+.journey-periods [aria-pressed=true]{background:#a9e7cf;color:#102d27}
+.journey-rows{list-style:none;margin:0;padding:0}
+.journey-rows li{display:grid;gap:3px;border-bottom:1px solid #364c57;padding:8px 0;overflow-wrap:anywhere}
+.journey-rows a{color:#b2f5e0}.journey-rows small{color:#c0d2d5}
+.journey .detail-grid,.growth-stats .detail-grid{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(prefers-reduced-motion:reduce){
  .seo-motor[data-active="true"] .seo-rotor::before{animation:none}
 }
@@ -243,7 +248,7 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 <dialog class="source-detail" aria-labelledby="detail-title"><div class="detail-header"><h2 id="detail-title"></h2><button class="detail-close" type="button" aria-label="بستن">×</button></div><div class="detail-state"></div><div class="detail-body" aria-live="polite"></div></dialog>
 </template></div>
 {{ room_data|json_script:"agents-data" }}
-<script src="{% static 'core/animated_hydro.js' %}?v=clinic1"></script>
+<script src="{% static 'core/animated_hydro.js' %}?v=first-wait1"></script>
 <script src="{% static 'core/animated_clinic.js' %}?v=clinic-daya2"></script>
 <script src="{% static 'core/animated_centres.js' %}?v=clinic1"></script>
 <script>
@@ -282,12 +287,44 @@ const numbers=new Intl.NumberFormat('en-US');
 function element(parent,tag,value,cls){
  const el=document.createElement(tag);if(value!=null)el.textContent=value;if(cls)el.className=cls;parent.append(el);return el;
 }
-function metrics(title,values){
- element(body,'h3',title);
- const grid=element(body,'div',null,'detail-grid');
+function metrics(title,values,parent=body){
+ element(parent,'h3',title);
+ const grid=element(parent,'div',null,'detail-grid');
  for(const [label,value] of Object.entries(values)){const cell=element(grid,'div',null,'detail-stat');element(cell,'b',numbers.format(value));element(cell,'small',label)}
 }
-async function inspect(item,button){
+function renderJourney(journey,item,button,period,before){
+ const panel=element(body,'section',null,'journey');
+ const controls=element(panel,'div',null,'journey-periods');
+ for(const [key,label] of [['today','ورودی امروز'],['all','همهٔ ورودی‌ها']]){
+  const tab=element(controls,'button',label,'expand');
+  tab.type='button';tab.setAttribute('aria-pressed',String(key===period));
+  tab.onclick=()=>inspect(item,button,key);
+ }
+ const t=journey.totals;
+ const stages={'لید ثبت‌شده':t.total,'دارای مسئول':t.assigned,'منتظر تماس اول':t.waiting,'تماس ثبت‌شده':t.contacted,'سابقهٔ نوبت':t.booked};
+ if('approved' in t){stages['بیعانهٔ تأییدشده']=t.approved;stages['بیعانه در انتظار تأیید']=t.pending}
+ metrics('مسیر لیدهای این منبع',stages,panel);
+ if(item.seo)element(panel,'p','مبنای انتساب، وب‌سایت ثبت‌شده در پروندهٔ لید است.');
+ if(!t.total){element(panel,'p','در این بازه لیدی با این منبع ثبت نشده است.');return}
+ element(panel,'h3','وضعیت هر لید');
+ const list=element(panel,'ul',null,'journey-rows');
+ for(const row of journey.rows){
+  const li=element(list,'li');
+  const link=element(li,'a',row.name);link.href=row.url;
+  element(li,'span','مسئول فعلی: '+row.flower);
+  const steps=[row.contact?'تماس ثبت شده':'تماس ثبت نشده',row.booked?'نوبت ثبت شده':'بدون سابقهٔ نوبت'];
+  if('approved' in row){
+   if(row.approved)steps.push('بیعانه تأیید شده');
+   if(row.pending)steps.push('بیعانه در انتظار تأیید');
+   if(!row.approved&&!row.pending)steps.push('بدون بیعانهٔ ثبت‌شده');
+  }
+  element(li,'small',steps.join(' · '));
+ }
+ const pages=element(panel,'div',null,'journey-periods');
+ if(before)element(pages,'button','جدیدترین لیدها','expand').onclick=()=>inspect(item,button,period);
+ if(journey.next)element(pages,'button','لیدهای قدیمی‌تر','expand').onclick=()=>inspect(item,button,period,journey.next);
+}
+async function inspect(item,button,period='today',before=null){
  controller?.abort();
  const request=new AbortController();controller=request;selected=button;
  dialog.querySelector('h2').textContent=item.name;
@@ -295,10 +332,14 @@ async function inspect(item,button){
  body.textContent='در حال دریافت اطلاعات…';
  if(!dialog.open)dialog.showModal();
  try{
-  const r=await fetch('?source='+encodeURIComponent(item.name),{cache:'no-store',signal:request.signal});
+  const params=new URLSearchParams({source:item.name,period});
+  if(before)params.set('before',before);
+  const r=await fetch('?'+params,{cache:'no-store',signal:request.signal});
   if(!r.ok)throw Error();
   const d=await r.json();if(request.signal.aborted)return;body.replaceChildren();body.classList.remove('growth-stats');
   dialog.querySelector('.detail-state').textContent=d.health_label||d.status_label;
+  renderJourney(d.journey,item,button,period,before);
+  dialog.scrollTop=0;
   if(d.seo){
    const status=element(body,'p',d.seo.label);
    if(d.seo.active&&d.seo.ends_on)element(status,'bdi',' · '+d.seo.ends_on);
@@ -328,7 +369,7 @@ async function inspect(item,button){
   }
   if(d.crm){metrics('لیدهای ثبت‌شده در Staff',{'ثبت امروز':d.crm.today,'با برچسب جدید':d.crm.new});
    if(d.crm.last)element(body,'p','آخرین ثبت · '+date.format(new Date(d.crm.last)));
-  }else element(body,'p','آمار تفکیکی لید این منبع در Staff در دسترس نیست.');
+  }
   if(d.setup_url){const a=element(body,'a','فعال‌سازی پاسخ خودکار تلگرام','detail-link');a.href=d.setup_url}
   if(d.consultation_url){const a=element(body,'a','فرم مشاوره چندزبانه','detail-link');a.href=d.consultation_url;a.target='_blank';a.rel='noopener noreferrer'}
   if(d.url){const a=element(body,'a','باز کردن '+item.name,'detail-link');a.href=d.url;a.target='_blank';a.rel='noopener noreferrer'}

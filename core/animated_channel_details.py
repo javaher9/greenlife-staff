@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from django.db.models import Count, Max, Q
 from django.urls import reverse
 
+from .animated_lead_journey import source_journey
 from .instagram_views import INSTAGRAM_PAGE_SOURCES
 from .lead_management_views import _channel_q
 
@@ -61,7 +62,7 @@ def seo_plan_status(domain, now):
     }
 
 
-def detail(name, leads, now):
+def detail(name, leads, now, *, since=None, before=None, finance=False):
     receipt = PROVIDER_RECEIPTS.get(name)
     result = {'name': name, 'url': None, 'crm': None, 'receipt': receipt}
     if name in ('یوتیوب', 'تلگرام'):
@@ -76,9 +77,20 @@ def detail(name, leads, now):
         match = Q(source_url__iregex=r'^https?://(www\.)?' + re.escape(name) + r'([/?#:]|$)')
     elif name in HANDLES:
         result['url'] = 'https://www.instagram.com/' + quote(name[1:]) + '/'
-        if HANDLES[name] is None:
-            return result
-        match = Q(notes__icontains=f'[instagram_page:{HANDLES[name]}]')
+        handle = name[1:].lower()
+        slug = HANDLES[name] or handle.replace('.', '_')
+        page_keys = '|'.join(map(re.escape, (slug, handle)))
+        instagram_form = Q(source_url__icontains='/instagram/')
+        tagged_form = instagram_form & Q(source_url__iregex=r'[?&]source=[^&#]+')
+        profile_link = Q(source_url__iregex=r'^https?://(www\.)?instagram\.com/')
+        page_notes = Q(notes__icontains=f'[instagram_page:{slug}]') | Q(notes__icontains=f'[instagram_page:{handle}]')
+        # An explicitly tagged URL survives note edits and older forms that defaulted to the main page.
+        organic = ((page_notes & ~tagged_form & ~profile_link)
+                   | (tagged_form & Q(source_url__iregex=rf'[?&]source=({page_keys})([&#]|$)'))
+                   | Q(source_url__iregex=r'^https?://(www\.)?instagram\.com/' + re.escape(handle) + r'([/?#]|$)'))
+        paid = (Q(notes__icontains=f'[ad_page:{handle}]')
+                | (instagram_form & Q(source_url__iregex=rf'[?&]ad_page=({page_keys})([&#]|$)')))
+        match = paid | (organic & ~Q(notes__icontains='[ad_page:') & ~Q(source_url__iregex=r'[?&]ad_page=[^&#]+'))
     elif name in ('تلگرام', 'واتساپ', 'بله', 'ورودی مشترک وب'):
         key = {'تلگرام': 'telegram', 'واتساپ': 'whatsapp', 'بله': 'bale', 'ورودی مشترک وب': 'website'}[name]
         match = _channel_q(key)
@@ -91,11 +103,16 @@ def detail(name, leads, now):
         routes = {'مدارس': 'schools_dashboard', 'GreenLife ME': 'me_members'}
         if name in routes:
             result['url'] = reverse(routes[name])
-        return result
+        match = Q(school_enrollment__isnull=False) if name == 'مدارس' else Q(notes__icontains='[channel:greenlife_me]')
     if name in ('تلگرام', 'یوتیوب'):
         source = 'telegram' if name == 'تلگرام' else 'youtube'
         match |= Q(referrer__user__username=source + '-lead-source')
-    result['crm'] = leads.filter(match).aggregate(
+    attributed = leads.filter(match)
+    result['journey'] = source_journey(attributed, since=since, before=before, finance=finance)
+    # Display-only handles can have individually attributable leads without a CRM integration.
+    if name in HANDLES and HANDLES[name] is None:
+        return result
+    result['crm'] = attributed.aggregate(
         today=Count('pk', filter=Q(created_at__gte=now.replace(hour=0, minute=0, second=0, microsecond=0))),
         new=Count('pk', filter=Q(status='new')),
         last=Max('created_at'),
