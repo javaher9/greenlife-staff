@@ -325,6 +325,20 @@ def consultant_sales_outcomes(request):
     device_names={option['name'] for option in device_options}
     lipolytic_options=_catalog_options('lipolytic',profile.branch,('لیپولیتیک',))
     lipolytic_names={option['name'] for option in lipolytic_options}
+    for option in device_options:
+        price=device_unit_price(option['name'],profile.branch)
+        option['price_million']=from_toman_to_million(price) if price>0 else ''
+        option['price_label']=option['price'] if price>0 else 'تعرفه ثبت نشده'
+    for option in lipolytic_options:
+        # Use the same effective, branch-priority tariff as actual quotes,
+        # not the price of the previously selected treatment.
+        price=_catalog_price(profile.branch,'lipolytic',option['name'])
+        option['price_million']=from_toman_to_million(price) if price>0 else ''
+        suffix=option.get('price','').partition(' / ')[2]
+        option['price_label']=(
+            f"{option['price_million']} میلیون تومان" + (f" / {suffix}" if suffix else '')
+            if price>0 else 'تعرفه ثبت نشده'
+        )
     body_areas=BODY_AREAS
     appointments=_queue(profile)
     selection = appointments.select_for_update(of=('self',)) if request.method == 'POST' else appointments
@@ -428,6 +442,7 @@ def consultant_sales_outcomes(request):
                 item.included = membership == 'restore'
             else:
                 if not is_daya:
+                    original_title=item.title
                     new_title=(request.POST.get('title') or item.title).strip()[:180]
                     new_area=(request.POST.get('area') or '').strip()[:140]
                     if item.kind=='device':
@@ -461,6 +476,24 @@ def consultant_sales_outcomes(request):
                     item.complimentary_sessions=daya_complimentary_sessions(item.quantity)
                 try:
                     amount = None if is_daya else to_toman_from_million(request.POST.get('unit_price_million'))
+                    # On changing a device/lipolytic, ignore stale submitted
+                    # prices from the previously selected item. The server,
+                    # not browser JavaScript, determines the actual tariff.
+                    changing_treatment=(
+                        not is_daya and item.kind in ('device','lipolytic')
+                        and new_title!=original_title
+                    )
+                    if changing_treatment:
+                        effective=_catalog_price(selected.branch,item.kind,new_title)
+                        if effective>0:
+                            amount=effective
+                            if item.kind=='device':
+                                item.catalog_tariff_toman=effective
+                        elif amount is None or amount<=0:
+                            messages.error(request,'این خدمت تعرفه ثبت‌شده ندارد؛ ابتدا قیمت واحد معتبر را وارد کنید.')
+                            return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                        elif item.kind=='device':
+                            item.catalog_tariff_toman=None
                     if amount is not None:
                         item.unit_price_toman = amount
                 except ValueError as exc:
@@ -526,8 +559,14 @@ def consultant_sales_outcomes(request):
             try:
                 if daya:
                     price = daya.price_toman
-                elif kind=='device':
-                    price = device_unit_price(title, selected.branch)
+                elif kind in ('device','lipolytic'):
+                    price = _catalog_price(selected.branch,kind,title)
+                    if price<=0:
+                        # Unpriced treatments require a consciously entered
+                        # unit price; never reuse an unrelated catalog value.
+                        price = to_toman_from_million(request.POST.get('unit_price_million'))
+                        if price is None or price<=0:
+                            raise ValueError('تعرفه این خدمت ثبت نشده است؛ قیمت واحد را وارد کنید.')
                 elif 'unit_price_million' in request.POST:
                     price = to_toman_from_million(request.POST.get('unit_price_million'))
                     if price is None:
