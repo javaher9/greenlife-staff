@@ -1106,29 +1106,20 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
         {% endif %}
         {% for item in plan_items %}
         <form method="post" class="item {{ item.source }}">{% csrf_token %}<input type="hidden" name="action" value="update_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><input type="hidden" name="item_id" value="{{ item.pk }}">
-          {% if item.kind == 'device' %}
+          {% if item.kind == 'device' or item.kind == 'lipolytic' %}
           <label>{% gl_t 'common.service' %}
-            <select name="title" class="consultant-device-choice" aria-label="انتخاب دستگاه از فهرست پزشک" required {% if package_locked %}disabled{% endif %}>
-              {% if not item.catalog_device_known %}<option value="{{ item.title }}" selected>ثبت‌شده قبلی: {{ item.title }}</option>{% endif %}
-              {% for option in device_options %}<option value="{{ option.name }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
+            <select name="title" class="consultant-device-choice" aria-label="{% if item.kind == 'device' %}انتخاب دستگاه از فهرست پزشک{% else %}انتخاب لیپولیتیک از فهرست پزشک{% endif %}" required {% if package_locked %}disabled{% endif %}>
+              {% if item.kind == 'device' %}
+                {% if not item.catalog_device_known %}<option value="{{ item.title }}" selected>ثبت‌شده قبلی: {{ item.title }}</option>{% endif %}
+                {% for option in device_options %}<option value="{{ option.name }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
+              {% else %}
+                {% if not item.catalog_lipolytic_known %}<option value="{{ item.title }}" selected>ثبت‌شده قبلی: {{ item.title }}</option>{% endif %}
+                {% for option in lipolytic_options %}<option value="{{ option.name }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
+              {% endif %}
             </select>
           </label>
           <label>{% gl_t 'con.area' %}
-            <select name="area" class="consultant-device-choice" aria-label="انتخاب ناحیه از فهرست پزشک" {% if package_locked %}disabled{% endif %}>
-              <option value="" {% if not item.area %}selected{% endif %}>انتخاب ناحیه</option>
-              {% if item.area and not item.catalog_area_known %}<option value="{{ item.area }}" selected>ثبت‌شده قبلی: {{ item.area }}</option>{% endif %}
-              {% for area in body_areas %}<option value="{{ area }}" {% if area == item.area %}selected{% endif %}>{{ area }}</option>{% endfor %}
-            </select>
-          </label>
-          {% elif item.kind == 'lipolytic' %}
-          <label>{% gl_t 'common.service' %}
-            <select name="title" class="consultant-device-choice" aria-label="انتخاب لیپولیتیک از فهرست پزشک" required {% if package_locked %}disabled{% endif %}>
-              {% if not item.catalog_lipolytic_known %}<option value="{{ item.title }}" selected>ثبت‌شده قبلی: {{ item.title }}</option>{% endif %}
-              {% for option in lipolytic_options %}<option value="{{ option.name }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
-            </select>
-          </label>
-          <label>{% gl_t 'con.area' %}
-            <select name="area" class="consultant-device-choice" aria-label="انتخاب ناحیه لیپولیتیک از فهرست پزشک" {% if package_locked %}disabled{% endif %}>
+            <select name="area" class="consultant-device-choice" aria-label="انتخاب ناحیه درمان از فهرست پزشک" {% if package_locked %}disabled{% endif %}>
               <option value="" {% if not item.area %}selected{% endif %}>انتخاب ناحیه</option>
               {% if item.area and not item.catalog_area_known %}<option value="{{ item.area }}" selected>ثبت‌شده قبلی: {{ item.area }}</option>{% endif %}
               {% for area in body_areas %}<option value="{{ area }}" {% if area == item.area %}selected{% endif %}>{{ area }}</option>{% endfor %}
@@ -1137,7 +1128,7 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
           {% else %}
           <label>{% gl_t 'common.service' %}<input name="title" value="{{ item.title }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
           <label>{% gl_t 'con.area' %}<input name="area" value="{{ item.area }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          {% endif %>
+          {% endif %}
           <label>{% gl_t 'con.quantity' %}<input name="quantity" type="number" min="1" max="99" value="{{ item.quantity }}" {% if package_locked or item.kind == 'daya_package' and not daya_quote_editable %}readonly{% endif %}></label>
           <label>{% gl_t 'con.units_per_session' %}<input name="units_per_session" type="number" min="1" max="12" value="{{ item.units_per_session }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
           <label>قیمت واحد (میلیون تومان)<input name="unit_price_million" data-money-exempt="1" type="number" min="0" step="0.001" value="{{ item.unit_price_toman|toman_million }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
