@@ -298,12 +298,15 @@ def _service_summary(plan):
 
 
 
-def _consultant_quote_items_for_display(plan, device_names, body_areas):
-    """Mark legacy rows for a selected fallback without changing DB content."""
+def _consultant_quote_items_for_display(plan, device_names, lipolytic_names, body_areas):
+    """Keep legacy labels selectable without editing medical records."""
     rows=list(plan.items.all()) if plan else []
     for row in rows:
         if row.kind=='device':
             row.catalog_device_known=row.title in device_names
+        elif row.kind=='lipolytic':
+            row.catalog_lipolytic_known=row.title in lipolytic_names
+        if row.kind in ('device','lipolytic'):
             row.catalog_area_known=not row.area or row.area in body_areas
     return rows
 
@@ -320,6 +323,8 @@ def consultant_sales_outcomes(request):
     # disabled types. No second, drifting catalog for consultant sales rows.
     device_options=_catalog_options('device',profile.branch,DEVICE_OPTIONS)
     device_names={option['name'] for option in device_options}
+    lipolytic_options=_catalog_options('lipolytic',profile.branch,('لیپولیتیک',))
+    lipolytic_names={option['name'] for option in lipolytic_options}
     body_areas=BODY_AREAS
     appointments=_queue(profile)
     selection = appointments.select_for_update(of=('self',)) if request.method == 'POST' else appointments
@@ -438,6 +443,13 @@ def consultant_sales_outcomes(request):
                         if new_title.casefold()!=item.title.casefold():
                             # Renaming an agreed line does not establish new bank/price provenance.
                             item.device_schedule_code=item.device_quote_unit=''
+                    elif item.kind=='lipolytic':
+                        if new_title!=item.title and new_title not in lipolytic_names:
+                            messages.error(request,'لیپولیتیک را فقط از فهرست خدمات فعال پزشک انتخاب کنید.')
+                            return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
+                        if new_area!=item.area and new_area and new_area not in body_areas:
+                            messages.error(request,'ناحیه لیپولیتیک را فقط از فهرست نواحی پزشک انتخاب کنید.')
+                            return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
                     item.title=new_title
                     item.area=new_area
                 previous_quantity=item.quantity
@@ -498,12 +510,14 @@ def consultant_sales_outcomes(request):
             if not title:
                 messages.error(request,'نام خدمت جدید را وارد کنید.')
                 return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
-            if kind=='device':
-                if title not in device_names:
-                    messages.error(request,'دستگاه جدید باید از فهرست دستگاه‌های فعال شعبه انتخاب شود.')
+            if kind in ('device','lipolytic'):
+                allowed_names=device_names if kind=='device' else lipolytic_names
+                if title not in allowed_names:
+                    label='دستگاه' if kind=='device' else 'لیپولیتیک'
+                    messages.error(request,f'{label} جدید باید از فهرست خدمات فعال پزشک انتخاب شود.')
                     return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
                 if (request.POST.get('area') or '').strip() not in ('', *body_areas):
-                    messages.error(request,'ناحیه دستگاه باید از فهرست نواحی پزشک انتخاب شود.')
+                    messages.error(request,'ناحیه درمان باید از فهرست نواحی پزشک انتخاب شود.')
                     return redirect(f"{reverse('consultant_sales_outcomes')}?appointment={selected.pk}")
             try:
                 qty=max(1,min(99,int(request.POST.get('quantity') or 1)))
@@ -711,7 +725,7 @@ def consultant_sales_outcomes(request):
         'stale_tariffs': stale_tariffs, 'untracked_tariffs': untracked_tariffs,
         'deposit_credit': deposit_credit, 'deposit_allocation_form': allocation_form,
         'pending':pending,'selected':selected,'plan':plan,
-        'plan_items':_consultant_quote_items_for_display(plan,device_names,body_areas),
+        'plan_items':_consultant_quote_items_for_display(plan,device_names,lipolytic_names,body_areas),
         'package_paid': bool(plan and plan.status == 'paid'),
         'doctor_notes':doctor_notes,'recent_paid':recent_paid,'kpis':kpis,
         'branch_target':_consultant_branch_target(profile),
@@ -723,6 +737,7 @@ def consultant_sales_outcomes(request):
         ),
         'item_kinds':[(key,label) for key,label in ConsultationPlanItem.KIND if key!=DAYA_KIND],
         'device_options':device_options,
+        'lipolytic_options':lipolytic_options,
         'body_areas':body_areas,
         'daya_quote_editable':daya_quote_editable,
         'daya_tariff':daya_tariff() if daya_quote_editable and not plan.items.filter(kind=DAYA_KIND).exists() else None,
