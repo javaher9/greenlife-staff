@@ -25,11 +25,12 @@ class ConsultantServiceCatalogPriceTests(TestCase):
         DeviceBaseTariff.objects.update_or_create(
             pk=1, defaults={'price_toman':Decimal('6000000')},
         )
-        self.define=DeviceTypeSchedule.objects.create(
-            code='DIF70',name='Double Define',is_active=True,
+        # Main migrations may already seed DIF70 in the test database.
+        self.define,_=DeviceTypeSchedule.objects.update_or_create(
+            code='DIF70',defaults={'name':'Double Define','is_active':True},
         )
-        self.em=DeviceTypeSchedule.objects.create(
-            code='EM30',name='EM',is_active=True,
+        self.em,_=DeviceTypeSchedule.objects.update_or_create(
+            code='PRICETEST-EM',defaults={'name':'EM','is_active':True},
         )
         self.first=TreatmentCatalogItem.objects.create(
             name='مزو لیپولیتیک نوع اول',category='lipolytic',branch=None,
