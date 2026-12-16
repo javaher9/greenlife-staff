@@ -18,6 +18,7 @@ from .animated_agent_operations import TEHRAN, clinic_snapshot
 from .animated_lead_journey import flower_waits
 from .me_members_views import may_manage
 from .animated_centres import centre_snapshot
+from .franchise_views import room_summary as franchise_summary
 from .animated_presence import pump_presence
 from .lead_routing import _live_assignment_allowed, eligible_operator_user_ids
 from .call_center_identity import call_center_display_name
@@ -154,6 +155,8 @@ def room(request):
                 pumpPresent=pump_presence(request, now),
                 returnLine=dict(total=sum(return_counts.values()), unassigned=return_unassigned,
                                 waiting=sum(f["returnCount"] for f in flowers if not f["online"])))
+    if _is_executive_user(request.user):
+        data['franchise'] = franchise_summary(now)
     if request.GET.get('format') == 'json':
         return JsonResponse(data)
     return render(request,'core/animated_agents.html',{'room_data':data})

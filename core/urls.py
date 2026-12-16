@@ -53,11 +53,12 @@ from . import lead_freshness_views
 from . import call_center_deposit_views
 from . import sales_target_views
 from .mcp import mcp_endpoint
-from . import animated_agents, instagram_room_receipt
+from . import animated_agents, instagram_room_receipt, franchise_views
 
 urlpatterns = [
     path('api/integrations/instagram-room-status/', instagram_room_receipt.ingest, name='instagram_room_receipt'),
     path('management/animated-agents/', animated_agents.room, name='animated_agents'),
+    path('management/animated-agents/franchise/', franchise_views.board, name='franchise_board'),
     path("management/phone-center/", phone_center_views.phone_center, name="phone_center"),
     path("management/phone-center/sample/<slug:assistant>/", phone_voice_samples.play_sample, name="phone_voice_sample"),
     path("api/private/phone-center/sample/<slug:assistant>/install/", phone_voice_samples.install_sample, name="phone_voice_sample_install"),
