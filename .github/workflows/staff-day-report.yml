@@ -72,54 +72,70 @@ jobs:
               mine=Q(created_by_id__in=ids)
               linked=Q(lead__first_appointment_by_id__in=ids)|Q(lead__assigned_to__user_id__in=ids)
               visits=VisitAppointment.objects.filter(mine|linked)
-              new=visits.filter(created_at__date=day)
-              dashboard=VisitAppointment.objects.filter(created_by_id=who,source='call_center',created_at__date=day).exclude(status='cancelled').exclude(lead__isnull=True).order_by().values('lead_id').distinct().count()
-              def compact(row):
-                  return [stamp(row.created_at),row.branch.name,str(row.appointment_date),row.appointment_time.strftime('%H:%M'),row.source,row.status,row.created_by_id==who,bool(row.lead_id and row.lead.first_appointment_by_id==who),bool(row.lead_id and row.lead.assigned_to_id==pool_by_id[who]),stamp(row.updated_at)]
-              pool_by_id={u.pk:u.profile.pk for u in pool}
-              def rows(q):
-                  return [compact(a) for a in q.select_related('lead','branch').order_by('created_at')[:35]]
-              tomorrow=VisitAppointment.objects.filter(appointment_date=next_day).filter(Q(lead__assigned_to__user_id=who)|Q(created_by_id=who,source='call_center')).exclude(status='cancelled')
-              au=AuditLog.objects.filter(actor_id__in=ids,created_at__date=day)
-              events=[]
-              paths=Counter()
-              lead_refs={}
+              from core.models import LeadCallSession, LeadContactPhone, normalize_lead_phone
+              from core.forms import CallCenterLeadForm
+              from django.urls import resolve, Resolver404
+              from django.utils import translation
+              import inspect
+              def endpoint(p):
+                  try:return resolve(p).url_name or 'unnamed'
+                  except Resolver404:return 'other'
+              def markers(text):
+                  t=(text or '').replace('ي','ی').replace('ك','ک')
+                  return dict(branch=[b for b in branches.values() if b and b in t], booking=bool(re.search('نوبت|رزرو|مراجعه|حضوری|وقت گرف|ویزیت',t)),timed=bool(re.search(r'ساعت|\d{1,2}[:٫]\d\d',t)))
+              def ph(raw):
+                  n=normalize_lead_phone(raw)
+                  return n if len(n)>=9 else ''
+              def slot(v):
+                  return [stamp(v.created_at),v.branch.name,str(v.appointment_date),v.appointment_time.strftime('%H:%M'),v.status,v.created_by_id==who,v.source]
+              logs=LeadFollowUpLog.objects.filter(actor_id=who,created_at__date=day).order_by('created_at')
+              sessions=LeadCallSession.objects.filter(actor_id=who,created_at__date=day).order_by('created_at')
+              au=AuditLog.objects.filter(actor_id=who,created_at__date=day).order_by('created_at')
+              known={}
               def ref(pk):
                   if not pk:return None
-                  return lead_refs.setdefault(int(pk),len(lead_refs)+1)
-              for a in au.filter(action='write').order_by('created_at').only('path','metadata','created_at','actor_id'):
-                  meta=a.metadata or {}
-                  p=meta.get('payload') or {}
-                  status=meta.get('status_code')
-                  m=re.search(r'/leads/([0-9]+)/',a.path)
-                  is_result=p.get('contact_result')=='appointment' or p.get('result')=='appointment' or p.get('status')=='appointment'
-                  category='other'
-                  if 'appointment' in a.path or 'appointment_date' in p or is_result or 'device-bookings' in a.path:
-                      category='slot' if '/appointment/slot/' in a.path else 'edit' if '/edit/' in a.path else 'form' if '/appointment/' in a.path else 'status' if '/status/' in a.path else 'mark' if is_result else 'other-booking'
-                      events.append([stamp(a.created_at),category,status,ref(m[1]) if m else None,branches.get(str(p.get('branch'))),clean_date(p.get('appointment_date')),clean_time(p.get('appointment_time')),a.actor_id==who])
-                  elif 'follow' in a.path: category='follow'
-                  elif '/leads/' in a.path: category='lead'
-                  paths[(category,status)]+=1
-              edits=[]
-              related_ids=list(visits.filter(Q(updated_at__date=day)|Q(created_at__date=day)|Q(appointment_date=next_day)).values_list('id',flat=True))
-              for a in AuditLog.objects.filter(action='appointment_edit',created_at__date=day).filter(Q(actor_id__in=ids)|Q(object_id__in=[str(v) for v in related_ids])).order_by('created_at'):
-                  d=a.metadata or {}
-                  edits.append([stamp(a.created_at),a.actor_id==who]+[(branches.get(str(d.get(k+'_branch_id'))), clean_date(d.get(k+'_date')), clean_time(d.get(k+'_time'))) for k in ('old','new')])
-              logs=LeadFollowUpLog.objects.filter(actor_id__in=ids,created_at__date=day)
-              leads=ReferralLead.objects.filter(assigned_to__user_id__in=ids,updated_at__date=day).filter(Q(status='appointment')|Q(contact_result='appointment'))
-              audit_matches=[]
-              for lid,i in lead_refs.items():
-                  q=VisitAppointment.objects.filter(lead_id=lid)
-                  audit_matches.append([i,rows(q.filter(Q(created_at__date=day)|Q(appointment_date__gte=day)))])
-              data=dict(day=str(day),zone=timezone.get_current_timezone_name(),operator=alias,accounts=len(ids),submitted=[stamp(x) for x in rpt.values_list('created_at',flat=True)],counted=dashboard,created=rows(new),changed_prior=rows(visits.filter(updated_at__date=day,created_at__date__lt=day)),tomorrow=rows(tomorrow),
-                  by_creation=grouped(visits.filter(created_by_id=who,created_at__date__range=(day-timedelta(days=2),next_day)),'created_at__date','branch__name','status'),
-                  events=events,edits=edits,match=audit_matches,write_counts=[[*k,v] for k,v in paths.items()],
-                  followup=grouped(logs,'result','action'),marked=leads.count(),marked_no_record=leads.filter(appointments__isnull=True).count(),
-                  device=grouped(DeviceSessionBooking.objects.filter(created_by_id__in=ids,created_at__date=day),'branch__name','status'),
-                  sms=grouped(SmsMessageLog.objects.filter(created_at__date=day,purpose='appointment').filter(Q(appointment__created_by_id__in=ids)|Q(created_by_id__in=ids)),'status'),
-                  receipt_notifications=StaffNotification.objects.filter(notification_type='appointment',created_at__date=day,title='نوبت جدید ثبت شد').values('message').order_by().distinct().count(),
-                  all_creation=grouped(VisitAppointment.objects.filter(created_at__date=day),'branch__name','source','status'))
-          public_key = serialization.load_der_public_key(base64.b64decode('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAwrqqx0uioEdfn6CgCBn8rN/3ZJx0Gokn2JTisoWEbz7tSC0W6lgd75h75J0oaCvofB6b4qW10U9NUkAlWJzWY4UoGQDLfoxsrxblxb6Jfa4OSpjcCxvJroRSanProbJ1zBZvPMvFBUbEwURsBaTNCejI9i+SZoPZKAbLe5buw7yLsWROuld2FaE171/uvccI2BNYqo+NG8iVnrkegcNC05prBMnxmaGGOld584PeATVGFCzYmkeOdIHtIY5dyiqc62pDr6I/nKecygpISiRaB5n1N+aWEim80N/Ya0eY8E7dETa8ZIQgKuSKaYiYPmn7+B5rRxnDo1U2yLst0xwTASDSXpc0iJuQ9x5OgVQRXfvJfDNushLz7DXtr1CTK8UUCY5QeDXvloPFAzbPqY1sDW4JUrRvly1pJW8ivnJmcVFbkzrjGvafoV+mfLEKZ+rAn6kwDRveyAZfQ3vH/9W64h2JMBaOMofCVByxpwlAoVJ7ryBS0z2sbgBy92f79INvAgMBAAE='))
+                  return known.setdefault(int(pk),len(known)+1)
+              events=[]
+              for a in au:
+                  key=endpoint(a.path)
+                  match=re.search(r'/leads/([0-9]+)/',a.path)
+                  lid=ref(match[1]) if match else None
+                  if not (lid or 'appointment' in key or 'booking' in key or 'appointment' in a.action or 'transfer' in a.action):continue
+                  row=[stamp(a.created_at),key,a.action,lid,(a.metadata or {}).get('status_code')]
+                  events.append(row)
+              follow=[[stamp(x.created_at),ref(x.lead_id),x.action,x.result,markers(x.note),bool(x.scheduled_for)] for x in logs]
+              calls=[[stamp(x.created_at),ref(x.lead_id),x.state,x.data.get('outcome',''),markers(x.data.get('notes',''))] for x in sessions]
+              touched=ReferralLead.objects.filter(pk__in=list(known))
+              contacts={}
+              for l in touched.prefetch_related('extra_phones'):
+                  for raw in [l.phone,l.alternate_phone]+[p.phone for p in l.extra_phones.all()]:
+                      n=ph(raw)
+                      if n:contacts.setdefault(n,set()).add(ref(l.pk))
+              actual=[]
+              for v in VisitAppointment.objects.filter(Q(created_at__date=day)|Q(appointment_date__range=(day,day+timedelta(days=10)))|Q(lead_id__in=list(known),appointment_date__gte=day)).select_related('branch').order_by('created_at').defer('full_name','notes'):
+                  i=known.get(v.lead_id)
+                  linked_refs=contacts.get(ph(v.phone),set())
+                  if i or linked_refs:actual.append([i,sorted(linked_refs),slot(v)])
+              statuses=[[known[l.pk],l.status,l.contact_result,l.assigned_to_id==pool[0].profile.pk,bool(l.first_appointment_by_id),bool(l.crm_id)] for l in touched]
+              pending=ReferralLead.objects.filter(assigned_to__user_id=who,updated_at__date=day).filter(Q(status='appointment')|Q(contact_result='appointment'))
+              assigned=ReferralLead.objects.filter(assigned_to__user_id=who).filter(Q(assigned_at__date=day)|Q(assigned_at__isnull=True,created_at__date=day))
+              route=AuditLog.objects.filter(created_at__date=day,action='write').filter(Q(path__contains='/appointment/')|Q(path__contains='/appointments/')|Q(path__contains='visitappointment'))
+              system_totals=Counter()
+              for a in route:
+                  system_totals[(endpoint(a.path),(a.metadata or {}).get('status_code'),a.actor_id==who)]+=1
+              all_visits=VisitAppointment.objects.filter(created_at__date=day).order_by('created_at')
+              assigned_tomorrow=VisitAppointment.objects.filter(appointment_date=next_day,status='booked',lead__assigned_to__user_id=who)
+              claim_audit=AuditLog.objects.filter(created_at__date=day,object_type='ReferralLead',object_id__in=[str(i) for i in known]).filter(Q(action__contains='transfer')|Q(action__contains='assign'))
+              label_code=inspect.getsource(CallCenterLeadForm.save)
+              data=dict(day=str(day),alias=alias,writes=events,calls=calls,actions=follow,lead_states=statuses,booked_matches=actual,marked_refs=[known.get(pk) for pk in pending.values_list('pk',flat=True)],assigned_count=assigned.count(),
+                  route_counts=[[*k,v] for k,v in system_totals.items()],all_visits_time=[stamp(x) for x in all_visits.values_list('created_at',flat=True)],
+                  transfer_events=claim_audit.count(),assigned_tomorrow=grouped(assigned_tomorrow,'branch__name'),
+                  deleted_signals=AuditLog.objects.filter(created_at__date=day).filter(Q(object_type__icontains='visitappointment')|Q(path__icontains='appointment')).filter(Q(action__icontains='delete')|Q(path__icontains='delete')|Q(method='DELETE')).count(),
+                  special_events=grouped(AuditLog.objects.filter(created_at__date=day,object_type='VisitAppointment'),'action'),
+                  form_can_mark='appointment' in label_code and 'lead.status' in label_code and 'VisitAppointment' not in label_code,
+                  dups_created=VisitAppointment.objects.filter(created_at__date=day,lead_id__in=list(known)).exclude(created_by_id=who).count(),
+                  all_appointments_before_report=all_visits.filter(created_at__lte=rpt.first().created_at).count())
+          public_key = serialization.load_der_public_key(base64.b64decode('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAuxiw3jjOmI6xuu9RXXcOKmWaVfYcSHUgs/MeqOUT1+BOq3OniADEaP1G/7+yIu3v2KzpAM3L6jpbVqNXylPoWvFW65+ZeUVhPbU05OtAydlNL0pnAbezL/nliBMTNS7NHo6i25l6//d26PthMArZOcRMU7Bwi16xooc+6pO7Z1v8V49RR1D+jkRhTG1SPCrerW0hpYGuA8lc7+f/MRWiPIzKV167cRjfMOCxHW8EMXPW5fwkjOkz1yIJWQXe+plBzVAaR0yK4KRPbYTXujl3pbDBvAzn16amTrmytskghv1P68vZfOWogvVpXi4RxiUaLWRm1Hv0jo9jDfcTbcljR8YvCHdoUtfICo0bzKMRdHBf8bdxI2mtgh9MLgWqZLSOplVrPxLeTMVvep7U1RSxJ1Mn0MYoQaMMsa7JSC/qfCAXj0jtRVixkmwxHAr49KIArBbl1hXL51WEDcYareqskhV0LNJo/78bXnNN+zUF9Km8zce6ECYAvm70Fx/HynSfAgMBAAE='))
           key = AESGCM.generate_key(bit_length=256)
           nonce = os.urandom(12)
           raw = zlib.compress(json.dumps(data, ensure_ascii=False, default=str).encode())
