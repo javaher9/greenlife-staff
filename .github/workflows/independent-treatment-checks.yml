@@ -8,6 +8,8 @@ on:
       - "core/independent_treatment*"
       - "core/tests/test_independent_treatment_workflow.py"
       - "core/tests/test_consultant_device_dropdowns.py"
+      - "core/tests/test_consultant_lipolytic_dropdowns.py"
+      - "core/templates/core/consultant_sales_outcomes.html"
       - "core/finance_attribution.py"
       - "core/consultant_sales_views.py"
       - "core/device_booking_views.py"
@@ -20,6 +22,8 @@ on:
       - "core/independent_treatment*"
       - "core/tests/test_independent_treatment_workflow.py"
       - "core/tests/test_consultant_device_dropdowns.py"
+      - "core/tests/test_consultant_lipolytic_dropdowns.py"
+      - "core/templates/core/consultant_sales_outcomes.html"
       - "core/finance_attribution.py"
       - "core/consultant_sales_views.py"
       - "core/device_booking_views.py"
@@ -66,4 +70,4 @@ jobs:
       - name: Django application check
         run: python manage.py check
       - name: Verify off-cycle clinical and financial ownership
-        run: python manage.py test core.tests.test_independent_treatment_workflow core.tests.test_consultant_device_dropdowns core.tests.test_call_center_sales_attribution core.tests.test_finance_flower_matrix --verbosity 2
+        run: python manage.py test core.tests.test_independent_treatment_workflow core.tests.test_consultant_device_dropdowns core.tests.test_consultant_lipolytic_dropdowns core.tests.test_call_center_sales_attribution core.tests.test_finance_flower_matrix --verbosity 2
