@@ -1,5 +1,6 @@
 """Consultant device choices must remain identical to the doctor's catalog."""
 from datetime import time
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -9,7 +10,7 @@ from django.utils import timezone
 from core.doctor_views import _catalog_options, BODY_AREAS, DEVICE_OPTIONS
 from core.models import (
     Branch, BranchDeviceTypeStatus, ConsultationPlan, ConsultationPlanItem,
-    DeviceTypeSchedule, EmployeeProfile, VisitAppointment,
+    DeviceBaseTariff, DeviceTypeSchedule, EmployeeProfile, VisitAppointment,
 )
 
 
@@ -21,6 +22,9 @@ class ConsultantDeviceDropdownTests(TestCase):
             user=self.user,defaults={
                 'branch':self.branch,'role':'consultant','is_active':True,
             },
+        )
+        DeviceBaseTariff.objects.update_or_create(
+            pk=1, defaults={'price_toman':Decimal('6000000')},
         )
         self.device_a=DeviceTypeSchedule.objects.create(
             code='CD-CATALOG-1',name='Double Define test',is_active=True,
