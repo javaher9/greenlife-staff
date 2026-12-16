@@ -1111,10 +1111,10 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
             <select name="title" class="consultant-device-choice" aria-label="{% if item.kind == 'device' %}انتخاب دستگاه از فهرست پزشک{% else %}انتخاب لیپولیتیک از فهرست پزشک{% endif %}" required {% if package_locked %}disabled{% endif %}>
               {% if item.kind == 'device' %}
                 {% if not item.catalog_device_known %}<option value="{{ item.title }}" selected>ثبت‌شده قبلی: {{ item.title }}</option>{% endif %}
-                {% for option in device_options %}<option value="{{ option.name }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
+                {% for option in device_options %}<option value="{{ option.name }}" data-price-million="{{ option.price_million }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }} — {{ option.price_label }}</option>{% endfor %}
               {% else %}
                 {% if not item.catalog_lipolytic_known %}<option value="{{ item.title }}" selected>ثبت‌شده قبلی: {{ item.title }}</option>{% endif %}
-                {% for option in lipolytic_options %}<option value="{{ option.name }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
+                {% for option in lipolytic_options %}<option value="{{ option.name }}" data-price-million="{{ option.price_million }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }} — {{ option.price_label }}</option>{% endfor %}
               {% endif %}
             </select>
           </label>
@@ -1160,11 +1160,11 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
           <input name="title" data-quote-title-text placeholder="{% gl_t 'con.new_service_placeholder' %}" required>
           <select name="title" data-quote-title-device class="consultant-device-choice" aria-label="نام دستگاه از فهرست پزشک" hidden disabled>
             <option value="">انتخاب دستگاه</option>
-            {% for option in device_options %}<option value="{{ option.name }}">{{ option.name }}</option>{% endfor %}
+            {% for option in device_options %}<option value="{{ option.name }}" data-price-million="{{ option.price_million }}">{{ option.name }} — {{ option.price_label }}</option>{% endfor %}
           </select>
           <select name="title" data-quote-title-lipolytic class="consultant-device-choice" aria-label="انتخاب لیپولیتیک از فهرست پزشک" hidden disabled>
             <option value="">انتخاب لیپولیتیک</option>
-            {% for option in lipolytic_options %}<option value="{{ option.name }}">{{ option.name }}</option>{% endfor %}
+            {% for option in lipolytic_options %}<option value="{{ option.name }}" data-price-million="{{ option.price_million }}">{{ option.name }} — {{ option.price_label }}</option>{% endfor %}
           </select>
           <input name="area" data-quote-area-text placeholder="{% gl_t 'con.area_short_placeholder' %}">
           <select name="area" data-quote-area-device class="consultant-device-choice" aria-label="ناحیه درمان از فهرست پزشک" hidden disabled>
@@ -1200,6 +1200,36 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
 </div>
 <script>
 (() => {
+  // Existing proposals retain their negotiated price until the service
+  // actually changes. Changing the service previews that service's real rate.
+  document.querySelectorAll('form.item').forEach((form) => {
+    const title = form.querySelector('select[name="title"].consultant-device-choice');
+    const amount = form.querySelector('input[name="unit_price_million"]');
+    if (!title || !amount || title.disabled) return;
+    const originalName = title.value;
+    const originalPrice = amount.value;
+    const updatePrice = () => {
+      if (title.value === originalName) {
+        amount.value = originalPrice;
+        amount.placeholder = 'قیمت واحد (میلیون تومان)';
+        amount.required = false;
+        return;
+      }
+      const option = title.options[title.selectedIndex];
+      const selectedPrice = option ? (option.dataset.priceMillion || '') : '';
+      // No inherited 210 (or any stale amount) for another lipolytic.
+      amount.value = selectedPrice;
+      amount.placeholder = selectedPrice
+        ? 'تعرفه انتخاب‌شده (میلیون تومان)'
+        : 'تعرفه ثبت نشده؛ قیمت واحد را وارد کنید';
+      amount.required = !selectedPrice;
+    };
+    title.addEventListener('change', updatePrice);
+  });
+})();
+</script>
+<script>
+(() => {
   const form = document.querySelector('[data-new-quote-item]');
   if (!form) return;
   const kind = form.elements.namedItem('kind');
@@ -1209,15 +1239,30 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
   const lipolyticTitle = form.querySelector('[data-quote-title-lipolytic]');
   const textArea = form.querySelector('[data-quote-area-text]');
   const treatmentArea = form.querySelector('[data-quote-area-device]');
+  const setCatalogPrice = () => {
+    const select = kind.value === 'device' ? deviceTitle
+      : kind.value === 'lipolytic' ? lipolyticTitle : null;
+    if (!select) {
+      amount.readOnly = false;
+      amount.required = true;
+      amount.placeholder = 'قیمت واحد (میلیون تومان)';
+      return;
+    }
+    const selected = select.options[select.selectedIndex];
+    const official = selected ? (selected.dataset.priceMillion || '') : '';
+    amount.value = official;
+    amount.readOnly = Boolean(official);
+    amount.required = !official;
+    amount.placeholder = official
+      ? 'تعرفه ثبت‌شده همان خدمت'
+      : 'تعرفه ثبت نشده؛ قیمت واحد را وارد کنید';
+  };
   const sync = () => {
     const device = kind.value === 'device';
     const lipolytic = kind.value === 'lipolytic';
     const structured = device || lipolytic;
-    amount.disabled = device;
-    amount.required = !device;
-    amount.placeholder = device ? 'طبق تعرفه پایه دستگاه' : 'قیمت واحد (میلیون تومان)';
-    // Only the active select/input may submit a title or an area.
-    // Both dropdowns reuse the same physician catalog, filtered by branch.
+    // Show prices even for devices; the server always checks the catalog.
+    amount.disabled = false;
     for (const [field, enabled] of [
       [textTitle, !structured], [deviceTitle, device],
       [lipolyticTitle, lipolytic], [textArea, !structured],
@@ -1230,8 +1275,11 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
     textTitle.required = !structured;
     deviceTitle.required = device;
     lipolyticTitle.required = lipolytic;
+    setCatalogPrice();
   };
   kind.addEventListener('change', sync);
+  deviceTitle.addEventListener('change', setCatalogPrice);
+  lipolyticTitle.addEventListener('change', setCatalogPrice);
   sync();
 })();
 </script>
