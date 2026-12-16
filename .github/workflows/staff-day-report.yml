@@ -38,7 +38,7 @@ jobs:
           from cryptography.hazmat.primitives.asymmetric import padding
           from cryptography.hazmat.primitives.ciphers.aead import AESGCM
           
-          day = date(2026, 12, 15)
+          day = date(2026, 12, 16)
           def grouped(qs, *fields):
               return list(qs.order_by().values(*fields).annotate(n=Count('pk')).order_by(*fields))
           def redact(value):
@@ -99,7 +99,7 @@ jobs:
               data['pending_late']=[(x['branch'],x['name'],x['check_in']) for x in att['late_people']]
               data['profiles_no_checkin']=grouped(User.objects.filter(pk__in=[x['id'] for x in att['missing_people']]),'profile__role')
               data['in_no_report']=[x['name'] for x in att['rows'] if x['check_in'] and x['name'] not in reports['reporters']]
-          public_key = serialization.load_der_public_key(base64.b64decode('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArfguaLKvdPI83ge2ZqtTAdGis2gpmL3EY0/v3rLYnvbEcvX3M8WG7Py1Rx+cBDHZlKteMqfTQHa1eXnRMgjH+fMziBqMr/A4ZuL4s/4GiOuAbKX0975D6BUsJSswpvdVxACskPfLNaJ5Gpo8NczUbPwH7LGQUIPu5S3NXiLgc6PkTZ7eBlRDKAPZtsQeT1KXo3aXjtJ50NuD0YGaHKRcPRGolEcfhtcHCySMARHV6fbRcBK/NyeK92qWy7BJac6AJXVC+G7Oj5falJtUuPdwvV7MFu9hVNEsaJ59FkEoTIPcyNrr9yUT02DbKJu2wKpuwD5emgDoyEyiHyB7M5+adCR+P4Pk/UVJpb1IU50ow4NWZvx8CU+iYL1dhsY+7bo7j6xM8SVa/4rBFkT4botrMCaYztsOwdCd6ddisncllmJ3c1m4Alj/ECtDxBkgeIvwytlpR+IXFbODobfnsHOPnV4q2nCgjdv91Bat652OS0Sg832tWQ7r3s7i9XeWmJRRAgMBAAE='))
+          public_key = serialization.load_der_public_key(base64.b64decode('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAt3HGf/fo9gI4bLxiVEO+mewICg69vVFW4uHpJkWLv9b80lbhaKw/SV3ObfSMPdQ2FAmMvCs838OM8z/VRQsEC0apaZmhXk823mLxt/GYdE4l8iscyqZaQeql9SFbx81vtct7baCgx8FM64vEf14MVRjzOBiTkDMg8aasAMgk+Uks8WAVabCSEGr5CoI+RBRxv3n/Ti4OZ/XR5EtIZrT559rNR5VwkXUJBbi1LGqni2S4O9JcnBF0zlM5VTMEP+Ndk3AOfi1aAf+z0uY0naBVD3RCE70pq3htQTkGgpaTQQpgGS9zh9SJfZpAR+4VURUOkVlWvki9sF1oxst4y8R3iocyqHlp448yU7T6QZdawWql+yQHOrTLlcwHgwarYQc1Wt1X06cQ9WGGorjND2au8aNqZLKFOur3dqpxQSDFHdyVZ5j4kZb6/TdnTpPfzhsRCz3icw/T0gaNtZMNVUWQIBd1kB7FcYOTKvvZBRJ5VRGGpLkUpEuimvvvOJYcZmeFAgMBAAE='))
           key = AESGCM.generate_key(bit_length=256)
           nonce = os.urandom(12)
           raw = zlib.compress(json.dumps(data, ensure_ascii=False, default=str).encode())
