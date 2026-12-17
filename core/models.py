@@ -2405,3 +2405,10 @@ class AgentOpportunity(models.Model):
 class AgentScanPulse(models.Model):
     """Singleton (pk=1) updated only in the same transaction as a completed scan."""
     checked_at = models.DateTimeField()
+
+
+class ExecutiveDigest(models.Model):
+    """One bounded, patient-free management snapshot per Tehran business date."""
+    day = models.DateField(unique=True)
+    captured_at = models.DateTimeField()
+    payload = models.JSONField()
