@@ -1332,10 +1332,11 @@ def call_center_dashboard(request):
     ]
     transfer_operators.sort(key=lambda item:item['name'])
     from .sales_target_views import call_center_dashboard_targets
+    from .private_event_views import events_for
     return render(request,'core/call_center/dashboard.html',{
         'targets':call_center_dashboard_targets(request.user),
         'leads':[FlowerLeadProxy(lead) for lead in leads],'statuses':ReferralLead.STATUS,'status_filter':status,
-        'group_filter':group_filter,'groups':groups,
+        'group_filter':group_filter,'groups':groups,'private_events':events_for(request.user).order_by('title'),
         'stats':stats,'performance':performance,'today':today,'tomorrow':tomorrow,
         'callback_counts':callback_counts,
         'callback_today_preview':callback_today_preview,

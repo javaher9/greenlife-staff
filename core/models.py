@@ -2390,3 +2390,6 @@ from .clinic_followup_models import ClinicFollowupReminderEvent, ClinicFollowupR
 from .independent_treatment_models import IndependentTreatmentRequest, IndependentTreatmentItem  # noqa: E402,F401
 
 from .franchise_models import FranchiseProspect, FranchiseEvent  # noqa: E402,F401
+
+# Registered here so Django includes the private event models in migrations.
+from .private_event_models import PrivateCallCenterEvent, PrivateCallCenterGuest
