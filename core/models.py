@@ -2412,3 +2412,10 @@ class ExecutiveDigest(models.Model):
     day = models.DateField(unique=True)
     captured_at = models.DateTimeField()
     payload = models.JSONField()
+
+
+class AgentIntake(models.Model):
+    """Acquisition receipt. Timing and current ownership come from the lead."""
+    lead = models.OneToOneField(ReferralLead, on_delete=models.CASCADE, related_name='agent_intake')
+    agent = models.CharField(max_length=32, db_index=True)
+    fresh = models.BooleanField()

@@ -53,10 +53,11 @@ from . import lead_freshness_views
 from . import call_center_deposit_views
 from . import sales_target_views
 from .mcp import mcp_endpoint
-from . import animated_agents, instagram_room_receipt, franchise_views, agent_office, agent_campaigns
+from . import animated_agents, instagram_room_receipt, franchise_views, agent_office, agent_campaigns, agent_acquisition
 
 urlpatterns = [
     path('api/integrations/instagram-room-status/', instagram_room_receipt.ingest, name='instagram_room_receipt'),
+    path('website/agents/<slug:key>/', agent_acquisition.landing, name='agent_landing'),
     path('call-center/priorities/', agent_office.priorities, name='agent_priorities'),
     path('management/animated-agents/campaign/', agent_campaigns.campaign, name='agent_campaign'),
     path('management/animated-agents/office/', agent_office.office, name='agent_office'),

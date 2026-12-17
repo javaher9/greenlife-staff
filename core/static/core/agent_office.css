@@ -149,3 +149,67 @@
 .ao-created img{width:156px;max-width:100%}
 
 .ao-actions[aria-busy=true] .ao-lead{pointer-events:none;opacity:.6}
+
+/* New callback requests and attributable sales. The detail uses the same
+   per-agent labels on tablet and phone, without a horizontal table. */
+.ao-nav .ao-acq-jump{color:#92e6d2}
+.ao-acquisition{scroll-margin:14px;background:radial-gradient(ellipse at 92% 0,#113b3a,transparent 58%),linear-gradient(145deg,#102635,#0b1c29);border-color:#2d5a5a}
+.ao-acquisition:focus{outline:none}
+.ao-acq-period{display:flex;gap:4px;flex-wrap:wrap}
+#ao-sales .ao-acq-period button{min-height:36px;padding:4px 11px}
+#ao-sales .ao-acq-period button[aria-pressed=true]{color:#85f3d1;border-color:#2f7869;background:#123f3b}
+.ao-acq-stamp{margin-inline-start:5px}
+.ao-acq-report{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
+.ao-acq-report h3,.ao-acq-detail h4{margin:0;color:var(--text);font-size:15px}
+.ao-acq-report p{font-size:12px;line-height:1.9;margin:10px 0 15px;color:var(--muted)}
+.ao-acq-report p:last-child{margin-bottom:0}
+.ao-acq-totals,.ao-acq-counts,.ao-acq-flower{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;align-items:center}
+.ao-acq-totals>span{padding:10px 12px;border:1px solid #335262;border-radius:13px;background:linear-gradient(120deg,#153448,#0d2332)}
+.ao-acq-totals>span.ao-acq-money{background:linear-gradient(120deg,#18463d,#0a2e2a);border-color:#308c72}
+.ao-acq-totals>span.ao-acq-wait{background:linear-gradient(120deg,#413522,#2d271a);border-color:#826433}
+.ao-acq-report b{display:block;color:var(--text);font-size:16px;line-height:1.45;font-weight:720}
+.ao-acq-totals b{font-size:24px;text-align:right}
+.ao-acq-money b{color:#79f4ce}
+.ao-acq-wait b{color:#ffcb86}
+.ao-acq-agent{margin-top:8px;overflow:hidden;border:1px solid #2a4555;border-radius:14px;background:#091b29}
+#ao-sales .ao-acq-toggle{display:grid;align-items:center;text-align:start;grid-template-columns:minmax(170px,1fr) minmax(0,2.7fr) auto;gap:12px;width:100%;padding:11px 15px;color:var(--text);border:0;background:transparent}
+#ao-sales .ao-acq-toggle:is(:hover,[aria-expanded=true]){background:#113443}
+#ao-sales .ao-acq-toggle:focus-visible{outline-offset:-3px}
+.ao-acq-label strong,.ao-acq-label small{display:block}
+.ao-acq-label strong{font-size:14px}
+.ao-acq-label small{line-height:1.65}
+.ao-acq-hint{min-width:98px;text-align:end;color:#8ef3d8}
+.ao-acq-counts,.ao-acq-flower{text-align:center}
+.ao-acq-detail{padding:13px 15px;border-top:1px solid var(--line)}
+.ao-acq-detail h4{margin-top:14px;font-size:13px}
+.ao-acq-flower{background:#0d2432;border-radius:10px;margin-top:6px;padding:8px}
+.ao-acq-flower b{font-size:14px}
+.ao-acq-flower strong{color:#a1e8d4}
+#ao-sales .ao-acq-queue{color:#86efd1;border-color:#286358;background:#113a37}
+#ao-sales .ao-acq-queue:enabled:hover{border-color:var(--mint)}
+@container(max-width:1020px){
+ .ao-acq-totals{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;align-items:stretch}
+ .ao-acq-totals:has(>span:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+ #ao-sales .ao-acq-toggle{grid-template-columns:minmax(0,1fr) auto}
+ .ao-acq-counts{grid-column:1/-1;grid-row:2}
+ .ao-acq-hint{grid-column:2;grid-row:1}
+}
+@container(max-width:740px){
+ .ao-acq-counts,.ao-acq-flower{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .ao-acq-counts:has(>span:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@container(max-width:570px){
+ .ao-acq-totals,.ao-acq-totals:has(>span:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ao-acq-report small{font-size:11px}
+ .ao-acq-totals>span{padding:6px 9px}
+ .ao-acq-totals b{font-size:20px}
+ .ao-acq-period{width:100%;margin-top:5px}
+ #ao-sales .ao-acq-period button{font-size:11px;flex:1;padding:6px 3px;min-height:40px}
+ #ao-sales .ao-acq-toggle,.ao-acq-detail{padding:10px}
+ .ao-acq-hint{font-size:11px;min-width:auto}
+ .ao-acq-counts,.ao-acq-flower{gap:7px 3px}
+ .ao-acq-label strong{font-size:13px}
+ .ao-acq-counts b{font-size:14px}
+ .ao-acq-detail .ao-line{gap:6px}
+ #ao-sales .ao-acq-detail :is(button,a){padding:6px 8px;font-size:11px}
+}

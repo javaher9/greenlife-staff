@@ -5,6 +5,7 @@ from django import forms
 from django.db import transaction
 from django.shortcuts import render
 
+from .agent_acquisition import EVENT_SOURCE, landing, public_url
 from .instagram_views import InstagramLeadForm
 from .lead_ingest_views import _assign_lead, _source_profile
 from .models import DuplicateLeadError, LEAD_DUPLICATE_MESSAGE, ReferralLead
@@ -46,6 +47,8 @@ def _website_page(raw):
 
 def website_lead(request):
     source_page = _website_page(request.GET.get('page'))
+    if source_page == EVENT_SOURCE:
+        return landing(request, 'event')
     cta_label = str(request.GET.get('cta') or '').strip()[:120]
     form = WebsiteLeadForm(request.POST or None)
     completed = False
@@ -77,4 +80,5 @@ def website_lead(request):
         'form': form,
         'completed': completed,
         'website_form': True,
+        'friend_url': public_url('friend'),
     })

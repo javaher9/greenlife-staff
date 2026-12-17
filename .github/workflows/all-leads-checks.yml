@@ -6,6 +6,10 @@ on:
       - 'core/agent_*.py'
       - 'core/animated_*.py'
       - 'core/static/core/agent_office.*'
+      - 'core/static/core/agent_callback.*'
+      - 'core/website_public_lead_views.py'
+      - 'core/templates/core/website_lead.html'
+      - 'core/migrations/0164_agent_intake.py'
       - 'core/templates/core/agent_office*'
       - 'core/templates/core/animated_agents.html'
       - 'core/tests/test_agent_*.py'
@@ -67,7 +71,7 @@ jobs:
       # Check the operational batch against an isolated test DB before the
       # slower Chromium installation used for visual archive checks.
       - run: python manage.py test core.tests.test_one_time_200_lead_requeue --verbosity 2
-      - run: python manage.py test core.tests.test_agent_worklists core.tests.test_agent_scan core.tests.test_agent_office core.tests.test_animated_room core.tests.test_animated_lead_journey --verbosity 2
+      - run: python manage.py test core.tests.test_agent_intake core.tests.test_agent_acquisition core.tests.test_agent_revenue core.tests.test_website_public_consultation core.tests.test_agent_worklists core.tests.test_agent_scan core.tests.test_agent_office core.tests.test_animated_room core.tests.test_animated_lead_journey --verbosity 2
       - run: python -m playwright install --with-deps chromium
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
