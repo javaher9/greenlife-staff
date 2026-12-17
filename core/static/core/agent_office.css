@@ -59,6 +59,7 @@
 .ao-lead strong,.ao-flowers b{display:block;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ao-lead span{font-weight:450;color:#abc0ce;font-size:11px;margin-inline-start:8px}
 .ao-lead small{display:block;font-size:12px;line-height:1.65}
+.ao-lead small b{color:var(--desk);font-size:11px;margin-inline-end:7px;white-space:nowrap}
 .ao-lead em{flex:none;font-size:11px;font-style:normal;color:var(--desk)}
 .ao-lead:first-child em{background:var(--desk);color:var(--bg);border-radius:9px;padding:7px 10px;font-weight:800}
 .ao-empty{align-self:center;text-align:center;padding:32px 5px;font-size:13px;color:var(--muted)}
@@ -72,6 +73,16 @@
 .ao-stat:last-child b,.ao-flowers .present b:before{color:var(--mint)}
 .ao-report h3{font-size:15px;margin:22px 0 3px}
 .ao-report p{margin-top:8px}
+.ao-breakdown{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.ao-breakdown article{padding:13px 14px;background:#081925b3;border:1px solid var(--line);border-radius:15px}
+.ao-breakdown h4{font-size:14px;color:var(--desk);line-height:1.7}
+.ao-progress{height:5px;margin:10px 0;background:#233b4a;border-radius:5px;overflow:hidden}
+.ao-progress i{display:block;background:var(--desk);border-radius:inherit;height:100%}
+.ao-breakdown dl{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px;margin:13px 0;line-height:1.7;font-size:12px}
+.ao-breakdown dt{color:var(--muted)}
+.ao-breakdown dd{margin:0;text-align:end;font-weight:700;overflow-wrap:anywhere}
+#ao-sales .ao-breakdown button{width:100%;padding:6px 4px;color:var(--desk);font-size:12px}
+#ao-sales .ao-breakdown button:enabled:hover{border-color:var(--desk)}
 .ao-table{overflow-x:auto;max-width:100%;margin-top:10px}
 .ao-table table{border-collapse:collapse;width:100%;font-size:13px;text-align:center;white-space:nowrap}
 .ao-table :is(th,td){border-bottom:1px solid var(--line);padding:9px}
@@ -87,6 +98,13 @@
 .ao-flowers .present b:before{margin-inline-end:6px}
 .ao-flowers small{font-size:11px}
 .ao-results,.ao-team,.ao-actions,.ao-room{scroll-margin-top:16px}
+@container(max-width:960px){
+ .ao-breakdown{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:510px){
+ .ao-breakdown{grid-template-columns:minmax(0,1fr)}
+ .ao-breakdown dl{margin:9px 0;gap:3px}
+}
 @container(max-width:870px){
  .ao-columns{grid-template-columns:minmax(0,1fr)}
  .ao-art .gl-office{max-height:340px}

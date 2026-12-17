@@ -5,10 +5,12 @@ Only suggest records. Never schedule a call, change ownership, or send an alert.
 """
 import re
 from datetime import datetime, timedelta
+from functools import reduce
+from operator import or_
 from zoneinfo import ZoneInfo
 
-from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When
-from django.db.models.functions import Cast, Coalesce
+from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When, Window
+from django.db.models.functions import Cast, Coalesce, RowNumber
 from django.urls import reverse
 
 from .all_leads_views import HAS_BOOKING
@@ -24,7 +26,7 @@ TEHRAN = ZoneInfo('Asia/Tehran')
 PAGE_SIZE = 6
 WINDOW_DAYS = 7
 RETRY_HOURS = 24
-PRIORITY = ('due', 'first', 'unassigned', 'retry')
+PRIORITY = ('first', 'due', 'unassigned', 'retry')
 
 
 def _eligible(leads):
@@ -98,7 +100,7 @@ def _row(lead, selected, now, operator):
     # Some imports store a phone number as the display name.
     name = re.sub(r'\+?\d[\d\s().-]{5,}\d', '', lead.full_name).strip()
     return {
-        'id': lead.pk, 'name': name or 'بدون نام',
+        'id': lead.pk, 'desk': selected, 'name': name or 'بدون نام',
         'flower': call_center_display_name(lead.assigned_to) or 'بدون مسئول',
         'url': reverse('call_center_lead' if operator else 'management_lead_follow_up', args=[lead.pk]),
         'reason': reason, 'ageMinutes': int((now - since).total_seconds() // 60) if since else None,
@@ -135,6 +137,39 @@ def classified_leads(leads, now):
     return _classify(_candidate_scope(leads, now), filters).filter(desk__isnull=False)
 
 
+def _blended(scope, filters, now):
+    """One row from each non-empty desk per round, before applying pagination."""
+    # Apply the full eligibility predicates once. On this disjoint subset we
+    # can partition by inexpensive fields without repeating history subqueries.
+    queue = scope.filter(reduce(or_, filters.values())).annotate(
+        lane=Case(
+            When(assigned_to__isnull=True, then=Value(PRIORITY.index('unassigned'))),
+            When(next_follow_up__isnull=False, then=Value(PRIORITY.index('due'))),
+            When(contact_result='no_answer', then=Value(PRIORITY.index('retry'))),
+            default=Value(PRIORITY.index('first')),
+        ),
+        last_attempt=Case(When(contact_result='no_answer', next_follow_up__isnull=True,
+                               then=F('work_attempt'))),
+    )
+    # Give fresh assignments and reached, timed promises today exposure even
+    # when old backlogs are large. The individual desks remain oldest first.
+    urgent = Case(
+        When(next_follow_up=now.date(), next_follow_up_time__isnull=False, then=Value(0)),
+        When(lane=PRIORITY.index('first'), work_start__gte=now - timedelta(hours=2), then=Value(0)),
+        default=Value(1),
+    )
+    within_desk = [
+        urgent, F('next_follow_up').asc(), F('next_follow_up_time').asc(nulls_last=True),
+        F('last_attempt').asc(), Case(
+            When(lane=PRIORITY.index('first'), then=F('work_start')),
+            When(lane=PRIORITY.index('unassigned'), then=F('created_at')),
+        ), F('pk').asc(),
+    ]
+    return queue.alias(position=Window(
+        expression=RowNumber(), partition_by=F('lane'), order_by=within_desk,
+    )).order_by('position', 'lane')
+
+
 def worklists(leads, now, *, selected='first', page=1, operator=False):
     """Calculate disjoint counts and one bounded page with two SQL statements."""
     now = now.astimezone(TEHRAN)
@@ -147,29 +182,35 @@ def worklists(leads, now, *, selected='first', page=1, operator=False):
         if group['desk']:
             counts[group['desk']] = group['total']
     if selected not in filters or (operator and selected == 'unassigned'):
-        selected = next((key for key in PRIORITY if counts[key]), 'first')
-    pages = max(1, (counts[selected] + PAGE_SIZE - 1) // PAGE_SIZE)
+        selected = 'auto'
+    total = sum(counts.values()) if selected == 'auto' else counts[selected]
+    pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
     try:
         page = max(1, min(int(page), pages))
     except (TypeError, ValueError):
         page = 1
     offset = (page - 1) * PAGE_SIZE
     rows = []
-    if counts[selected]:
-        queue = scope.filter(filters[selected]).select_related('assigned_to__user')
-        queue = queue.only(
+    if total:
+        if selected == 'auto':
+            queue = _blended(scope, filters, now)
+        else:
+            queue = scope.filter(filters[selected])
+            if selected == 'retry':
+                queue = queue.annotate(last_attempt=F('work_attempt'))
+            ordering = {
+                'unassigned': ('created_at',), 'first': ('work_start',),
+                'due': ('next_follow_up', F('next_follow_up_time').asc(nulls_last=True)),
+                'retry': ('last_attempt',),
+            }
+            queue = queue.order_by(*ordering[selected], 'pk')
+        batch = queue.select_related('assigned_to__user').only(
             'full_name', 'created_at', 'assigned_at', 'next_follow_up', 'next_follow_up_time',
             'assigned_to__user__first_name', 'assigned_to__user__last_name', 'assigned_to__user__username',
-        )
-        if selected == 'retry':
-            queue = queue.annotate(last_attempt=F('work_attempt'))
-        ordering = {
-            'unassigned': ('created_at',), 'first': ('work_start',),
-            'due': ('next_follow_up', F('next_follow_up_time').asc(nulls_last=True)),
-            'retry': ('last_attempt',),
-        }
-        batch = queue.order_by(*ordering[selected], 'pk')[offset:offset + PAGE_SIZE]
-        rows = [_row(lead, selected, now, operator) for lead in batch]
+        )[offset:offset + PAGE_SIZE]
+        for lead in batch:
+            desk = PRIORITY[lead.lane] if selected == 'auto' else selected
+            rows.append(_row(lead, desk, now, operator))
     return dict(counts=counts, selected=selected, rows=rows, page=page, pages=pages,
                 routingOpen=routing_open, pageSize=PAGE_SIZE, retryHours=RETRY_HOURS,
                 windowDays=WINDOW_DAYS)
