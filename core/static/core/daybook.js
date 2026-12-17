@@ -1,4 +1,6 @@
 /* The live dashboard is an isolated visual surface inside the Staff navigation. */
+import {district, cityColor, region} from './daybook-stage.js?v=2';
+
 (() => {
   'use strict';
   const host = document.getElementById('daily-view');
@@ -14,6 +16,7 @@
   const diff = (a,b) => Math.round((a-b)*1e6)/1e6;
   const signed = n => n < 0 ? num(-n)+' کمتر' : n > 0 ? num(n)+' بیشتر' : 'بدون تغییر';
   const paths = {
+    expand:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',collapse:'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
     folder:'M3 6V4h7l3 3h8v13H3z M3 10h18',
     calendar:'M3 5h18v16H3z M3 10h18 M8 3v4m8-4v4 M8 14h2m4 0h2m-8 3h2',
     pause:'M8 5v14m8-14v14',play:'M6 4l13 8L6 20z',x:'M5 5l14 14M5 19L19 5',
@@ -75,8 +78,7 @@
     issue('وظیفهٔ عقب‌افتاده',d.openItems?.tasks,'مدیریت','مسئول و مهلت انجام را بازبینی کنید.','/tasks/');
   }
   const dot = color => `<i class="dot" style="--dot:${color}"></i>`;
-  function poly(points,w,h){
-    const max=Math.max(...points,1);
+  function poly(points,w,h,max=Math.max(...points,1)){
     return points.map((n,i)=>[+(i*(w-2)/(points.length-1)+1).toFixed(2),+(h-3-n/max*(h-7)).toFixed(2)]);
   }
   function mini(series,color){
@@ -115,13 +117,18 @@
     root.querySelectorAll('[data-days]').forEach(b=>b.setAttribute('aria-pressed', Number(b.dataset.days)===days));
     $('compare').innerHTML=`<strong>${num(current)}</strong> در برابر ${num(previous)} دورهٔ قبل · <b class="${delta>0?'up':delta<0?'down':''}">${signed(delta)}</b>${previous?' ('+pct(Math.abs(delta),previous)+')':''}`;
     const points=series.slice(-Math.max(2,days)), dates=d.dates.slice(-points.length);
-    const coords=poly(points,600,148), line='M'+coords.join('L');
+    const prior=days===1?[]:series.slice(-2*days,-days);
+    const scale=Math.max(...points,...prior,1);
+    const coords=poly(points,600,148,scale), line='M'+coords.join('L');
+    const before=prior.length?'M'+poly(prior,600,148,scale).join('L'):'';
     const color=theme[global?1:sales?0:2];
     $('plot').innerHTML=`<svg viewBox="0 0 600 148" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="tint" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
       ${[5,40,75,110,145].map(y=>`<path d="M0 ${y}H600" stroke="#7195aa40" stroke-dasharray="3 5"/>`).join('')}
       <path d="${line}V148H1Z" fill="url(#tint)"/>
-      <path class="trace" d="${line}" pathLength="1" stroke="${color}" stroke-width="3" fill="none" stroke-linejoin="round"/>
+      ${before?`<path d="${before}" stroke="#c3daed" stroke-opacity=".62" stroke-width="1.7" fill="none" stroke-dasharray="6 6" stroke-linejoin="round"/>`:''}
+      <path d="${line}" stroke="${color}" opacity=".125" stroke-width="10" fill="none" stroke-linejoin="round"/>
+      <path class="trace" d="${line}"  pathLength="1" stroke="${color}" stroke-width="3" fill="none" stroke-linejoin="round"/>
       ${coords.map(([x,y],i)=>`<circle data-point="${i}" cx="${x}" cy="${y}" r="${days===30?2.3:4}" fill="#07131d" stroke="${color}" stroke-width="2"/>${i===coords.length-1?`<circle cx="${x}" cy="${y}" r="9" fill="${color}" opacity=".22"/>`:''}`).join('')}
       </svg><output hidden></output>`;
     const tooltip=$('plot').querySelector('output');
@@ -131,7 +138,7 @@
       button.className='point';
       button.style.left=Math.max(0,x-half)+'%';
       button.style.right=Math.max(0,100-x-half)+'%';
-      button.setAttribute('aria-label',dates[i]+' · '+num(value));
+      button.setAttribute('aria-label',dates[i]+' · '+num(value)+(prior.length?' | قبل '+num(prior[i]):''));
       const marker=$('plot').querySelector('[data-point="'+i+'"]');
       const show=()=>{
         $('plot').querySelector('.lit')?.classList.remove('lit');
@@ -144,25 +151,219 @@
       button.onpointerleave=button.onblur=()=>{marker.classList.remove('lit');tooltip.hidden=true;};
       $('plot').append(button);
     });
+    $('unit').textContent+=(prior.length?' · خط‌چین دورهٔ قبل':'');
     $('legend').innerHTML=`<span>${dates[0].slice(5)}</span><button data-open="${chartKey}">جزئیات روز گزارش ←</button><span>${dates.at(-1).slice(5)}</span>`;
   }
+  // Replay only changes the branch scene. The rest of the report remains at
+  // extraction time, so that bookings, visits and approvals cannot be conflated.
+  let layer='money', hour=0, timer=null, locations=[], canReplay=false, mix='branch';
+  const clock=h=>String(h).replace(/\d/g,v=>'۰۱۲۳۴۵۶۷۸۹'[v]);
+  const through=h=>clock(h===d.lastHour ? d.through : String(h+1).padStart(2,'0')+':00');
+  const expand=$('expand');
+  function focusPage(on){
+    document.body.classList.toggle('daybook-focus',on);
+    expand.setAttribute('aria-pressed',on);
+    expand.title=on?'بازگشت به منوی استاف':'نمای تمام‌صفحه';
+    expand.setAttribute('aria-label',expand.title);
+    expand.innerHTML=icon(on?'collapse':'expand');
+    if(on)window.scrollTo(0,0);
+  }
+  expand.onclick=()=>focusPage(expand.getAttribute('aria-pressed')!=='true');
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && !$('panel').open && expand.getAttribute('aria-pressed')==='true')focusPage(false);
+  });
+  function cityReading(b){
+    if(layer==='visits')return [latest(b.arrived),latest(b.due),b.visits.booked||0];
+    if(layer==='tomorrow')return [b.tomorrow,latest(b.due)-(b.visits.cancelled||0),0];
+    if(!canReplay||hour===d.lastHour)return [latest(b.income),latest(b.counts),0];
+    return [sum(b.hourly.slice(0,hour+1)),sum(b.receipts.slice(0,hour+1)),0];
+  }
+  function showCities(){
+    const money=layer==='money',visits=layer==='visits',playing=timer!==null;
+    const past=money && canReplay && hour<d.lastHour;
+    const readings=locations.map(cityReading), total=sum(readings.map(r=>r[0]));
+    $('citySum').textContent=money?num(total)+' میلیون تومان':num(total)+(visits?' مراجعه':' نوبت فردا');
+    root.querySelectorAll('[data-layer]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.layer===layer));
+    $('cities').querySelectorAll('button').forEach((el,i)=>{
+      const [value,n,open]=readings[i], b=locations[i];
+      const percent=total?Math.min(100,Math.max(0,100*value/total)):0;
+      const desc=money?num(n)+' تراکنش':visits?'از '+num(n)+' نوبت · '+num(open)+' باز':'بدون لغوها';
+      const last=money?num(b.hourly?.[hour]||0):'';
+      const foot=money?(past||playing?'در این ساعت '+last:'سهم '+pct(value,total)):
+        visits?num(b.visits.no_show||0)+' عدم مراجعه':signed(value-n)+(value===n?'':' از روز گزارش');
+      const field=el.querySelector('.reading');
+      if(field.textContent!==num(value)){
+        field.textContent=num(value);
+        field.classList.remove('tick');
+        void field.offsetWidth;
+        field.classList.add('tick');
+      }
+      el.querySelector('.city-unit').textContent=money?'میلیون':visits?'مراجعه':'نوبت';
+      el.querySelector('.city-break').textContent=desc;
+      el.querySelector('.city-foot').textContent=foot;
+      const portions=el.querySelectorAll('.portion i');
+      const split=[value,open,b.visits.no_show||0,b.visits.cancelled||0];
+      portions.forEach((bar,j)=>{
+        const width=visits?(n?100*split[j]/n:0):(j===0?percent:0);
+        bar.style.width=width+'%';
+      });
+      el.classList.toggle('outcomes',visits);
+      const gain=el.querySelector('.gain');
+      const showGain=money && (past||playing) && b.hourly?.[hour]>0;
+      gain.hidden=!showGain;
+      if(showGain && gain.dataset.hour!==String(hour)){
+        gain.dataset.hour=hour;
+        const tag=document.createElement('span');
+        tag.textContent='+'+last;
+        gain.replaceChildren(tag);
+      }
+      el.setAttribute('aria-pressed',String(b.id)===focused);
+      el.style.setProperty('--daylight',money && canReplay ? Math.max(.15,Math.sin((hour-6)*Math.PI/13)) : .65);
+      el.style.setProperty('--sun-y',(money && canReplay ? Math.abs(13-hour)*2.1 : 0)+'px');
+    });
+    $('replay').hidden=!money||!canReplay;
+    if(money && canReplay){
+      $('hour').value=hour;
+      $('hourText').textContent='تا '+through(hour);
+      $('hour').setAttribute('aria-valuetext','تا ساعت '+through(hour)+' تهران');
+      $('histogram').querySelectorAll('i').forEach((e,i)=>{
+        e.classList.toggle('elapsed',i<=hour);
+        e.classList.toggle('cursor',i===hour);
+      });
+      $('playDay').innerHTML=icon(playing?'pause':'play')+(playing?'توقف':'بازپخش روز');
+      $('playDay').setAttribute('aria-pressed',playing);
+      $('playDay').disabled=!d.lastHour;
+      $('latest').disabled=!past&&!playing;
+    }
+    const note=money ? (canReplay?'زمان وقوع تراکنش‌های تأییدشده · تهران':'جمع روزانه · دادهٔ ساعتی در دسترس نیست') :
+      'مقایسه با نوبت‌های روز گزارش، بدون لغوها';
+    const intro=past||playing?'بازپخش فقط در این بخش':'نمای شماتیک شعب';
+    const outcomeKey=['مراجعه','باز','عدم مراجعه','لغو'].map((l,i)=>
+      `<span>${dot(['#65edb7','#ffc977','#ff899b','#829ab2'][i])}${l}</span>`).join('');
+    $('caption').innerHTML=(visits?`<span class="outcome-key">${outcomeKey}</span>`:`<span>${intro} · ${note}</span>`)+
+      `<button data-open="${money?'money':'visits'}">${money?'جزئیات مالی':'وضعیت نوبت‌ها'} ←</button>`;
+  }
+  function stopDay(){
+    if(timer!==null){clearInterval(timer);timer=null;}
+  }
+  function makeCities(){
+    stopDay();
+    locations=d.branches.filter(b=>b.id||b.counts.at(-1)||latest(b.due)||b.tomorrow||b.expense||b.pending);
+    locations.sort((a,b)=>region(a.name)-region(b.name)||a.id-b.id);
+    const busyLocations=locations.filter(b=>latest(b.counts)||latest(b.due)||b.tomorrow);
+    const quiet=busyLocations.length ? locations.filter(b=>!busyLocations.includes(b)) : [];
+    if(busyLocations.length)locations=busyLocations;
+    $('quiet').hidden=!quiet.length;
+    $('quiet').innerHTML=quiet.map(b=>`<button data-focus="${b.id}">${esc(b.name)} ↖</button>`).join(' · ')+
+      ' · بدون دریافتی تأییدشده و نوبت در این نما';
+    $('cities').classList.toggle('many',locations.length>3);
+    $('panorama').hidden=locations.length===0;
+    canReplay=Number.isInteger(d.lastHour) && d.lastHour>=0 && d.lastHour<=23 &&
+      d.branches.every(b=>b.hourly?.length===24 && b.receipts?.length===24);
+    hour=canReplay?d.lastHour:0;
+    const key=JSON.stringify(locations.map(b=>[b.id,b.name]));
+    if($('cities').dataset.list!==key){
+      $('cities').dataset.list=key;
+      $('cities').innerHTML=locations.map((b,i)=>{
+        const kind=region(b.name);
+        return `<button class="city" data-city="${b.id}" style="--city:${cityColor(kind)};--index:${i}" title="مشاهدهٔ تحلیل ${esc(b.name)}">
+          <span class="city-text"><span class="city-title">${esc(b.name)} <span aria-hidden="true">↖</span></span>
+          <span class="city-amount"><strong class="reading"></strong><small class="city-unit"></small></span>
+          <span class="city-break"></span><span class="portion"><i></i><i></i><i></i><i></i></span><span class="city-foot"></span></span>
+          ${district(kind,i)}<span class="gain" dir="ltr" hidden></span></button>`;
+      }).join('');
+    }
+    if(canReplay){
+      const hourly=Array.from({length:hour+1},(_,h)=>sum(locations.map(b=>b.hourly[h])));
+      const max=Math.max(...hourly,.001);
+      $('histogram').innerHTML=hourly.map((v,h)=>{
+        const slices=v?locations.map(b=>`<span style="height:${100*b.hourly[h]/v}%;background:${cityColor(region(b.name))}"></span>`).join(''):'';
+        return `<i style="height:${v?Math.max(3,100*v/max):0}%">${slices}</i>`;
+      }).join('');
+      $('hourLabels').innerHTML=hourly.map((_,h)=>`<span>${h%4===0?clock(String(h).padStart(2,'0')):''}</span>`).join('');
+      $('hour').max=hour;
+      $('ruler').style.setProperty('--slots',hour+1);
+    }
+    showCities();
+  }
+  $('hour').oninput=()=>{stopDay();hour=Number($('hour').value);showCities();};
+  $('latest').onclick=()=>{stopDay();hour=d.lastHour;showCities();};
+  $('playDay').onclick=()=>{
+    if(timer!==null){stopDay();showCities();return;}
+    if(hour===d.lastHour){
+      const first=Array.from({length:d.lastHour+1},(_,h)=>h).find(h=>locations.some(b=>b.receipts[h]));
+      hour=Math.max(0,(first??0)-1);
+    }
+    timer=setInterval(()=>{
+      hour=Math.min(d.lastHour,hour+1);
+      if(hour===d.lastHour)stopDay();
+      showCities();
+    },720);
+    showCities();
+  };
+  function pauseDay(){
+    if(timer!==null){stopDay();showCities();}
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseDay();});
+  function pickCity(id){
+    stopDay();
+    focused=id===focused?'':id;
+    const b=locations.find(x=>String(x.id)===focused);
+    chartKey=metric=layer==='money'?'money':'visits';
+    cards();graph();showCities();
+    if(!b){reply(summary());return;}
+    if(layer==='money' && canReplay && hour<d.lastHour){
+      const [amount,n]=cityReading(b);
+      reply(`${b.name} تا ${through(hour)} · ${num(amount)} میلیون در ${num(n)} تراکنش. در همین ساعت ${num(b.hourly[hour])} میلیون تومان ثبت شده است.`,'بازپخش دریافتی · '+d.date);
+    }else if(layer==='money'){
+      reply(answer('فروش '+b.name),'تحلیل شعبه · '+d.date);
+    }else{
+      reply(`${b.name} · از ${num(latest(b.due))} نوبت روز گزارش، ${num(latest(b.arrived))} مراجعه، ${num(b.visits.no_show||0)} عدم مراجعه، ${num(b.visits.cancelled||0)} لغو و ${num(b.visits.booked||0)} نوبت باز داریم. برای ${d.tomorrow} هم ${num(b.tomorrow)} نوبت ثبت شده است.`,'وضعیت شعبه · '+d.date);
+    }
+    root.querySelector('.twins').scrollIntoView({block:'nearest',behavior:stopped?'instant':'smooth'});
+  }
+
   function shares(){
-    const total=latest(t.income);
+    const total=latest(t.income), parts=[];
+    if(mix==='branch'){
+      d.branches.filter(b=>latest(b.income)>0).forEach(b=>parts.push({name:b.name,id:b.id,value:latest(b.income),color:cityColor(region(b.name))}));
+    }else{
+      const categories=new Map();
+      for(const b of d.branches)for(const [name,item] of Object.entries(b[mix])){
+        categories.set(name,(categories.get(name)||0)+item.amount);
+      }
+      [...categories].sort((a,b)=>b[1]-a[1]).forEach(([name,value],i)=>parts.push({name,value,color:theme[i%theme.length]}));
+    }
     let offset=0;
-    const parts=d.branches.filter(b=>latest(b.income)>0);
-    const arcs=parts.map((b,i)=>{
-      const amount=latest(b.income), size=100*amount/total;
-      const arc=`<circle cx="60" cy="60" r="48" stroke="${theme[i%6]}" stroke-width="12" pathLength="100" stroke-dasharray="${size} 100" stroke-dashoffset="${-offset}"/>`;
+    const arcs=parts.map(({color,value},i)=>{
+      const size=total?100*value/total:0;
+      const arc=`<circle data-arc="${i}" cx="60" cy="60" r="48" stroke="${color}" stroke-width="12" pathLength="100" stroke-dasharray="${size} 100" stroke-dashoffset="${-offset}"/>`;
       offset+=size;
       return arc;
     });
-    $('share').innerHTML=`<button data-open="money" class="donut" aria-label="جزئیات دریافتی شعب"><svg viewBox="0 0 120 120" fill="none"><circle cx="60" cy="60" r="48" stroke="#253948" stroke-width="12"/>${arcs.join('')}</svg><span>${num(total)}<small>میلیون تومان</small></span></button>
-      <div class="partners">${parts.map((b,i)=>`<button data-focus="${b.id}">${dot(theme[i%6])}${esc(b.name)}<b>${pct(latest(b.income),total)}</b></button>`).join('')||'<small>هنوز دریافتی تأیید نشده است.</small>'}</div>`;
+    root.querySelectorAll('[data-mix]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mix===mix));
+    $('share').innerHTML=`<button data-open="money" class="donut" aria-label="جزئیات دریافتی"><svg viewBox="0 0 120 120" fill="none"><circle cx="60" cy="60" r="48" stroke="#253948" stroke-width="12"/>${arcs.join('')}</svg><span><b>${num(total)}</b><small>میلیون تومان</small></span></button>
+      <div class="partners">${parts.map((p,i)=>`<button ${mix==='branch'?'data-focus="'+p.id+'"':'data-open="money"'} data-part="${i}" title="${num(p.value)} میلیون تومان">${dot(p.color)}${esc(p.name)}<b>${pct(p.value,total)}</b></button>`).join('')||'<small>هنوز دریافتی تأیید نشده است.</small>'}</div>`;
+    $('share').querySelectorAll('[data-part]').forEach((el,i)=>{
+      const arc=$('share').querySelector('[data-arc="'+i+'"]');
+      const highlight=on=>{
+        arc.style.strokeWidth=on?'17':'12';
+        $('share').querySelector('.donut b').textContent=num(on?parts[i].value:total);
+      };
+      el.onpointerenter=el.onfocus=()=>highlight(true);
+      el.onpointerleave=el.onblur=()=>highlight(false);
+    });
   }
+  function flowerArt(i){
+    const c=['#d0a6ff','#79deff','#ff939e','#ffd580','#66efbe'][i%5];
+    const petals=Array.from({length:7},(_,k)=>`<ellipse cx="16" cy="8" rx="4" ry="7" transform="rotate(${k*360/7} 16 16)" fill="${c}" opacity=".79"/>`);
+    return `<svg class="bloom" viewBox="0 0 32 32" aria-hidden="true" style="--delay:${.15*i}s">${petals.join('')}<circle cx="16" cy="16" r="5" fill="#192d3c"/><circle cx="16" cy="16" r="3" fill="#ffe4ab"/></svg>`;
+  }
+
   function panels(){
     const top=Math.max(1,...d.flowers.map(f=>f.attempts));
     $('flowers').innerHTML=`<div class="flex row muted"><span>تلاش پیگیری</span><span>رزرو</span></div>`+
-      d.flowers.slice(0,5).map(f=>`<button class="flower" data-open="flowers"><span>${esc(f.name)}</span><div class="track"><i style="width:${100*f.attempts/top}%"></i></div>${num(f.attempts)}<b>${num(f.bookings)}</b></button>`).join('')+
+      d.flowers.slice(0,5).map((f,i)=>`<button class="flower" data-open="flowers"><span>${flowerArt(i)}${esc(f.name)}</span><div class="track"><i style="width:${100*f.attempts/top}%"></i></div>${num(f.attempts)}<b>${num(f.bookings)}</b></button>`).join('')+
       `<small>مجموع ${num(t.attempts)} تلاش و ${num(d.sources.call_center||0)} رزرو</small>`;
     $('issueCount').textContent='همه ('+num(issues.length)+')';
     $('issues').innerHTML=issues.slice(0,4).map(x=>`<button class="issue" data-open="issues"><b class="${x.level}">${num(x.count)}</b><span>${esc(x.title)}</span>‹</button>`).join('')||'<small>در شاخص‌های بررسی‌شده مورد بازی دیده نشد.</small>';
@@ -244,6 +445,7 @@
     }
   }
   function openPanel(key){
+    pauseDay();
     $('modalName').textContent=labels[key]+' · '+d.date;
     $('details').innerHTML=detail(key);
     if(!$('panel').open) $('panel').showModal();
@@ -267,6 +469,14 @@
     const rank=[...d.branches].sort((a,b)=>sum(b.income.slice(-count))-sum(a.income.slice(-count)));
     const nameList=ps=>ps.map(p=>p.name).join('، ')||'موردی ثبت نشده';
     if(/بیمار|مریض|پرونده|شمارهتلفن|اطلاعاتشخصی/.test(q))return 'پاسخ‌ها محدود به آمار مدیریتی هستند. مشخصات بیمار در دسترس این بخش نیست.';
+    if(/اوج|بهترینساعت|شلوغترینساعت|بیشترینفروشدرساعت|ساعتی|چهساعت|کدامساعت|کدومساعت/.test(q)){
+      if(!canReplay||count!==1||/دیروز|لید|مراجعه|پیگیری|تماس|نوبت/.test(q))return 'مقایسهٔ ساعتی برای دریافتی تأییدشدهٔ روز گزارش در دسترس است.';
+      const bins=Array.from({length:d.lastHour+1},(_,h)=>sum((matches.length?matches:locations).map(b=>b.hourly[h])));
+      const max=Math.max(...bins);
+      if(!max)return 'در محدودهٔ انتخابی دریافتی تأییدشده‌ای وجود ندارد.';
+      const at=bins.flatMap((v,h)=>v===max?[clock(String(h).padStart(2,'0')+':00')+' تا '+through(h)]:[]);
+      return (matches.map(b=>b.name).join(' و ')||'کل مجموعه')+' · بیشترین دریافتی در بازهٔ '+at.join(' و ')+'، '+num(max)+' میلیون تومان برای هر بازه. مبنا ساعت تراکنش است.';
+    }
     if(/دستگاه|خدمت|پکیج|لیپولیتیک|روشپرداخت|کارتخوان|دایا|اسکینکر/.test(q)){
       const bs=matches.length?matches:d.branches;
       if(/جلسه|جلسات|انجام|نوبت|رزرو/.test(q))
@@ -339,7 +549,7 @@
     $('status').textContent={live:'زنده',night:'نسخهٔ شبانه',past:'بازخوانی'}[mode];
     $('status').classList.toggle('live',mode==='live');
     $('stamp').textContent=mode==='past'?d.date:d.captured;
-    cards(); graph(); shares(); panels();
+    cards(); graph(); makeCities(); shares(); panels();
     if(!answering)reply(summary());
   }
   function navigate(url){location.assign(url);}
@@ -348,6 +558,9 @@
     if(!button)return;
     const a=button.dataset;
     if(a.open)openPanel(a.open);
+    if(a.layer){stopDay();layer=a.layer;hour=d.lastHour;showCities();}
+    if(a.city)pickCity(a.city);
+    if(a.mix){mix=a.mix;shares();}
     if(a.card){
       if(a.card===metric || a.card==='team')openPanel(a.card);
       else {
@@ -359,12 +572,12 @@
     if(a.days){days=Number(a.days);graph();}
     if(a.query)reply(answer(a.query),'پاسخ محلی · '+d.date);
     if(a.focus){
-      focused=a.focus;metric=chartKey='money';cards();graph();
+      focused=a.focus;metric=chartKey='money';cards();graph();showCities();
       root.querySelector('.graph').scrollIntoView({block:'nearest'});
       reply(answer('فروش '+branch.name),'تحلیل شعبه · '+d.date);
     }
   });
-  $('branch').onchange=()=>{focused=$('branch').value;graph();};
+  $('branch').onchange=()=>{focused=$('branch').value;graph();showCities();};
   $('close').onclick=()=>$('panel').close();
   $('archive').onclick=()=>openPanel('archive');
   $('reset').onclick=()=>reply(summary());
@@ -393,7 +606,7 @@
     finally{busy=false;$('deep').disabled=false;}
   };
   async function refresh(manual=false){
-    if(busy||(!manual&&(mode!=='live'||document.hidden||$('panel').open)))return;
+    if(busy||(!manual&&(mode!=='live'||timer!==null||document.hidden||$('panel').open)))return;
     if(manual && mode!=='live'){navigate(host.dataset.home);return;}
     const url=new URL(location.href);
     url.searchParams.set('format','json');
@@ -473,9 +686,10 @@
     if(stopped)draw(0);else loop(performance.now());
   }
   $('motion').onclick=()=>{
-    stopped=!stopped;motion();
+    pauseDay();stopped=!stopped;motion();
     try{localStorage.setItem('gl:daybook:motion',stopped?'off':'on');}catch{}
   };
+  media.addEventListener('change',e=>{if(e.matches){pauseDay();stopped=true;motion();}});
   document.addEventListener('visibilitychange',motion);
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;motion();}).observe(canvas);
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});

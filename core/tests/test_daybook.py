@@ -77,6 +77,23 @@ class ExecutiveDaybookTests(TestCase):
         self.assertNotIn('private-patient',json.dumps(d))
         self.assertNotIn('12345678901',json.dumps(d))
 
+    def test_replay_uses_tehran_occurrence_time_and_excludes_future_and_pending(self):
+        start = _start(self.day)
+        for minutes, amount, status in (
+            (-1, 15, 'approved'), (0, 3, 'approved'), (49, 2, 'approved'),
+            (60, 9, 'pending'), (180, 7, 'approved'), (181, 6, 'approved'),
+        ):
+            FinancialTransaction.objects.create(branch=self.branch, review_status=status,
+                occurred_at=start + timedelta(minutes=minutes), amount=amount * UNIT)
+        d = build_digest(self.day, start + timedelta(hours=3))
+        b = next(b for b in d['branches'] if b['id'] == self.branch.id)
+        self.assertEqual((d['lastHour'], d['through']), (3, '03:00'))
+        self.assertEqual(b['hourly'], [5, 0, 0, 7]+[0]*20)
+        self.assertEqual(b['receipts'], [2, 0, 0, 1]+[0]*20)
+        self.assertEqual(sum(b['hourly']), b['income'][-1])
+        self.assertEqual(sum(b['receipts']), b['counts'][-1])
+        self.assertEqual(sum(v['amount'] for v in b['payments'].values()), 12)
+
     def test_doctors_by_id_not_name_and_no_branch_default_penalty(self):
         now=_start(self.day)+timedelta(hours=21)
         people=[self.person('doctor'+str(i),'doctor',start_date=self.day) for i in range(5)]

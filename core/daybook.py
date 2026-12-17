@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from django.db import connection, transaction
 from django.db.models import Count, Q, Sum
-from django.db.models.functions import TruncDate
+from django.db.models.functions import TruncDate, TruncHour
 from django.utils import timezone
 
 from .call_center_identity import call_center_display_name
@@ -146,7 +146,7 @@ def _people(day, now, result, branch):
     result.update(people=people, flowers=sorted(flowers, key=lambda x: (-x['bookings'], -x['attempts'])))
 
 
-def _periods(day, result, branch):
+def _periods(day, result, branch, now):
     start = day - 59 * DAY
     start_at, end_at = _start(start), _start(day + DAY)
     def series(qs, field, key):
@@ -156,8 +156,20 @@ def _periods(day, result, branch):
     series(ReferralLead.objects, 'created_at', 'leadTrend')
     series(VisitAppointment.objects, 'created_at', 'bookingTrend')
     result['dates'] = [format_jalali(start + i * DAY) for i in range(60)]
-    money = FinancialTransaction.objects.filter(occurred_at__gte=start_at, occurred_at__lt=end_at)
+    money = FinancialTransaction.objects.filter(occurred_at__gte=start_at, occurred_at__lt=end_at,
+                                               occurred_at__lte=now)
     approved = money.filter(review_status='approved', entry_type='inc')
+    # Group by transaction time in Tehran. This is a replay of currently
+    # approved income, not a reconstruction of past review decisions.
+    result['lastHour'] = now.hour if day == now.date() else 23
+    result['through'] = now.strftime('%H:%M') if day == now.date() else '24:00'
+    for row in approved.filter(occurred_at__gte=_start(day)).annotate(
+            hour=TruncHour('occurred_at')).order_by().values('branch_id', 'hour').annotate(
+            total=Sum('amount'), n=Count('pk')):
+        b = branch(row['branch_id'])
+        hour = row['hour'].hour
+        b['hourly'][hour] = float(row['total'] / UNIT)
+        b['receipts'][hour] = row['n']
     for row in approved.annotate(d=TruncDate('occurred_at')).order_by().values(
             'branch_id', 'd').annotate(total=Sum('amount'), n=Count('pk')):
         b = branch(row['branch_id'])
@@ -205,7 +217,8 @@ def build_digest(day, now=None):
     def branch(pk):
         if pk not in branches:
             item = dict(id=pk or 0, name=names[pk].name if pk in names else 'بدون شعبه',
-                        income=[0]*60, counts=[0]*60, expense=0, expenseCount=0,
+                        income=[0]*60, counts=[0]*60, hourly=[0]*24, receipts=[0]*24,
+                        expense=0, expenseCount=0,
                         payments={}, services={}, pending=0, present=0, late=0, reporters=0,
                         visits={}, tomorrow=0, devices={}, created=0, arrived=[0]*60, due=[0]*60)
             branches[pk] = item
@@ -235,7 +248,7 @@ def build_digest(day, now=None):
     for row in _groups(DeviceSessionBooking.objects.filter(starts_at__gte=_start(day),
                        starts_at__lt=_start(day + DAY)), 'branch_id', 'status'):
         branch(row['branch_id'])['devices'][row['status']] = row['n']
-    _periods(day, result, branch)
+    _periods(day, result, branch, now)
     leads = ReferralLead.objects.filter(created_at__gte=_start(day), created_at__lt=_start(day + DAY))
     result.update(leads=_numbers(leads, 'status'), unassigned=leads.filter(assigned_to=None).count(),
                   newFree=leads.filter(status='new', assigned_to=None).count())

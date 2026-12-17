@@ -5,6 +5,9 @@
 body.gl-page-branch_live_dashboard .app-main:has(#daily-view){min-width:0!important;max-width:100%;background:#07131d!important}
 body.gl-page-branch_live_dashboard .app-main:has(#daily-view)>.topbar{display:none!important}
 #daily-view{display:block;width:100%;min-width:0;max-width:100%}
+body.gl-app.gl-page-branch_live_dashboard.daybook-focus:has(#daily-view) :is(.app-sidebar,#db-menu,#glLiveChat,.gl-alert-link){display:none!important}
+body.gl-app.gl-page-branch_live_dashboard.daybook-focus:has(#daily-view) .app-main{margin:0 auto!important;padding:5px!important;width:100%!important;max-width:100%!important}
+@font-face{font-family:GLVazir;src:url("{% static 'core/consultation/vazirmatn.woff2' %}") format("woff2");font-display:swap}
 
 #db-menu,#db-shade{display:none}
 body.gl-page-branch_live_dashboard:has(#daily-view) #glLiveChat{position:absolute!important;left:205px!important;top:3px!important;bottom:auto!important}
@@ -36,19 +39,43 @@ body.gl-page-branch_live_dashboard:has(#daily-view) #glLiveChat :is(.gl-live-cha
 {{ digest|json_script:"daybook-data" }}
 {{ archive|json_script:"daybook-nights" }}
 <template id="daily-content">
-  <link rel="stylesheet" href="{% static 'core/daybook.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'core/daybook.css' %}?v=2">
   <div class="page" dir="rtl" lang="fa">
     <div class="head flex">
       <div class="heading"><h1>امروز چه خبر</h1><div class="flex meta"><span id="status"></span><span id="stamp"></span></div></div>
       <div class="flex controls">
         <a class="btn" href="{% url 'executive_workspace' %}"><i data-icon="folder"></i>دفتر من</a>
         <button id="archive" class="btn"><i data-icon="calendar"></i>آرشیو</button>
+        <button id="expand" class="btn icon" aria-label="نمای تمام‌صفحه" title="نمای تمام‌صفحه" aria-pressed="false"><i data-icon="expand"></i></button>
         <button id="motion" class="btn icon" aria-label="توقف حرکت" title="توقف حرکت"><i data-icon="pause"></i></button>
         <button id="reload" class="btn icon" title="تازه‌سازی" aria-label="تازه‌سازی"><i data-icon="refresh"></i></button>
       </div>
     </div>
     <div id="banner" role="status" hidden></div>
     <div class="cards" id="cards" aria-label="نمای کلی مجموعه"></div>
+    <section class="pane panorama" id="panorama" aria-labelledby="branchTitle">
+      <div class="flex row skyline-head">
+        <div class="flex"><h2 id="branchTitle">شعب در یک نگاه</h2><span id="citySum"></span></div>
+        <div class="switch" id="layers" aria-label="شاخص مقایسهٔ شعب">
+          <button data-layer="money">دریافتی</button>
+          <button data-layer="visits">مراجعه</button>
+          <button data-layer="tomorrow">نوبت فردا</button>
+        </div>
+      </div>
+      <div id="cities"></div>
+      <div id="quiet" hidden></div>
+      <div id="replay">
+        <button id="playDay" class="flex btn" type="button" aria-pressed="false"></button>
+        <output id="hourText" for="hour"></output>
+        <div id="ruler" dir="ltr">
+          <div id="histogram" aria-hidden="true"></div>
+          <div id="hourLabels" aria-hidden="true"></div>
+          <input type="range" min="0" max="23" value="23" step="1" id="hour" aria-label="دریافتی تجمیعی تا پایان ساعت انتخابی به وقت تهران">
+        </div>
+        <button id="latest" type="button">آخرین ثبت</button>
+      </div>
+      <div class="flex row captions" id="caption"></div>
+    </section>
     <div class="twins">
       <section class="pane graph">
         <div class="flex row"><div class="flex"><h2 id="metric">روند دریافتی</h2><span class="unit" id="unit"></span></div>
@@ -69,6 +96,7 @@ body.gl-page-branch_live_dashboard:has(#daily-view) #glLiveChat :is(.gl-live-cha
         <div id="answer" aria-live="polite"></div>
         <div class="suggestions flex">
           <button data-query="مقایسه فروش شعب">مقایسه شعب</button>
+          <button data-query="اوج دریافتی چه ساعتی بود؟">ساعت اوج</button>
           <button data-query="کدام گل بیشترین رزرو را دارد؟">گل برتر</button>
           <button data-query="چه مواردی را پیگیری کنم؟">اولویت‌ها</button>
           {% if ai_ready %}<button id="deep">✦ تحلیل تکمیلی</button>{% endif %}
@@ -82,7 +110,8 @@ body.gl-page-branch_live_dashboard:has(#daily-view) #glLiveChat :is(.gl-live-cha
     </div>
     <div class="triple">
       <section class="pane">
-        <div class="row flex"><h2>سهم شعب</h2><button data-open="money">جزئیات مالی</button></div>
+        <div class="row flex"><h2>ترکیب دریافتی</h2><button data-open="money">جزئیات مالی</button></div>
+        <div id="mix" class="switch"><button data-mix="branch">شعبه</button><button data-mix="services">خدمت</button><button data-mix="payments">پرداخت</button></div>
         <div class="share" id="share"></div>
       </section>
       <section class="pane">
@@ -109,5 +138,5 @@ body.gl-page-branch_live_dashboard:has(#daily-view) #glLiveChat :is(.gl-live-cha
     </dialog>
   </div>
 </template>
-<script defer src="{% static 'core/daybook.js' %}?v=1"></script>
+<script type="module" src="{% static 'core/daybook.js' %}?v=2"></script>
 {% endblock %}
