@@ -114,7 +114,7 @@ def _results(leads, start, now, finance):
         origin_channel=channel_case(), contact_seen=recorded_contact(), booking_seen=HAS_BOOKING,
     )
     for key, stamp, channel, booked, contact, url in cohort.values_list(
-            'pk', 'created_at', 'origin_channel', 'booking_seen', 'contact_seen').iterator():
+            'pk', 'created_at', 'origin_channel', 'booking_seen', 'contact_seen', 'source_url').iterator():
         label = CHANNELS[channel]
         if url.startswith(TAG) and CODE.fullmatch(url[len(TAG):]):
             channel, label = 'link-' + url[len(TAG):], 'کمپین ' + url[len(TAG):]

@@ -94,7 +94,7 @@ class AgentOfficeTests(TestCase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(url, {'code': '../test'}).status_code, 400)
         link = urlsplit(self.client.get(url, params).json()['link'])
-        self.assertEqual(link.path, reverse('website_lead'))
+        self.assertEqual(link.path, reverse('website_public_lead'))
         png = self.client.get(url, dict(params, format='png'))
         self.assertTrue(png.content.startswith(b'\x89PNG'))
         self.client.logout()

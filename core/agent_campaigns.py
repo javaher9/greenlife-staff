@@ -15,7 +15,7 @@ CODE = re.compile(r'[a-z][a-z0-9-]{2,35}')
 
 
 def campaign_url(code):
-    return settings.PUBLIC_BASE_URL + reverse('website_lead') + '?' + urlencode({'page': TAG + code})
+    return settings.PUBLIC_BASE_URL + reverse('website_public_lead') + '?' + urlencode({'page': TAG + code})
 
 
 @never_cache
