@@ -1,0 +1,71 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'core/agent_office.css' %}?v=1">
+<div class="ao-heading">
+  <div>
+    <div class="ao-eyebrow" dir="ltr"><i></i> GREEN LIFE / SALES</div>
+    <h1>دفتر ایجنت‌های فروش</h1>
+  </div>
+  <div class="room-tools">
+    <span class="stamp"></span>
+    <button class="ao-sync" type="button" aria-label="به‌روزرسانی" title="به‌روزرسانی">
+      <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+    </button>
+    <button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button>
+  </div>
+</div>
+<nav class="ao-nav" aria-label="بخش‌های دفتر">
+  <button type="button" data-view="office" aria-pressed="true">میزهای فروش</button>
+  <button type="button" data-view="sources" aria-pressed="false">کانال‌ها و گل‌ها</button>
+  <button type="button" data-view="clinic" class="clinic-jump" aria-pressed="false">عملیات شعب</button>
+  {% if room_data.franchise %}<a href="{% url 'franchise_board' %}">جذب نمایندگی ↖</a>{% endif %}
+</nav>
+<div id="ao-sales" data-url="{% url 'agent_office' %}" data-panel="office">
+  <div class="ao-columns">
+    <section class="ao-card ao-room">
+      <div class="ao-line">
+        <h2>صف‌های فروش <span class="ao-scope"></span></h2>
+        <span class="ao-pulse" role="status">بررسی پایش خودکار…</span>
+      </div>
+      <div class="ao-art">{% include 'core/agent_office.svg.html' %}</div>
+      <div class="ao-desks" aria-label="انتخاب میز">
+        <button type="button" data-desk="unassigned"><b>—</b>تعیین مسئول</button>
+        <button type="button" data-desk="first"><b>—</b>تماس اول</button>
+        <button type="button" data-desk="due"><b>—</b>پیگیری موعددار</button>
+        <button type="button" data-desk="retry"><b>—</b>تلاش دوباره</button>
+      </div>
+      <div class="ao-line ao-bottom">
+        <small class="ao-asof"></small>
+        <button type="button" class="ao-reset" hidden></button>
+        <button type="button" class="ao-motion" aria-pressed="false">توقف حرکت</button>
+      </div>
+    </section>
+    <section class="ao-card ao-actions" tabindex="-1">
+      <div class="ao-line">
+        <h2 class="ao-title">اولویت پیگیری</h2>
+        <button type="button" class="ao-auto">اولویت خودکار</button>
+      </div>
+      <p class="ao-rule"></p>
+      <div class="ao-rows" aria-live="polite">در حال بررسی لیدها…</div>
+      <div class="ao-pages" hidden>
+        <button type="button" data-page="-1">قبلی</button>
+        <span></span>
+        <button type="button" data-page="1">بعدی</button>
+      </div>
+    </section>
+  </div>
+  <section class="ao-card ao-results">
+    <div class="ao-line">
+      <h2>نتیجهٔ پیگیری‌ها</h2>
+      <div class="ao-period">
+        <button type="button" data-days="1" aria-pressed="false">امروز</button>
+        <button type="button" data-days="7" aria-pressed="true">۷ روز اخیر</button>
+      </div>
+    </div>
+    <div class="ao-report" aria-live="polite">در حال محاسبه…</div>
+  </section>
+  <section class="ao-card ao-team">
+    <div class="ao-line"><h2>انتظار برای تماس اول</h2><a href="{% url 'management_all_leads' %}">همهٔ لیدها ←</a></div>
+    <small>کل صف تماس اول هر گل، شامل سوابق قدیمی‌تر از ۷ روز</small>
+    <div class="ao-flowers"></div>
+  </section>
+</div>
