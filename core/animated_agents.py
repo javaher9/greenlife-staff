@@ -126,7 +126,7 @@ def room(request):
     waits = flower_waits(all_visible_leads, staff, now)
     flowers = [dict(firstWait=waits.get(f.pk, {"count": 0, "oldestMinutes": None}),
                     name=call_center_display_name(f), online=f.user_id in present, assigned=counts.get(f.pk, 0),
-                    returnCount=return_counts.get(f.pk, 0), held=f.user_id not in eligible, lastAssignment=assignments.get(f.pk), url=reverse('management_all_leads') + '?state=open&flower=' + str(f.pk))
+                    returnCount=return_counts.get(f.pk, 0), held=f.user_id not in eligible, lastAssignment=assignments.get(f.pk), url=reverse('management_all_leads') + '?flower=' + str(f.pk))
                for f in staff.select_related('user').order_by('pk')]
     groups = []
     def group(label, names):

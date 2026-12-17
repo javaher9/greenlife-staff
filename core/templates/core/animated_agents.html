@@ -1,6 +1,10 @@
 {% extends "core/base.html" %}{% load static %}
 {% block title %}ایجنتهای متحرک{% endblock %}
 {% block content %}
+<style>
+@font-face{font-family:AgentVazir;src:url("{% static 'core/consultation/vazirmatn.woff2' %}") format("woff2");font-display:swap;font-weight:100 900}
+#agents-room{font-family:AgentVazir,"Noto Sans Arabic",Tahoma,sans-serif}
+</style>
 <div id="agents-room">
 <template id="agents-layout">
 <link rel="stylesheet" href="{% static 'core/animated_centres.css' %}?v=clinic1">
@@ -231,7 +235,9 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .franchise-motor .seo-motor{width:42px}
 .franchise-counts{margin-inline-end:auto;color:#d0e2ee}
 </style>
-<section class="room"><header><h1>ایجنتهای متحرک</h1><div class="room-tools"><a class="clinic-jump" href="#clinic-journey">مسیر مراجعه در مطب ↓</a><span class="stamp"></span><button class="expand" type="button" hidden aria-pressed="false">تمام‌صفحه</button></div></header>
+<section class="room">
+{% include "core/agent_office.html" %}
+<div data-panel="sources" hidden>
 {% if room_data.franchise %}
 <a class="franchise-motor" href="{% url 'franchise_board' %}">
   <span class="seo-motor" aria-hidden="true"><span class="seo-rotor"></span><span class="seo-lamp"></span></span>
@@ -240,23 +246,24 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 {% endif %}
 <div class="legend"><span><i></i>قابلیت ثبت‌شده</span><span><i class="gray"></i>اتصال تأیید نشده</span></div>
 <div class="scene"><div class="sources"></div><svg class="lines" aria-hidden="true"></svg><div class="machine"></div><div class="return-line" hidden><b>مسیر برگشت لیدهای فشرده</b><small></small></div></div>
+</div>
+<div data-panel="clinic" hidden>
 <div class="agent-extensions" aria-label="عملیات شعب و ایجنت‌ها">
   <section id="centre-floor" tabindex="-1" aria-label="مسیر مراجعه در مطب"></section>
   <div class="ag-cards">
     <a class="ag-card ag-live ag-leads" href="{% url 'management_all_leads' %}?state=new"><strong>ایجنت صف لید</strong><span class="ag-badge">استاف</span><small class="ag-leads-summary"></small><span class="ag-steps">ورودی ← تخصیص ← پیگیری</span></a>
     <div class="ag-card ag-live"><strong>ایجنت ارجاع به تیم</strong><span class="ag-badge">استاف</span><small class="ag-handoff-summary"></small><span class="ag-steps">بدون مسئول و منتظر اقدام تیم</span></div>
     <a class="ag-card ag-live" href="{% url 'appointment_schedule' %}"><strong>ایجنت نوبت و مطب</strong><span class="ag-badge">استاف</span><small>صف‌های امروز هر شعبه در بالا</small><span class="ag-steps">پذیرش ← اسکن ← پزشک ← مشاور ← پرداخت</span></a>
-    <div class="ag-card ag-live ag-pressure"><strong>ایجنت شلوغ‌ترین ایستگاه</strong><span class="ag-badge">صف امروز</span><small class="ag-pressure-summary"></small><div class="ag-pressure-list ag-recovery-list"></div><span class="ag-steps">تعداد صف؛ نه زمان انتظار</span></div>
+    <div class="ag-card ag-live ag-pressure"><strong>ایجنت شلوغ‌ترین ایستگاه</strong><span class="ag-badge">صف امروز</span><small class="ag-pressure-summary"></small><div class="ag-pressure-list ag-recovery-list"></div><span class="ag-steps">تعداد افراد در صف</span></div>
     <a class="ag-card ag-live ag-recovery" href="{% url 'appointment_schedule' %}"><strong>ایجنت فرصت‌های از دست‌رفته</strong><span class="ag-badge">پیگیری تیم</span><small class="ag-recovery-summary"></small><div class="ag-recovery-list"></div><span class="ag-steps">عدم مراجعه ← بررسی تیم ← امکان نوبت مجدد</span></a>
-    <div class="ag-card unwired"><strong>ایجنت مدیریت پیام‌ها</strong><span class="ag-badge">آمار وصل نیست</span><small>وضعیت اتصال حساب‌ها در ردیف ورودی بالاست</small><span class="ag-steps">پیام‌ها ← پاسخ ← ارجاع به تیم</span></div>
-    <div class="ag-card unwired"><strong>ایجنت محتوای شبکه‌ها</strong><span class="ag-badge">هنوز متصل نیست</span><small>صف انتشار از این پنل فعال نشده</small><span class="ag-steps">ایده ← پیش‌نویس ← تأیید ← انتشار</span></div>
-    <div class="ag-card unwired"><strong>ایجنت همکاری تهران</strong><span class="ag-badge">هنوز متصل نیست</span><small>ایمیل بدون تأیید متن و گیرنده ارسال نمی‌شود</small><span class="ag-steps">فهرست ← پیش‌نویس ← تأیید ← ارسال و پاسخ</span></div>
   </div>
 </div>
-<footer><a href="{% url 'management_all_leads' %}?state=open">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
+</div>
+<footer><a href="{% url 'management_all_leads' %}">صف لیدها</a><a href="{% url 'appointment_schedule' %}">نوبت‌دهی مراکز</a><a href="{% url 'lead_command_center' %}">اتاق فرمان لید</a></footer></section>
 <dialog class="source-detail" aria-labelledby="detail-title"><div class="detail-header"><h2 id="detail-title"></h2><button class="detail-close" type="button" aria-label="بستن">×</button></div><div class="detail-state"></div><div class="detail-body" aria-live="polite"></div></dialog>
 </template></div>
 {{ room_data|json_script:"agents-data" }}
+<script src="{% static 'core/agent_office.js' %}?v=1"></script>
 <script src="{% static 'core/animated_hydro.js' %}?v=first-wait1"></script>
 <script src="{% static 'core/animated_clinic.js' %}?v=clinic-daya2"></script>
 <script src="{% static 'core/animated_centres.js' %}?v=clinic1"></script>
@@ -433,6 +440,7 @@ function renderSources(groups){
  });
 }
 function draw(){
+ if(!machine.clientWidth)return;
  const port=machine.querySelector('[data-inlet]');if(!port)return;
  const rect=lines.getBoundingClientRect(),inlet=port.getBoundingClientRect();
  const ex=inlet.left+inlet.width/2-rect.left,ey=inlet.top-rect.top;
@@ -452,6 +460,7 @@ function draw(){
 const agentArea=root.querySelector('.agent-extensions');
 const clinicFloor=root.getElementById('centre-floor');
 function jumpToClinic(){
+ office.show('clinic');
  clinicFloor.focus({preventScroll:true});
  clinicFloor.scrollIntoView({block:'start',behavior:'instant'});
 }
@@ -493,6 +502,7 @@ function renderAgentExtensions(data){
 }
 
 function paint(data){
+ office.flowers(data.flowers);
  renderAgentExtensions(data);
  const franchise=root.querySelector('.franchise-motor');
  if(franchise){
@@ -520,13 +530,17 @@ function paint(data){
  if(!current||JSON.stringify(current.groups)!==JSON.stringify(data.groups))renderSources(data.groups);
  current=data;
  stamp.textContent='آخرین دریافت از CRM · '+data.stamp;stamp.classList.remove('stale');
- renderHydro(machine,data,{onTank:()=>location.assign("{% url 'management_all_leads' %}?state=new"),onFlower:(name,id)=>{const f=data.flowers.find(row=>row.url===id);if(f)location.assign(f.url)}});
+ if(machine.clientWidth)renderHydro(machine,data,{onTank:()=>location.assign("{% url 'management_all_leads' %}?state=new"),onFlower:(name,id)=>{const f=data.flowers.find(row=>row.url===id);if(f)location.assign(f.url)}});
  for(const f of data.flowers){
    const prev=previousFlowers.get(f.url);
    if(f.online&&prev&&f.returnCount>prev.returnCount)machine.hydroPulse?.(f.name,'return');
  }
  machine.classList.toggle('pour',!!incoming);if(incoming)setTimeout(()=>machine.classList.remove('pour'),2500);draw();
 }
+const office=window.greenLifeOffice(root,()=>{
+ if(current && !stamp.classList.contains('stale'))paint(current);
+ else refreshRoom();
+},()=>refreshRoom());
 function update(data){for(const flower of data.flowers)flower.id=flower.url;paint(data)}
 update(JSON.parse(document.getElementById('agents-data').textContent));
 new ResizeObserver(draw).observe(root.querySelector('.scene'));
@@ -534,6 +548,9 @@ if(location.hash==='#clinic-journey'){
  if(document.readyState==='complete')requestAnimationFrame(jumpToClinic);
  else window.addEventListener('load',jumpToClinic,{once:true});
 }
-async function refresh(){if(!document.hidden){try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();update(await r.json())}catch{let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}setTimeout(refresh,25000)}setTimeout(refresh,25000);
+let roomRequest=0;
+async function refreshRoom(){if(!document.hidden){const seq=++roomRequest;try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(seq===roomRequest)update(data)}catch{if(seq!==roomRequest)return;let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);office.flowers([]);if(machine.clientWidth && machine._hydroFrame)renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}}
+async function refresh(){await refreshRoom();setTimeout(refresh,25000)}
+setTimeout(refresh,25000);
 })();
 </script>{% endblock %}
