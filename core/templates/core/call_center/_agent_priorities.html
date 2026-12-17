@@ -57,7 +57,7 @@
   <div class="cap-header">
     <h2>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
-      پیشنهاد تماس بعدی
+      پیشنهادهای تماس
     </h2>
     <div class="cap-tabs" role="group" aria-label="انتخاب صف">
       <button type="button" data-queue="auto" aria-pressed="true">صف ترکیبی</button>
@@ -105,7 +105,10 @@
       const key = tab.dataset.queue;
       if (key !== 'auto') tab.querySelector('b').textContent = current.counts[key];
     }
-    more.hidden = current.rows.length < 2 && current.pages <= 1;
+    const preview = queue === 'auto'
+      ? current.rows.filter((row, i, rows) => rows.findIndex(r => r.desk === row.desk) === i).slice(0, 3)
+      : current.rows.slice(0, 1);
+    more.hidden = current.rows.length === preview.length && current.pages <= 1;
     more.textContent = expanded ? 'جمع کردن' : 'نمایش صف';
     more.setAttribute('aria-expanded', String(expanded));
     pages.hidden = !expanded || current.pages <= 1;
@@ -115,7 +118,7 @@
     find('[data-queue=first]').title = 'لیدهای منتظر تماس اول در ' + current.windowDays + ' روز اخیر';
     find('[data-queue=retry]').title = 'حداقل ' + current.retryHours + ' ساعت از تلاش بی‌پاسخ گذشته و موعدی ثبت نشده است';
     const fragment = document.createDocumentFragment();
-    for (const row of current.rows.slice(0, expanded ? 6 : 1)) {
+    for (const row of expanded ? current.rows.slice(0, 6) : preview) {
       const item = document.createElement('div');
       const text = document.createElement('div');
       const name = document.createElement('strong');
