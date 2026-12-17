@@ -544,7 +544,7 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
     <a href="/referrals/sales/" class="{% if '/referrals/sales/' in request.path %}is-active{% endif %}"><span class="nav-ico">◇</span><span>{% gl_t 'shell.sales_income' %}</span></a>
     <a href="/logout/"><span class="nav-ico">↪</span><span>{% gl_t 'common.logout' %}</span></a>
     {% else %}
-    <a href="/" class="nav-main employee-bottom-nav {% if request.path == '/' %}is-active{% endif %}"><span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M3 11.2 12 3l9 8.2V21h-6v-6H9v6H3v-9.8Z"/></svg></span><span class="nav-label nav-label-desktop">{% gl_t 'shell.whats_new' %}</span><span class="nav-label nav-label-mobile">{% gl_t 'common.home' %}</span></a>
+    <a href="{% if executive_access and user.profile.role == 'admin' %}/live/{% else %}/{% endif %}" class="nav-main employee-bottom-nav {% if request.path == '/' %}is-active{% endif %}"><span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M3 11.2 12 3l9 8.2V21h-6v-6H9v6H3v-9.8Z"/></svg></span><span class="nav-label nav-label-desktop">{% gl_t 'shell.whats_new' %}</span><span class="nav-label nav-label-mobile">{% gl_t 'common.home' %}</span></a>
     {% if user.profile.role == 'internal_manager' %}
     <a href="/meeting-minutes/new/" class="{% if request.resolver_match.url_name == 'meeting_minute_create' %}is-active{% endif %}"><span class="nav-ico">＋</span><span>{% gl_t 'shell.meeting_new' %}</span></a>
     <a href="/meeting-minutes/" class="{% if '/meeting-minutes/' in request.path and request.resolver_match.url_name != 'meeting_minute_create' %}is-active{% endif %}"><span class="nav-ico">▤</span><span>{% gl_t 'shell.meeting_list' %}</span></a>

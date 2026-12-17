@@ -2791,6 +2791,11 @@ def _branch_live_scope(request):
 
 @manager_required
 def branch_live_dashboard(request):
+    from . import daybook_views
+    if request.GET.get('classic') != '1' and daybook_views.can_open(request):
+        return daybook_views.dashboard(request)
+    if request.GET.get('format') == 'json' or request.method == 'POST':
+        raise PermissionDenied
     from .models import Branch
     branch = _branch_live_scope(request)
     branches = Branch.objects.filter(is_active=True).order_by('name')
@@ -4030,6 +4035,15 @@ def executive_workspace(request):
 
     return render(request,'core/executive_workspace.html',{
         'today':today,
+        'followup_title': {
+            'money': 'بررسی اسناد مالی معلق و موارد نیازمند اصلاح',
+            'visits': 'تطبیق نتیجه نوبت‌های باز با پذیرش',
+            'flowers': 'تطبیق رزرو اعلامی کال‌سنتر با نوبت‌های ایجادشده',
+            'leads': 'تعیین مسئول و پیگیری لیدهای باز',
+            'team': 'بررسی تردد و گزارش‌ها پس از پایان مهلت',
+            'device-issuesmanage': 'پیگیری خرابی‌های باز دستگاه',
+            'tasks': 'بررسی مهلت وظایف باز',
+        }.get(request.GET.get('focus'), ''),
         'the_thing':the_thing,
         'would_be_nice':would_be_nice,
         'on_fire':on_fire,

@@ -18,6 +18,13 @@ def _observe_queues():
         scan_opportunities()
     except Exception as exc:
         logger.warning('Agent scan failed (%s); retry next cycle', type(exc).__name__)
+    # Independent of the queue transaction and of the 15-second distributor.
+    # This observer already owns its own connection and wakes every 5 minutes.
+    try:
+        from core.daybook import capture_night
+        capture_night()
+    except Exception as exc:
+        logger.warning('Nightly digest deferred (%s)', type(exc).__name__)
     finally:
         connections.close_all()
 
