@@ -6,10 +6,12 @@
   <meta name="theme-color" content="#fbf4eb">
   <title>درخواست مشاوره رایگان | گرین‌لایف</title>
   <link rel="stylesheet" href="{% static 'core/website-consultation.css' %}?v=20261124-ghazal-1">
+  <link rel="stylesheet" href="{% static 'core/agent_callback.css' %}?v=1">
+  <script src="{% static 'core/agent_callback.js' %}?v=1" defer></script>
   <script src="{% static 'core/website-consultation.js' %}?v=20261124-ghazal-1" defer></script>
 </head>
 <body>
-  <main class="consultation" data-design="ghazal-niavaran-v1">
+  <main class="consultation{% if agent_key %} gl-agent-form{% endif %}" data-design="ghazal-niavaran-v1">
     <header class="consultation-brand">
       <a href="https://greenlifeclinics.com/" aria-label="گرین‌لایف؛ بازگشت به سایت">
         <span class="greenlife-mark" role="img" aria-label="GreenLife"></span>
@@ -25,15 +27,42 @@
       {% if completed %}
         <div class="consultation-success" role="status">
           <span class="success-mark" aria-hidden="true">✓</span>
+          {% if agent_key %}
+          <h1 id="consultation-title">ممنون از شما</h1>
+          <p>درخواست‌های تماس را در ساعت کاری بررسی می‌کنیم. برای یک شماره در هر ۲۴ ساعت یک درخواست کافی است.</p>
+          {% else %}
           <h1 id="consultation-title">درخواست شما ثبت شد</h1>
           <p>کارشناسان گرین‌لایف برای مشاوره با شما تماس می‌گیرند.</p>
+          {% endif %}
+          {% if friend_url %}
+          <aside class="gl-friend">
+            <strong>کسی را می‌شناسید که به مشاوره علاقه دارد؟</strong>
+            <p>این لینک عمومی را در اختیارش بگذارید تا خودش درخواست تماس بدهد.</p>
+            <button type="button" id="gl-copy">کپی لینک معرفی</button>
+            <input id="gl-invite" readonly dir="ltr" value="{{ friend_url }}" aria-label="لینک معرفی">
+            <small role="status" id="gl-copy-status"></small>
+          </aside>
+          {% endif %}
         </div>
       {% else %}
+        {% if agent_key %}
+        <h1 id="consultation-title">{{ agent_title }}</h1>
+        <p class="consultation-intro">برای راهنمایی تلفنی، نام و شمارهٔ خودتان را بنویسید.</p>
+        {% else %}
         <h1 id="consultation-title">ما شما را لاغر می‌کنیم</h1>
         <p class="consultation-intro">از یک گفت‌وگو شروع کنیم.</p>
         <p class="consultation-caption"><span>درخواست مشاوره رایگان</span></p>
+        {% endif %}
         <form method="post" id="websiteLeadForm" aria-label="درخواست مشاوره رایگان">
           {% csrf_token %}
+          {% if agent_key %}
+          <div hidden><input name="company_url" autocomplete="off" tabindex="-1" aria-hidden="true"></div>
+          <fieldset class="gl-topics">
+            <legend>انتخاب شما (اختیاری)</legend>
+            {% for option in form.topic %}<label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}
+            {% if form.topic.errors %}<div class="field-errors" role="alert">یکی از گزینه‌های بالا را انتخاب کنید.</div>{% endif %}
+          </fieldset>
+          {% endif %}
           {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
           <div class="consultation-field">
             <label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
@@ -54,8 +83,14 @@
             </div>
           </details>
           <button class="consultation-submit" id="submitLeadBtn" type="submit">با من تماس بگیرید</button>
-          <p class="consultation-note">برای مشاوره با شما تماس می‌گیریم.</p>
+          <p class="consultation-note">{% if agent_key %}با ثبت این فرم، اجازه می‌دهم گرین‌لایف دربارهٔ همین درخواست با من تماس بگیرد.{% else %}برای مشاوره با شما تماس می‌گیریم.{% endif %}</p>
         </form>
+        {% if offer_topics and not form.is_bound %}
+        <aside id="gl-choices" hidden aria-live="polite">
+          <strong>موضوع تماس را مشخص کنید</strong>
+          <div><a href="{% url 'agent_landing' 'price' %}">هزینه‌ها</a><a href="{% url 'agent_landing' 'branch' %}">شعبه‌ها</a><a href="{% url 'agent_landing' 'guide' %}">روند مراجعه</a></div>
+        </aside>
+        {% endif %}
       {% endif %}
         <a class="consultation-back" href="https://greenlifeclinics.com/">بازگشت به سایت</a>
       </div>

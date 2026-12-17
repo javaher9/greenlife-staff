@@ -2,11 +2,13 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
   const get = s => root.querySelector(s), all = s => root.querySelectorAll(s);
   const panel = get('#ao-sales'), next = get('.ao-actions'), list = get('.ao-rows');
   const pulse = get('.ao-pulse'), pager = get('.ao-pages'), report = get('.ao-report');
+  const acquisition = get('.ao-acquisition'), intake = get('.ao-acq-report');
   const n = value => Number(value).toLocaleString('en-US', {maximumFractionDigits:3});
   const time = value => new Date(value).toLocaleTimeString('en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit'});
   const labels = {unassigned:'تعیین مسئول',first:'تماس اول',due:'پیگیری موعددار',retry:'تلاش دوباره'};
   let desk = 'auto', page = 1, days = 7, channel = '', pending = '', filterName = '', paused = false;
   let jobs, stats, current;
+  let intakeRequest, intakeDays = 30, acquired = '';
   function add(parent, tag, value, cls) {
     const el = document.createElement(tag);
     if (value != null) el.textContent = value;
@@ -77,7 +79,7 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
       line.append(detail);
       add(a,'em',task==='unassigned'?'تخصیص ←':'پرونده ←');
     }
-    if(!data.rows.length) add(fragment,'p',pending?'در این صف، لیدی بدون تماس ثبت‌شده که اکنون قابل پیگیری باشد پیدا نشد.':channel?'برای این کانال در این صف موردی نیست.':
+    if(!data.rows.length) add(fragment,'p',acquired?'فعلاً مورد قابل پیگیری در این صف نیست. لیدهای در انتظار تخصیص در ساعت توزیع وارد صف می‌شوند.':pending?'در این صف، لیدی بدون تماس ثبت‌شده که اکنون قابل پیگیری باشد پیدا نشد.':channel?'برای این کانال در این صف موردی نیست.':
       'در این صف موردی برای اقدام نیست.','ao-empty');
     const oldFocus=root.activeElement;
     const preserve=oldFocus?.matches('.ao-lead')?oldFocus.href:null;
@@ -94,11 +96,13 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     next.setAttribute('aria-busy','true');
     const reset=get('.ao-reset');
     reset.hidden=!filterName;
-    reset.textContent=filterName+' · '+(days===1?'امروز':'۷ روز')+' ×';
+    const period=acquired?intakeDays:days;
+    reset.textContent=filterName+' · '+(period===1?'امروز':n(period)+' روز')+' ×';
     reset.setAttribute('aria-label','حذف فیلتر '+filterName);
     try {
-      const params={desk,page,days};
-      if(pending)params.pending=pending;
+      const params={desk,page,days:period};
+      if(acquired)params.acquired=acquired;
+      else if(pending)params.pending=pending;
       else if(channel)params.channel=channel;
       const data=await read(params,req);
       if(req!==jobs)return;
@@ -120,10 +124,11 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     desk=key; page=1;
     refreshQueue(true);
   }
-  function filterQueue(row=null, originalDesk='') {
+  function filterQueue(row=null, originalDesk='', agent=null) {
+    acquired=agent?.key||'';
     channel=row?.key||'';
     pending=originalDesk;
-    filterName=pending?'بدون تماس ثبت‌شده · میز '+labels[pending]:(row?.label||'');
+    filterName=acquired?'جذب · '+agent.label:pending?'بدون تماس ثبت‌شده · میز '+labels[pending]:(row?.label||'');
     desk='auto';page=1;
     refreshQueue();
     next.focus({preventScroll:true});
@@ -228,6 +233,135 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     results();
     if(channel||pending){page=1;refreshQueue()}
   });
+  function metric(parent,label,value,cls) {
+    const item=add(parent,'span',null,cls);
+    add(item,'small',label);
+    add(item,'b',n(value)).dir='ltr';
+    return item;
+  }
+  function delivery(parent,r,finance) {
+    if(!r.flowers.length) {
+      add(parent,'p',r.pending?'این لیدها هنوز به گل‌ها واگذار نشده‌اند.':'در این بازه لید جدیدی به گل‌ها تحویل نشده است.');
+      return;
+    }
+    add(parent,'h4','لیدها به تفکیک گل فعلی');
+    for(const f of r.flowers) {
+      const row=add(parent,'div',null,'ao-acq-flower');
+      add(row,'strong',f.name);
+      metric(row,'تحویل',f.fresh);
+      metric(row,'ثبت تماس',f.contacted);
+      metric(row,'نوبت',f.booked);
+      if(finance) {
+        metric(row,'خریدار',f.sold);
+        metric(row,'فروش',f.salesMillions,'ao-acq-money');
+        metric(row,'دریافت',f.receivedMillions);
+        metric(row,'از آن بیعانه',f.depositMillions);
+      }
+    }
+  }
+  function showIntake(data) {
+    const t=data.totals, finance=data.finance, frag=document.createDocumentFragment();
+    const totals=add(frag,'div',null,'ao-acq-totals');
+    metric(totals,'لید جدید',t.fresh);
+    metric(totals,'تحویل به گل‌ها',t.delivered);
+    metric(totals,'منتظر تخصیص',t.pending,t.pending?'ao-acq-wait':'');
+    metric(totals,'دارای نوبت',t.booked);
+    if(finance) {
+      metric(totals,'فروش تسویه‌شده',t.salesMillions,'ao-acq-money');
+      metric(totals,'دریافتی تأییدشده',t.receivedMillions);
+    }
+    add(frag,'p','فقط شماره‌هایی که در این بازه برای اولین بار به‌عنوان لید ثبت شدند. '+n(t.returning)+' درخواست از شماره‌های قبلی جدا شد.');
+    const title=add(frag,'div',null,'ao-line');
+    add(title,'h3',finance?'فروش هر ایجنت':'عملکرد هر ایجنت');
+    if(finance)add(title,'small','مبالغ به میلیون تومان');
+    const expanded=new Set([...intake.querySelectorAll('[aria-expanded="true"]')].map(btn=>btn.dataset.agent));
+    const focused=intake.contains(root.activeElement)?root.activeElement:null;
+    let refocus;
+    data.agents.forEach((r,index)=>{
+      const card=add(frag,'article',null,'ao-acq-agent');
+      const toggle=add(card,'button',null,'ao-acq-toggle');
+      toggle.type='button';
+      toggle.dataset.agent=r.key;
+      const heading=add(toggle,'span',null,'ao-acq-label');
+      add(heading,'strong',r.label);
+      add(heading,'small',r.description);
+      const counts=add(toggle,'span',null,'ao-acq-counts');
+      metric(counts,'جدید',r.fresh);
+      metric(counts,'تحویل',r.delivered);
+      metric(counts,'در انتظار',r.pending,r.pending?'ao-acq-wait':'');
+      metric(counts,'ثبت تماس',r.contacted);
+      metric(counts,'نوبت',r.booked);
+      if(finance) {
+        metric(counts,'خریدار',r.sold);
+        metric(counts,'فروش',r.salesMillions,'ao-acq-money');
+        metric(counts,'دریافتی',r.receivedMillions);
+      }
+      const hint=add(toggle,'span',null,'ao-acq-hint');
+      const detail=add(card,'div',null,'ao-acq-detail');
+      detail.id='ao-acq-detail-'+index;
+      toggle.setAttribute('aria-controls',detail.id);
+      function reveal(open) {
+        detail.hidden=!open;
+        hint.textContent=open?'بستن −':'گل‌ها و جزئیات ＋';
+        toggle.setAttribute('aria-expanded',String(open));
+      }
+      reveal(expanded.has(r.key));
+      toggle.onclick=()=>reveal(detail.hidden);
+      const actions=add(detail,'div',null,'ao-line');
+      const note=n(r.returning)+' درخواست مجدد'+(finance?' · از دریافتی‌ها '+n(r.depositMillions)+' میلیون تومان بیعانه است.':'');
+      add(actions,'small',note);
+      const links=add(actions,'div',null,'ao-line');
+      const queue=add(links,'button','صف قابل پیگیری ←','ao-acq-queue');
+      queue.type='button';
+      queue.disabled=!r.fresh;
+      queue.onclick=()=>filterQueue(null,'',r);
+      queue.setAttribute('aria-label','صف قابل پیگیری '+r.label);
+      if(r.url) {
+        const url=new URL(r.url,location.origin);
+        if(['https:','http:'].includes(url.protocol)) {
+          const form=add(links,'a','فرم درخواست تماس ↖');
+          form.href=url.href;
+          form.target='_blank';
+          form.rel='noopener noreferrer';
+          form.setAttribute('aria-label','فرم درخواست تماس '+r.label);
+        }
+      }
+      delivery(detail,r,finance);
+      if(focused?.closest('article')?.querySelector('.ao-acq-toggle').dataset.agent===r.key)
+        refocus=focused.matches('a')?links.querySelector('a'):focused.matches('.ao-acq-queue')?queue:toggle;
+    });
+    add(frag,'p','تماس بی‌پاسخ هم ثبت تماس است. نوبت‌های لغوشده یا بدون مراجعه حذف شده‌اند.'+
+      (finance?' دریافتی شامل بیعانه است و با فروش جمع نمی‌شود.':''));
+    intake.replaceChildren(frag);
+    if(refocus)refocus.focus({preventScroll:true});
+    get('.ao-acq-stamp').textContent=data.stamp?'· '+data.stamp:'';
+  }
+  async function loadIntake() {
+    intakeRequest?.abort();
+    const req=intakeRequest=new AbortController();
+    intake.setAttribute('aria-busy','true');
+    try {
+      const data=await read({view:'acquisition',days:intakeDays},req);
+      if(req===intakeRequest)showIntake(data);
+    }catch{
+      if(req!==intakeRequest)return;
+      get('.ao-acq-stamp').textContent='';
+      intake.textContent='گزارش جذب دریافت نشد. ';
+      const retry=add(intake,'button','تلاش دوباره');
+      retry.type='button';
+      retry.onclick=loadIntake;
+    }finally{
+      if(req===intakeRequest)intake.removeAttribute('aria-busy');
+    }
+  }
+  all('[data-acq-days]').forEach(btn=>btn.onclick=()=>{
+    intakeDays=Number(btn.dataset.acqDays);
+    all('[data-acq-days]').forEach(b=>b.setAttribute('aria-pressed',String(btn===b)));
+    intake.textContent='در حال بررسی درخواست‌ها…';
+    get('.ao-acq-stamp').textContent='';
+    loadIntake();
+    if(acquired){page=1;refreshQueue()}
+  });
   const maker=get('.ao-maker'), created=get('.ao-created'), campaign=get('.ao-campaign');
   let built=0;
   maker.oninput=()=>{built++;created.replaceChildren()};
@@ -274,23 +408,37 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
   }
   function show(view) {
     all('[data-panel]').forEach(el=>el.hidden=el.dataset.panel!==view);
-    all('.ao-nav button').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)));
-    if(view==='office'){refreshQueue();results()}
+    all('.ao-nav button[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)));
+    if(view==='office'){refreshQueue();results();loadIntake()}
     else requestAnimationFrame(redraw);
   }
   all('.ao-nav button:not(.clinic-jump)').forEach(b=>b.onclick=()=>{
-    if(location.hash==='#clinic-journey')history.replaceState(null,'',location.pathname+location.search);
+    if(location.hash==='#clinic-journey'||location.hash==='#acquisition')history.replaceState(null,'',location.pathname+location.search);
+    if(b.classList.contains('ao-acq-jump')) {
+      if(panel.hidden)show('office');
+      acquisition.focus({preventScroll:true});
+      acquisition.scrollIntoView({block:'start'});
+      return;
+    }
+    if(b.dataset.view==='office'&&!panel.hidden)panel.scrollIntoView({block:'start'});
     show(b.dataset.view);
   });
   function refresh(){
     refreshRoom();
-    if(!panel.hidden){refreshQueue();results()}
+    if(!panel.hidden){refreshQueue();results();loadIntake()}
   }
   get('.ao-sync').onclick=refresh;
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
   window.addEventListener('pageshow',ev=>{if(ev.persisted)refresh()});
   setInterval(()=>{if(!document.hidden&&!panel.hidden)refreshQueue()},60000);
-  setInterval(()=>{if(!document.hidden&&!panel.hidden)results()},180000);
-  refreshQueue();results();
+  setInterval(()=>{if(!document.hidden&&!panel.hidden){results();loadIntake()}},180000);
+  const ready=Promise.all([refreshQueue(),results(),loadIntake()]);
+  if(location.hash==='#acquisition') {
+    // Both the animated room and the queue above this anchor change height.
+    const loaded=document.readyState==='complete'?null:new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
+    Promise.all([ready,loaded,document.fonts.ready]).then(()=>requestAnimationFrame(()=>{
+      if(location.hash==='#acquisition'&&!panel.hidden)acquisition.scrollIntoView({block:'start'});
+    }));
+  }
   return {show,flowers};
 };

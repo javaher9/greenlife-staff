@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from .agent_acquisition import AGENTS, acquisition
 from .agent_campaigns import CODE, TAG
 from .agent_worklists import PRIORITY, TEHRAN, worklists
 from .all_leads_views import HAS_BOOKING, management_required
@@ -156,6 +157,12 @@ def office(request):
     now = timezone.now().astimezone(TEHRAN)
     leads = _visible(request)
     days = request.GET.get('days', '7')
+    view = request.GET.get('view', '')
+    acquired = request.GET.get('acquired')
+    is_acquisition = view == 'acquisition' or acquired is not None
+    if is_acquisition and ('channel' in request.GET or 'pending' in request.GET or
+            (acquired is not None and (view or acquired not in AGENTS or len(request.GET.getlist('acquired')) != 1))):
+        return JsonResponse({'error': 'invalid acquisition'}, status=400)
     channel = request.GET.get('channel', '')
     pending = request.GET.get('pending')
     if pending is not None and (
@@ -163,13 +170,18 @@ def office(request):
             or 'channel' in request.GET or request.GET.get('view') == 'results'):
         return JsonResponse({'error': 'invalid pending desk'}, status=400)
     tagged = channel.startswith('link-') and CODE.fullmatch(channel[5:])
-    if days not in ('1', '7') or (channel and channel not in CHANNELS and not tagged):
+    valid_days = ('1', '7', '30', '90') if is_acquisition else ('1', '7')
+    if days not in valid_days or (channel and channel not in CHANNELS and not tagged):
         return JsonResponse({'error': 'invalid cohort'}, status=400)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=int(days) - 1)
-    if request.GET.get('view') == 'results':
+    if view in ('results', 'acquisition'):
         finance = (may_manage(request.user) and request.user.profile.role != 'manager'
                    and getattr(request, 'country_scope_code', '') in ('', 'IR', 'ALL'))
-        return JsonResponse(dict(days=int(days), **_results(leads, start, now, finance)))
+        report = acquisition if view == 'acquisition' else _results
+        return JsonResponse(dict(days=int(days), **report(leads, start, now, finance)))
+    if acquired:
+        leads = leads.filter(created_at__gte=start, created_at__lt=now,
+                             agent_intake__agent=acquired, agent_intake__fresh=True)
     if pending:
         # Limit by the original detection desk, then let worklists enforce
         # current eligibility (including consent) and prioritize the current desk.
