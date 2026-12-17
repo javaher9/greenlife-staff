@@ -182,6 +182,38 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     results();
     if(channel){page=1;refreshQueue()}
   });
+  const maker=get('.ao-maker'), created=get('.ao-created'), campaign=get('.ao-campaign');
+  let built=0;
+  maker.oninput=()=>{built++;created.replaceChildren()};
+  maker.onsubmit=async e=>{
+    e.preventDefault();
+    const turn=++built;
+    const url=campaign.dataset.url+'?'+new URLSearchParams({code:maker.querySelector('input').value});
+    created.textContent='در حال ساخت…';
+    try{
+      const r=await fetch(url,{cache:'no-store'});
+      if(!r.ok)throw Error();
+      const data=await r.json();
+      if(turn!==built)return;
+      created.replaceChildren();
+      const img=add(created,'img');
+      img.alt='QR فرم درخواست تماس';
+      img.src=url+'&format=png';
+      const output=add(created,'div'), input=add(output,'input');
+      input.readOnly=true;input.dir='ltr';input.value=data.link;
+      input.setAttribute('aria-label','لینک فرم کمپین');
+      const copy=add(output,'button','کپی لینک');
+      copy.type='button';
+      copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(data.link);copy.textContent='کپی شد'}
+        catch{input.select();copy.textContent='لینک انتخاب شد'}
+      };
+      const download=add(output,'a','دریافت QR');
+      download.href=img.src;download.download='GreenLife-'+data.code+'.png';
+      const open=add(output,'a','دیدن فرم ↖');
+      open.href=data.link;open.target='_blank';open.rel='noopener noreferrer';
+    }catch{if(turn===built)created.textContent='لینک ساخته نشد. کد کمپین را بررسی کنید.'}
+  };
   function flowers(items) {
     const box=get('.ao-flowers');
     box.replaceChildren();

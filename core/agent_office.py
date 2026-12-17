@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from .agent_campaigns import CODE, TAG
 from .agent_worklists import PRIORITY, TEHRAN, worklists
 from .all_leads_views import HAS_BOOKING, management_required
 from .animated_lead_journey import receipt_leads, recorded_contact
@@ -112,10 +113,13 @@ def _results(leads, start, now, finance):
     cohort = leads.filter(created_at__range=(start, now)).order_by().annotate(
         origin_channel=channel_case(), contact_seen=recorded_contact(), booking_seen=HAS_BOOKING,
     )
-    for key, stamp, channel, booked, contact in cohort.values_list(
+    for key, stamp, channel, booked, contact, url in cohort.values_list(
             'pk', 'created_at', 'origin_channel', 'booking_seen', 'contact_seen').iterator():
+        label = CHANNELS[channel]
+        if url.startswith(TAG) and CODE.fullmatch(url[len(TAG):]):
+            channel, label = 'link-' + url[len(TAG):], 'کمپین ' + url[len(TAG):]
         if channel not in channels:
-            channels[channel] = dict(key=channel, label=CHANNELS[channel], **_bucket(finance))
+            channels[channel] = dict(key=channel, label=label, **_bucket(finance))
         add(channels[channel], key, stamp, booked, contact)
         add(incoming, key, stamp, booked, contact)
     later = VisitAppointment.objects.filter(
@@ -140,14 +144,18 @@ def office(request):
     leads = _visible(request)
     days = request.GET.get('days', '7')
     channel = request.GET.get('channel', '')
-    if days not in ('1', '7') or (channel and channel not in CHANNELS):
+    tagged = channel.startswith('link-') and CODE.fullmatch(channel[5:])
+    if days not in ('1', '7') or (channel and channel not in CHANNELS and not tagged):
         return JsonResponse({'error': 'invalid cohort'}, status=400)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=int(days) - 1)
     if request.GET.get('view') == 'results':
         finance = (may_manage(request.user) and request.user.profile.role != 'manager'
                    and getattr(request, 'country_scope_code', '') in ('', 'IR', 'ALL'))
         return JsonResponse(dict(days=int(days), **_results(leads, start, now, finance)))
-    if channel:
-        leads = leads.filter(created_at__range=(start, now)).alias(origin_channel=channel_case()).filter(
-            origin_channel=channel)
+    if tagged:
+        leads = leads.filter(created_at__range=(start, now), source_url=TAG + channel[5:])
+    elif channel:
+        leads = leads.filter(created_at__range=(start, now)).exclude(
+            source_url__startswith=TAG, source_url__regex=r'utm_campaign=[a-z][a-z0-9-]{2,35}$'
+        ).alias(origin_channel=channel_case()).filter(origin_channel=channel)
     return _queues(request, leads, now)

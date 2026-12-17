@@ -83,3 +83,30 @@ class AgentOfficeTests(TestCase):
         self.assertEqual(float(report['detected']['millions']), 5)
         VisitAppointment.objects.filter(pk=booking.pk).update(status='cancelled')
         self.assertEqual(results()['detected']['booked'], 0)
+
+    def test_campaign_qr_preserves_attribution_through_the_public_form(self):
+        from urllib.parse import urlsplit
+        from unittest.mock import patch
+        url = reverse('agent_campaign')
+        params = {'code': 'fair-01'}
+        self.client.force_login(self.flower)
+        self.assertEqual(self.client.get(url, params).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url, {'code': '../test'}).status_code, 400)
+        link = urlsplit(self.client.get(url, params).json()['link'])
+        self.assertEqual(link.path, reverse('website_lead'))
+        png = self.client.get(url, dict(params, format='png'))
+        self.assertTrue(png.content.startswith(b'\x89PNG'))
+        self.client.logout()
+        with patch('core.website_public_lead_views._assign_lead'):
+            self.client.post(link.path + '?' + link.query, {'full_name':'آزمون کمپین', 'phone':'09123456718'})
+        lead = ReferralLead.objects.get(phone='09123456718')
+        ReferralLead.objects.filter(pk=lead.pk).update(assigned_to=self.flower.profile)
+        self.client.force_login(self.admin)
+        office = reverse('agent_office')
+        report = self.client.get(office, {'view':'results'}).json()
+        self.assertEqual(report['incoming']['total'], 3)
+        self.assertIn('link-fair-01', [r['key'] for r in report['channels']])
+        queue = self.client.get(office, {'channel':'link-fair-01'}).json()
+        self.assertEqual([r['id'] for r in queue['rows']], [lead.pk])
+        self.assertEqual(self.client.get(office, {'channel':'campaign'}).json()['rows'], [])

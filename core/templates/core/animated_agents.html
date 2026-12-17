@@ -1,6 +1,10 @@
 {% extends "core/base.html" %}{% load static %}
 {% block title %}ایجنتهای متحرک{% endblock %}
 {% block content %}
+<style>
+@font-face{font-family:AgentVazir;src:url("{% static 'core/consultation/vazirmatn.woff2' %}") format("woff2");font-display:swap;font-weight:100 900}
+#agents-room{font-family:AgentVazir,"Noto Sans Arabic",Tahoma,sans-serif}
+</style>
 <div id="agents-room">
 <template id="agents-layout">
 <link rel="stylesheet" href="{% static 'core/animated_centres.css' %}?v=clinic1">
@@ -250,7 +254,7 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
     <a class="ag-card ag-live ag-leads" href="{% url 'management_all_leads' %}?state=new"><strong>ایجنت صف لید</strong><span class="ag-badge">استاف</span><small class="ag-leads-summary"></small><span class="ag-steps">ورودی ← تخصیص ← پیگیری</span></a>
     <div class="ag-card ag-live"><strong>ایجنت ارجاع به تیم</strong><span class="ag-badge">استاف</span><small class="ag-handoff-summary"></small><span class="ag-steps">بدون مسئول و منتظر اقدام تیم</span></div>
     <a class="ag-card ag-live" href="{% url 'appointment_schedule' %}"><strong>ایجنت نوبت و مطب</strong><span class="ag-badge">استاف</span><small>صف‌های امروز هر شعبه در بالا</small><span class="ag-steps">پذیرش ← اسکن ← پزشک ← مشاور ← پرداخت</span></a>
-    <div class="ag-card ag-live ag-pressure"><strong>ایجنت شلوغ‌ترین ایستگاه</strong><span class="ag-badge">صف امروز</span><small class="ag-pressure-summary"></small><div class="ag-pressure-list ag-recovery-list"></div><span class="ag-steps">تعداد صف؛ نه زمان انتظار</span></div>
+    <div class="ag-card ag-live ag-pressure"><strong>ایجنت شلوغ‌ترین ایستگاه</strong><span class="ag-badge">صف امروز</span><small class="ag-pressure-summary"></small><div class="ag-pressure-list ag-recovery-list"></div><span class="ag-steps">تعداد افراد در صف</span></div>
     <a class="ag-card ag-live ag-recovery" href="{% url 'appointment_schedule' %}"><strong>ایجنت فرصت‌های از دست‌رفته</strong><span class="ag-badge">پیگیری تیم</span><small class="ag-recovery-summary"></small><div class="ag-recovery-list"></div><span class="ag-steps">عدم مراجعه ← بررسی تیم ← امکان نوبت مجدد</span></a>
   </div>
 </div>
@@ -534,7 +538,8 @@ function paint(data){
  machine.classList.toggle('pour',!!incoming);if(incoming)setTimeout(()=>machine.classList.remove('pour'),2500);draw();
 }
 const office=window.greenLifeOffice(root,()=>{
- if(current)paint(current);
+ if(current && !stamp.classList.contains('stale'))paint(current);
+ else refreshRoom();
 },()=>refreshRoom());
 function update(data){for(const flower of data.flowers)flower.id=flower.url;paint(data)}
 update(JSON.parse(document.getElementById('agents-data').textContent));

@@ -53,6 +53,16 @@
       </div>
     </section>
   </div>
+  <details class="ao-card ao-campaign" data-url="{% url 'agent_campaign' %}">
+    <summary>ساخت لینک و QR برای جذب لید</summary>
+    <p>برای هر رویداد یا تبلیغ یک کد متفاوت انتخاب کنید. بعد از اولین ثبت درخواست، کد کمپین در جدول کانال‌ها دیده می‌شود.</p>
+    <form class="ao-maker">
+      <label>کد عمومی کمپین <input dir="ltr" type="text" required autocomplete="off" placeholder="event-01" pattern="[a-z][a-z0-9\-]{2,35}" maxlength="36"></label>
+      <button type="submit">ساخت لینک و QR</button>
+    </form>
+    <small>با حرف انگلیسی کوچک شروع کنید و از ۳ تا ۳۶ حرف، رقم یا خط تیره استفاده کنید. اطلاعات شخصی وارد نکنید. کد تکراری، همان کمپین را باز می‌کند.</small>
+    <div class="ao-created" aria-live="polite"></div>
+  </details>
   <section class="ao-card ao-results">
     <div class="ao-line">
       <h2>نتیجهٔ پیگیری‌ها</h2>
