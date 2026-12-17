@@ -103,6 +103,14 @@ class AcquisitionTests(TestCase):
         self.assertEqual(scoped['totals']['returning'],0)
         self.assertEqual(scoped['totals']['delivered'],1)
 
+    def test_idle_visitor_assistance_does_not_replace_campaign_attribution(self):
+        url = reverse('website_public_lead')
+        page = 'https://greenlifeclinics.com/contact-us/'
+        self.assertContains(self.client.get(url, {'page':page}), 'id="gl-choices" hidden')
+        for args in ({'page':page+'?utm_source=ad'},{'utm_source':'ad'}, {'page':EVENT_SOURCE}):
+            self.assertNotContains(self.client.get(url, args), 'id="gl-choices"')
+        self.assertFalse(ReferralLead.objects.exists())
+
     def test_isolated_agent_filter(self):
         self.client.force_login(self.user('admin'))
         for invalid in ({'acquired':'none'}, {'acquired':'guide','pending':'first'},

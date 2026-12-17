@@ -85,7 +85,7 @@
           <button class="consultation-submit" id="submitLeadBtn" type="submit">با من تماس بگیرید</button>
           <p class="consultation-note">{% if agent_key %}با ثبت این فرم، اجازه می‌دهم گرین‌لایف دربارهٔ همین درخواست با من تماس بگیرد.{% else %}برای مشاوره با شما تماس می‌گیریم.{% endif %}</p>
         </form>
-        {% if not agent_key and not request.GET.page and not form.is_bound %}
+        {% if offer_topics and not form.is_bound %}
         <aside id="gl-choices" hidden aria-live="polite">
           <strong>موضوع تماس را مشخص کنید</strong>
           <div><a href="{% url 'agent_landing' 'price' %}">هزینه‌ها</a><a href="{% url 'agent_landing' 'branch' %}">شعبه‌ها</a><a href="{% url 'agent_landing' 'guide' %}">روند مراجعه</a></div>

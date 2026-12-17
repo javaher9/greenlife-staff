@@ -81,4 +81,8 @@ def website_lead(request):
         'completed': completed,
         'website_form': True,
         'friend_url': public_url('friend'),
+        # Offer help to undecided organic visitors only. Paid/coded campaigns
+        # must retain their original attribution and existing form.
+        'offer_topics': request.method == 'GET' and not urlparse(source_page).query
+                        and not any(k.startswith('utm_') for k in request.GET),
     })

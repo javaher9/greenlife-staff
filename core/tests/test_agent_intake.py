@@ -26,6 +26,12 @@ class AgentIntakeTests(TestCase):
         self.clock = clock.start()
         self.addCleanup(clock.stop)
 
+    def run_worker(self):
+        # The command normally owns its connection. TestCase instead shares one
+        # PostgreSQL transaction across every assertion in this test.
+        with patch('core.management.commands.process_lead_queue.close_old_connections'):
+            call_command('process_lead_queue')
+
     def arrive(self):
         user = User.objects.create_user(username='narges-intake')
         flower, _ = EmployeeProfile.objects.update_or_create(
@@ -60,8 +66,8 @@ class AgentIntakeTests(TestCase):
         self.assertEqual(lead.source_url, link)
         self.clock.return_value = self.now + timedelta(days=1)
         flower = self.arrive()
-        call_command('process_lead_queue')
-        call_command('process_lead_queue')
+        self.run_worker()
+        self.run_worker()
         lead.refresh_from_db()
         self.assertEqual(lead.assigned_to, flower)
         self.assertEqual(lead.agent_intake.agent, 'event')
@@ -73,7 +79,7 @@ class AgentIntakeTests(TestCase):
             lead = capture(self.data, 'price', 'هزینه')
         self.assertIsNone(lead.assigned_to_id)
         self.assertEqual(lead.agent_intake.agent, 'price')
-        call_command('process_lead_queue')
+        self.run_worker()
         lead.refresh_from_db()
         self.assertEqual(lead.assigned_to, flower)
 
