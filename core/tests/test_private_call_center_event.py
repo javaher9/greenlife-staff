@@ -82,4 +82,16 @@ class PrivateCallCenterEventTests(TestCase):
         from django.test import Client
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.b)
-        self.assertEqual(client.post(self.url(), self.payload()).status_code, 403)
+        # The Staff CSRF failure view redirects authenticated sessions to a fresh GET.
+        response = client.post(self.url(), self.payload())
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, self.url())
+        self.assertIn("no-store", response["Cache-Control"])
+        self.row.refresh_from_db()
+        self.assertEqual(self.row.revision, 0)
+        client.get(self.url())
+        token = client.cookies["csrftoken"].value
+        self.assertEqual(client.post(self.url(), self.payload(confirmed="on"), HTTP_X_CSRFTOKEN=token).status_code, 302)
+        self.row.refresh_from_db()
+        self.assertEqual(self.row.revision, 1)
+        self.assertTrue(self.row.confirmed)
