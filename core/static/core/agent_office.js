@@ -5,7 +5,7 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
   const n = value => Number(value).toLocaleString('en-US', {maximumFractionDigits:3});
   const time = value => new Date(value).toLocaleTimeString('en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit'});
   const labels = {unassigned:'تعیین مسئول',first:'تماس اول',due:'پیگیری موعددار',retry:'تلاش دوباره'};
-  let desk = 'auto', page = 1, days = 7, channel = '', channelName = '', paused = false;
+  let desk = 'auto', page = 1, days = 7, channel = '', pending = '', filterName = '', paused = false;
   let jobs, stats, current;
   function add(parent, tag, value, cls) {
     const el = document.createElement(tag);
@@ -48,11 +48,14 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     paintDesks(data);
     const key=data.selected;
     next.dataset.desk=key;
-    get('.ao-title').textContent=labels[key]+' · '+n(data.counts[key]);
+    const mixed=key==='auto';
+    const total=mixed?Object.values(data.counts).reduce((sum,c)=>sum+c,0):data.counts[key];
+    get('.ao-title').textContent=(mixed?'صف پیشنهادی':labels[key])+' · '+n(total);
     get('.ao-asof').textContent='صف فعلی · '+data.stamp;
     get('.ao-scope').textContent=({IR:'ایران',TR:'ترکیه',ALL:'همهٔ کشورها'})[data.scope]||data.scope;
     get('.ao-auto').setAttribute('aria-pressed',String(desk==='auto'));
     get('.ao-rule').textContent=({
+      auto:'نوبتی از هر میز، با اولویت لیدهای واگذارشده در ۲ ساعت اخیر و تماس‌های امروز که وقتشان رسیده',
       unassigned:data.routingOpen?'ورودی‌های بدون مسئول در ۷ روز اخیر':'در این ساعت توزیع خودکار بسته است.',
       first:'از زمان تخصیص در ۷ روز اخیر، به ترتیب بیشترین انتظار',
       due:'موعد رسیده یا گذشته، به ترتیب زمان وعده',
@@ -61,16 +64,20 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     const fragment=document.createDocumentFragment();
     for(const row of data.rows) {
       const a=add(fragment,'a',null,'ao-lead');
+      const task=row.desk||key;
+      a.dataset.desk=task;
       a.href=row.url;
       const copy=add(a,'div'), title=add(copy,'strong',row.name);
       add(title,'span',row.flower);
       const delay=age(row.ageMinutes);
-      const detail=key==='due'? row.reason+(delay?' · '+delay+' گذشته':''):
-          key==='retry'? delay+' از آخرین تلاش':delay+' انتظار';
-      add(copy,'small',detail);
-      add(a,'em',key==='unassigned'?'تخصیص ←':'پرونده ←');
+      const detail=task==='due'? row.reason+(delay?' · '+delay+' گذشته':''):
+          task==='retry'? delay+' از آخرین تلاش':delay+' انتظار';
+      const line=add(copy,'small');
+      if(mixed)add(line,'b',task==='due'?'پیگیری':labels[task]);
+      line.append(detail);
+      add(a,'em',task==='unassigned'?'تخصیص ←':'پرونده ←');
     }
-    if(!data.rows.length) add(fragment,'p',channel?'برای این کانال در این صف موردی نیست.':
+    if(!data.rows.length) add(fragment,'p',pending?'در این صف، لیدی بدون تماس ثبت‌شده که اکنون قابل پیگیری باشد پیدا نشد.':channel?'برای این کانال در این صف موردی نیست.':
       'در این صف موردی برای اقدام نیست.','ao-empty');
     const oldFocus=root.activeElement;
     const preserve=oldFocus?.matches('.ao-lead')?oldFocus.href:null;
@@ -86,10 +93,14 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     const req=jobs=new AbortController();
     next.setAttribute('aria-busy','true');
     const reset=get('.ao-reset');
-    reset.hidden=!channel;
-    reset.textContent=channelName+' · '+(days===1?'امروز':'۷ روز')+' ×';
+    reset.hidden=!filterName;
+    reset.textContent=filterName+' · '+(days===1?'امروز':'۷ روز')+' ×';
+    reset.setAttribute('aria-label','حذف فیلتر '+filterName);
     try {
-      const data=await read({desk,page,days,channel},req);
+      const params={desk,page,days};
+      if(pending)params.pending=pending;
+      else if(channel)params.channel=channel;
+      const data=await read(params,req);
       if(req!==jobs)return;
       queue(data);
     } catch {
@@ -109,11 +120,14 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     desk=key; page=1;
     refreshQueue(true);
   }
-  function applyChannel(row) {
-    channel=row?.key||'';channelName=row?.label||'';
+  function filterQueue(row=null, originalDesk='') {
+    channel=row?.key||'';
+    pending=originalDesk;
+    filterName=pending?'بدون تماس ثبت‌شده · میز '+labels[pending]:(row?.label||'');
     desk='auto';page=1;
     refreshQueue();
-    get('.ao-columns').scrollIntoView({block:'start'});
+    next.focus({preventScroll:true});
+    (root.host.clientWidth<=870?get('.ao-bottom'):get('.ao-columns')).scrollIntoView({block:'start'});
   }
   all('.gl-office [data-desk],.ao-desks [data-desk]').forEach(el=>{
     el.addEventListener('click',()=>select(el.dataset.desk));
@@ -122,7 +136,7 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     });
   });
   get('.ao-auto').onclick=()=>select('auto');
-  get('.ao-reset').onclick=()=>applyChannel(null);
+  get('.ao-reset').onclick=()=>filterQueue();
   all('[data-page]').forEach(b=>b.onclick=()=>{page+=Number(b.dataset.page);refreshQueue()});
   get('.ao-motion').onclick=event=>{
     paused=!paused;
@@ -130,16 +144,48 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     event.currentTarget.setAttribute('aria-pressed',String(paused));
     paintDesks(current);
   };
+  function deskResults(frag,data) {
+    add(frag,'h3','نتیجه به تفکیک میز اولیه');
+    add(frag,'p','هر لید به اولین میزی که آن را شناسایی کرده نسبت داده می‌شود. تماس بی‌پاسخ هم یک تلاش است. دکمهٔ هر میز، لیدهای قابل پیگیری را که از آن زمان هیچ تماسی برایشان ثبت نشده نشان می‌دهد.');
+    const grid=add(frag,'div',null,'ao-breakdown');
+    for(const r of data.desks) {
+      const card=add(grid,'article');
+      card.dataset.desk=r.key;
+      const header=add(card,'div',null,'ao-line');
+      add(header,'h4',labels[r.key]);
+      add(header,'small',n(r.total)+' لید');
+      const rate=r.total?Math.round(r.contacted*1000/r.total)/10:null;
+      const bar=add(card,'div',null,'ao-progress');
+      add(bar,'i').style.width=(rate||0)+'%';
+      const metrics=add(card,'dl');
+      function metric(label,value) {
+        add(metrics,'dt',label);
+        add(metrics,'dd',value);
+      }
+      metric('ثبت تماس',rate==null?'—':n(r.contacted)+' نفر · '+n(rate)+'٪');
+      metric('نوبت',n(r.booked));
+      if(data.finance) {
+        metric('با بیعانه',n(r.paid));
+        metric('میلیون تومان',n(r.millions));
+      }
+      const open=add(card,'button','صف بدون تماس ثبت‌شده ←');
+      open.type='button';
+      open.setAttribute('aria-label','صف بدون تماس ثبت‌شده از میز '+labels[r.key]);
+      open.disabled=r.total===r.contacted;
+      open.onclick=()=>filterQueue(null,r.key);
+    }
+  }
   function outcome(data) {
     const d=data.detected, frag=document.createDocumentFragment();
     const totals=add(frag,'div',null,'ao-stats');
-    const cards=[['لید شناسایی‌شده',d.total],['دارای نوبت بعد از شناسایی',d.booked]];
+    const cards=[['لید شناسایی‌شده',d.total],['با تماس ثبت‌شده',d.contacted],['دارای نوبت',d.booked]];
     if(data.finance) cards.push(['دارای بیعانهٔ تأییدشده',d.paid],['بیعانه · میلیون تومان',d.millions]);
     for(const [label,value] of cards){
       const stat=add(totals,'div',null,'ao-stat');
       add(stat,'small',label);add(stat,'b',n(value));
     }
-    add(frag,'p','لیدهایی که پایش خودکار در این بازه برای اولین بار پیدا کرده است. فقط نتایج بعد از شناسایی محاسبه می‌شود. نوبت لغوشده یا عدم مراجعه حذف می‌شود.');
+    add(frag,'p','این اعداد مربوط به لیدهایی است که در این بازه شناسایی شدند. فقط نتایج پس از شناسایی محاسبه می‌شود. نوبت لغوشده یا عدم مراجعه حذف می‌شود.');
+    deskResults(frag,data);
     add(frag,'h3','عملکرد کانال‌های جذب');
     add(frag,'p','برای دیدن صف‌های هر کانال، نام آن را انتخاب کنید. هر ورودی این بازه یک بار شمرده می‌شود.');
     const wrap=add(frag,'div',null,'ao-table'), table=add(wrap,'table');
@@ -151,7 +197,7 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
       const tr=add(parent,'tr'), name=add(tr,'td');
       if(r.key){
         const b=add(name,'button',r.label+' ↖');
-        b.type='button';b.onclick=()=>applyChannel(r);
+        b.type='button';b.onclick=()=>filterQueue(r);
       } else name.textContent='جمع ورودی‌ها';
       [r.total,r.contacted,r.booked].forEach(value=>add(tr,'td',n(value)));
       const rate=r.total?Math.round(r.booked*1000/r.total)/10:0;
@@ -180,7 +226,7 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     all('.ao-period button').forEach(b=>b.setAttribute('aria-pressed',String(btn===b)));
     report.textContent='در حال محاسبه…';
     results();
-    if(channel){page=1;refreshQueue()}
+    if(channel||pending){page=1;refreshQueue()}
   });
   const maker=get('.ao-maker'), created=get('.ao-created'), campaign=get('.ao-campaign');
   let built=0;

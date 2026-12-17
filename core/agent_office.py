@@ -15,10 +15,11 @@ from .agent_campaigns import CODE, TAG
 from .agent_worklists import PRIORITY, TEHRAN, worklists
 from .all_leads_views import HAS_BOOKING, management_required
 from .animated_lead_journey import receipt_leads, recorded_contact
+from .call_plaque_models import LeadCallSession
 from .country_workspace import scoped_queryset
 from .lead_management_views import _channel_q
 from .me_members_views import may_manage
-from .models import AgentScanPulse, ReferralLead, VisitAppointment
+from .models import AgentScanPulse, LeadFollowUpLog, ReferralLead, VisitAppointment
 from .sales_target_views import _millions
 
 
@@ -90,6 +91,20 @@ def _bucket(finance):
     return values
 
 
+def _observed(leads, start, now):
+    # Attribute documented activity to the first desk even after a transfer.
+    # A final plaque or an explicit attempt log is evidence of an attempt, not
+    # an answered call. Editing a promise or a status does not qualify.
+    window = dict(lead_id=OuterRef('pk'), created_at__gte=OuterRef('agent_opportunity__detected_at'),
+                  created_at__lte=now)
+    later = VisitAppointment.objects.filter(**window).exclude(status__in=('cancelled', 'no_show'))
+    attempt = LeadFollowUpLog.objects.filter(action='attempt', **window)
+    final = LeadCallSession.objects.filter(state='final', **window)
+    return leads.filter(
+        agent_opportunity__detected_at__range=(start, now), agent_opportunity__desk__in=PRIORITY,
+    ).order_by().annotate(later_booking=Exists(later), later_attempt=Exists(attempt) | Exists(final))
+
+
 def _results(leads, start, now, finance):
     # A separate cohort for subsequent outcomes. A lead detected today can be
     # months old. Count it once and never credit a payment made before detection.
@@ -122,18 +137,16 @@ def _results(leads, start, now, finance):
             channels[channel] = dict(key=channel, label=label, **_bucket(finance))
         add(channels[channel], key, stamp, booked, contact)
         add(incoming, key, stamp, booked, contact)
-    later = VisitAppointment.objects.filter(
-        lead_id=OuterRef('pk'), created_at__gte=OuterRef('agent_opportunity__detected_at'),
-        created_at__lte=now,
-    ).exclude(status__in=('cancelled', 'no_show'))
-    found = leads.filter(agent_opportunity__detected_at__range=(start, now)).order_by().annotate(
-        later_booking=Exists(later))
+    desks = {key: dict(key=key, **_bucket(finance)) for key in ('first', 'due', 'retry', 'unassigned')}
+    found = _observed(leads, start, now)
     detected = _bucket(finance)
-    for key, stamp, booked in found.values_list('pk', 'agent_opportunity__detected_at', 'later_booking').iterator():
-        add(detected, key, stamp, booked, False)
-    del detected['contacted']
+    for key, stamp, desk, booked, contact in found.values_list(
+            'pk', 'agent_opportunity__detected_at', 'agent_opportunity__desk',
+            'later_booking', 'later_attempt').iterator():
+        add(detected, key, stamp, booked, contact)
+        add(desks[desk], key, stamp, booked, contact)
     ranking = sorted(channels.values(), key=lambda r: (-r.get('millions', 0), -r['booked'], -r['total'], r['key']))
-    return dict(incoming=incoming, channels=ranking, detected=detected, finance=finance)
+    return dict(incoming=incoming, channels=ranking, detected=detected, desks=list(desks.values()), finance=finance)
 
 
 @never_cache
@@ -144,6 +157,11 @@ def office(request):
     leads = _visible(request)
     days = request.GET.get('days', '7')
     channel = request.GET.get('channel', '')
+    pending = request.GET.get('pending')
+    if pending is not None and (
+            pending not in PRIORITY or len(request.GET.getlist('pending')) != 1
+            or 'channel' in request.GET or request.GET.get('view') == 'results'):
+        return JsonResponse({'error': 'invalid pending desk'}, status=400)
     tagged = channel.startswith('link-') and CODE.fullmatch(channel[5:])
     if days not in ('1', '7') or (channel and channel not in CHANNELS and not tagged):
         return JsonResponse({'error': 'invalid cohort'}, status=400)
@@ -152,7 +170,12 @@ def office(request):
         finance = (may_manage(request.user) and request.user.profile.role != 'manager'
                    and getattr(request, 'country_scope_code', '') in ('', 'IR', 'ALL'))
         return JsonResponse(dict(days=int(days), **_results(leads, start, now, finance)))
-    if tagged:
+    if pending:
+        # Limit by the original detection desk, then let worklists enforce
+        # current eligibility (including consent) and prioritize the current desk.
+        leads = _observed(leads, start, now).filter(
+            agent_opportunity__desk=pending, later_attempt=False, later_booking=False)
+    elif tagged:
         leads = leads.filter(created_at__range=(start, now), source_url=TAG + channel[5:])
     elif channel:
         leads = leads.filter(created_at__range=(start, now)).exclude(

@@ -52,9 +52,12 @@ class AgentWorklistsTests(TestCase):
         self.attempt(retry, 24)
         board = self.board()
         self.assertEqual(board['counts'], dict(first=1, unassigned=1, retry=1, due=2))
-        self.assertEqual(board['selected'], 'due')
-        self.assertEqual([row['ageMinutes'] for row in board['rows']], [None, 10])
-        self.assertIn('بدون ساعت', board['rows'][0]['reason'])
+        self.assertEqual(board['selected'], 'auto')
+        self.assertEqual([row['desk'] for row in board['rows']], ['first', 'due', 'unassigned', 'retry', 'due'])
+        self.assertEqual([row['id'] for row in board['rows']], [waiting.pk, timed.pk, fresh.pk, retry.pk, old_date.pk])
+        due = self.board('due')
+        self.assertEqual([row['ageMinutes'] for row in due['rows']], [None, 10])
+        self.assertIn('بدون ساعت', due['rows'][0]['reason'])
         self.assertEqual(self.board('retry')['rows'][0]['ageMinutes'], 1440)
         scans = classified_leads(ReferralLead.objects.all(), self.now).values_list('pk', 'desk')
         self.assertEqual(dict(scans), {
@@ -130,3 +133,28 @@ class AgentWorklistsTests(TestCase):
         fresh.refresh_from_db()
         self.assertIsNone(fresh.assigned_to_id)
         self.assertFalse(LeadFollowUpLog.objects.exists())
+
+    def test_auto_interleaves_across_pages_without_duplicates_or_starvation(self):
+        old = [self.lead(minutes=400) for _ in range(7)]
+        overdue = [self.lead(next_follow_up=self.today - timedelta(days=25)) for _ in range(10)]
+        fresh = [self.lead(minutes=age) for age in (5, 70)]
+        timed = [self.lead(next_follow_up=self.today, next_follow_up_time=time(h)) for h in (11, 10)]
+        ownerless = self.lead(assigned_to=None)
+        retry = self.lead(contact_result='no_answer', minutes=1900)
+        self.attempt(retry, 27)
+        with self.assertNumQueries(2):
+            board = self.board()
+        self.assertEqual(board['pages'], 4)
+        self.assertEqual([r['id'] for r in board['rows']],
+                         [fresh[1].pk, timed[1].pk, ownerless.pk, retry.pk, fresh[0].pk, timed[0].pk])
+        all_rows = [r for page in range(1, 5) for r in self.board(page=page)['rows']]
+        self.assertEqual([r['id'] for r in all_rows[PAGE_SIZE:]], [
+            pk for pair in zip(old, overdue) for pk in (pair[0].pk, pair[1].pk)
+        ] + [lead.pk for lead in overdue[7:]])
+        self.assertEqual(len({r['id'] for r in all_rows}), sum(board['counts'].values()))
+        self.assertEqual(self.board('first')['rows'][0]['id'], old[0].pk)
+        self.assertEqual(self.board('due')['rows'][0]['id'], overdue[0].pk)
+        operator = self.board(operator=True)
+        self.assertEqual(operator['selected'], 'auto')
+        self.assertEqual([r['desk'] for r in operator['rows']], ['first', 'due', 'retry', 'first', 'due', 'first'])
+        self.assertEqual(operator['counts']['unassigned'], 0)
