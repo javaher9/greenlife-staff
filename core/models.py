@@ -2393,3 +2393,15 @@ from .franchise_models import FranchiseProspect, FranchiseEvent  # noqa: E402,F4
 
 # Registered here so Django includes the private event models in migrations.
 from .private_event_models import PrivateCallCenterEvent, PrivateCallCenterGuest
+
+
+class AgentOpportunity(models.Model):
+    """First observation of an actionable lead. Keep contact details on the lead."""
+    lead = models.OneToOneField(ReferralLead, on_delete=models.CASCADE, related_name='agent_opportunity')
+    desk = models.CharField(max_length=16)
+    detected_at = models.DateTimeField(db_index=True)
+
+
+class AgentScanPulse(models.Model):
+    """Singleton (pk=1) updated only in the same transaction as a completed scan."""
+    checked_at = models.DateTimeField()
