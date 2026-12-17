@@ -1403,7 +1403,7 @@ body.gl-page-call_center_dashboard .ccx .ccx-follow-footer [data-follow-cancel]{
   <nav class="ccx-group-strip" aria-label="گروه‌های مشترک کال‌سنتر">
     <span class="ccx-group-strip-title">گروه‌ها</span>
     <a href="{% url 'call_center_dashboard' %}" class="{% if not group_filter %}active{% endif %}">همه</a>
-    {% for group in groups %}<span class="ccx-group-pair"><a href="?group={{ group.pk }}" class="{% if group_filter == group.pk|stringformat:'s' %}active{% endif %}">{{ group.name }} <b>{{ group.lead_count }}</b></a><button type="button" class="ccx-group-guide" data-group-guide="{{ group.name }}" data-guidance="{{ group.display_guidance }}" data-group-id="{{ group.pk }}" title="راهنمای مکالمه {{ group.name }}" aria-label="راهنمای مکالمه {{ group.name }}">؟</button></span>{% endfor %}
+    {% for event in private_events %}<a href="{% url 'private_call_center_event' event.slug %}">{{ event.title }}</a>{% endfor %}{% for group in groups %}<span class="ccx-group-pair"><a href="?group={{ group.pk }}" class="{% if group_filter == group.pk|stringformat:'s' %}active{% endif %}">{{ group.name }} <b>{{ group.lead_count }}</b></a><button type="button" class="ccx-group-guide" data-group-guide="{{ group.name }}" data-guidance="{{ group.display_guidance }}" data-group-id="{{ group.pk }}" title="راهنمای مکالمه {{ group.name }}" aria-label="راهنمای مکالمه {{ group.name }}">؟</button></span>{% endfor %}
   </nav>
 
   <div class="ccx-recent-contact" id="ccxRecentContact" {% if not latest_call %}hidden{% endif %}>
@@ -1517,7 +1517,7 @@ body.gl-page-call_center_dashboard .ccx .ccx-follow-footer [data-follow-cancel]{
     <details class="ccx-details ccx-card">
       <summary>گروه‌ها و ابزارهای ثانویه ▾</summary>
       <div class="ccx-details-body">
-        <div class="ccx-group-list"><a href="{% url 'call_center_dashboard' %}">همه</a>{% for group in groups %}<a href="?group={{ group.pk }}">{{ group.name }} · {{ group.lead_count }}</a>{% endfor %}</div>
+        <div class="ccx-group-list"><a href="{% url 'call_center_dashboard' %}">همه</a>{% for event in private_events %}<a href="{% url 'private_call_center_event' event.slug %}">{{ event.title }}</a>{% endfor %}{% for group in groups %}<a href="?group={{ group.pk }}">{{ group.name }} · {{ group.lead_count }}</a>{% endfor %}</div>
         <div class="ccx-group-managed-note">گروه‌های کال‌سنتر به هفت منبع مصوب محدود است.</div>
       </div>
     </details>

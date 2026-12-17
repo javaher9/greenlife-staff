@@ -13,7 +13,7 @@ from . import management_alert_views
 from . import action_center_views
 from . import camp_views
 from . import monthly_staff_network_views
-from . import referral_views
+from . import referral_views, private_event_views
 from . import referral_admin_views
 from . import referral_tree_views
 from . import meeting_views
@@ -150,6 +150,7 @@ path('call-center/greenlife-me/<int:pk>/',me_desk_views.detail,name='me_desk_det
 path('call-center/greenlife-me/<int:pk>/followup/',me_desk_views.followup,name='me_desk_followup'),
 path('call-center/',referral_views.call_center_dashboard,name='call_center_dashboard'),
 path('call-center/groups/ai-analysis/',call_center_group_analysis_views.call_center_group_ai_analysis,name='call_center_group_ai_analysis'),
+path('call-center/private-event/<slug:slug>/',private_event_views.private_call_center_event,name='private_call_center_event'),
 path('call-center/groups/new/',referral_views.call_center_group_create,name='call_center_group_create'),path('call-center/quick-message/',referral_views.call_center_quick_message,name='call_center_quick_message'),path('call-center/notebook/',referral_views.call_center_notebook,name='call_center_notebook'),path('call-center/today-appointments/live/',referral_views.call_center_today_appointments_live,name='call_center_today_appointments_live'),
 path('call-center/leads/new/',referral_views.call_center_lead_create,name='call_center_lead_create'),path('call-center/leads/direct/new/',referral_views.call_center_direct_lead_create,name='call_center_direct_lead_create'),
 path('call-center/leads/<int:pk>/',referral_views.call_center_lead,name='call_center_lead'),
