@@ -70,7 +70,7 @@
 }
 .fin44 .fin44-real-total b {color:#b0f7df!important}
 .fin44 .fin50-breakdowns .fin44-real-row {
-  grid-template-columns:48px minmax(0,1fr) auto;grid-template-rows:auto auto;
+  grid-template-columns:48px minmax(70px,1fr) auto;grid-template-rows:auto auto;
   padding-block:6px;gap:4px 12px;min-height:60px;
 }
 .fin44 .fin50-breakdowns .fin44-real-row b {font-size:16px!important;max-width:100%;overflow-wrap:anywhere}
@@ -117,12 +117,14 @@
 @media (min-width:761px) and (max-width:980px) {
   .fin44 .fin44-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
   .fin44 .fin44-kpis a.fin44-kpi {min-height:82px;grid-template-columns:minmax(0,1fr) auto min(33%,86px)}
+  .fin44 .fin50-breakdowns {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fin44 .fin50-breakdowns .fin44-real {grid-column:1/-1}
 }
 @media (max-width:760px) {
   .fin44 .fin44-kpis {gap:6px}
   .fin44 .fin44-kpis a.fin44-kpi {min-height:84px;border-radius:11px}
   .fin44 .fin50-breakdowns>section.fin44-panel {padding:9px 10px!important}
-  .fin44 .fin50-breakdowns .fin44-real-row {grid-template-columns:42px minmax(0,1fr) auto;min-height:56px}
+  .fin44 .fin50-breakdowns .fin44-real-row {grid-template-columns:42px minmax(70px,1fr) auto;min-height:56px}
   .fin44 .fin-motion-control {min-width:42px}
   .fin44 .fin-share small {font-size:10px!important}
   .fin44 .fin-motion-control span {display:none}
@@ -245,3 +247,27 @@
 @keyframes fin-label {from{opacity:0}}
 @keyframes fin-line {from{stroke-dashoffset:1}}
 @keyframes fin-callout {from{stroke-dashoffset:150}}
+
+/* Keep attendance separate from the branch colour and the amount link. */
+.fin44 .fin50-breakdowns .fin50-branch-label {
+  flex-wrap:wrap;gap:3px 8px;line-height:1.55;
+}
+.fin44 .fin-duty {
+  display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+  font-size:10px!important;line-height:1.6;font-weight:500;
+  color:#a0b4c0!important;font-variant-numeric:tabular-nums;
+}
+.fin44 .fin-duty::before {
+  content:"";width:5px;height:5px;box-sizing:border-box;border-radius:50%;
+  border:1px solid #88a2b3;flex:none;
+}
+.fin44 .fin-duty.is-present {color:#99e5c4!important}
+.fin44 .fin-duty.is-present::before {
+  background:#44f6a0;border:0;box-shadow:0 0 5px #44f6a088;
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .fin44[data-motion=on] .fin-visible .fin-duty.is-present::before {
+    animation:fin-duty-on .48s ease-out;
+  }
+}
+@keyframes fin-duty-on {from{transform:scale(.6)}55%{transform:scale(1.45)}}

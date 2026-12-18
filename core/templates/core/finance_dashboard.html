@@ -162,8 +162,8 @@ body.gl-page-finance_dashboard .msg.warning{
 <link rel="stylesheet" href="{% static 'core/css/finance_source_ring.css' %}?v=20261202-glow">
 <link rel="stylesheet" href="{% static 'core/css/finance_branch_columns.css' %}?v=20261202-glow">
 
-<link rel="stylesheet" href="{% static 'core/css/finance_motion.css' %}?v=20261218">
-<div class="fin44 fin-page" data-finance-report="20261218-motion" data-finance-report-version="20261218-motion">
+<link rel="stylesheet" href="{% static 'core/css/finance_motion.css' %}?v=20261218-presence">
+<div class="fin44 fin-page" data-finance-report="20261218-presence" data-finance-report-version="20261218-presence">
   <div class="fin44-head">
     <div class="fin44-title"><span class="fin44-logo" aria-hidden="true"><i></i><i></i><i></i></span><h1>مالی و درآمد</h1></div>
     {% if intel.scope_valid %}<div class="fin48-attention" aria-label="کارهای مالی نیازمند بررسی"><div class="fin48-attention-items"><a class="fin48-action-item {% if intel.pending_count %}has-items{% endif %}" href="{{ intel.pending_url }}"><span>در انتظار تأیید</span><b data-finance-value="pending_count">{{ intel.pending_count|en_number }}</b><span aria-hidden="true">←</span></a><a class="fin48-action-item {% if intel.correction_count %}has-items{% endif %}" href="{{ intel.correction_url }}"><span>نیازمند اصلاح</span><b data-finance-value="correction_count">{{ intel.correction_count|en_number }}</b><span aria-hidden="true">←</span></a></div></div>{% endif %}
@@ -255,7 +255,16 @@ body.gl-page-finance_dashboard .msg.warning{
             </svg>
             <small>{{ r.pct|en_number }}٪</small>
           </span>
-          <span class="fin50-branch-label">{{ r.name }}</span><b>{{ r.total_display }}</b>
+          <span class="fin50-branch-label">{{ r.name }}
+            {% if r.name == 'کال‌سنتر' %}
+              {% if user.profile.role == 'admin' %}
+                <span class="fin-duty" data-duty="team" hidden></span>
+                <span class="fin-duty" data-duty="control" hidden></span>
+              {% endif %}
+            {% else %}
+              <span class="fin-duty" data-duty="desk" hidden></span>
+            {% endif %}
+          </span><b>{{ r.total_display }}</b>
           <div class="fin44-real-track" aria-hidden="true">{% if r.relative %}<i style="width:{{ r.relative|en_number }}%"></i>{% endif %}</div>
         </a>
       {% endfor %}</div>
@@ -349,7 +358,7 @@ body.gl-page-finance_dashboard .msg.warning{
 
 
 
-<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261218-motion"></script>
+<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261218-presence"></script>
 
 <script>
 (function(){

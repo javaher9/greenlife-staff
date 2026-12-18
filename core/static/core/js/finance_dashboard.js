@@ -92,6 +92,45 @@
       if (!endpoint.searchParams.has('date') && liveSummary.dataset.reportDate) {
         endpoint.searchParams.set('date', liveSummary.dataset.reportDate);
       }
+      // The duty dots reflect today's check-ins even for a historical report.
+      // Empty, stale or unavailable data must never leave a green dot on screen.
+      const badges = document.querySelectorAll('.fin44-real-row [data-duty]');
+      if (badges.length) endpoint.searchParams.set('presence', '1');
+      function showDuty(presence) {
+        badges.forEach(function (badge) {
+          const kind = badge.dataset.duty;
+          let state, label, title;
+          if (kind === 'desk') {
+            const branch = badge.closest('[data-app-branch]').dataset.appBranch;
+            state = presence?.desks?.[branch];
+            label = state ? 'منشی حاضر' : 'منشی';
+            title = state ? 'اکنون منشی در شعبه حضور دارد' : 'اکنون شیفت حضوری فعال برای منشی ثبت نشده است';
+          } else if (kind === 'team') {
+            const team = presence?.team;
+            if (team && Number.isSafeInteger(team.present) && Number.isSafeInteger(team.total) &&
+                team.present >= 0 && team.total > 0 && team.present <= team.total) {
+              state = team.present > 0;
+              label = team.present + ' از ' + team.total + ' حاضر';
+              title = 'گل‌های حاضر از کل اعضای فعال کال‌سنتر، با احتساب دورکاری مجاز';
+            }
+          } else if (kind === 'control') {
+            state = presence?.control;
+            label = 'مرکز کنترل';
+            title = state ? 'مسئول مرکز کنترل اکنون حاضر است' : 'مسئول مرکز کنترل شیفت فعال ندارد';
+            if (state === null) {
+              label = 'مرکز کنترل ؟';
+              title = 'وضعیت فعلی مسئول مرکز کنترل مشخص نیست';
+            }
+          }
+          badge.hidden = typeof state !== 'boolean' && !(kind === 'control' && state === null);
+          badge.classList.toggle('is-present', state === true);
+          if (badge.hidden) return;
+          if (badge.textContent !== label) badge.textContent = label;
+          badge.title = title;
+          badge.setAttribute('aria-label', label + '، ' + title);
+        });
+      }
+
       const status = document.getElementById('finance-live-status');
       const refreshButton = document.getElementById('finance-live-refresh');
       const reportNotice = document.getElementById('finance-report-changed');
@@ -117,6 +156,7 @@
         }).format(parsed);
       };
       const showState = function (state, message) {
+        if (state === 'offline' || state === 'error') showDuty(null);
         liveSummary.dataset.liveState = state;
         if (status) status.textContent = message;
       };
@@ -168,6 +208,7 @@
         if (reportNotice && ((initialRevision && data.revision !== initialRevision) || (!lastRevision && changed))) {
           reportNotice.hidden = false;
         }
+        showDuty(data.presence);
         lastRevision = data.revision;
         lastUpdated = data.generated_at;
         liveSummary.dataset.liveRevision = data.revision;
@@ -211,6 +252,7 @@
           }
           const data = await response.json();
           if (!validPayload(data)) throw new Error('payload');
+          if (suspended || document.hidden || navigator.onLine === false) return;
           failures = 0;
           render(data);
         } catch (error) {
@@ -244,6 +286,7 @@
         if (document.hidden) {
           clearTimer();
           if (controller) controller.abort();
+          showDuty(null);
           liveSummary.dataset.liveState = 'paused';
         } else refresh(false);
       });
@@ -256,6 +299,7 @@
       });
       window.addEventListener('pagehide', function () {
         suspended = true;
+        showDuty(null);
         clearTimer();
         if (controller) controller.abort();
       });

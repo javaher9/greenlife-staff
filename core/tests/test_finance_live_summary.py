@@ -4,11 +4,11 @@ from decimal import Decimal
 from urllib.parse import urlsplit
 
 from django.contrib.auth.models import User
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
 
 from core.finance_reporting import aware_start, strict_jalali_date
-from core.models import Branch, EmployeeProfile, FinancialTransaction
+from core.models import Attendance, Branch, EmployeeProfile, FinancialTransaction
 from core.templatetags.finance_intelligence import finance_intelligence, finance_live_summary
 
 
@@ -199,3 +199,70 @@ class FinanceLiveSummaryTests(TestCase):
             data = finance_live_summary(request)
         self.assertEqual(data['totals']['approved_amount'], '2')
         self.assertEqual(data['totals']['unapproved_amount'], '3')
+
+    def clock_in(self, user, branch=None, **fields):
+        now = timezone.now()
+        defaults = {'date': timezone.localdate(now), 'check_in': now - timedelta(minutes=5)}
+        return Attendance.objects.create(user=user, branch=branch, **{**defaults, **fields})
+
+    def test_presence_is_current_not_a_receipt_filter_or_revision(self):
+        desk = self.user('desk', 'receptionist', self.branch)
+        original = self.summary().json()
+        self.assertNotIn('presence', original)
+        shift = self.clock_in(desk, self.other_branch, status='late')
+        current = self.summary(presence='1', period='previous_month').json()
+        self.assertEqual(current['presence']['desks'], {'نیاوران': False, 'پونک': True})
+        shift.check_out = timezone.now()
+        shift.save(update_fields=['check_out'])
+        after = self.summary(presence='1', period='previous_month').json()
+        self.assertFalse(after['presence']['desks']['پونک'])
+        self.assertEqual(current['revision'], after['revision'])
+        self.assertEqual(current['totals'], after['totals'])
+
+    def test_desk_needs_a_local_working_receptionist(self):
+        for i, fields in enumerate([
+            {'check_in_location_status': 'remote'}, {'break_started_at': timezone.now()},
+            {'status': 'leave'}, {'check_in': timezone.now() + timedelta(hours=1)},
+            {'date': timezone.localdate() - timedelta(days=1)},
+        ]):
+            self.clock_in(self.user(f'desk-{i}', 'receptionist', self.branch), **fields)
+        self.clock_in(self.user('other-role', 'doctor', self.branch))
+        self.assertFalse(self.summary(presence='1').json()['presence']['desks']['نیاوران'])
+        self.clock_in(self.user('cover', 'receptionist', self.branch))
+        self.assertTrue(self.summary(presence='1').json()['presence']['desks']['نیاوران'])
+
+    def test_team_and_control_are_independent_without_employee_details(self):
+        operator = self.user('control', 'quality_control', self.other_branch)
+        self.clock_in(operator)
+        self.clock_in(self.flower, check_in_location_status='remote')
+        self.clock_in(self.user('paused-flower', 'call_center'), break_started_at=timezone.now())
+        inactive = self.user('inactive-flower', 'call_center')
+        inactive.is_active = False
+        inactive.save()
+        self.clock_in(inactive)
+        with override_settings(ANIMATED_PUMP_OPERATOR_ID=str(operator.pk)):
+            data = self.summary(presence='1').json()['presence']
+            self.assertEqual(data, {'desks': {'نیاوران': False, 'پونک': False},
+                                    'team': {'present': 1, 'total': 2}, 'control': True})
+            Attendance.objects.filter(user=operator).update(check_out=timezone.now())
+            data = self.summary(presence='1').json()['presence']
+            self.assertIs(data['control'], False)
+            self.assertEqual(data['team']['present'], 1)
+        with override_settings(ANIMATED_PUMP_OPERATOR_ID=''):
+            User.objects.filter(pk__in=[operator.pk, self.admin.pk]).update(last_name='نادری')
+            self.assertIsNone(self.summary(presence='1').json()['presence']['control'])
+
+    def test_unconfigured_manual_routing_slot_does_not_inflate_team(self):
+        slot, _ = User.objects.update_or_create(username='flower-gandom', defaults={'password': '!'})
+        EmployeeProfile.objects.update_or_create(user=slot, defaults={'role': 'call_center', 'is_active': True})
+        self.assertEqual(self.summary(presence='1').json()['presence']['team']['total'], 1)
+        slot.set_password('configured-for-test')
+        slot.save(update_fields=['password'])
+        self.assertEqual(self.summary(presence='1').json()['presence']['team']['total'], 2)
+
+    def test_presence_respects_manager_and_invalid_scope(self):
+        self.clock_in(self.user('other-desk', 'receptionist', self.other_branch))
+        self.client.force_login(self.user('restricted', 'manager', self.branch))
+        response = self.summary(presence='1', branch=self.other_branch.pk)
+        self.assertEqual(response.json()['presence'], {'desks': {'نیاوران': False}})
+        self.assertNotIn('presence', self.summary(presence='1', date='1405/13/01').json())
