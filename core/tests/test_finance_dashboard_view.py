@@ -116,3 +116,22 @@ class FinanceDashboardViewTests(TestCase):
         report = response.context["finance_report"]
         self.assertEqual(report["skin_care_total"], Decimal("20000000"))
         self.assertEqual(response.context["skin_care_month_rial"], report["skin_care_total"])
+
+    def test_motion_rings_use_approved_shares_not_relative_bar_widths(self):
+        self.receipt("1405/09/11", "10000000")
+        self.receipt("1405/09/11", "20000000", branch=self.other_branch)
+        self.receipt("1405/09/11", "30000000", review_status="pending")
+        response = self.client.get("/finance/", {"date": "1405/09/11"})
+        self.assertContains(response, 'class="fin-arc"', count=2)
+        self.assertContains(response, 'stroke-dasharray="33.3 100"')
+        self.assertContains(response, 'stroke-dasharray="66.7 100"')
+        self.assertContains(response, 'data-finance-value="approved_amount">3</b>')
+        self.assertContains(response, 'data-finance-value="unapproved_amount">3</b>')
+
+    def test_empty_motion_view_keeps_zero_slots_and_no_filled_arcs(self):
+        response = self.client.get("/finance/", {"date": "1405/09/11"})
+        self.assertContains(response, 'class="fin-share"', count=4)
+        self.assertNotContains(response, 'class="fin-arc"')
+        self.assertContains(response, 'data-finance-value="average_amount">—</b>')
+        self.assertContains(response, 'id="finance-motion"')
+        self.assertContains(response, 'class="fin-medal"', count=4)

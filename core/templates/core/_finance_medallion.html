@@ -1,0 +1,52 @@
+{% comment %}Decorative only. Keep the amount and link name in the parent card.{% endcomment %}
+<svg class="fin-medal" viewBox="0 0 116 88" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="fin-edge-{{ kind }}" x2=".76" y2="1">
+      <stop stop-color="#fff"/><stop offset=".25" stop-color="currentColor"/>
+      <stop offset=".54" stop-color="currentColor" stop-opacity=".25"/>
+      <stop offset=".82" stop-color="currentColor"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <radialGradient id="fin-face-{{ kind }}" cx=".34" cy=".1" r=".92">
+      <stop stop-color="#fff" stop-opacity=".28"/><stop offset=".53" stop-color="currentColor" stop-opacity=".21"/>
+      <stop offset="1" stop-color="#071724" stop-opacity=".4"/>
+    </radialGradient>
+  </defs>
+  <g fill="none" stroke="currentColor" transform="rotate(-17 58 44)">
+    <ellipse cx="58" cy="44" rx="54" ry="19" opacity=".34"/>
+    <ellipse class="fin-orbit" cx="58" cy="44" rx="54" ry="19" pathLength="100" stroke-dasharray="11 89" stroke-linecap="round" stroke-width="1.6"/>
+    <ellipse cx="58" cy="44" rx="48" ry="24" opacity=".28" stroke-dasharray="1 5"/>
+  </g>
+  <g class="fin-coin">
+    <circle cx="58" cy="46" r="30" fill="#081826" stroke="currentColor" stroke-opacity=".44" stroke-width="2"/>
+    <circle cx="58" cy="43" r="30" fill="#0b1c29"/>
+    <circle cx="58" cy="43" r="30" fill="url(#fin-face-{{ kind }})" stroke="url(#fin-edge-{{ kind }})" stroke-width="2"/>
+    <circle cx="58" cy="43" r="26" fill="none" stroke="currentColor" stroke-opacity=".38"/>
+    <path d="M37 32Q52 10 76 27" stroke="white" opacity=".3" stroke-linecap="round" fill="none"/>
+    <g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      {% if kind == 'pending' %}
+        <g class="fin-hourglass">
+          <path d="M47 28h22M47 58h22M49 28v5q0 5 7 10-7 5-7 10v5m18 0v-5q0-5-7-10 7-5 7-10v-5"/>
+          <path d="M52 34h12q-1 3-6 7-5-4-6-7m0 21q6-10 12 0Z" fill="currentColor" stroke="none"/>
+          <path class="fin-sand" d="M58 44v7" stroke-width="1.6" stroke-dasharray="1 3"/>
+        </g>
+      {% elif kind == 'approved' %}
+        <path d="M58 26c6 4 9 5 14 6 0 14-1 21-14 28-13-7-14-14-14-28 5-1 9-2 14-6Z" fill="currentColor" fill-opacity=".12"/>
+        <path class="fin-check" d="m51 43 5 5 10-11" stroke="#dcfff2" pathLength="1" stroke-width="3.3"/>
+      {% elif kind == 'count' %}
+        <path d="M46 28h24v30l-4-3-4 3-4-3-4 3-4-3-4 3Z" fill="currentColor" fill-opacity=".09"/>
+        <path class="fin-ink" d="M52 35h12m-12 6h12m-12 6h7" pathLength="1"/>
+      {% elif kind == 'average' %}
+        <path d="M58 29v28m-8 0h16"/>
+        <g class="fin-scales">
+          <path d="M45 35h26m-26 0-5 12q5 7 10 0Zm26 0-5 12q5 7 10 0ZM40 47h10m16 0h10" stroke-width="1.9"/>
+          <circle cx="58" cy="35" r="2.5" fill="#f3edff"/>
+        </g>
+      {% endif %}
+    </g>
+  </g>
+  <g fill="currentColor">
+    <circle cx="18" cy="52" r="1.6"/><circle cx="98" cy="36" r="1.9"/>
+    <path class="fin-spark" d="m23 16 1.6 4.4L29 22l-4.4 1.6L23 28l-1.6-4.4L17 22l4.4-1.6Z"/>
+    <path d="m92 59 1.2 3.8L97 64l-3.8 1.2L92 69l-1.2-3.8L87 64l3.8-1.2Z" opacity=".7"/>
+  </g>
+</svg>

@@ -1,5 +1,62 @@
 (function () {
   'use strict';
+  // Only the presentation preference is persisted. Amounts stay in the report.
+  const report = document.querySelector('.fin44[data-finance-report]');
+  const fitAmount = function (element) {
+    element.style.setProperty('--fin-chars', Math.max(1, element.textContent.trim().length));
+  };
+  if (report) report.querySelectorAll('.fin44-kpi > b').forEach(fitAmount);
+  const motionButton = document.getElementById('finance-motion');
+  if (report && motionButton && window.matchMedia) {
+    const preference = 'greenlife.finance.motion';
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let enabled = true;
+    try { enabled = localStorage.getItem(preference) !== 'off'; } catch (_) {}
+
+    function syncMotion() {
+      const active = enabled && !reduced.matches;
+      report.dataset.motion = active ? 'on' : 'off';
+      if (!active) report.querySelectorAll('.fin-updated').forEach(function (element) {
+        element.classList.remove('fin-updated');
+      });
+      motionButton.hidden = reduced.matches;
+      motionButton.setAttribute('aria-pressed', String(active));
+      motionButton.title = active ? 'توقف انیمیشن‌های گزارش' : 'پخش انیمیشن‌های گزارش';
+    }
+    motionButton.addEventListener('click', function () {
+      enabled = !enabled;
+      try { localStorage.setItem(preference, enabled ? 'on' : 'off'); } catch (_) {}
+      syncMotion();
+    });
+    if (reduced.addEventListener) reduced.addEventListener('change', syncMotion);
+    else reduced.addListener(syncMotion);
+    syncMotion();
+
+    // Reveal each chart once. Looping decorations run only while in view.
+    const panels = report.querySelectorAll(
+      '.fin44-head, .fin50-summary-bar, .fin44-kpis, .fin50-breakdowns > section, ' +
+      '.fin50-charts > section, .fin48-comparison, .finance-sales-funnel'
+    );
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          const panel = entry.target;
+          if (entry.isIntersecting) panel.classList.add('fin-entered');
+          panel.classList.toggle('fin-visible', entry.isIntersecting);
+        });
+      });
+      panels.forEach(function (panel) { observer.observe(panel); });
+    } else {
+      panels.forEach(function (panel) { panel.classList.add('fin-entered', 'fin-visible'); });
+    }
+    const syncVisibility = function () { report.classList.toggle('fin-suspended', document.hidden); };
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
+    report.addEventListener('animationend', function (event) {
+      if (event.animationName === 'fin-update') event.target.classList.remove('fin-updated');
+    });
+  }
+
   const form = document.getElementById('finance-report-filters');
   if (form) {
     const period = document.getElementById('finance-period');
@@ -35,6 +92,45 @@
       if (!endpoint.searchParams.has('date') && liveSummary.dataset.reportDate) {
         endpoint.searchParams.set('date', liveSummary.dataset.reportDate);
       }
+      // The duty dots reflect today's check-ins even for a historical report.
+      // Empty, stale or unavailable data must never leave a green dot on screen.
+      const badges = document.querySelectorAll('.fin44-real-row [data-duty]');
+      if (badges.length) endpoint.searchParams.set('presence', '1');
+      function showDuty(presence) {
+        badges.forEach(function (badge) {
+          const kind = badge.dataset.duty;
+          let state, label, title;
+          if (kind === 'desk') {
+            const branch = badge.closest('[data-app-branch]').dataset.appBranch;
+            state = presence?.desks?.[branch];
+            label = state ? 'منشی حاضر' : 'منشی';
+            title = state ? 'اکنون منشی در شعبه حضور دارد' : 'اکنون شیفت حضوری فعال برای منشی ثبت نشده است';
+          } else if (kind === 'team') {
+            const team = presence?.team;
+            if (team && Number.isSafeInteger(team.present) && Number.isSafeInteger(team.total) &&
+                team.present >= 0 && team.total > 0 && team.present <= team.total) {
+              state = team.present > 0;
+              label = team.present + ' از ' + team.total + ' حاضر';
+              title = 'گل‌های حاضر از کل اعضای فعال کال‌سنتر، با احتساب دورکاری مجاز';
+            }
+          } else if (kind === 'control') {
+            state = presence?.control;
+            label = 'مرکز کنترل';
+            title = state ? 'مسئول مرکز کنترل اکنون حاضر است' : 'مسئول مرکز کنترل شیفت فعال ندارد';
+            if (state === null) {
+              label = 'مرکز کنترل ؟';
+              title = 'وضعیت فعلی مسئول مرکز کنترل مشخص نیست';
+            }
+          }
+          badge.hidden = typeof state !== 'boolean' && !(kind === 'control' && state === null);
+          badge.classList.toggle('is-present', state === true);
+          if (badge.hidden) return;
+          if (badge.textContent !== label) badge.textContent = label;
+          badge.title = title;
+          badge.setAttribute('aria-label', label + '، ' + title);
+        });
+      }
+
       const status = document.getElementById('finance-live-status');
       const refreshButton = document.getElementById('finance-live-refresh');
       const reportNotice = document.getElementById('finance-report-changed');
@@ -60,6 +156,7 @@
         }).format(parsed);
       };
       const showState = function (state, message) {
+        if (state === 'offline' || state === 'error') showDuty(null);
         liveSummary.dataset.liveState = state;
         if (status) status.textContent = message;
       };
@@ -93,8 +190,17 @@
           const value = key === 'average_amount' && data.totals.approved_count === 0 ? '—' :
             (moneyKeys.includes(key) ? formatAmount(data.totals[key]) : data.totals[key].toLocaleString('en-US'));
           document.querySelectorAll('[data-finance-value="' + key + '"]').forEach(function (element) {
-            if (element.textContent.trim() !== value) changed = true;
-            element.textContent = value;
+            const previous = element.textContent.trim();
+            if (previous !== value) {
+              changed = true;
+              element.textContent = value;
+              if (element.matches('.fin44-kpi > b')) fitAmount(element);
+              // Reveal the exact server value, never interpolate a financial figure.
+              if (report && report.dataset.motion === 'on' &&
+                  previous.replace(/,/g, '') !== value.replace(/,/g, '')) {
+                element.classList.add('fin-updated');
+              }
+            }
             const action = element.closest('.fin48-action-item');
             if (action) action.classList.toggle('has-items', data.totals[key] > 0);
           });
@@ -102,6 +208,7 @@
         if (reportNotice && ((initialRevision && data.revision !== initialRevision) || (!lastRevision && changed))) {
           reportNotice.hidden = false;
         }
+        showDuty(data.presence);
         lastRevision = data.revision;
         lastUpdated = data.generated_at;
         liveSummary.dataset.liveRevision = data.revision;
@@ -145,6 +252,7 @@
           }
           const data = await response.json();
           if (!validPayload(data)) throw new Error('payload');
+          if (suspended || document.hidden || navigator.onLine === false) return;
           failures = 0;
           render(data);
         } catch (error) {
@@ -178,6 +286,7 @@
         if (document.hidden) {
           clearTimer();
           if (controller) controller.abort();
+          showDuty(null);
           liveSummary.dataset.liveState = 'paused';
         } else refresh(false);
       });
@@ -190,6 +299,7 @@
       });
       window.addEventListener('pagehide', function () {
         suspended = true;
+        showDuty(null);
         clearTimer();
         if (controller) controller.abort();
       });
@@ -247,11 +357,11 @@
     const active = names.filter(function (name) { return !hidden.has(name); });
     svg.replaceChildren();
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-    const add = function (tag, attributes, text) {
+    const add = function (tag, attributes, text, parent = svg) {
       const element = document.createElementNS(ns, tag);
       Object.entries(attributes || {}).forEach(function (entry) { element.setAttribute(entry[0], entry[1]); });
       if (text != null) element.textContent = text;
-      svg.appendChild(element);
+      parent.appendChild(element);
       return element;
     };
     let maximum = 0;
@@ -284,11 +394,13 @@
     });
     active.forEach(function (name) {
       const points = timeline.map(function (day, index) { return day.is_future ? null : x(index) + ',' + y((day.values || {})[name] || 0); }).filter(Boolean).join(' ');
-      add('polyline', {points: points, fill: 'none', stroke: colors[name], 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'});
+      add('polyline', {points: points, pathLength: 1, fill: 'none', stroke: colors[name], 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'});
+      // A single opacity animation per series, including year-long reports.
+      const dots = add('g', {class: 'fin-branch-points'});
       timeline.forEach(function (day, index) {
         if (day.is_future) return;
         const value = Number((day.values || {})[name] || 0);
-        const dot = add('circle', {cx: x(index), cy: y(value), r: timeline.length > 45 ? 2 : 3.4, fill: colors[name], stroke: '#0b1b28', 'stroke-width': 1.4});
+        const dot = add('circle', {cx: x(index), cy: y(value), r: timeline.length > 45 ? 2 : 3.4, fill: colors[name], stroke: '#0b1b28', 'stroke-width': 1.4}, null, dots);
         const title = document.createElementNS(ns, 'title');
         const recorded = Object.prototype.hasOwnProperty.call(day.values || {}, name);
         title.textContent = name + ' · ' + (recorded ? million(value) + ' میلیون تومان' : 'بدون ثبت تأییدشده') + ' · ' + (day.label || '');
