@@ -162,21 +162,46 @@ body.gl-page-finance_dashboard .msg.warning{
 <link rel="stylesheet" href="{% static 'core/css/finance_source_ring.css' %}?v=20261202-glow">
 <link rel="stylesheet" href="{% static 'core/css/finance_branch_columns.css' %}?v=20261202-glow">
 
-<div class="fin44 fin-page" data-finance-report="20261205-fixed-zero" data-finance-report-version="20261205-fixed-zero">
+<link rel="stylesheet" href="{% static 'core/css/finance_motion.css' %}?v=20261218">
+<div class="fin44 fin-page" data-finance-report="20261218-motion" data-finance-report-version="20261218-motion">
   <div class="fin44-head">
     <div class="fin44-title"><span class="fin44-logo" aria-hidden="true"><i></i><i></i><i></i></span><h1>مالی و درآمد</h1></div>
     {% if intel.scope_valid %}<div class="fin48-attention" aria-label="کارهای مالی نیازمند بررسی"><div class="fin48-attention-items"><a class="fin48-action-item {% if intel.pending_count %}has-items{% endif %}" href="{{ intel.pending_url }}"><span>در انتظار تأیید</span><b data-finance-value="pending_count">{{ intel.pending_count|en_number }}</b><span aria-hidden="true">←</span></a><a class="fin48-action-item {% if intel.correction_count %}has-items{% endif %}" href="{{ intel.correction_url }}"><span>نیازمند اصلاح</span><b data-finance-value="correction_count">{{ intel.correction_count|en_number }}</b><span aria-hidden="true">←</span></a></div></div>{% endif %}
-    <div class="fin48-header-actions"><a class="fin48-button" href="#finance-ledger">مشاهده تراکنش‌ها</a></div>
+    <div class="fin48-header-actions">
+      <button type="button" class="fin48-button fin-motion-control" id="finance-motion" aria-label="انیمیشن‌های گزارش" aria-pressed="false" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path class="fin-stop" d="M3 2h3v12H3zm7 0h3v12h-3z"/><path class="fin-play" d="M4 2v12l10-6Z"/></svg>
+        <span>حرکت</span>
+      </button>
+      <a class="fin48-button" href="#finance-ledger">مشاهده تراکنش‌ها</a>
+    </div>
   </div>
 
   {% if intel.scope_valid %}
   <section class="fin49-live-summary" id="finance-live-summary" data-summary-url="{% url 'finance_dashboard_summary' %}" data-live-revision="{{ intel.live_revision }}" data-report-date="{{ intel.date_value }}" data-generated-at="{{ intel.generated_at|date:'c' }}" aria-label="خلاصه زنده مالی بازه انتخابی">
-    <div class="fin50-summary-bar"><div class="fin48-scope" aria-label="محدوده گزارش"><span class="fin48-status-dot" aria-hidden="true"></span><strong>{{ intel.range_label }}</strong><span>{% if intel.afsariyeh_only %}کال‌سنتر · افسریه{% elif intel.branch %}{{ intel.branch.name }}{% else %}همه شعب{% endif %} · {{ intel.day_count }} روز</span><span class="fin50-unit">مبالغ: میلیون تومان</span></div><div class="fin49-live-toolbar"><span id="finance-live-status" role="status" aria-live="polite">به‌روزرسانی خودکار هر ۱۵ ثانیه</span><button type="button" id="finance-live-refresh" class="fin49-refresh" title="به‌روزرسانی مبالغ" aria-label="به‌روزرسانی مبالغ">↻</button></div></div>
+    <div class="fin50-summary-bar"><div class="fin48-scope" aria-label="محدوده گزارش"><span class="fin48-status-dot" aria-hidden="true"></span><strong>{{ intel.range_label }}</strong><span>{% if intel.afsariyeh_only %}کال‌سنتر · افسریه{% elif intel.branch %}{{ intel.branch.name }}{% else %}همه شعب{% endif %} · {{ intel.day_count }} روز</span><span class="fin50-unit">مبالغ: میلیون تومان</span></div><div class="fin49-live-toolbar"><span id="finance-live-status" role="status" aria-live="polite">به‌روزرسانی خودکار هر ۱۵ ثانیه</span><button type="button" id="finance-live-refresh" class="fin49-refresh" title="به‌روزرسانی مبالغ" aria-label="به‌روزرسانی مبالغ"><span aria-hidden="true">↻</span></button></div></div>
     <div class="fin44-kpis stats fin-kpis">
-      <a href="{{ intel.unapproved_url }}" class="fin44-kpi orange" title="مشاهده ثبت‌های در انتظار تأیید و نیازمند اصلاح؛ ثبت‌های باطل‌شده محاسبه نمی‌شوند."><div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدنشده</span></div><b data-finance-value="unapproved_amount">{{ intel.unapproved_total|million_toman }}</b><small><span data-finance-value="unapproved_count">{{ intel.unapproved_count|en_number }}</span> ثبت</small></a>
-      <a href="{{ intel.approved_url }}" class="fin44-kpi green" title="مشاهده دریافت‌های تأییدشده"><div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدشده</span></div><b data-finance-value="approved_amount">{{ intel.total|million_toman }}</b><small><span data-finance-value="approved_count">{{ intel.count|en_number }}</span> ثبت</small></a>
-      <a href="{{ intel.approved_url }}" class="fin44-kpi blue fin49-secondary" title="تعداد ثبت‌های تأییدشده"><div class="fin44-kpi-top"><span class="fin44-kpi-name">تعداد دریافت</span></div><b data-finance-value="approved_count">{{ intel.count|en_number }}</b></a>
-      <a href="{{ intel.approved_url }}" class="fin44-kpi purple fin49-secondary" title="میانگین مبلغ دریافت‌های تأییدشده"><div class="fin44-kpi-top"><span class="fin44-kpi-name">میانگین دریافت</span></div><b data-finance-value="average_amount">{% if intel.count %}{{ intel.avg_invoice|million_toman }}{% else %}—{% endif %}</b></a>
+      <a href="{{ intel.unapproved_url }}" class="fin44-kpi orange" title="مشاهده ثبت‌های در انتظار تأیید و نیازمند اصلاح؛ ثبت‌های باطل‌شده محاسبه نمی‌شوند.">
+        {% include 'core/_finance_medallion.html' with kind='pending' only %}
+        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدنشده</span></div>
+        <b data-finance-value="unapproved_amount">{{ intel.unapproved_total|million_toman }}</b>
+        <small><span data-finance-value="unapproved_count">{{ intel.unapproved_count|en_number }}</span> ثبت</small>
+      </a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi green" title="مشاهده دریافت‌های تأییدشده">
+        {% include 'core/_finance_medallion.html' with kind='approved' only %}
+        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدشده</span></div>
+        <b data-finance-value="approved_amount">{{ intel.total|million_toman }}</b>
+        <small><span data-finance-value="approved_count">{{ intel.count|en_number }}</span> ثبت</small>
+      </a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi blue fin49-secondary" title="تعداد ثبت‌های تأییدشده">
+        {% include 'core/_finance_medallion.html' with kind='count' only %}
+        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تعداد دریافت</span></div>
+        <b data-finance-value="approved_count">{{ intel.count|en_number }}</b>
+      </a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi purple fin49-secondary" title="میانگین مبلغ دریافت‌های تأییدشده">
+        {% include 'core/_finance_medallion.html' with kind='average' only %}
+        <div class="fin44-kpi-top"><span class="fin44-kpi-name">میانگین دریافت</span></div>
+        <b data-finance-value="average_amount">{% if intel.count %}{{ intel.avg_invoice|million_toman }}{% else %}—{% endif %}</b>
+      </a>
     </div>
     <div id="finance-report-changed" class="fin49-report-changed" hidden><span>پلاک‌ها به‌روز شدند؛ نمودارها و جزئیات را تازه کنید</span><a href="{{ request.get_full_path }}" id="finance-report-reload">تازه‌سازی گزارش</a></div>
   </section>
@@ -219,15 +244,25 @@ body.gl-page-finance_dashboard .msg.warning{
 
   <div class="fin50-breakdowns" aria-label="تفکیک دریافت‌های تأییدشده؛ مبالغ به میلیون تومان">
     <section class="fin44-panel fin44-real" aria-labelledby="finance-app-heading">
-      <div class="fin44-real-head"><h2 id="finance-app-heading">دریافت‌های تأییدشده در اپ</h2><a class="fin44-real-total" href="{{ intel.manual_url }}" title="مشاهده همه دریافت‌های تأییدشده ثبت‌شده در اپ"><b>{{ intel.external_revenue.grand_total_display }}</b><small>{{ intel.external_revenue.record_count }} ثبت</small></a></div>
+      <div class="fin44-real-head"><h2 id="finance-app-heading"><svg class="fin-pictogram" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20h18M5 20V8l7-4 7 4v12M9 20v-5h6v5M9 10h6m-3-3v6"/></svg>دریافت‌های تأییدشده در اپ</h2><a class="fin44-real-total" href="{{ intel.manual_url }}" title="مشاهده همه دریافت‌های تأییدشده ثبت‌شده در اپ"><b>{{ intel.external_revenue.grand_total_display }}</b><small>{{ intel.external_revenue.record_count }} ثبت</small></a></div>
       {% if intel.external_revenue.card_branches %}
       <div class="fin44-real-bars">{% for r in intel.external_revenue.card_branches %}
-        <a href="{{ r.url }}" class="fin44-real-row" data-app-branch="{{ r.name }}" style="--rc:{% if r.total %}{{ r.color }}{% else %}#607482{% endif %}" title="{{ r.name }} · {{ r.pct }} درصد از دریافت‌های تأییدشده اپ"><span class="fin50-branch-label"><i aria-hidden="true"></i>{{ r.name }}</span><b>{{ r.total_display }}</b><small>{{ r.pct }}٪</small><div class="fin44-real-track" aria-hidden="true">{% if r.relative %}<i style="width:{{ r.relative }}%"></i>{% endif %}</div></a>
+        <a href="{{ r.url }}" class="fin44-real-row" data-app-branch="{{ r.name }}" style="--rc:{% if r.total %}{{ r.color }}{% else %}#607482{% endif %}" title="{{ r.name }} · {{ r.pct }} درصد از دریافت‌های تأییدشده اپ">
+          <span class="fin-share">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <circle cx="24" cy="24" r="21"/>
+              {% if r.pct > 0 and r.pct <= 100 %}<circle class="fin-arc" cx="24" cy="24" r="21" pathLength="100" stroke-dasharray="{{ r.pct|en_number }} 100" transform="rotate(-90 24 24)"/>{% endif %}
+            </svg>
+            <small>{{ r.pct|en_number }}٪</small>
+          </span>
+          <span class="fin50-branch-label">{{ r.name }}</span><b>{{ r.total_display }}</b>
+          <div class="fin44-real-track" aria-hidden="true">{% if r.relative %}<i style="width:{{ r.relative|en_number }}%"></i>{% endif %}</div>
+        </a>
       {% endfor %}</div>
       {% else %}<p class="fin50-empty-note">در این بازه دریافت تأییدشده‌ای در اپ ثبت نشده است.</p>{% endif %}
     </section>
     <section class="fin44-panel fin44-card fin44-payment-card" aria-label="درآمد تأییدشده بر اساس روش دریافت">
-      <div class="fin44-card-head"><h2>پول از کجا آمده؟</h2></div>
+      <div class="fin44-card-head"><h2><svg class="fin-pictogram" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>پول از کجا آمده؟</h2></div>
       {% if intel.payment_card_rows %}<div class="fin44-payment-list">
         {% for p in intel.payment_card_rows %}<a href="{{ p.url }}" class="fin44-payment-row{% if p.is_zero %} fin44-payment-zero{% endif %}{% if p.is_unresolved %} fin44-payment-unresolved{% endif %}" data-payment-code="{{ p.code }}" title="{{ p.label }} · {{ p.count }} دریافت · {{ p.pct }} درصد{% if p.detail %} · {{ p.detail }}{% endif %}">
           <div class="fin44-payment-info"><span>{% if p.code == 'CC G' %}CC G · شرکت{% else %}{{ p.label }}{% endif %}</span><strong>{{ p.total|million_toman }} <small>· {{ p.pct }}٪</small></strong></div>
@@ -236,7 +271,7 @@ body.gl-page-finance_dashboard .msg.warning{
       </div>{% else %}<p class="fin50-empty-note">دریافت تأییدشده‌ای برای این بازه ثبت نشده است.</p>{% endif %}
     </section>
     <section class="fin44-panel fin44-card fin50-service-card" aria-label="دریافت تأییدشده بر اساس خدمت">
-      <div class="fin44-card-head"><h2>دریافت بر اساس خدمت</h2>{% if intel.uncategorized_count %}<span class="fin50-note" title="{{ intel.uncategorized_count }} ثبت هنوز دسته‌بندی خدمت ندارد">{{ intel.uncategorized_count }} نامشخص</span>{% endif %}</div>
+      <div class="fin44-card-head"><h2><svg class="fin-pictogram" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5Zm0 4 10 5 10-5m-20 4 10 5 10-5"/></svg>دریافت بر اساس خدمت</h2>{% if intel.uncategorized_count %}<span class="fin50-note" title="{{ intel.uncategorized_count }} ثبت هنوز دسته‌بندی خدمت ندارد">{{ intel.uncategorized_count }} نامشخص</span>{% endif %}</div>
       <div class="fin44-services">{% for s in intel.service_rows|slice:':7' %}<a href="{{ s.url }}" class="fin44-service" title="{{ s.label }} · {{ s.pct }} درصد"><span>{{ s.label }}</span><strong>{{ s.total|million_toman }} <small>· {{ s.pct }}٪</small></strong><div class="fin44-track" aria-hidden="true">{% if s.pct %}<i style="width:{{ s.pct }}%;--service-color:{{ s.color }}"></i>{% endif %}</div></a>{% endfor %}</div>
     </section>
   </div>
@@ -258,7 +293,15 @@ body.gl-page-finance_dashboard .msg.warning{
   <div class="fin44-grid3 fin50-charts">
     <section class="fin44-panel fin44-chart-card">
       <div class="fin44-chart-head"><div class="fin44-chart-title"><h2 title="دریافت روزانه تأییدشده ثبت‌شده در اپ، بدون جمع تجمعی">دریافت روزانه شعب <small>غیرتجمعی · اپ</small></h2></div>{% if intel.external_revenue.available %}<div class="fin44-branch-legend" id="fin44BranchLegend" aria-label="انتخاب شعبه برای نمایش نمودار"></div>{% endif %}</div>
-      {% if intel.external_revenue.available %}<div class="fin44-chart-wrap"><svg id="fin44BranchChart" viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="منحنی فروش روزانه شعب، بدون جمع تجمعی"></svg></div>{{ intel.external_revenue.chart_data|json_script:"fin44-branch-chart-data" }}{% else %}<div class="fin44-chart-empty"><b>دریافت تأییدشده‌ای در اپ ثبت نشده است.</b><span>نبود رکورد به معنای کامل‌بودن اطلاعات شعبه نیست.</span></div>{% endif %}
+      {% if intel.external_revenue.available %}<div class="fin44-chart-wrap"><svg id="fin44BranchChart" viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="منحنی فروش روزانه شعب، بدون جمع تجمعی"></svg></div>{{ intel.external_revenue.chart_data|json_script:"fin44-branch-chart-data" }}{% else %}<div class="fin44-chart-empty">
+        <svg class="fin-empty-wallet" aria-hidden="true" viewBox="0 0 92 62" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <ellipse cx="46" cy="54" rx="36" ry="4" fill="currentColor" fill-opacity=".07" stroke="none"/>
+          <g class="fin-coin">
+            <path d="M20 24q0-5 5-6l33-8q5-1 5 5v8M20 21q1 3 6 3h42q5 0 5 5v17q0 5-5 5H25q-5 0-5-5Z" fill="currentColor" fill-opacity=".08"/>
+            <rect x="57" y="32" width="19" height="11" rx="4" fill="#0c1b25"/><circle cx="63" cy="37.5" r="1"/>
+          </g>
+          <path class="fin-spark" d="M10 8v10m-5-5h10M80 10v8m-4-4h8"/>
+        </svg><b>دریافت تأییدشده‌ای در اپ ثبت نشده است.</b><span>نبود رکورد به معنای کامل‌بودن اطلاعات شعبه نیست.</span></div>{% endif %}
     </section>
     <section class="fin44-panel fin44-card fin44-branch-card">
       <div class="fin44-card-head"><h2>دریافت تأییدشده شعب</h2></div>
@@ -306,7 +349,7 @@ body.gl-page-finance_dashboard .msg.warning{
 
 
 
-<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261202-dense"></script>
+<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261218-motion"></script>
 
 <script>
 (function(){

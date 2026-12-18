@@ -1,5 +1,62 @@
 (function () {
   'use strict';
+  // Only the presentation preference is persisted. Amounts stay in the report.
+  const report = document.querySelector('.fin44[data-finance-report]');
+  const fitAmount = function (element) {
+    element.style.setProperty('--fin-chars', Math.max(1, element.textContent.trim().length));
+  };
+  if (report) report.querySelectorAll('.fin44-kpi > b').forEach(fitAmount);
+  const motionButton = document.getElementById('finance-motion');
+  if (report && motionButton && window.matchMedia) {
+    const preference = 'greenlife.finance.motion';
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let enabled = true;
+    try { enabled = localStorage.getItem(preference) !== 'off'; } catch (_) {}
+
+    function syncMotion() {
+      const active = enabled && !reduced.matches;
+      report.dataset.motion = active ? 'on' : 'off';
+      if (!active) report.querySelectorAll('.fin-updated').forEach(function (element) {
+        element.classList.remove('fin-updated');
+      });
+      motionButton.hidden = reduced.matches;
+      motionButton.setAttribute('aria-pressed', String(active));
+      motionButton.title = active ? 'توقف انیمیشن‌های گزارش' : 'پخش انیمیشن‌های گزارش';
+    }
+    motionButton.addEventListener('click', function () {
+      enabled = !enabled;
+      try { localStorage.setItem(preference, enabled ? 'on' : 'off'); } catch (_) {}
+      syncMotion();
+    });
+    if (reduced.addEventListener) reduced.addEventListener('change', syncMotion);
+    else reduced.addListener(syncMotion);
+    syncMotion();
+
+    // Reveal each chart once. Looping decorations run only while in view.
+    const panels = report.querySelectorAll(
+      '.fin44-head, .fin50-summary-bar, .fin44-kpis, .fin50-breakdowns > section, ' +
+      '.fin50-charts > section, .fin48-comparison, .finance-sales-funnel'
+    );
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          const panel = entry.target;
+          if (entry.isIntersecting) panel.classList.add('fin-entered');
+          panel.classList.toggle('fin-visible', entry.isIntersecting);
+        });
+      });
+      panels.forEach(function (panel) { observer.observe(panel); });
+    } else {
+      panels.forEach(function (panel) { panel.classList.add('fin-entered', 'fin-visible'); });
+    }
+    const syncVisibility = function () { report.classList.toggle('fin-suspended', document.hidden); };
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
+    report.addEventListener('animationend', function (event) {
+      if (event.animationName === 'fin-update') event.target.classList.remove('fin-updated');
+    });
+  }
+
   const form = document.getElementById('finance-report-filters');
   if (form) {
     const period = document.getElementById('finance-period');
@@ -93,8 +150,17 @@
           const value = key === 'average_amount' && data.totals.approved_count === 0 ? '—' :
             (moneyKeys.includes(key) ? formatAmount(data.totals[key]) : data.totals[key].toLocaleString('en-US'));
           document.querySelectorAll('[data-finance-value="' + key + '"]').forEach(function (element) {
-            if (element.textContent.trim() !== value) changed = true;
-            element.textContent = value;
+            const previous = element.textContent.trim();
+            if (previous !== value) {
+              changed = true;
+              element.textContent = value;
+              if (element.matches('.fin44-kpi > b')) fitAmount(element);
+              // Reveal the exact server value, never interpolate a financial figure.
+              if (report && report.dataset.motion === 'on' &&
+                  previous.replace(/,/g, '') !== value.replace(/,/g, '')) {
+                element.classList.add('fin-updated');
+              }
+            }
             const action = element.closest('.fin48-action-item');
             if (action) action.classList.toggle('has-items', data.totals[key] > 0);
           });
@@ -247,11 +313,11 @@
     const active = names.filter(function (name) { return !hidden.has(name); });
     svg.replaceChildren();
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-    const add = function (tag, attributes, text) {
+    const add = function (tag, attributes, text, parent = svg) {
       const element = document.createElementNS(ns, tag);
       Object.entries(attributes || {}).forEach(function (entry) { element.setAttribute(entry[0], entry[1]); });
       if (text != null) element.textContent = text;
-      svg.appendChild(element);
+      parent.appendChild(element);
       return element;
     };
     let maximum = 0;
@@ -284,11 +350,13 @@
     });
     active.forEach(function (name) {
       const points = timeline.map(function (day, index) { return day.is_future ? null : x(index) + ',' + y((day.values || {})[name] || 0); }).filter(Boolean).join(' ');
-      add('polyline', {points: points, fill: 'none', stroke: colors[name], 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'});
+      add('polyline', {points: points, pathLength: 1, fill: 'none', stroke: colors[name], 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'});
+      // A single opacity animation per series, including year-long reports.
+      const dots = add('g', {class: 'fin-branch-points'});
       timeline.forEach(function (day, index) {
         if (day.is_future) return;
         const value = Number((day.values || {})[name] || 0);
-        const dot = add('circle', {cx: x(index), cy: y(value), r: timeline.length > 45 ? 2 : 3.4, fill: colors[name], stroke: '#0b1b28', 'stroke-width': 1.4});
+        const dot = add('circle', {cx: x(index), cy: y(value), r: timeline.length > 45 ? 2 : 3.4, fill: colors[name], stroke: '#0b1b28', 'stroke-width': 1.4}, null, dots);
         const title = document.createElementNS(ns, 'title');
         const recorded = Object.prototype.hasOwnProperty.call(day.values || {}, name);
         title.textContent = name + ' · ' + (recorded ? million(value) + ' میلیون تومان' : 'بدون ثبت تأییدشده') + ' · ' + (day.label || '');
