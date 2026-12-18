@@ -264,3 +264,10 @@ path('guidelines/manage/new/',views.guideline_create,name='guideline_create'),
 path('job-duties/new/',views.job_duty_create,name='job_duty_create'),
 path('job-duties/<int:pk>/edit/',views.job_duty_edit,name='job_duty_edit')]
 
+
+from . import research_collaboration_views
+urlpatterns += [
+    path('research-collaboration/', research_collaboration_views.receive, name='research_collaboration'),
+    path('research-collaboration/thanks/', research_collaboration_views.thanks, name='research_collaboration_thanks'),
+    path('my-office/research-intake/', research_collaboration_views.inbox, name='research_collaboration_inbox'),
+]

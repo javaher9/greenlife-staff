@@ -2419,3 +2419,17 @@ class AgentIntake(models.Model):
     lead = models.OneToOneField(ReferralLead, on_delete=models.CASCADE, related_name='agent_intake')
     agent = models.CharField(max_length=32, db_index=True)
     fresh = models.BooleanField()
+
+
+class ResearchCollaboration(models.Model):
+    class Area(models.TextChoices):
+        PATENT = "patent", "ثبت اختراع"
+        SAFETY = "safety", "ارزیابی ایمنی"
+        PRODUCTION = "production", "ساخت نمونه یا تولید"
+        OTHER = "other", "همکاری دیگر"
+
+    name = models.CharField(max_length=120)
+    area = models.CharField(max_length=16, choices=Area.choices)
+    experience = models.CharField(max_length=500, blank=True)
+    contact = models.CharField(max_length=254)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
