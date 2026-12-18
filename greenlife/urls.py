@@ -1,4 +1,4 @@
-from core import consultation_bot, social_consultation, telegram_setup
+from core import consultation_bot, social_consultation, telegram_setup, website_story
 from django.contrib import admin
 from django.urls import include, path
 from django.conf import settings
@@ -21,6 +21,7 @@ urlpatterns=[
     path('api/instagram/callback/',instagram_api_views.instagram_oauth_callback,name='instagram_oauth_callback'),
     path('api/instagram/webhook/',instagram_api_views.instagram_webhook,name='instagram_webhook'),
     path('website/lead/',website_public_lead_views.website_lead,name='website_public_lead'),
+    path('api/website/story-lead/', website_story.website_story, name='website_story_lead'),
     # Short public Instagram link for Green Life's own page. Uses the same
     # verified CRM form, its default source greenlifeclinics and POST workflow.
     path('g/', instagram_views.instagram_lead, name='greenlife_instagram_short'),
