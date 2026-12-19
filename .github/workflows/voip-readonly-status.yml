@@ -27,35 +27,19 @@ jobs:
           root=Path.home()/'greenlife-voip'
           def lines(s):
               return sorted(set(re.findall(r'4033[0-9]{4}(?![0-9])',s)))
-          report['project']=root.is_dir()
-          report['pbxProcess']=bool(run(['pgrep','-x','asterisk']))
-          report['sipListeners']=sorted(set(re.findall(r':(50[6-8][0-9])\s',run(['ss','-Hlun']))))
-          report['services']=[s for s in run(['systemctl','list-units','--all','--type=service','--plain','--no-legend']).splitlines() if re.search('asterisk|voip|sip-phone|freepbx',s,re.I)]
-          containers=[s.split()[0] for s in run(['docker','ps','--format','{{.Names}} {{.Image}}']).splitlines() if re.search('asterisk|voip|sip-phone|freepbx|issabel',s,re.I)]
-          report['phoneContainers']=containers
-          report['status']=[]
-          for prefix in [[]]+[['docker','exec',c] for c in containers]:
-              for cmd in [['asterisk'],['/usr/sbin/asterisk'],['sudo','-n','asterisk']] if not prefix else [['asterisk']]:
-                  def cli(query):
-                      return run(prefix+cmd+['-rx',query])
-                  v=cli('core show version')
-                  if not v: continue
-                  d={'via':prefix+cmd}
-                  for q in ['pjsip show registrations','sip show registry','pjsip show endpoints','pjsip show identifies','cdr show status']:
-                      raw=cli(q)
-                      d[q]=[s.strip()[:230] for s in raw.splitlines() if '4033' in s or 'Objects found' in s or 'registrations.' in s or q=='cdr show status'][:80]
-                  report['status'].append(d)
-                  break
-          report['cdrCSV']=os.access('/var/log/asterisk/cdr-csv/Master.csv',os.R_OK)
-          report['cdrDB']=run(['mysql','-NBe','SHOW TABLES FROM asteriskcdrdb LIKE "cdr"']).strip()=='cdr'
-          report['config']={}
-          for base in [root,Path('/etc/asterisk')]:
-              if not base.is_dir(): continue
-              for p in list(base.glob('*.conf'))+list(base.glob('telecom-sip-phone/*.conf')):
-                  try:
-                      ids=lines('\n'.join(s for s in p.read_text(errors='ignore').splitlines() if re.match(r'\s*(\[|client_uri|contact_user|username)',s)))
-                      if ids: report['config'][p.name]=ids
-                  except OSError: pass
+          report['layout']={}
+          for base in [root,root/'telecom-sip-phone']:
+              report['layout'][base.name]=[p.name for p in base.iterdir() if not p.name.startswith('.')][:60]
+          report['listeners']=run(['ss','-Hlun']).count('\n')
+          report['pbxActive']=run(['systemctl','is-active','asterisk']).strip()
+          report['pbxInstalled']=Path('/usr/sbin/asterisk').exists()
+          report['routeSource']=bool(re.search(r'\b10\.3\.40\.26/',run(['ip','-4','addr','show','dev','ens192'])))
+          report['dockerCheck']=bool(run(['docker','ps']))
+          report['pbxReportFiles']={}
+          for base in [root,root/'telecom-sip-phone']:
+              for p in base.glob('*.md'):
+                  report['pbxReportFiles'][p.name]=[s[:160] for s in p.read_text(errors='ignore').splitlines() if s.startswith('#')][:20]
+          report['statusFiles']=[p.name for p in root.glob('**/*') if p.suffix in ('.log','.csv','.sqlite','.db') and '.venv' not in p.parts][:25]
           
           key=b"""-----BEGIN PUBLIC KEY-----
           MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyNc3jN2VUeeQXBpck7KV
