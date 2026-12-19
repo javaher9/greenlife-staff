@@ -26,29 +26,30 @@ jobs:
           report={'utc':datetime.datetime.utcnow().isoformat()}
           root=Path.home()/'greenlife-voip'
           target="192.168.40.10"
-          import hashlib
-          report['issuerEvidence']={}
-          cert=ssl.get_server_certificate((target,443),timeout=7)
-          p=sp.run(['openssl','x509','-noout','-subject','-enddate'],input=cert.encode(),stdout=sp.PIPE,stderr=sp.DEVNULL)
-          report['issuerEvidence']['pbxName']=re.findall(r'issabel|elastix|freepbx|asterisk|greenlife|vmware|esxi|mikrotik',p.stdout.decode(errors='ignore'),re.I)
-          report['issuerEvidence']['fingerprint']=hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert)).hexdigest()
-          report['DNS']=run(['getent','hosts','issabel']).split()[:1]
-          report['web']={}
-          try:
-              import http.client
-              c=http.client.HTTPSConnection(target,context=ssl._create_unverified_context(),timeout=7)
-              c.request('GET','/')
-              r=c.getresponse()
-              raw=r.read(65536).lower()
-              report['web']={'code':r.status,'issabel':b'issabel' in raw,'login':b'login' in raw or b'password' in raw,'brand':[b.decode() for b in [b'vmware',b'freepbx',b'elastix',b'mikrotik',b'fortigate'] if b in raw]}
-              c.close()
-          except Exception as e: report['web']=type(e).__name__
-          report['known']=bool(run(['ssh-keygen','-F',target,'-f','/etc/ssh/ssh_known_hosts']))
-          if 'issabel' in [s.lower() for s in report['issuerEvidence']['pbxName']] or (isinstance(report['web'],dict) and report['web'].get('issabel')):
-              try:
-                  r=sp.run(['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no','-o','ForwardAgent=no','-o','ClearAllForwardings=yes','-o','ConnectTimeout=6',target,'asterisk -rx "core show version"'],capture_output=True,timeout=10)
-                  report['mgmt']=('ok' if b'Asterisk' in r.stdout else [s for s in ['Host key verification failed','Permission denied','Connection refused','timed out','no matching','is not known','No route to host'] if s in r.stderr.decode(errors='ignore')])
-              except Exception as e: report['mgmt']=type(e).__name__
+          report["savedConnection"]=False
+          report["trustedConnection"]=False
+          def exact_pbx_aliases():
+              # Only consider explicit Host entries for this PBX, using SSH's final configuration.
+              p=Path.home()/'.ssh'/'config'
+              if not p.is_file(): return
+              for line in p.read_text(errors='ignore').splitlines():
+                  m=re.match(r'^\s*Host\s+([^#]+)',line,re.I)
+                  if not m: continue
+                  for alias in m[1].split():
+                      if not re.fullmatch('[a-zA-Z0-9._-]+',alias) or alias.startswith('-'): continue
+                      if not re.search(r'issabel|elastix|voipi|voip|pbx|asterisk',alias,re.I): continue
+                      resolved=run(['ssh','-G',alias])
+                      if 'hostname '+target+'\n' in resolved: yield alias,resolved
+          for alias,conf in exact_pbx_aliases():
+              report["savedConnection"]=True
+              if 'stricthostkeychecking false' in conf: continue
+              args=['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no','-o','ForwardAgent=no','-o','ClearAllForwardings=yes','-o','ConnectTimeout=6',alias]
+              if 'Asterisk' not in run(args+['asterisk -rx "core show version"']): continue
+              report['trustedConnection']=True
+              for cmd in ['sip show registry','pjsip show registrations']:
+                  out=run(args+['asterisk -rx "'+cmd+'"'])
+                  report[cmd]=[(re.findall('4033[0-9]{4}',row),re.findall('Registered|Unregistered|Rejected|Failed|Request Sent|Auth. Sent|Timeout',row)) for row in out.splitlines() if '4033' in row]
+              break
           
           key=b"""-----BEGIN PUBLIC KEY-----
           MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArWUoQ2OKcM8yy30tBLqH
