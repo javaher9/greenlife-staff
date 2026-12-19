@@ -27,19 +27,25 @@ jobs:
           root=Path.home()/'greenlife-voip'
           def lines(s):
               return sorted(set(re.findall(r'4033[0-9]{4}(?![0-9])',s)))
-          report['layout']={}
-          for base in [root,root/'telecom-sip-phone']:
-              report['layout'][base.name]=[p.name for p in base.iterdir() if not p.name.startswith('.')][:60]
-          report['listeners']=run(['ss','-Hlun']).count('\n')
-          report['pbxActive']=run(['systemctl','is-active','asterisk']).strip()
-          report['pbxInstalled']=Path('/usr/sbin/asterisk').exists()
-          report['routeSource']=bool(re.search(r'\b10\.3\.40\.26/',run(['ip','-4','addr','show','dev','ens192'])))
-          report['dockerCheck']=bool(run(['docker','ps']))
-          report['pbxReportFiles']={}
-          for base in [root,root/'telecom-sip-phone']:
-              for p in base.glob('*.md'):
-                  report['pbxReportFiles'][p.name]=[s[:160] for s in p.read_text(errors='ignore').splitlines() if s.startswith('#')][:20]
-          report['statusFiles']=[p.name for p in root.glob('**/*') if p.suffix in ('.log','.csv','.sqlite','.db') and '.venv' not in p.parts][:25]
+          report['compose']=run(['docker','compose','-f',str(root/'compose.yaml'),'ps','-a','--format','{{.Name}} {{.Service}} {{.Status}}'])[:500]
+          report['stopped']=[s for s in run(['docker','ps','-a','--format','{{.Names}} {{.Image}} {{.Status}}']).splitlines() if re.search('asterisk|voip|sip-phone|freepbx|issabel',s,re.I)]
+          report['sipProcess']=bool(run(['pgrep','-f','[s]ip_phone[.]py|[c]all_test[.]py']))
+          report['configs']={}
+          for p in (root/'config').rglob('*.conf'):
+              if len(report['configs'])>=40: break
+              try:
+                  src=[s.strip() for s in p.read_text(errors='ignore').splitlines() if not s.strip().startswith(';')]
+                  report['configs'][p.name]=[lines('\n'.join(s for s in src if not re.search('pass|secret|token',s,re.I))),sum(bool(re.match(r'type\s*=\s*registration',s)) for s in src),[s[:80] for s in src if s.startswith('#include')][:8]]
+              except OSError: pass
+          report['recordings']={}
+          for p in (root/'recordings').rglob('*'):
+              if p.suffix.lower() not in ['.wav','.mp3','.gsm']: continue
+              for line in lines(p.name) or ['other']:
+                  t=datetime.datetime.utcfromtimestamp(p.stat().st_mtime).isoformat()
+                  n,prev=report['recordings'].get(line,[0,''])
+                  report['recordings'][line]=[n+1,max(t,prev)]
+          report['sipSockets']=run(['ss','-Huan']).count(':5060 ')
+          report['dockerProjects']=run(['docker','compose','ls','--all','--format','json']).count('greenlife-voip')
           
           key=b"""-----BEGIN PUBLIC KEY-----
           MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyNc3jN2VUeeQXBpck7KV
