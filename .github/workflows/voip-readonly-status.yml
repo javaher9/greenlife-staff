@@ -27,25 +27,19 @@ jobs:
           root=Path.home()/'greenlife-voip'
           def lines(s):
               return sorted(set(re.findall(r'4033[0-9]{4}(?![0-9])',s)))
-          report['compose']=run(['docker','compose','-f',str(root/'compose.yaml'),'ps','-a','--format','{{.Name}} {{.Service}} {{.Status}}'])[:500]
-          report['stopped']=[s for s in run(['docker','ps','-a','--format','{{.Names}} {{.Image}} {{.Status}}']).splitlines() if re.search('asterisk|voip|sip-phone|freepbx|issabel',s,re.I)]
-          report['sipProcess']=bool(run(['pgrep','-f','[s]ip_phone[.]py|[c]all_test[.]py']))
-          report['configs']={}
-          for p in (root/'config').rglob('*.conf'):
-              if len(report['configs'])>=40: break
+          report['lineIDs']={}
+          for p in (root/'.env',root/'telecom-sip-phone'/'sip.ini',root/'telecom-sip-phone'/'pjsip-telecom-env-preview.conf'):
               try:
-                  src=[s.strip() for s in p.read_text(errors='ignore').splitlines() if not s.strip().startswith(';')]
-                  report['configs'][p.name]=[lines('\n'.join(s for s in src if not re.search('pass|secret|token',s,re.I))),sum(bool(re.match(r'type\s*=\s*registration',s)) for s in src),[s[:80] for s in src if s.startswith('#include')][:8]]
+                  values=[s for s in p.read_text(errors='ignore').splitlines() if re.match(r'(?i)^\s*[a-z_0-9]*(?:user|number|line|did|client_uri|account|caller_id|phone)[a-z_0-9]*\s*=',s) and not re.search('pass|secret|token|key',s,re.I)]
+                  report['lineIDs'][p.name]=lines('\n'.join(values))
               except OSError: pass
-          report['recordings']={}
-          for p in (root/'recordings').rglob('*'):
-              if p.suffix.lower() not in ['.wav','.mp3','.gsm']: continue
-              for line in lines(p.name) or ['other']:
-                  t=datetime.datetime.utcfromtimestamp(p.stat().st_mtime).isoformat()
-                  n,prev=report['recordings'].get(line,[0,''])
-                  report['recordings'][line]=[n+1,max(t,prev)]
-          report['sipSockets']=run(['ss','-Huan']).count(':5060 ')
-          report['dockerProjects']=run(['docker','compose','ls','--all','--format','json']).count('greenlife-voip')
+          report['phoneUnits']=[s.split()[0] for s in run(['systemctl','list-unit-files','--no-legend','--no-pager']).splitlines() if re.search('asterisk|greenlife-voip|telecom-sip|sip.phone|freepbx|kamailio|opensips|freeswitch',s,re.I)]
+          report['liveProcess']={name:bool(run(['pgrep','-x',name])) for name in ['asterisk','freeswitch','kamailio','opensips','pjsua','baresip']}
+          report['sipClients']=bool(run(['pgrep','-af','[s]ip_phone[.]py|[c]all_test[.]py|[s]ip_env[.]py']))
+          report['phoneUDP']=sum(1 for s in run(['ss','-Huan']).splitlines() if re.search(r':506[01]\b|10\.3\.40\.26:|10\.153\.101\.67:',s))
+          report['sipConfigMode']={}
+          for p in [root/'telecom-sip-phone'/'sip_phone.py',root/'telecom-sip-phone'/'call_test.py',root/'telecom-sip-phone'/'sip_env.py']:
+              report['sipConfigMode'][p.name]=re.findall(r'add_parser\(["\x27]([a-z_-]+)',p.read_text(errors='ignore'))[:25]
           
           key=b"""-----BEGIN PUBLIC KEY-----
           MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyNc3jN2VUeeQXBpck7KV
