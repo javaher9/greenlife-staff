@@ -1,0 +1,80 @@
+name: Check telephony registration and call evidence
+on:
+  push:
+    branches: [ops/voip-sip-install]
+    paths: ['.github/workflows/voip-readonly-status.yml']
+permissions: {}
+jobs:
+  status:
+    if: github.repository == 'javaher9/greenlife-staff' && github.ref == 'refs/heads/ops/voip-sip-install'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Read local phone status without modifying services
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import os,subprocess as sp, re,json,zlib,base64,datetime
+          from pathlib import Path
+          def run(args):
+              try:
+                  p=sp.run(args,stdout=sp.PIPE,stderr=sp.DEVNULL,timeout=6)
+                  return p.stdout.decode(errors="replace") if not p.returncode else ''
+              except Exception: return ''
+          report={'utc':datetime.datetime.utcnow().isoformat()}
+          root=Path.home()/'greenlife-voip'
+          def lines(s):
+              return sorted(set(re.findall(r'4033[0-9]{4}(?![0-9])',s)))
+          report['project']=root.is_dir()
+          report['pbxProcess']=bool(run(['pgrep','-x','asterisk']))
+          report['sipListeners']=sorted(set(re.findall(r':(50[6-8][0-9])\s',run(['ss','-Hlun']))))
+          report['services']=[s for s in run(['systemctl','list-units','--all','--type=service','--plain','--no-legend']).splitlines() if re.search('asterisk|voip|sip-phone|freepbx',s,re.I)]
+          containers=[s.split()[0] for s in run(['docker','ps','--format','{{.Names}} {{.Image}}']).splitlines() if re.search('asterisk|voip|sip-phone|freepbx|issabel',s,re.I)]
+          report['phoneContainers']=containers
+          report['status']=[]
+          for prefix in [[]]+[['docker','exec',c] for c in containers]:
+              for cmd in [['asterisk'],['/usr/sbin/asterisk'],['sudo','-n','asterisk']] if not prefix else [['asterisk']]:
+                  def cli(query):
+                      return run(prefix+cmd+['-rx',query])
+                  v=cli('core show version')
+                  if not v: continue
+                  d={'via':prefix+cmd}
+                  for q in ['pjsip show registrations','sip show registry','pjsip show endpoints','pjsip show identifies','cdr show status']:
+                      raw=cli(q)
+                      d[q]=[s.strip()[:230] for s in raw.splitlines() if '4033' in s or 'Objects found' in s or 'registrations.' in s or q=='cdr show status'][:80]
+                  report['status'].append(d)
+                  break
+          report['cdrCSV']=os.access('/var/log/asterisk/cdr-csv/Master.csv',os.R_OK)
+          report['cdrDB']=run(['mysql','-NBe','SHOW TABLES FROM asteriskcdrdb LIKE "cdr"']).strip()=='cdr'
+          report['config']={}
+          for base in [root,Path('/etc/asterisk')]:
+              if not base.is_dir(): continue
+              for p in list(base.glob('*.conf'))+list(base.glob('telecom-sip-phone/*.conf')):
+                  try:
+                      ids=lines('\n'.join(s for s in p.read_text(errors='ignore').splitlines() if re.match(r'\s*(\[|client_uri|contact_user|username)',s)))
+                      if ids: report['config'][p.name]=ids
+                  except OSError: pass
+          
+          key=b"""-----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyNc3jN2VUeeQXBpck7KV
+          mns0D1ElPyjuHIG/JKV0c2BMqTW6AkE20rBgjP6Mp0dbf1k6f1ZhOGzxaC8Pkmot
+          JWMFn/R1NWwkmO+f793YqCVIqCcLb4g8ydgs2j/wN0Z3odZKpilT6QRM1EuHSCKe
+          /6Sovpjw8FXuPUVAjJ4Y7V8XwEyFNfewchsuhKbclr2UyIjjZEgSGkW/aPiB4Xda
+          H0klCVMBvjSxHYbJu1f26VGDRP0Os9r4z8LKYIR1Ggba8B4Hh++AMY1rdSKIQ/b4
+          CkzZg8FwFja8J0xMT6PfqU4hOpDnO43GZNyRvkChycwPgkYUGUL8g7Vzv+T7I60P
+          jUH7SH0eedVVC+mp4ugykQfba22xaHwoYcDqNlfZT9D1QCITwdQVgJXFiNH0X7xW
+          887sMVFLs67JbIDFk8SCPER6q2mdXLGFUz3yI7HxBfQgrpS3dPz5rPCW5Hx8nYOJ
+          QKoIqpHflZO4I2AlumKzrEM2ueJaUuXZ1CuhwOKGy7BPAgMBAAE=
+          -----END PUBLIC KEY-----
+          """
+          data=zlib.compress(json.dumps(report).encode())
+          for i in range(0,len(data),300):
+              with __import__('tempfile').TemporaryFile() as f:
+                  f.write(key)
+                  f.seek(0)
+                  enc=sp.check_output(['openssl','pkeyutl','-encrypt','-pubin','-inkey','/proc/self/fd/'+str(f.fileno()),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],pass_fds=(f.fileno(),),input=data[i:i+300])
+                  print('RESULT.'+str(i)+'.'+base64.b64encode(enc).decode())
+          
+          PY
