@@ -49,6 +49,23 @@ def _eligible(leads):
         .exclude(work_key__in=receipt_leads('pending')))
 
 
+def first_call_recovery(leads, now, flower_id, page):
+    """All ages, restricted to one active owner within the caller's visible leads."""
+    waiting = _eligible(leads.filter(
+        assigned_to_id=flower_id, status='new', contact_result='', next_follow_up__isnull=True,
+    )).exclude(recorded_contact()).alias(
+        waiting_since=Coalesce('assigned_at', 'created_at')
+    ).filter(waiting_since__lte=now)
+    total = waiting.count()
+    pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = min(page, pages)
+    offset = (page - 1) * PAGE_SIZE
+    batch = waiting.select_related('assigned_to__user').order_by(
+        'waiting_since', 'pk')[offset:offset + PAGE_SIZE]
+    return dict(selected='first', counts={'first': total}, page=page, pages=pages,
+                rows=[_row(lead, 'first', now, False) for lead in batch])
+
+
 def _queues(now, include_unassigned):
     start = now - timedelta(days=WINDOW_DAYS)
     fresh = Q(status='new', contact_result='', next_follow_up__isnull=True) & ~recorded_contact()
