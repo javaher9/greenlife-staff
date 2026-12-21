@@ -266,8 +266,14 @@ path('job-duties/<int:pk>/edit/',views.job_duty_edit,name='job_duty_edit')]
 
 
 from . import research_collaboration_views
+from . import telephone_inventory_views
 urlpatterns += [
     path('research-collaboration/', research_collaboration_views.receive, name='research_collaboration'),
     path('research-collaboration/thanks/', research_collaboration_views.thanks, name='research_collaboration_thanks'),
     path('my-office/research-intake/', research_collaboration_views.inbox, name='research_collaboration_inbox'),
+    path('my-office/telephone-lines/', telephone_inventory_views.inventory, name='telephone_inventory'),
+    path('my-office/telephone-lines/new/', telephone_inventory_views.line_form, name='telephone_line_new'),
+    path('my-office/telephone-lines/<int:pk>/', telephone_inventory_views.line_form, name='telephone_line_edit'),
+    path('my-office/telephone-bills/new/', telephone_inventory_views.bill_form, name='telephone_bill_new'),
+    path('my-office/telephone-bills/<int:pk>/', telephone_inventory_views.bill_form, name='telephone_bill_edit'),
 ]

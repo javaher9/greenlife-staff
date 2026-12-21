@@ -1,0 +1,43 @@
+{% extends 'core/base.html' %}
+{% load jalali_tags %}
+{% block content %}
+<style>
+.tlinv{background:#07131d;color:#f1f7ff;direction:rtl;border-radius:22px;padding:clamp(12px,2vw,26px);font:14px Tahoma,Arial,sans-serif}
+.tlinv *{box-sizing:border-box}.tlinv h1,.tlinv h2,.tlinv b{color:#f1f7ff!important}.tlinv h1{margin:5px 0;font-size:clamp(19px,3vw,29px)}.tlinv h2{font-size:16px;margin:0}.tlinv p,.tlinv small{color:#b8c9db!important;display:block}.tlinv bdi{display:inline-block}
+.tlinv-top,.tlinv-tools,.tlinv-group{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:10px}.tlinv-tools{justify-content:flex-start}
+.tlinv .tlinv-btn,.tlinv button{display:inline-block;border:1px solid #44638e;border-radius:9px;background:#142c45;color:#deedff!important;padding:8px 11px;text-decoration:none;cursor:pointer;font:inherit}.tlinv .tlinv-primary{background:#583997;border-color:#a176e6}.tlinv .tlinv-pay[disabled]{opacity:.6;cursor:not-allowed}
+.tlinv-cardgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:15px 0}.tlinv-stat{border-radius:14px;border:1px solid #3f6490;padding:11px 13px;background:linear-gradient(135deg,#19416a,#10243a);color:#cbe7ff}.tlinv-stat strong{display:block;font-size:23px}.tlinv-stat.gold{background:linear-gradient(135deg,#594218,#2f2515);color:#ffe3a1;border-color:#9e7c35}.tlinv-stat.purple{background:linear-gradient(135deg,#49346f,#241c3c);color:#e4d5ff;border-color:#8166b6}
+.tlinv-filter,.tlinv-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.tlinv-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));align-items:start}.tlinv :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;background:#0b1b29;color:#eaf2ff!important;border:1px solid #395675;border-radius:8px;padding:7px;font:inherit}.tlinv-filter label{flex:1 1 128px}.tlinv label{display:block;color:#dbe8f8}.tlinv .errorlist{color:#ffafae}.tlinv-filter .inline{flex:0 1 auto}
+.tlinv-scroll{overflow-x:auto;border-radius:13px;border:1px solid #294456;background:#0a1925;margin-top:10px}.tlinv table{width:100%;min-width:740px;border-collapse:collapse;background:#0a1925!important}.tlinv th,.tlinv td{font-size:12px;padding:9px 10px;white-space:nowrap;text-align:right;color:#edf6ff!important;background:#0a1925!important;border-bottom:1px solid #233b4c}.tlinv thead th{background:#112c42!important;color:#c5e8ff!important}.tlinv .tlinv-group{background:#211c3e;color:#e3d6ff;padding:10px 13px}.tlinv .tlinv-badge{border-radius:7px;background:#15324b;color:#b7e1ff;border:1px solid #3c6589;padding:3px 6px;display:inline-block}.tlinv .tlinv-badge.active{background:#124333;border-color:#39816b;color:#adf6d8}.tlinv .tlinv-badge.suspended,.tlinv .tlinv-badge.disconnected,.tlinv .tlinv-due{color:#ffd599}.tlinv .tlinv-panel{background:#102331;border:1px solid #294456;border-radius:13px;padding:12px;margin:12px 0}
+@media(max-width:520px){.tlinv-cardgrid{gap:5px}.tlinv-stat{padding:6px;font-size:12px}.tlinv-stat strong{font-size:18px}.tlinv-filter label{flex-basis:43%}}
+</style>
+<div class="tlinv">
+<div class="tlinv-top"><div><small>دفتر من / دسترسی مالک</small><h1>مدیریت خطوط و سیم‌کارت‌ها</h1></div><div class="tlinv-tools"><a class="tlinv-btn" href="{% url 'executive_workspace' %}">دفتر من</a>{% if form %}<a class="tlinv-btn" href="{% url 'telephone_inventory' %}">بازگشت به فهرست</a>{% else %}<a class="tlinv-btn tlinv-primary" href="{% url 'telephone_line_new' %}">+ افزودن خط</a><a class="tlinv-btn" href="{% url 'telephone_bill_new' %}">ثبت قبض یا شارژ</a>{% endif %}</div></div>
+{% if form %}
+<section class="tlinv-panel"><h2>{{ form_title }}</h2><p>ثبت اطلاعات است، نه برقراری اتصال یا انجام پرداخت. رمز سیپ یا اطلاعات بانکی وارد نکنید.</p>
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}
+<div class="tlinv-fields">{% for field in form %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>{% endfor %}</div>
+<button class="tlinv-primary">ذخیره</button></form></section>
+{% if line.pk %}
+<section class="tlinv-panel"><div class="tlinv-group"><h2>قبض‌ها و پرداخت‌ها</h2><a class="tlinv-btn" href="{% url 'telephone_bill_new' %}?line={{ line.pk }}">ثبت قبض یا شارژ</a><button class="tlinv-pay" disabled>پرداخت آنلاین · غیرفعال</button></div>
+{% for bill in bills %}<p><a class="tlinv-btn" href="{% url 'telephone_bill_edit' bill.pk %}">{{ bill.reference }}</a> · {{ bill.amount }} تومان · {{ bill.get_payer_display }}{% if bill.paid_on %} · پرداخت {{ bill.paid_on }} · {{ bill.receipt }}{% elif bill.due_on %} · سررسید {{ bill.due_on }}{% endif %}</p>{% empty %}<p>قبضی ثبت نشده.</p>{% endfor %}</section>
+<section class="tlinv-panel"><h2>سابقهٔ تحویل و برگشت</h2>{% for event in history %}<p>{{ event.changed_at|date:"Y-m-d H:i" }} · قبل: {{ event.previous.custodian|default:"—" }} · بعد: {{ event.current.custodian|default:"—" }} · رسید: {{ event.current.handover_receipt|default:"—" }}{% if event.current.sim_returned %} · سیم‌کارت برگشت{% endif %}{% if event.current.accounts_returned %} · دسترسی حساب‌ها برگشت{% endif %}</p>{% empty %}<p>سابقه‌ای ثبت نشده.</p>{% endfor %}</section>
+{% endif %}
+{% else %}
+<div class="tlinv-cardgrid"><div class="tlinv-stat"><strong>{{ total }}</strong>خط در این نما</div><div class="tlinv-stat gold"><strong>{{ review_count }}</strong>نیاز به پیگیری</div><div class="tlinv-stat purple"><strong>{{ unassigned_count }}</strong>تخصیص‌نیافته</div></div>
+<form class="tlinv-filter" method="get">
+<label>جست‌وجو<input name="q" value="{{ filters.q }}" placeholder="شماره یا تحویل‌گیرنده"></label>
+<label>مرکز<select name="center"><option value="">همه</option>{% for k,v in centers %}<option value="{{ k }}"{% if filters.center == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+<label>مالک<select name="owner"><option value="">همه</option>{% for k,v in owners %}<option value="{{ k }}"{% if filters.owner == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+<label>نوع خط<select name="kind"><option value="">همه</option>{% for k,v in kinds %}<option value="{{ k }}"{% if filters.kind == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+<label>گروه‌بندی<select name="group"><option value="center">مرکز استفاده</option><option value="owner"{% if filters.group == "owner" %} selected{% endif %}>مالک رسمی</option><option value="type"{% if filters.group == "type" %} selected{% endif %}>حقیقی / حقوقی</option><option value="none"{% if filters.group == "none" %} selected{% endif %}>بدون گروه‌بندی</option></select></label>
+<label class="inline"><input type="checkbox" name="review" value="1"{% if filters.review == "1" %} checked{% endif %}> فقط نیاز به پیگیری</label>
+<button>اعمال</button><a class="tlinv-btn" href="{% url 'telephone_inventory' %}">پاک کردن</a></form>
+{% for label, lines in groups %}
+<section class="tlinv-scroll" aria-label="{{ label }}"><div class="tlinv-group"><h2>{{ label }}</h2><small>{{ lines|length }} خط</small></div>
+<table><thead><tr><th>شماره / نوع</th><th>مالک رسمی</th><th>مرکز استفاده</th><th>تحویل‌گیرنده</th><th>وضعیت‌ها</th><th>آخرین پرداخت</th><th>سررسید باز</th></tr></thead><tbody>
+{% for line in lines %}<tr><th scope="row"><a class="tlinv-btn" href="{% url 'telephone_line_edit' line.pk %}"><bdi dir="ltr">{{ line.number }}</bdi></a><small>{{ line.get_kind_display }}</small></th><td>{{ line.owner_label }}</td><td>{{ line.get_center_display }}</td><td>{{ line.custodian|default:"تحویل‌نشده" }}<small>{{ line.get_custodian_center_display }}</small></td><td><span class="tlinv-badge {{ line.state }}">{{ line.get_state_display }}</span><small>استاف: {{ line.get_staff_connection_display }} · دستیار: {{ line.get_assistant_connection_display }}</small><small>{{ line.get_usage_display }}{% if line.kind == "sip" %} · ورودی: {{ line.get_inbound_test_display }} · خروجی: {{ line.get_outbound_test_display }}{% endif %}</small></td><td>{% if line.last_payment %}{{ line.last_payment.amount }} تومان<small>{{ line.last_payment.paid_on }}</small>{% else %}—{% endif %}</td><td>{% if line.next_bill %}<a class="tlinv-btn" href="{% url 'telephone_bill_edit' line.next_bill.pk %}">{{ line.next_bill.due_on }}{% if line.next_bill.due_on < today %} · عقب‌افتاده{% endif %}</a>{% else %}—{% endif %}</td></tr>{% endfor %}
+</tbody></table></section>{% empty %}<p class="tlinv-panel">خطی پیدا نشد. برای شروع یک خط اضافه کنید یا فیلترها را پاک کنید.</p>{% endfor %}
+<p>قبض مشترک فقط یک‌بار ثبت می‌شود و می‌تواند چند خط را پوشش دهد. اتصال و وضعیت تماس دستی ثبت می‌شوند.</p>
+{% endif %}</div>
+{% endblock %}
