@@ -59,7 +59,7 @@ docker() {
 compose() {
   if [[ "$1" == config ]]; then
     printf 'db\nweb\n'
-    if [[ "${LAN_PRESENT:-1}" == 1 ]]; then printf 'web_lan\n'; fi
+    if [[ "${LAN_CONFIGURED:-${LAN_PRESENT:-1}}" == 1 ]]; then printf 'web_lan\n'; fi
     return 0
   fi
   record compose "$@"
@@ -225,6 +225,13 @@ class DeploymentSafetyTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("Preserving candidate containers", result.stderr)
                 self.assertNotIn("rm -f", result.mock_calls)
+
+    def test_config_omitting_live_lan_retains_candidate_without_recreation(self):
+        result = self.run_shell(MOCKS + "\nLAN_PRESENT=1\nLAN_CONFIGURED=0\n" + CLEANUP + CUTOVER)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("live LAN web is missing from Compose", result.stderr)
+        self.assertIn("Preserving candidate containers", result.stderr)
+        self.assertNotIn("force-recreate web", result.stdout)
 
     def test_success_releases_cleanup_guard_only_after_stable_health(self):
         for lan_present in (0, 1):
