@@ -1,6 +1,7 @@
 from django.urls import path
-from . import expense_corrections, views
+from . import expense_corrections, payment_mcp, views
 urlpatterns=[
+ path('mcp/',payment_mcp.payment_mcp,name='payments_mcp'),
  path('',views.workspace,name='payments_workspace'),
  path('history/<int:pk>/',views.payment_detail,name='payments_detail'),
  path('history/<int:pk>/document/<int:image_pk>/',views.payment_request_image,name='payments_request_image'),
