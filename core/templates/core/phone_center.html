@@ -37,7 +37,10 @@
           <button id="menu" type="button" aria-label="منوی استاف" aria-expanded="false" aria-controls="sidebar" class="btn compact mobile-menu">☰ منو</button>
           <div class="crumb"><span>مدیریت</span><span aria-hidden="true">/</span><strong>مرکز تلفن گرین‌لایف</strong></div>
         </div>
-        <span class="chip source-indicator">وضعیت بر اساس گزارش</span>
+        <div class="row">
+          {% if show_phone_inventory %}<a class="btn compact" href="{% url 'telephone_inventory' %}">همهٔ تلفن‌ها</a>{% endif %}
+          <span class="chip source-indicator">وضعیت بر اساس گزارش</span>
+        </div>
       </header>
       <main class="workspace" id="workspace" data-user-id="{{ request.user.pk }}" data-main-phone="02191002000" data-inbound-phone="02134247" data-control-url="{% url 'phone_center_control' %}"{% if phone_follow_ups %} data-follow-ups="{{ phone_follow_ups }}"{% endif %}>
         <noscript>برای نمایش وضعیت خط‌ها و آزمون مسیر، جاوااسکریپت را فعال کنید.</noscript>
