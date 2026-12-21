@@ -65,6 +65,7 @@
       <button type="button" data-queue="first" aria-pressed="false">تماس اول <b>–</b></button>
       <button type="button" data-queue="retry" aria-pressed="false">بی‌پاسخ <b>–</b></button>
     </div>
+    <button type="button" data-queue="backlog" aria-pressed="false">بیش از ۷ روز</button>
     <button type="button" data-more aria-controls="cc-priority-rows" aria-expanded="false" hidden>نمایش صف</button>
     <button type="button" data-refresh aria-label="به‌روزرسانی اولویت‌ها" title="به‌روزرسانی اولویت‌ها">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M20 10A8.25 8.25 0 0 0 5 7M4 14a8.25 8.25 0 0 0 15 3"/></svg>
@@ -84,7 +85,7 @@
   const tabs = root.querySelectorAll('[data-queue]');
   const labels = {due:'سررسیده', first:'تماس اول', retry:'بی‌پاسخ'};
   const guide = find('.cap-guide span');
-  const mixedGuide = 'صف ترکیبی از هر سه گروه پیشنهاد می‌دهد. پیگیری‌های ساعت‌دار امروز و تماس‌های اول اولویت دارند.';
+  const mixedGuide = 'صف ترکیبی از هر سه گروه پیشنهاد می‌دهد. اگر صف جاری خالی باشد، تماس‌های اول عقب‌افتاده نمایش داده می‌شوند.';
   guide.textContent = mixedGuide;
   const more = find('[data-more]'), list = find('.cap-list'), status = find('[role=status]');
   const pages = find('.cap-pages'), prev = find('[data-prev]'), next = find('[data-next]');
@@ -99,11 +100,14 @@
   }
 
   function render() {
-    status.textContent = current.rows.length ? '' : queue === 'auto'
+    const old = current.backlog != null;
+    status.textContent = old && current.backlog
+      ? 'تماس اول عقب‌افتاده · ' + current.backlog + ' پرونده · به ترتیب بیشترین انتظار'
+      : current.rows.length ? '' : queue === 'auto'
       ? 'در حال حاضر پیشنهادی برای تماس ندارید.' : 'این صف در حال حاضر خالی است.';
     for (const tab of tabs) {
       const key = tab.dataset.queue;
-      if (key !== 'auto') tab.querySelector('b').textContent = current.counts[key];
+      if (tab.querySelector('b')) tab.querySelector('b').textContent = current.counts[key] ?? '–';
     }
     const preview = queue === 'auto'
       ? current.rows.filter((row, i, rows) => rows.findIndex(r => r.desk === row.desk) === i).slice(0, 3)
@@ -115,8 +119,8 @@
     prev.disabled = current.page <= 1;
     next.disabled = current.page >= current.pages;
     pages.querySelector('span').textContent = 'صفحه ' + current.page + ' از ' + current.pages;
-    find('[data-queue=first]').title = 'لیدهای منتظر تماس اول در ' + current.windowDays + ' روز اخیر';
-    find('[data-queue=retry]').title = 'حداقل ' + current.retryHours + ' ساعت از تلاش بی‌پاسخ گذشته و موعدی ثبت نشده است';
+    if (current.windowDays) find('[data-queue=first]').title = 'لیدهای منتظر تماس اول در ' + current.windowDays + ' روز اخیر';
+    if (current.retryHours) find('[data-queue=retry]').title = 'حداقل ' + current.retryHours + ' ساعت از تلاش بی‌پاسخ گذشته و موعدی ثبت نشده است';
     const fragment = document.createDocumentFragment();
     for (const row of expanded ? current.rows.slice(0, 6) : preview) {
       const item = document.createElement('div');
@@ -126,7 +130,7 @@
       const link = document.createElement('a');
       item.className = 'cap-item';
       const desk = row.desk || current.selected;
-      if (queue === 'auto' && Object.hasOwn(labels, desk)) {
+      if (!old && queue === 'auto' && Object.hasOwn(labels, desk)) {
         const filter = document.createElement('button');
         filter.type = 'button';
         filter.dataset.desk = desk;
@@ -146,7 +150,8 @@
           (desk === 'retry' ? ' از آخرین تلاش' : '');
       }
       link.href = row.url;
-      link.textContent = 'باز کردن پرونده';
+      link.textContent = old ? 'پیگیری تماس اول' : 'باز کردن پرونده';
+      if (old) { link.target = '_blank'; link.rel = 'noopener'; }
       link.setAttribute('aria-label', link.textContent + ' ' + name.textContent);
       text.append(name, reason);
       item.append(text, link);
@@ -163,6 +168,7 @@
     const endpoint = new URL(root.dataset.endpoint, location.href);
     endpoint.searchParams.set('desk', queue);
     endpoint.searchParams.set('page', page);
+    if (queue === 'auto') endpoint.searchParams.set('fallback', '1');
     if (reset) {
       list.replaceChildren();
       pages.hidden = more.hidden = true;
@@ -196,7 +202,7 @@
   function selectQueue(key) {
     queue = key;
     for (const button of tabs) button.setAttribute('aria-pressed', String(button.dataset.queue === queue));
-    guide.textContent = queue === 'auto' ? mixedGuide :
+    guide.textContent = queue === 'backlog' ? 'پرونده‌های خودتان که بیش از ۷ روز منتظر تماس اول هستند. نتیجه را در پرونده ثبت کنید.' : queue === 'auto' ? mixedGuide :
       'فقط موارد «' + labels[queue] + '» را می‌بینید. برای بازگشت به پیشنهادهای خودکار، «صف ترکیبی» را بزنید.';
     page = 1;
     expanded = true;

@@ -60,7 +60,8 @@ def _visible(request):
 
 def _queues(request, leads, now, *, operator=False):
     desk, page = request.GET.get('desk', 'auto'), request.GET.get('page', '1')
-    if (desk not in (*PRIORITY, 'auto') or not page.isascii() or not page.isdigit()
+    backlog = operator and desk == 'backlog'
+    if ((not backlog and desk not in (*PRIORITY, 'auto')) or not page.isascii() or not page.isdigit()
             or len(page) > 7 or not int(page)):
         return JsonResponse({'error': 'invalid queue'}, status=400)
     if 'recover' in request.GET:
@@ -70,8 +71,17 @@ def _queues(request, leads, now, *, operator=False):
                 or not owner.isdigit() or len(owner) > 18 or not int(owner)):
             return JsonResponse({'error': 'invalid recovery'}, status=400)
         data = first_call_recovery(leads, now, int(owner), int(page))
+    elif backlog:
+        data = first_call_recovery(leads, now, request.user.profile.pk, int(page), operator=True)
+        data['backlog'] = data['counts']['first']
+        data['counts'] = {}
     else:
         data = worklists(leads, now, selected=desk, page=int(page), operator=operator)
+        # Only fall back when the live queue is empty. Recheck it on every refresh.
+        if operator and desk == 'auto' and request.GET.get('fallback') == '1' and not data['rows']:
+            older = first_call_recovery(leads, now, request.user.profile.pk, int(page), operator=True)
+            data.update(rows=older['rows'], page=older['page'], pages=older['pages'],
+                        backlog=older['counts']['first'])
     data['stamp'] = now.strftime('%H:%M:%S')
     if not operator:
         pulse = AgentScanPulse.objects.filter(pk=1).values_list('checked_at', flat=True).first()
