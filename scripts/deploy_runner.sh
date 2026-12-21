@@ -90,6 +90,21 @@ if [[ "${NGINX_PORT:-8085}" != "8085" ]]; then
   echo "WARNING: NGINX_PORT is ${NGINX_PORT}; the approved production value is 8085." >&2
 fi
 
+# Discover all services without an early-closing pipeline (grep -q with
+# pipefail can discard an otherwise valid Compose result). A configured LAN
+# must never silently skip its stable web service during the cutover.
+if ! LAN_SERVICE_LIST="$("${COMPOSE[@]}" config --services)"; then
+  echo "ERROR: cannot enumerate Compose services; aborting before release." >&2
+  exit 1
+fi
+LAN_SERVICE_LIST="$(printf '%s' "$LAN_SERVICE_LIST" | tr -d '\r')"
+if [[ -f "$LAN_COMPOSE_FILE" ]]; then
+  if ! grep -Fxq web_lan <<< "$LAN_SERVICE_LIST"; then
+    echo "ERROR: LAN Compose file exists but web_lan is missing; aborting before release." >&2
+    exit 1
+  fi
+fi
+
 echo "== GreenLife Staff self-hosted deployment =="
 echo "Path: $DEPLOY_PATH"
 echo "Public NGINX port: ${NGINX_PORT:-8085}"
@@ -431,13 +446,30 @@ fi
 
 echo "Candidate is serving traffic. Updating stable web containers behind it..."
 "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate web
-if "${COMPOSE[@]}" config --services | grep -qx web_lan; then
+if grep -Fxq web_lan <<< "$LAN_SERVICE_LIST"; then
   "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate web_lan
 fi
 
 probe_candidate "$PUBLIC_NGINX" "$PUBLIC_WEB" "staff.greenlifeclinics.com"
 if docker ps --format '{{.Names}}' | grep -qx "$LAN_WEB"; then
   probe_candidate "$LAN_NGINX" "$LAN_WEB" "192.168.40.96"
+fi
+
+# A healthy HTTP response does not prove that a stable service was upgraded.
+# Check the exact local candidate image before sending traffic back. If not
+# upgraded, the EXIT trap preserves the already healthy candidate containers.
+verify_stable_release_image() {
+  local service="$1" tag="$2" expected actual
+  expected="$(docker image inspect -f '{{.Id}}' "$tag")" || return 1
+  actual="$(docker inspect -f '{{.Image}}' "$service")" || return 1
+  if [[ -z "$expected" || "$expected" != "$actual" ]]; then
+    echo "ERROR: stable service $service does not use the release image; preserving candidates." >&2
+    return 1
+  fi
+}
+verify_stable_release_image "$PUBLIC_WEB" greenlife-staff-runtime-web:latest
+if grep -Fxq web_lan <<< "$LAN_SERVICE_LIST"; then
+  verify_stable_release_image "$LAN_WEB" greenlife-staff-runtime-web_lan:latest
 fi
 
 echo "Gracefully returning traffic to upgraded stable services..."
