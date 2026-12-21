@@ -7,7 +7,7 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
   const time = value => new Date(value).toLocaleTimeString('en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit'});
   const labels = {unassigned:'تعیین مسئول',first:'تماس اول',due:'پیگیری موعددار',retry:'تلاش دوباره'};
   let desk = 'auto', page = 1, days = 7, channel = '', pending = '', filterName = '', paused = false;
-  let jobs, stats, current;
+  let jobs, stats, current, recovery = '';
   let intakeRequest, intakeDays = 30, acquired = '';
   function add(parent, tag, value, cls) {
     const el = document.createElement(tag);
@@ -56,19 +56,21 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     get('.ao-asof').textContent='صف فعلی · '+data.stamp;
     get('.ao-scope').textContent=({IR:'ایران',TR:'ترکیه',ALL:'همهٔ کشورها'})[data.scope]||data.scope;
     get('.ao-auto').setAttribute('aria-pressed',String(desk==='auto'));
-    get('.ao-rule').textContent=({
+    get('.ao-rule').textContent=recovery?filterName+' · فقط موارد مجاز و بدون موعد، از قدیمی‌ترین تخصیص در کل سوابق':({
       auto:'نوبتی از هر میز، با اولویت لیدهای واگذارشده در ۲ ساعت اخیر و تماس‌های امروز که وقتشان رسیده',
       unassigned:data.routingOpen?'ورودی‌های بدون مسئول در ۷ روز اخیر':'در این ساعت توزیع خودکار بسته است.',
       first:'از زمان تخصیص در ۷ روز اخیر، به ترتیب بیشترین انتظار',
       due:'موعد رسیده یا گذشته، به ترتیب زمان وعده',
       retry:'تماس بی‌پاسخ از ۲۴ ساعت تا ۷ روز پیش، بدون موعد بعدی'
     })[key];
+    if(recovery) get('.ao-rule').textContent+=' · پرونده در برگه جدید باز می‌شود';
     const fragment=document.createDocumentFragment();
     for(const row of data.rows) {
       const a=add(fragment,'a',null,'ao-lead');
       const task=row.desk||key;
       a.dataset.desk=task;
       a.href=row.url;
+      if(recovery){a.target='_blank';a.rel='noopener'}
       const copy=add(a,'div'), title=add(copy,'strong',row.name);
       add(title,'span',row.flower);
       const delay=age(row.ageMinutes);
@@ -86,6 +88,7 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     list.replaceChildren(fragment);
     if(preserve) [...list.children].find(a=>a.href===preserve)?.focus({preventScroll:true});
     pager.hidden=data.pages<=1;
+    pager.style.display=pager.hidden?'none':'';
     pager.querySelector('span').textContent=n(page)+' از '+n(data.pages);
     get('[data-page="-1"]').disabled=page<=1;
     get('[data-page="1"]').disabled=page>=data.pages;
@@ -97,11 +100,12 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     const reset=get('.ao-reset');
     reset.hidden=!filterName;
     const period=acquired?intakeDays:days;
-    reset.textContent=filterName+' · '+(period===1?'امروز':n(period)+' روز')+' ×';
+    reset.textContent=recovery?filterName+' ×':filterName+' · '+(period===1?'امروز':n(period)+' روز')+' ×';
     reset.setAttribute('aria-label','حذف فیلتر '+filterName);
     try {
       const params={desk,page,days:period};
-      if(acquired)params.acquired=acquired;
+      if(recovery){params.recover=recovery;delete params.days}
+      else if(acquired)params.acquired=acquired;
       else if(pending)params.pending=pending;
       else if(channel)params.channel=channel;
       const data=await read(params,req);
@@ -121,18 +125,23 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     if(scroll && root.host.clientWidth<=870) next.scrollIntoView({block:'nearest'});
   }
   function select(key) {
+    if(recovery){recovery='';filterName=''}
     desk=key; page=1;
     refreshQueue(true);
   }
-  function filterQueue(row=null, originalDesk='', agent=null) {
+  function filterQueue(row=null, originalDesk='', agent=null, flower=null) {
+    recovery=flower?.id||'';
     acquired=agent?.key||'';
     channel=row?.key||'';
     pending=originalDesk;
     filterName=acquired?'جذب · '+agent.label:pending?'بدون تماس ثبت‌شده · میز '+labels[pending]:(row?.label||'');
-    desk='auto';page=1;
+    if(recovery)filterName='تماس اول · '+flower.name;
+    desk=recovery?'first':'auto';page=1;
+    list.textContent='در حال بررسی لیدها…';
+    pager.hidden=true;
     refreshQueue();
     next.focus({preventScroll:true});
-    (root.host.clientWidth<=870?get('.ao-bottom'):get('.ao-columns')).scrollIntoView({block:'start'});
+    (recovery?next:root.host.clientWidth<=870?get('.ao-bottom'):get('.ao-columns')).scrollIntoView({block:'start'});
   }
   all('.gl-office [data-desk],.ao-desks [data-desk]').forEach(el=>{
     el.addEventListener('click',()=>select(el.dataset.desk));
@@ -400,9 +409,19 @@ window.greenLifeOffice = function(root, redraw, refreshRoom) {
     for(const f of [...items].sort((a,b)=>b.firstWait.count-a.firstWait.count)){
       const a=add(box,'a',null,f.online?'present':'');
       a.href=f.url;
+      const id=new URL(f.url,location.href).searchParams.get('flower');
+      if(id && f.firstWait.count){
+        a.onclick=e=>{
+          if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+          e.preventDefault();
+          filterQueue(null,'',null,{id,name:f.name});
+        };
+        a.title='بررسی تماس‌های مجاز در کل سوابق';
+      }
       add(a,'b',f.name);
       add(a,'span',n(f.firstWait.count)+' در انتظار');
       add(a,'small',f.firstWait.count?'قدیمی‌ترین · '+age(f.firstWait.oldestMinutes):'بدون انتظار');
+      if(id && f.firstWait.count)add(a,'small','بررسی صف تماس ←');
     }
     if(!items.length)add(box,'small','اطلاعاتی در دسترس نیست.');
   }
