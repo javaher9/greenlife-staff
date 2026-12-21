@@ -8,6 +8,7 @@ from django.views.decorators.http import require_safe
 
 from .follow_up_views import can_access_management_follow_ups, management_follow_up_agenda
 from .models import PhoneVoiceSample
+from .views import _is_executive_user
 
 
 PHONE_ASSISTANTS = (
@@ -55,6 +56,9 @@ def phone_center(request):
     ]
     return render(request, 'core/phone_center.html', {
         'phone_assistants': assistants,
+        'show_phone_inventory': (
+            request.user.get_username() == 'drjavaherian' and _is_executive_user(request.user)
+        ),
         'phone_follow_ups': (
             reverse('phone_center_follow_ups') if can_access_management_follow_ups(request.user) else ''
         ),
