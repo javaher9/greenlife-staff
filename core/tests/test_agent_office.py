@@ -31,6 +31,24 @@ class AgentOfficeTests(TestCase):
         cls.second = ReferralLead.objects.create(full_name='two', assigned_to=cls.other.profile,
             referrer=referrer, phone='09000000002', notes='[channel:website]')
 
+    def test_scoped_first_call_recovery(self):
+        url = reverse('agent_office')
+        params = {'desk': 'first', 'recover': self.flower.profile.pk}
+        self.client.force_login(self.manager)
+        old = timezone.now() - timedelta(days=15)
+        lead = ReferralLead.objects.filter(pk=self.lead.pk)
+        lead.update(created_at=old, assigned_at=old)
+        self.assertEqual(self.client.get(url, {'desk': 'first'}).json()['counts']['first'], 0)
+        self.assertEqual([r['id'] for r in self.client.get(url, params).json()['rows']], [self.lead.pk])
+        foreign = dict(params, recover=self.other.profile.pk)
+        self.assertEqual(self.client.get(url, foreign).json()['rows'], [])
+        self.assertEqual(self.client.get(url, dict(params, recover='bad')).status_code, 400)
+        from core.call_plaque_models import LeadCallProfile
+        LeadCallProfile.objects.update_or_create(lead=self.lead, defaults={'do_not_contact': True})
+        self.assertEqual(self.client.get(url, params).json()['rows'], [])
+        self.client.force_login(self.flower)
+        self.assertEqual(self.client.get(reverse('agent_priorities'), foreign).status_code, 400)
+
     def test_member_can_only_view_their_own_priority_list(self):
         url = reverse('agent_priorities')
         self.assertEqual(self.client.get(url).status_code, 302)
