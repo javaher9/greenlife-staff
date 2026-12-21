@@ -26,6 +26,16 @@ class TelephoneInventoryTests(TestCase):
                 self.assertEqual(self.client.post(url, {}).status_code, 403)
         self.assertEqual(TelephoneLine.objects.count(), 1)
 
+    def test_phone_center_inventory_link_is_owner_only(self):
+        menu = reverse("phone_center")
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(menu), f'href="{self.url}"')
+        self.client.force_login(self.other)
+        other_menu = self.client.get(menu)
+        self.assertEqual(other_menu.status_code, 200)
+        self.assertNotContains(other_menu, f'href="{self.url}"')
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
     def test_group_filter_and_cache(self):
         self.client.force_login(self.owner)
         response = self.client.get(self.url)
