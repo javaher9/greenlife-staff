@@ -78,12 +78,12 @@ class BillForm(forms.ModelForm):
 @owner_only
 @require_safe
 def inventory(request):
-    filters = {key: request.GET.get(key, "") for key in ("q", "center", "owner", "kind", "group", "review")}
+    filters = {key: request.GET.get(key, "") for key in ("q", "center", "owner", "kind", "carrier", "group", "review")}
     filters["q"] = filters["q"].strip()[:120]
     if filters["group"] not in ("center", "owner", "type", "none"):
         filters["group"] = "center"
     qs = TelephoneLine.objects.order_by("number").prefetch_related("bills")
-    for key in ("center", "owner", "kind"):
+    for key in ("center", "owner", "kind", "carrier"):
         if filters[key]:
             qs = qs.filter(**{key: filters[key]})
     if filters["q"]:
@@ -112,7 +112,7 @@ def inventory(request):
     return render(request, "core/telephone_inventory.html", {
         "filters": filters, "groups": sorted(groups.items(), key=lambda x: (order.get(x[0], 99), x[0])),
         "centers": TelephoneLine.Center.choices, "owners": TelephoneLine.Owner.choices,
-        "kinds": TelephoneLine.Kind.choices, "total": len(all_lines), "review_count": review_count,
+        "carriers": TelephoneLine._meta.get_field("carrier").choices, "kinds": TelephoneLine.Kind.choices, "total": len(all_lines), "review_count": review_count,
         "unassigned_count": sum(x.center == TelephoneLine.Center.UNASSIGNED for x in all_lines), "today": today,
     })
 

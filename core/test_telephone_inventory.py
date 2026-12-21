@@ -38,12 +38,15 @@ class TelephoneInventoryTests(TestCase):
 
     def test_add_and_handover_history(self):
         self.client.force_login(self.owner)
-        values = dict(number="0900 000 0002", kind="sim", owner="well", center="call",
+        values = dict(number="0900 000 0002", carrier="shatel", kind="sim", owner="well", center="call",
                       usage="unused", state="active", staff_connection="off",
                       assistant_connection="off", custodian="Test custodian",
                       custodian_center="pounak", handover_receipt="demo", inbound_test="unknown", outbound_test="unknown")
         self.assertRedirects(self.client.post(reverse("telephone_line_new"), values), self.url)
         line = TelephoneLine.objects.get(number="09000000002")
+        self.assertEqual(line.carrier, "shatel")
+        self.assertContains(self.client.get(self.url, {"carrier": "shatel"}), "شاتل")
+        self.assertNotContains(self.client.get(self.url, {"carrier": "mci"}), line.number)
         self.assertEqual(TelephoneLineChange.objects.get(line=line).current["custodian"], "Test custodian")
         values.update(custodian="", sim_returned="on")
         self.assertRedirects(self.client.post(reverse("telephone_line_edit", args=[line.pk]), values), self.url)

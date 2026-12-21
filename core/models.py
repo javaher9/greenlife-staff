@@ -2449,6 +2449,8 @@ class TelephoneLine(models.Model):
 
     class Center(models.TextChoices):
         CALL = "call", "کال‌سنتر"
+        AFS = "afs", "افسریه"
+        CAMP = "camp", "افسریه (کمپ)"
         NIAVARAN = "niavaran", "نیاوران"
         POUNAK = "pounak", "پونک"
         ISFAHAN = "isfahan", "اصفهان"
@@ -2479,6 +2481,7 @@ class TelephoneLine(models.Model):
 
     number = models.CharField("شماره", max_length=16, unique=True)
     kind = models.CharField("نوع خط", max_length=12, choices=Kind.choices)
+    carrier = models.CharField("اپراتور", max_length=16, blank=True, choices=[("mci", "همراه اول"), ("tci", "مخابرات"), ("shatel", "شاتل"), ("mtn", "ایرانسل"), ("rightel", "رایتل"), ("other", "سایر")])
     owner = models.CharField("مالک رسمی", max_length=12, choices=Owner.choices)
     personal_owner = models.CharField("نام مالک حقیقی", max_length=120, blank=True)
     center = models.CharField("مرکز استفاده", max_length=12, choices=Center.choices, default=Center.UNASSIGNED)
