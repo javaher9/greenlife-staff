@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET
 
 from .agent_acquisition import AGENTS, acquisition
 from .agent_campaigns import CODE, TAG
-from .agent_worklists import PRIORITY, TEHRAN, worklists
+from .agent_worklists import PRIORITY, TEHRAN, first_call_recovery, worklists
 from .all_leads_views import HAS_BOOKING, management_required
 from .animated_lead_journey import receipt_leads, recorded_contact
 from .call_plaque_models import LeadCallSession
@@ -63,7 +63,15 @@ def _queues(request, leads, now, *, operator=False):
     if (desk not in (*PRIORITY, 'auto') or not page.isascii() or not page.isdigit()
             or len(page) > 7 or not int(page)):
         return JsonResponse({'error': 'invalid queue'}, status=400)
-    data = worklists(leads, now, selected=desk, page=int(page), operator=operator)
+    if 'recover' in request.GET:
+        owner = request.GET['recover']
+        if (operator or desk != 'first' or set(request.GET) - {'recover', 'page', 'desk'}
+                or len(request.GET.getlist('recover')) != 1 or not owner.isascii()
+                or not owner.isdigit() or len(owner) > 18 or not int(owner)):
+            return JsonResponse({'error': 'invalid recovery'}, status=400)
+        data = first_call_recovery(leads, now, int(owner), int(page))
+    else:
+        data = worklists(leads, now, selected=desk, page=int(page), operator=operator)
     data['stamp'] = now.strftime('%H:%M:%S')
     if not operator:
         pulse = AgentScanPulse.objects.filter(pk=1).values_list('checked_at', flat=True).first()
