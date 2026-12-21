@@ -2433,3 +2433,101 @@ class ResearchCollaboration(models.Model):
     experience = models.CharField(max_length=500, blank=True)
     contact = models.CharField(max_length=254)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class TelephoneLine(models.Model):
+    """Internal inventory only; no provider or payment credentials."""
+    class Kind(models.TextChoices):
+        SIM = "sim", "سیم‌کارت"
+        LANDLINE = "landline", "خط ثابت"
+        SIP = "sip", "سیپ‌ترانک"
+
+    class Owner(models.TextChoices):
+        GREEN = "green", "زندگی سبز امروز"
+        WELL = "well", "حال خوب من"
+        PERSONAL = "personal", "حقیقی"
+
+    class Center(models.TextChoices):
+        CALL = "call", "کال‌سنتر"
+        AFS = "afs", "افسریه"
+        CAMP = "camp", "افسریه (کمپ)"
+        NIAVARAN = "niavaran", "نیاوران"
+        POUNAK = "pounak", "پونک"
+        ISFAHAN = "isfahan", "اصفهان"
+        SHARED = "shared", "مشترک"
+        UNASSIGNED = "unassigned", "تخصیص‌نیافته"
+
+    class State(models.TextChoices):
+        UNKNOWN = "unknown", "نامشخص"
+        ACTIVE = "active", "فعال"
+        SUSPENDED = "suspended", "تعلیق"
+        DISCONNECTED = "disconnected", "قطع"
+
+    class Connection(models.TextChoices):
+        UNKNOWN = "unknown", "نامشخص"
+        OFF = "off", "وصل نیست"
+        PENDING = "pending", "در انتظار"
+        ON = "on", "وصل است"
+
+    class Usage(models.TextChoices):
+        UNKNOWN = "unknown", "نامشخص"
+        UNUSED = "unused", "هنوز استفاده نشده"
+        USED = "used", "استفاده شده"
+
+    class CallTest(models.TextChoices):
+        UNKNOWN = "unknown", "تست نشده"
+        OK = "ok", "موفق"
+        FAIL = "fail", "ناموفق"
+
+    number = models.CharField("شماره", max_length=16, unique=True)
+    kind = models.CharField("نوع خط", max_length=12, choices=Kind.choices)
+    carrier = models.CharField("اپراتور", max_length=16, blank=True, choices=[("mci", "همراه اول"), ("tci", "مخابرات"), ("shatel", "شاتل"), ("mtn", "ایرانسل"), ("rightel", "رایتل"), ("other", "سایر")])
+    owner = models.CharField("مالک رسمی", max_length=12, choices=Owner.choices)
+    personal_owner = models.CharField("نام مالک حقیقی", max_length=120, blank=True)
+    center = models.CharField("مرکز استفاده", max_length=12, choices=Center.choices, default=Center.UNASSIGNED)
+    custodian = models.CharField("تحویل‌گیرنده", max_length=120, blank=True)
+    custodian_center = models.CharField("مرکز تحویل‌گیرنده", max_length=12, choices=Center.choices, blank=True)
+    state = models.CharField("وضعیت خط", max_length=12, choices=State.choices, default=State.UNKNOWN)
+    usage = models.CharField("سابقهٔ استفاده", max_length=12, choices=Usage.choices, default=Usage.UNKNOWN)
+    staff_connection = models.CharField("اتصال به استاف", max_length=10, choices=Connection.choices, default=Connection.UNKNOWN)
+    assistant_connection = models.CharField("اتصال به دستیار", max_length=10, choices=Connection.choices, default=Connection.OFF)
+    phone_system = models.CharField("مرکز تلفن", max_length=120, blank=True)
+    inbound_test = models.CharField("نتیجهٔ تماس ورودی", max_length=8, choices=CallTest.choices, default=CallTest.UNKNOWN)
+    outbound_test = models.CharField("نتیجهٔ تماس خروجی", max_length=8, choices=CallTest.choices, default=CallTest.UNKNOWN)
+    tested_on = models.DateField("تاریخ تست", null=True, blank=True)
+    handover_receipt = models.CharField("شمارهٔ رسید تحویل یا برگشت", max_length=100, blank=True)
+    sim_returned = models.BooleanField("سیم‌کارت برگشت", default=False)
+    accounts_returned = models.BooleanField("دسترسی حساب‌ها برگشت", default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def owner_label(self):
+        return self.personal_owner if self.owner == self.Owner.PERSONAL else self.get_owner_display()
+
+    @property
+    def needs_review(self):
+        return (
+            self.center == self.Center.UNASSIGNED or self.state != self.State.ACTIVE
+            or self.usage == self.Usage.UNUSED
+            or (self.kind == self.Kind.SIP and (
+                self.inbound_test != self.CallTest.OK or self.outbound_test != self.CallTest.OK))
+        )
+
+
+class TelephoneLineChange(models.Model):
+    line = models.ForeignKey(TelephoneLine, on_delete=models.PROTECT, related_name="changes")
+    changed_at = models.DateTimeField(auto_now_add=True)
+    actor_label = models.CharField(max_length=150)
+    previous = models.JSONField(default=dict)
+    current = models.JSONField(default=dict)
+
+
+class TelephoneBill(models.Model):
+    lines = models.ManyToManyField(TelephoneLine, related_name="bills", verbose_name="خط‌های تحت پوشش")
+    reference = models.CharField("شناسهٔ یکتای داخلی قبض یا شارژ", max_length=120, unique=True)
+    payer = models.CharField("پرداخت‌کننده", max_length=12, choices=TelephoneLine.Owner.choices)
+    amount = models.PositiveBigIntegerField("مبلغ (تومان)")
+    due_on = models.DateField("سررسید", null=True, blank=True)
+    paid_on = models.DateField("تاریخ پرداخت", null=True, blank=True)
+    receipt = models.CharField("شمارهٔ پیگیری پرداخت", max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
