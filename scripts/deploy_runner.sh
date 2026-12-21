@@ -430,8 +430,16 @@ if ! probe_public_proxy 15; then
 fi
 
 echo "Candidate is serving traffic. Updating stable web containers behind it..."
+# Capture the full Compose service list without a short-circuiting pipe.
+compose_services="$("${COMPOSE[@]}" config --services)"
+running_web_names="$(docker ps --format '{{.Names}}')"
+if grep -Fxq "$LAN_WEB" <<< "$running_web_names" &&
+   ! grep -Fxq web_lan <<< "$compose_services"; then
+  echo "ERROR: live LAN web is missing from Compose; retaining the healthy candidates." >&2
+  exit 1
+fi
 "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate web
-if "${COMPOSE[@]}" config --services | grep -qx web_lan; then
+if grep -Fxq web_lan <<< "$compose_services"; then
   "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate web_lan
 fi
 
