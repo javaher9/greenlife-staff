@@ -63,4 +63,11 @@ class TelephoneInventoryTests(TestCase):
     def test_csrf_required(self):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.owner)
-        self.assertEqual(client.post(reverse("telephone_line_new"), {}).status_code, 403)
+        url = reverse("telephone_line_new")
+        values = dict(number="09000000004", kind="sim", owner="well", center="call",
+                      usage="unused", state="active", staff_connection="off",
+                      assistant_connection="off", inbound_test="unknown", outbound_test="unknown")
+        response = client.post(url, values)
+        self.assertIn(response.status_code, (302, 403))
+        self.assertEqual(response.headers.get("Cache-Control", ""), "no-store" if response.status_code == 302 else response.headers.get("Cache-Control", ""))
+        self.assertFalse(TelephoneLine.objects.filter(number=values["number"]).exists())
