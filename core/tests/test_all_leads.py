@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -32,9 +32,68 @@ class AllLeadsTests(TestCase):
     def test_auth_and_role_on_page_and_data(self):
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 302)
+        comparison = reverse('management_all_leads_comparison')
+        self.assertEqual(self.client.get(comparison).status_code, 302)
         self.client.force_login(self.worker)
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertEqual(self.client.get(reverse('management_all_leads')).status_code, 403)
+        self.assertEqual(self.client.get(comparison).status_code, 403)
+
+    def test_comparison_periods_respect_tehran_midnight_and_jalali_boundaries(self):
+        fixed = date(2026, 12, 13)
+        for lead, stamp in zip(self.leads, (
+            '2026-12-12T20:45:00+00:00',  # Sunday 00:15 in Tehran
+            '2026-12-11T21:00:00+00:00',  # Saturday 00:30 in Tehran
+            '2026-12-04T20:00:00+00:00',  # Friday of the previous week
+            '2026-04-04T12:00:00+00:00',  # Earlier in the same Jalali year
+            '2026-03-19T12:00:00+00:00',  # Earlier Jalali year
+            '2026-05-01T12:00:00+00:00',
+            '2026-06-01T12:00:00+00:00',
+            '2026-07-01T12:00:00+00:00',
+        )):
+            ReferralLead.objects.filter(pk=lead.pk).update(created_at=datetime.fromisoformat(stamp))
+        url = reverse('management_all_leads_comparison')
+        with patch('core.all_leads_views.timezone.localdate', return_value=fixed):
+            for period, start, total in (
+                ('day', '1405/09/22', 1), ('week', '1405/09/21', 2),
+                ('month', '1405/09/01', 3), ('year', '1405/01/01', 7), ('all', '', 8),
+            ):
+                with self.subTest(period=period):
+                    response = self.client.get(url, {'period': period})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response['Cache-Control'], 'private, no-store')
+                    data = response.json()
+                    self.assertEqual((data['from'], data['to']), (start, '1405/09/22' if start else ''))
+                    flower = next(row for row in data['flowers'] if row['id'] == self.flower.pk)
+                    self.assertEqual(flower['total'], total)
+        self.assertEqual(self.client.get(url, {'period': 'invalid'}).status_code, 400)
+
+    def test_comparison_uses_archive_states_and_booking_drilldown_for_team_scope(self):
+        first, second, third, fourth = self.leads[:4]
+        self.appointment(first, 'no_show')
+        self.appointment(first, 'arrived')
+        self.appointment(second, 'cancelled')
+        ReferralLead.objects.filter(pk=third.pk).update(status='contacted', contact_result='no_answer')
+        ReferralLead.objects.filter(pk=fourth.pk).update(status='appointment')
+        ReferralLead.objects.create(referrer=self.referrer, full_name='Unassigned', phone='09001112222')
+        manager_profile = EmployeeProfile.objects.get(user=self.manager)
+        ReferralLead.objects.create(referrer=self.referrer, full_name='Outside team', phone='09001112223', assigned_to=manager_profile)
+        gandom, _ = User.objects.get_or_create(username='flower-gandom')
+        gandom_profile, _ = EmployeeProfile.objects.get_or_create(user=gandom)
+        ReferralLead.objects.create(referrer=self.referrer, full_name='Lead for Gandom', phone='09001112224', assigned_to=gandom_profile)
+
+        data = self.client.get(reverse('management_all_leads_comparison'), {'period': 'all'}).json()
+        rows = {row['name']: row for row in data['flowers']}
+        self.assertEqual(sum(row['total'] for row in rows.values()), 9)
+        row = rows['بنفشه']
+        self.assertEqual(row['total'], 8)
+        self.assertEqual(rows['گندم']['total'], 1)
+        self.assertEqual(row['booked'], 3)
+        self.assertEqual(row['states'], {'appointment': 1, 'visited': 1, 'other': 1, 'no_answer': 1, 'new': 4})
+        for state, expected in (('booked', {first.pk, second.pk, fourth.pk}), ('other', {second.pk}), ('no_answer', {third.pk})):
+            items = self.client.get(self.url, {'scope': 'flowers', 'flower': self.flower.pk, 'state': state}).json()['items']
+            self.assertEqual({item['id'] for item in items}, expected)
+        self.assertEqual(self.client.get(self.url, {'scope': 'flowers'}).json()['total'], 9)
 
     def test_page_and_real_flower(self):
         page = self.client.get(reverse('management_all_leads'))

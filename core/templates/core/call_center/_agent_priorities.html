@@ -1,0 +1,226 @@
+<style>
+#cc-priorities {container-type:inline-size;min-width:0;padding:10px 14px;border-color:#c4ded2;direction:rtl}
+#cc-priorities [hidden] {display:none!important}
+#cc-priorities :is(button,a) {display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:6px 12px;min-height:40px;width:auto;cursor:pointer;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:none;font:700 12px/1.65 Tahoma,sans-serif;color:var(--ink)!important;text-decoration:none}
+#cc-priorities :is(button,a):hover {border-color:var(--green)}
+#cc-priorities :is(button,a):focus-visible {outline:3px solid var(--blue);outline-offset:2px}
+#cc-priorities button:disabled {opacity:.55;cursor:default}
+#cc-priorities button[aria-pressed="true"] {background:var(--green2);border-color:#94cdb4;color:#115e44!important}
+#cc-priorities .cap-header,#cc-priorities .cap-pages,#cc-priorities .cap-item {display:flex;gap:8px;align-items:center}
+#cc-priorities .cap-header {flex-wrap:wrap}
+#cc-priorities .cap-header h2 {font:900 15px/1.65 Tahoma,sans-serif;color:var(--ink)!important;margin:0;display:flex;align-items:center;gap:8px}
+#cc-priorities .cap-header svg {color:var(--green);width:21px;height:21px}
+#cc-priorities .cap-header [data-refresh] {min-width:42px;padding:6px}
+#cc-priorities .cap-tabs {display:flex;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
+#cc-priorities .cap-tabs b {font:800 15px Tahoma,sans-serif;color:inherit!important;font-variant-numeric:tabular-nums}
+#cc-priorities .cap-item {padding:9px 0;border-top:1px solid var(--line);min-width:0}
+#cc-priorities .cap-item:last-child {padding-bottom:0}
+#cc-priorities .cap-item>div {flex:1;display:flex;align-items:center;flex-wrap:wrap;gap:3px 12px;min-width:0;overflow-wrap:anywhere}
+#cc-priorities .cap-item strong {color:var(--ink)!important;font:900 14px/1.6 Tahoma,sans-serif}
+#cc-priorities .cap-guide {margin-top:7px;color:#425d70!important;font:12px/1.7 Tahoma,sans-serif}
+#cc-priorities .cap-guide b {color:var(--ink)!important}
+#cc-priorities .cap-item [data-desk] {min-height:36px;padding:5px 9px;border-radius:10px}
+#cc-priorities .cap-item [data-desk=due] {background:var(--amber2);color:#79500d!important;border-color:#ebd8ac}
+#cc-priorities .cap-item [data-desk=first] {background:var(--green2);color:#115e44!important;border-color:#bddfcc}
+#cc-priorities .cap-item [data-desk=retry] {background:var(--blue2);color:#265789!important;border-color:#cadcf1}
+#cc-priorities .cap-item [data-desk]:hover {border-color:currentColor}
+#cc-priorities .cap-item small,#cc-priorities [role=status],#cc-priorities .cap-pages {color:#485f72!important;font:12px/1.8 Tahoma,sans-serif}
+#cc-priorities .cap-item a {color:#fff!important;background:#146c50;border-color:#146c50;flex-shrink:0}
+#cc-priorities .cap-item a:hover {background:#11563f}
+#cc-priorities .cap-list:not(:empty),#cc-priorities [role=status]:not(:empty),#cc-priorities .cap-pages {margin-top:9px}
+#cc-priorities .cap-pages {justify-content:center}
+#cc-priorities [data-more] {color:var(--purple)!important;border-color:#d9cde4;background:var(--purple2)}
+@container (max-width:780px) {
+  #cc-priorities .cap-header [data-refresh] {margin-inline-start:auto}
+  #cc-priorities .cap-tabs {order:3;width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #cc-priorities .cap-tabs button {padding:5px;flex-wrap:wrap;gap:4px}
+  #cc-priorities :is(a,button) {min-height:44px}
+  #cc-priorities .cap-item>div {gap:4px 8px}
+  #cc-priorities .cap-item small {flex-basis:100%}
+  #cc-priorities .cap-item [data-desk] {min-height:44px}
+}
+@container (max-width:430px) {
+  #cc-priorities .cap-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #cc-priorities .cap-tabs button {flex-direction:row;gap:7px}
+  #cc-priorities .cap-header h2 {font-size:14px}
+  #cc-priorities :is(a,button) {padding:6px 8px}
+  #cc-priorities .cap-header [data-refresh] {margin-inline-start:0}
+  #cc-priorities .cap-header [data-more] {margin-inline-start:auto}
+}
+@container (max-width:310px) {
+  #cc-priorities .cap-header {gap:4px}
+  #cc-priorities .cap-header h2 {font-size:12px}
+  #cc-priorities .cap-header h2 svg {display:none}
+}
+</style>
+<section id="cc-priorities" class="ccx-card" data-endpoint="{% url 'agent_priorities' %}" aria-label="اولویت‌های پیگیری من" hidden>
+  <div class="cap-header">
+    <h2>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+      پیشنهادهای تماس
+    </h2>
+    <div class="cap-tabs" role="group" aria-label="انتخاب صف">
+      <button type="button" data-queue="auto" aria-pressed="true">صف ترکیبی</button>
+      <button type="button" data-queue="due" aria-pressed="false">سررسیده <b>–</b></button>
+      <button type="button" data-queue="first" aria-pressed="false">تماس اول <b>–</b></button>
+      <button type="button" data-queue="retry" aria-pressed="false">بی‌پاسخ <b>–</b></button>
+    </div>
+    <button type="button" data-more aria-controls="cc-priority-rows" aria-expanded="false" hidden>نمایش صف</button>
+    <button type="button" data-refresh aria-label="به‌روزرسانی اولویت‌ها" title="به‌روزرسانی اولویت‌ها">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M20 10A8.25 8.25 0 0 0 5 7M4 14a8.25 8.25 0 0 0 15 3"/></svg>
+    </button>
+  </div>
+  <div class="cap-guide"><b>راهنما</b> · <span></span></div>
+  <div role="status">در حال بررسی صف‌های شما…</div>
+  <div class="cap-list" id="cc-priority-rows"></div>
+  <div class="cap-pages" hidden>
+    <button type="button" data-prev>قبلی</button><span></span><button type="button" data-next>بعدی</button>
+  </div>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('cc-priorities');
+  const find = selector => root.querySelector(selector);
+  const tabs = root.querySelectorAll('[data-queue]');
+  const labels = {due:'سررسیده', first:'تماس اول', retry:'بی‌پاسخ'};
+  const guide = find('.cap-guide span');
+  const mixedGuide = 'صف ترکیبی از هر سه گروه پیشنهاد می‌دهد. پیگیری‌های ساعت‌دار امروز و تماس‌های اول اولویت دارند.';
+  guide.textContent = mixedGuide;
+  const more = find('[data-more]'), list = find('.cap-list'), status = find('[role=status]');
+  const pages = find('.cap-pages'), prev = find('[data-prev]'), next = find('[data-next]');
+  let queue = 'auto', page = 1, expanded = false, current, active;
+  root.hidden = false;
+
+  function age(minutes) {
+    if (minutes < 1) return 'کمتر از یک دقیقه';
+    if (minutes < 60) return minutes + ' دقیقه';
+    if (minutes < 1440) return Math.floor(minutes / 60) + ' ساعت';
+    return Math.floor(minutes / 1440) + ' روز';
+  }
+
+  function render() {
+    status.textContent = current.rows.length ? '' : queue === 'auto'
+      ? 'در حال حاضر پیشنهادی برای تماس ندارید.' : 'این صف در حال حاضر خالی است.';
+    for (const tab of tabs) {
+      const key = tab.dataset.queue;
+      if (key !== 'auto') tab.querySelector('b').textContent = current.counts[key];
+    }
+    const preview = queue === 'auto'
+      ? current.rows.filter((row, i, rows) => rows.findIndex(r => r.desk === row.desk) === i).slice(0, 3)
+      : current.rows.slice(0, 1);
+    more.hidden = current.rows.length === preview.length && current.pages <= 1;
+    more.textContent = expanded ? 'جمع کردن' : 'نمایش صف';
+    more.setAttribute('aria-expanded', String(expanded));
+    pages.hidden = !expanded || current.pages <= 1;
+    prev.disabled = current.page <= 1;
+    next.disabled = current.page >= current.pages;
+    pages.querySelector('span').textContent = 'صفحه ' + current.page + ' از ' + current.pages;
+    find('[data-queue=first]').title = 'لیدهای منتظر تماس اول در ' + current.windowDays + ' روز اخیر';
+    find('[data-queue=retry]').title = 'حداقل ' + current.retryHours + ' ساعت از تلاش بی‌پاسخ گذشته و موعدی ثبت نشده است';
+    const fragment = document.createDocumentFragment();
+    for (const row of expanded ? current.rows.slice(0, 6) : preview) {
+      const item = document.createElement('div');
+      const text = document.createElement('div');
+      const name = document.createElement('strong');
+      const reason = document.createElement('small');
+      const link = document.createElement('a');
+      item.className = 'cap-item';
+      const desk = row.desk || current.selected;
+      if (queue === 'auto' && Object.hasOwn(labels, desk)) {
+        const filter = document.createElement('button');
+        filter.type = 'button';
+        filter.dataset.desk = desk;
+        filter.textContent = labels[desk];
+        filter.title = 'فقط صف ' + labels[desk];
+        filter.setAttribute('aria-label', filter.title);
+        filter.addEventListener('click', () => {
+          find('[data-queue=' + desk + ']').focus({preventScroll:true});
+          selectQueue(desk);
+        });
+        text.append(filter);
+      }
+      name.textContent = row.name || 'لید ' + row.id;
+      reason.textContent = row.reason;
+      if (desk !== 'due' && Number.isFinite(row.ageMinutes)) {
+        reason.textContent += ' · ' + age(row.ageMinutes) +
+          (desk === 'retry' ? ' از آخرین تلاش' : '');
+      }
+      link.href = row.url;
+      link.textContent = 'باز کردن پرونده';
+      link.setAttribute('aria-label', link.textContent + ' ' + name.textContent);
+      text.append(name, reason);
+      item.append(text, link);
+      fragment.append(item);
+    }
+    list.replaceChildren(fragment);
+  }
+
+  async function refresh(reset = false) {
+    if (active) active.abort();
+    const request = new AbortController();
+    active = request;
+    const timeout = setTimeout(() => request.abort(), 15000);
+    const endpoint = new URL(root.dataset.endpoint, location.href);
+    endpoint.searchParams.set('desk', queue);
+    endpoint.searchParams.set('page', page);
+    if (reset) {
+      list.replaceChildren();
+      pages.hidden = more.hidden = true;
+      status.textContent = 'در حال بررسی صف…';
+    }
+    root.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(endpoint, {signal:request.signal, cache:'no-store'});
+      if (!response.ok || response.redirected) throw new Error();
+      const data = await response.json();
+      if (active !== request) return;
+      current = data;
+      page = data.page;
+      render();
+    } catch {
+      if (active !== request) return;
+      current = null;
+      list.replaceChildren();
+      pages.hidden = more.hidden = true;
+      root.querySelectorAll('[data-queue] b').forEach(n => n.textContent = '–');
+      status.textContent = 'دریافت اولویت‌ها ممکن نشد. دوباره دکمهٔ به‌روزرسانی را بزنید.';
+    } finally {
+      clearTimeout(timeout);
+      if (active === request) {
+        active = null;
+        root.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
+
+  function selectQueue(key) {
+    queue = key;
+    for (const button of tabs) button.setAttribute('aria-pressed', String(button.dataset.queue === queue));
+    guide.textContent = queue === 'auto' ? mixedGuide :
+      'فقط موارد «' + labels[queue] + '» را می‌بینید. برای بازگشت به پیشنهادهای خودکار، «صف ترکیبی» را بزنید.';
+    page = 1;
+    expanded = true;
+    refresh(true);
+  }
+  for (const tab of tabs) tab.addEventListener('click', () => selectQueue(tab.dataset.queue));
+  more.addEventListener('click', () => {
+    expanded = !expanded;
+    if (!expanded && page !== 1) {
+      page = 1;
+      refresh(true);
+    } else render();
+  });
+  prev.addEventListener('click', () => { page--; refresh(true); });
+  next.addEventListener('click', () => { page++; refresh(true); });
+  find('[data-refresh]').addEventListener('click', () => refresh());
+  document.addEventListener('call-plaque-saved', event => {
+    if (event.detail?.action === 'finalize') refresh(true);
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(true); });
+  setInterval(() => {
+    if (!document.hidden && !active && !list.matches(':focus-within')) refresh();
+  }, 90000);
+  refresh();
+})();
+</script>

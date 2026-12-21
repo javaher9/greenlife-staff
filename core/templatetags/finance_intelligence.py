@@ -10,6 +10,7 @@ from django.db.models.functions import Coalesce, Cast, TruncDate
 from django.http import QueryDict
 from django.utils import timezone
 
+from core.animated_presence import finance_presence
 from core.jalali import LATIN_DIGITS
 from core.finance_payment_methods import (
     PAYMENT_LABELS,
@@ -252,7 +253,8 @@ FIXED_PAYMENT_CARD_CODES = (
     'CC G', 'Pos H', 'Pos S', 'CC S', 'CC P', 'CC D',
     'LINK', 'Cash',
 )
-FIXED_APP_BRANCH_NAMES = ('نیاوران', 'پونک', 'اصفهان', 'کال‌سنتر')
+RECEPTION_BRANCH_NAMES = ('نیاوران', 'پونک', 'اصفهان')
+FIXED_APP_BRANCH_NAMES = (*RECEPTION_BRANCH_NAMES, 'کال‌سنتر')
 
 PAYMENT_UNRESOLVED = {
     'POS': 'نوع S یا H در اطلاعات این دریافت مشخص نشده است؛ برای مشاهده ثبت‌ها کلیک کنید.',
@@ -484,9 +486,10 @@ def finance_live_summary(request):
         occurred_at__gte=scope['start'], occurred_at__lt=scope['end'],
     )
     values = receipt_summary_totals(receipts)
-    return {
+    now = timezone.now()
+    payload = {
         'ok': resolved['scope_valid'], 'scope_valid': resolved['scope_valid'],
-        'generated_at': timezone.now().isoformat(), 'revision': values['revision'],
+        'generated_at': now.isoformat(), 'revision': values['revision'],
         'errors': resolved['errors'],
         'date_value': scope['date_value'], 'range_label': scope['range_label'],
         'totals': {
@@ -499,6 +502,10 @@ def finance_live_summary(request):
             'correction_count': values['correction_count'],
         },
     }
+    # Keep attendance out of the financial revision and the default single-query summary.
+    if resolved['scope_valid'] and request.GET.get('presence') == '1':
+        payload['presence'] = finance_presence(request, now, RECEPTION_BRANCH_NAMES)
+    return payload
 
 
 @register.simple_tag(takes_context=True)

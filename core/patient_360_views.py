@@ -23,7 +23,9 @@ from .jalali import format_jalali
 from intake.models import IntakeInvitation
 from .intake_summary import compact_medical_summary
 from .me_diet_models import MeMealReport
+from .independent_treatment_models import IndependentTreatmentRequest
 from .scan_analysis_display import scan_summary, scan_history_rows
+from .patient_360_search import can_search_patient_360
 
 
 ALLOWED_ROLES={'admin','internal_manager','manager','doctor','consultant','receptionist','call_center'}
@@ -41,6 +43,9 @@ def _can_view_full_phone(request, profile):
 
 
 def _assert_patient_access(request, patient, profile):
+    if patient.farsicom_status == 'won' and not patient.home_branch_id:
+        if not (request.user.is_superuser or profile.role in {'admin', 'internal_manager'}):
+            raise PermissionDenied('شعبه پرونده واردشده هنوز تأیید نشده است.')
     variants=lead_phone_variants(patient.phone)
     if profile.role=='call_center':
         allowed=ReferralLead.objects.filter(phone__in=variants).filter(
@@ -85,7 +90,8 @@ def _hydrate_from_siblings(patient, siblings):
     for field in fields:
         if getattr(patient,field):
             continue
-        value=next((getattr(item,field) for item in siblings if getattr(item,field)),None)
+        value=next((getattr(item,field) for item in siblings if getattr(item,field)
+                    and (field != 'crm_id' or item.farsicom_status != 'won')),None)
         if value:
             setattr(patient,field,value)
             changed.append(field)
@@ -293,9 +299,8 @@ def patient_360(request, pk):
     variants=lead_phone_variants(patient.phone)
     siblings=_phone_matched_profiles(patient.phone)
     sibling_ids=[item.pk for item in siblings] or [patient.pk]
-    _hydrate_from_siblings(patient,siblings)
-
     _assert_patient_access(request,patient,profile)
+    _hydrate_from_siblings(patient,siblings)
 
     appointment_qs=(
         VisitAppointment.objects
@@ -381,7 +386,7 @@ def patient_360(request, pk):
     )
     my_rating=PatientTeamRating.objects.filter(patient=patient,author=request.user).first()
     device_sessions=list(
-        DeviceSessionBooking.objects.filter(appointment_id__in=appointment_ids)
+        DeviceSessionBooking.objects.filter(Q(appointment_id__in=appointment_ids)|Q(patient_id__in=sibling_ids))
         .select_related('device','secondary_device','appointment','plan_item')
         .order_by('-starts_at')[:60]
     )
@@ -393,6 +398,8 @@ def patient_360(request, pk):
         ).values('plan_item_id').annotate(count=Count('id'))
     }
     for session in device_sessions:
+        if not session.plan_item_id:
+            continue
         total=max(1,int(session.plan_item.quantity or 1))
         completed=min(completed_by_item.get(session.plan_item_id,0),total)
         session.progress_total=total
@@ -513,7 +520,19 @@ def patient_360(request, pk):
     finance_rows = list(finance_qs[:50])
     for receipt in finance_rows:
         receipt.amount_toman = receipt.amount / 10
+    independent_requests=IndependentTreatmentRequest.objects.filter(
+        patient_id__in=sibling_ids,
+    ).select_related('branch','consultant','medical_reviewed_by','actual_appointment','call_center_owner')
+    if not (request.user.is_superuser or profile.role in ('admin','internal_manager')):
+        independent_requests=independent_requests.filter(branch_id=profile.branch_id)
+    if profile.role=='call_center':
+        independent_requests=independent_requests.none()
     context={
+        'independent_requests':list(independent_requests[:40]),
+        'can_search_patient_360':can_search_patient_360(request.user, profile),
+        'can_create_independent':bool(profile.role=='consultant' and profile.is_active and profile.branch_id
+            and (patient.home_branch_id in (None,profile.branch_id)
+            or VisitAppointment.objects.filter(branch_id=profile.branch_id,phone__in=variants).exists())),
         'me_meal_reports': MeMealReport.objects.filter(Q(patient_id=patient.pk) | Q(patient__isnull=True, member__phone=patient.phone)).select_related('program').order_by('-day','-updated_at')[:60] if profile.role in {'admin','internal_manager'} or (profile.role in {'doctor','consultant','manager'} and profile.branch_id) else None,
         'medical_intake_summary':medical_intake_summary,
         'complete_weight_intake': latest_intake.answers if latest_intake and latest_intake.answers.get('form_version') == 'weight-loss-v2' and profile.role in {'doctor','admin','internal_manager'} else None,

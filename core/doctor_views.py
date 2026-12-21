@@ -21,6 +21,7 @@ from .call_center_identity import call_center_display_name
 from .patient_ui import attach_patient_photos
 from .device_pricing import apply_effective_device_tariff, from_toman_to_million
 from .scan_analysis_display import SCAN_FIELDS, scan_value
+from .independent_treatment_models import IndependentTreatmentRequest
 from .visit_preparation import Readiness, readiness_for, record_waiver
 from .models import (
     BodyAnalysisRecord,
@@ -178,7 +179,8 @@ def _ensure_patient(appointment, doctor):
     for field in stable_fields:
         if getattr(patient,field):
             continue
-        value=next((getattr(item,field) for item in matches if getattr(item,field)),None)
+        value=next((getattr(item,field) for item in matches if getattr(item,field)
+                    and (field != 'crm_id' or item.farsicom_status != 'won')),None)
         if value:
             setattr(patient,field,value)
             changed.append(field)
@@ -627,6 +629,11 @@ def doctor_dashboard(request):
         'doctor_profile':profile,
         'doctor_name':request.user.get_full_name() or request.user.username,
         'doctor_branch':branch,
+        'pending_independent_treatments':list(
+            IndependentTreatmentRequest.objects.filter(
+                branch=branch,status='pending_review',
+            ).select_related('patient','consultant').order_by('created_at')[:30]
+        ) if branch else [],
         'doctor_branch_choices':branch_choices,
         'executive_doctor_mode':executive_doctor,
         'today':today,

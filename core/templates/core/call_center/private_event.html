@@ -1,0 +1,37 @@
+{% extends 'core/base.html' %}
+{% load l10n %}
+{% block content %}
+<style>
+.pe{max-width:1160px;margin:0 auto;padding:14px;color:#18293c;background:#f5f8fb;border-radius:12px}
+.pe .pe-head,.pe form.pe-row{background:white;border:1px solid #dbe5ef;border-radius:10px;padding:12px;margin:0 0 8px}
+.pe h1{font-size:20px;margin:6px 0}
+.pe .pe-row{display:grid;grid-template-columns:26px minmax(125px,1.3fr) minmax(105px,.9fr) minmax(75px,.65fr) 55px 55px 55px minmax(120px,1fr) 60px;align-items:end;gap:8px}
+.pe label{display:grid;gap:4px;min-width:0;font-size:12px}.pe input:not([type=checkbox]){box-sizing:border-box;width:100%;border:1px solid #cbdaea;border-radius:6px;padding:6px;background:#fff;color:#18293c}
+.pe a,.pe button{color:#124e81}.pe button{border:1px solid #a9c8e1;border-radius:7px;padding:6px 9px;background:#edf5fc;cursor:pointer;min-height:32px}
+.pe .pe-row label input[type=checkbox]{margin:5px 0;width:20px;height:20px}.pe form.pe-find{display:flex;gap:6px;align-items:center;max-width:500px}
+@media(max-width:850px){.pe .pe-row{grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}.pe .pe-name,.pe .pe-phone,.pe .pe-note{grid-column:span 2}}
+</style>
+<section class="pe" dir="rtl">
+<header class="pe-head">
+<a href="{% url 'call_center_dashboard' %}">بازگشت به گروه‌های کال‌سنتر</a>
+<h1>{{ event.title }}</h1>
+<p>{{ confirmed_total|unlocalize }} قطعی تلفنی · {{ present_total|unlocalize }} حاضر</p>
+<form class="pe-find" method="get"><input name="q" value="{{ q }}" placeholder="جست‌وجوی نام، شماره یا معرف" aria-label="جست‌وجو"><button>جست‌وجو</button></form>
+</header>
+{% for g in guests %}
+<form class="pe-row" id="guest-{{ g.pk|unlocalize }}" method="post" autocomplete="off">
+{% csrf_token %}
+<input type="hidden" name="guest" value="{{ g.pk|unlocalize }}"><input type="hidden" name="revision" value="{{ g.revision|unlocalize }}"><input type="hidden" name="q" value="{{ q }}">
+<span>{{ g.position|unlocalize }}</span>
+<label class="pe-name">نام<input name="name" maxlength="150" required value="{{ g.name }}"></label>
+<label class="pe-phone">شماره تماس<input name="phone" dir="ltr" inputmode="tel" maxlength="24" value="{{ g.phone }}"></label>
+<span>{{ g.introducer }}</span>
+<label>قطعی<input type="checkbox" name="confirmed" {% if g.confirmed %}checked{% endif %}></label>
+<label>حضور<input type="checkbox" name="present" {% if g.present %}checked{% endif %}></label>
+<label>همراه<input name="companions" type="number" min="0" max="32767" required value="{{ g.companions|unlocalize }}"></label>
+<label class="pe-note">پیگیری<input name="note" maxlength="350" value="{{ g.note }}"></label>
+<button>ذخیره</button>
+</form>
+{% empty %}<p>موردی پیدا نشد.</p>{% endfor %}
+</section>
+{% endblock %}

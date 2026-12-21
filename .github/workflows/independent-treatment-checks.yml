@@ -1,0 +1,75 @@
+name: Independent Treatment and Flower Attribution Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/independent-treatment-checks.yml"
+      - "core/independent_treatment*"
+      - "core/tests/test_independent_treatment_workflow.py"
+      - "core/tests/test_consultant_device_dropdowns.py"
+      - "core/tests/test_consultant_lipolytic_dropdowns.py"
+      - "core/tests/test_consultant_service_catalog_prices.py"
+      - "core/templates/core/consultant_sales_outcomes.html"
+      - "core/finance_attribution.py"
+      - "core/consultant_sales_views.py"
+      - "core/device_booking_views.py"
+      - "core/views.py"
+      - "core/forms.py"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/independent-treatment-checks.yml"
+      - "core/independent_treatment*"
+      - "core/tests/test_independent_treatment_workflow.py"
+      - "core/tests/test_consultant_device_dropdowns.py"
+      - "core/tests/test_consultant_lipolytic_dropdowns.py"
+      - "core/tests/test_consultant_service_catalog_prices.py"
+      - "core/templates/core/consultant_sales_outcomes.html"
+      - "core/finance_attribution.py"
+      - "core/consultant_sales_views.py"
+      - "core/device_booking_views.py"
+      - "core/views.py"
+      - "core/forms.py"
+
+permissions:
+  contents: read
+
+jobs:
+  independent-treatment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: greenlife
+          POSTGRES_USER: greenlife
+          POSTGRES_PASSWORD: test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U greenlife -d greenlife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "1"
+      SECRET_KEY: "test-only-strong-secret-key-for-ci-independent-treatment"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+      POSTGRES_DB: greenlife
+      POSTGRES_USER: greenlife
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Django application check
+        run: python manage.py check
+      - name: Verify off-cycle clinical and financial ownership
+        run: python manage.py test core.tests.test_independent_treatment_workflow core.tests.test_consultant_device_dropdowns core.tests.test_consultant_lipolytic_dropdowns core.tests.test_consultant_service_catalog_prices core.tests.test_call_center_sales_attribution core.tests.test_finance_flower_matrix --verbosity 2

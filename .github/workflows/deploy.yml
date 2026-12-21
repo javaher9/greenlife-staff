@@ -83,7 +83,9 @@ jobs:
           set -Eeuo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           image="greenlife-staff-release:$GITHUB_SHA"
-          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          # This build uses only public images. Isolate it from stale registry logins on hosted runners.
+          public_config="$(mktemp -d "$RUNNER_TEMP/staff-public-build.XXXXXXXX")"
+          docker --config "$public_config" build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
           docker run --rm --entrypoint python "$image" -m pip check
           docker save "$image" | gzip -1 > "$RUNNER_TEMP/staff-image.tar.gz"
           sha256="$(sha256sum "$RUNNER_TEMP/staff-image.tar.gz" | cut -d' ' -f1)"
@@ -111,7 +113,7 @@ jobs:
       actions: read
     # Register the Ubuntu runner with these labels: self-hosted, linux, greenlife-prod
     runs-on: [self-hosted, linux, greenlife-prod]
-    timeout-minutes: 60
+    timeout-minutes: 100
 
     steps:
       - name: Safe production disk cleanup
@@ -253,7 +255,7 @@ jobs:
           transport="$(mktemp -d "$RUNNER_TEMP/staff-image.XXXXXXXX")"
           trap 'rm -rf "$transport"' EXIT
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --retry 2 --retry-max-time 2100 --connect-timeout 15 --max-time 3000 \
+            --retry 2 --retry-max-time 2100 --connect-timeout 15 --max-time 4200 \
             -H "Authorization: Bearer $ARTIFACT_TOKEN" \
             -H 'Accept: application/vnd.github+json' \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
@@ -493,6 +495,14 @@ jobs:
           marker="$DEPLOY_PATH/.rollback/deployed-commit"
           printf '%s\n' "$GITHUB_SHA" > "$marker.$GITHUB_RUN_ID"
           mv -f "$marker.$GITHUB_RUN_ID" "$marker"
+
+      - name: Verify the pre-migration backup for the Farsicom patient schema
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! git diff --quiet HEAD^1 HEAD -- core/migrations/0155_farsicom_patient_purchases.py; then
+            bash scripts/verify_farsicom_backup.sh
+          fi
 
       - name: Preserve live service if deployment fails
         if: ${{ failure() && steps.sync_source.outcome == 'success' }}

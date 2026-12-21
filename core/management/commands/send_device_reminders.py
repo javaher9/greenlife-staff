@@ -19,14 +19,14 @@ class Command(BaseCommand):
             return
         now=timezone.now()
         ids=list(DeviceSessionBooking.objects.filter(
-            status='booked',reminder_sent_at__isnull=True,
+            status='booked',reminder_sent_at__isnull=True,appointment__isnull=False,
             starts_at__gt=now+timedelta(hours=1),
             starts_at__lte=now+timedelta(hours=24),
         ).values_list('pk',flat=True)[:150])
         sent=0
         for pk in ids:
             with transaction.atomic():
-                booking=DeviceSessionBooking.objects.select_for_update().select_related(
+                booking=DeviceSessionBooking.objects.select_for_update(of=('self',)).select_related(
                     'appointment','branch','device'
                 ).get(pk=pk)
                 if booking.reminder_sent_at or booking.status!='booked':

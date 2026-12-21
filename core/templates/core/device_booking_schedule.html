@@ -1308,7 +1308,7 @@
   <button type="submit" {% if not items or not devices %}disabled{% endif %}>ثبت قطعی یک جلسه + ارسال پیامک</button>
 </form>
 {% else %}
-<div class="db-plan-warning">{% if plan %}پکیج این بیمار هنوز برای رزرو دستگاه نهایی نشده است.{% else %}برای این بیمار هنوز پکیج مشاوره ساخته نشده است.{% endif %} پرونده 360 قابل مشاهده است؛ رزرو دستگاه بعد از نهایی‌شدن پکیج فعال می‌شود.</div>
+<div class="db-plan-warning">{% if appointment.source == 'independent' %}این بیمار در مسیر «خدمات خارج از چرخه» است. رزرو جلسه دستگاه فقط پس از تأیید پزشکی و تسویه کاملِ تأییدشده مالی فعال می‌شود. از پرونده ۳۶۰ یا درخواست مستقل، وضعیت را بررسی کنید.{% elif plan %}پکیج این بیمار هنوز برای رزرو دستگاه نهایی نشده است.{% else %}برای این بیمار هنوز پکیج مشاوره ساخته نشده است.{% endif %} پرونده 360 قابل مشاهده است.</div>
 {% endif %}
 {% else %}
 <p class="db-muted">نام یا شماره بیمار را جستجو و پرونده را انتخاب کنید. اگر بیمار هنوز در سیستم نیست، از «ثبت سریع بیمار» استفاده کنید.</p>
@@ -1389,22 +1389,22 @@
                 </span>
               </button>
             {% elif slot.state == 'busy' %}
-              <div class="db-slot is-busy db-status-{{ slot.booking.status }}" title="{{ slot.booking.appointment.full_name }} · {{ slot.booking.plan_item.title }}">
+              <div class="db-slot is-busy db-status-{{ slot.booking.status }}" title="{{ slot.booking.contact.full_name }} · {{ slot.booking.display_service }}">
                 <span class="db-slot-no"><span><b>{{ slot.number|latin_digits }}</b></span></span>
                 <span class="db-slot-time">
                   <strong>{{ slot.start_label|latin_digits }} – {{ slot.end_label|latin_digits }}</strong>
                   <button type="button" class="db-busy-person"
                     data-booking="{{ slot.booking.pk }}"
                     data-appointment="{{ slot.booking.appointment_id }}"
-                    data-name="{{ slot.booking.appointment.full_name }}"
-                    data-phone="{{ slot.booking.appointment.phone|mask_phone }}"
-                    data-service="{{ slot.booking.appointment.service|default:slot.booking.plan_item.title }}"
-                    data-plan="{{ slot.booking.plan_item.title }}"
+                    data-name="{{ slot.booking.contact.full_name }}"
+                    data-phone="{{ slot.booking.contact.phone|mask_phone }}"
+                    data-service="{{ slot.booking.appointment.service|default:slot.booking.display_service }}"
+                    data-plan="{{ slot.booking.display_service }}"
                     data-device="{{ slot.booking.device.name }}{% if slot.booking.secondary_device %} + {{ slot.booking.secondary_device.name }}{% endif %}"
                     data-status="{{ slot.booking.get_status_display }}"
                     data-time="{{ slot.start_label|latin_digits }} – {{ slot.end_label|latin_digits }}"
-                    data-photo="{{ slot.booking.appointment.patient_photo_url }}" data-initial="{{ slot.booking.appointment.patient_initial }}" onclick="openPatientCard(this)"><span class="patient-mini-avatar tiny">{% if slot.booking.appointment.patient_photo_url %}<img src="{{ slot.booking.appointment.patient_photo_url }}" alt="">{% else %}<b>{{ slot.booking.appointment.patient_initial }}</b>{% endif %}</span>{{ slot.booking.appointment.full_name }}</button>
-                  <span class="db-busy-meta">{{ slot.booking.plan_item.title }}</span>
+                    data-photo="{{ slot.booking.appointment.patient_photo_url }}" data-initial="{{ slot.booking.appointment.patient_initial }}" onclick="openPatientCard(this)"><span class="patient-mini-avatar tiny">{% if slot.booking.appointment.patient_photo_url %}<img src="{{ slot.booking.appointment.patient_photo_url }}" alt="">{% else %}<b>{{ slot.booking.appointment.patient_initial }}</b>{% endif %}</span>{{ slot.booking.contact.full_name }}</button>
+                  <span class="db-busy-meta">{{ slot.booking.display_service }}</span>
                 </span>
                 <span class="db-slot-state">{{ slot.booking.get_status_display }}</span>
               </div>
@@ -1417,14 +1417,14 @@
                     <span class="db-busy-person"
                       data-booking="{{ slot.history_booking.pk }}"
                       data-appointment="{{ slot.history_booking.appointment_id }}"
-                      data-name="{{ slot.history_booking.appointment.full_name }}"
-                      data-phone="{{ slot.history_booking.appointment.phone|mask_phone }}"
-                      data-service="{{ slot.history_booking.appointment.service|default:slot.history_booking.plan_item.title }}"
-                      data-plan="{{ slot.history_booking.plan_item.title }}"
+                      data-name="{{ slot.history_booking.contact.full_name }}"
+                      data-phone="{{ slot.history_booking.contact.phone|mask_phone }}"
+                      data-service="{{ slot.history_booking.appointment.service|default:slot.history_booking.display_service }}"
+                      data-plan="{{ slot.history_booking.display_service }}"
                       data-device="{{ slot.history_booking.device.name }}{% if slot.history_booking.secondary_device %} + {{ slot.history_booking.secondary_device.name }}{% endif %}"
                       data-status="{{ slot.history_booking.get_status_display }}"
                       data-time="{{ slot.start_label|latin_digits }} – {{ slot.end_label|latin_digits }}"
-                      data-photo="{{ slot.history_booking.appointment.patient_photo_url }}" data-initial="{{ slot.history_booking.appointment.patient_initial }}" onclick="event.stopPropagation();openPatientCard(this)"><span class="patient-mini-avatar tiny">{% if slot.history_booking.appointment.patient_photo_url %}<img src="{{ slot.history_booking.appointment.patient_photo_url }}" alt="">{% else %}<b>{{ slot.history_booking.appointment.patient_initial }}</b>{% endif %}</span>{{ slot.history_booking.appointment.full_name }}</span>
+                      data-photo="{{ slot.history_booking.appointment.patient_photo_url }}" data-initial="{{ slot.history_booking.appointment.patient_initial }}" onclick="event.stopPropagation();openPatientCard(this)"><span class="patient-mini-avatar tiny">{% if slot.history_booking.appointment.patient_photo_url %}<img src="{{ slot.history_booking.appointment.patient_photo_url }}" alt="">{% else %}<b>{{ slot.history_booking.appointment.patient_initial }}</b>{% endif %}</span>{{ slot.history_booking.contact.full_name }}</span>
                     <span class="db-history-free">این ردیف دوباره آزاد است</span>
                   </span>
                   <span class="db-slot-state">{{ slot.history_booking.get_status_display }}</span>
@@ -1460,16 +1460,16 @@
       <button type="button" class="db-busy-person"
         data-booking="{{ booking.pk }}"
         data-appointment="{{ booking.appointment_id }}"
-        data-name="{{ booking.appointment.full_name }}"
-        data-phone="{{ booking.appointment.phone|mask_phone }}"
-        data-service="{{ booking.appointment.service|default:booking.plan_item.title }}"
-        data-plan="{{ booking.plan_item.title }}"
+        data-name="{{ booking.contact.full_name }}"
+        data-phone="{{ booking.contact.phone|mask_phone }}"
+        data-service="{{ booking.display_service }}"
+        data-plan="{{ booking.display_service }}"
         data-device="{{ booking.device.name }}{% if booking.secondary_device %} + {{ booking.secondary_device.name }}{% endif %}"
         data-status="{{ booking.get_status_display }}"
         data-time="{{ booking.starts_at|date:'H:i'|latin_digits }}"
-        onclick="openPatientCard(this)">{{ booking.appointment.full_name }}</button>
-      <small>{{ booking.device.name }}{% if booking.secondary_device %} + {{ booking.secondary_device.name }}{% endif %} · {{ booking.plan_item.title }}</small>
-      <small>درمان {{ booking.treatment_minutes_snapshot|latin_digits }} دقیقه · آماده‌سازی {{ booking.preparation_minutes_snapshot|latin_digits }} دقیقه · آزاد از {{ booking.blocked_until|date:'H:i'|latin_digits }}</small>
+        onclick="openPatientCard(this)">{{ booking.contact.full_name }}</button>
+      <small>{{ booking.device.name }}{% if booking.secondary_device %} + {{ booking.secondary_device.name }}{% endif %} · {{ booking.display_service }}</small>
+      <small>{% if booking.operator %}اپراتور {{ booking.operator.get_full_name }} · {% endif %}درمان {{ booking.treatment_minutes_snapshot|latin_digits }} دقیقه · آماده‌سازی {{ booking.preparation_minutes_snapshot|latin_digits }} دقیقه · آزاد از {{ booking.blocked_until|date:'H:i'|latin_digits }}</small>
       <small>پیامک ثبت نوبت: {% if booking.confirmation_sent_at %}ارسال به سامانه{% else %}بدون تأیید ارسال{% endif %} · یادآوری: {% if booking.reminder_sent_at %}ارسال به سامانه{% else %}ارسال‌نشده{% endif %}</small>
     </div>
     <b>{{ booking.get_status_display }}</b>

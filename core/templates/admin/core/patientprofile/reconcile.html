@@ -1,0 +1,21 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+{% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+{% if held %}
+<p role="status">مغایرت در استاف ثبت شد.</p><a href="{% url 'admin:core_farsicomreviewcase_change' held.pk %}">پرونده بررسی {{ held.crm_id }}</a>
+{% elif saved %}
+<p class="success" role="status">ثبت و تطبیق انجام شد.</p>
+<p><a href="{% url 'patient_360' patient.pk %}">پروندهٔ {{ patient.pk }} · {{ patient.full_name }}</a>{% if lead %} · لید {{ lead.pk }}{% endif %}</p>
+<p>رسیدهای متصل‌شده در این اجرا {% for pk in changed %}{{ pk }} {% empty %}۰{% endfor %}</p>
+<a href="{% url 'admin:core_farsicom_reconcile' %}">مشتری بعدی</a>
+{% elif token %}
+<p>مشتری {{ review.name }} · کد {{ review.code }} · بایگانی {{ review.case }}</p>
+{% if hold %}<p>نگهداری برای رفع مغایرت · {{ review.hold_reason }}</p>{% else %}<p>پرونده {% if patient %}{{ patient.pk }} · {{ patient.full_name }}{% else %}ایجاد می‌شود{% endif %}</p>
+<p>لید {% if lead %}{{ lead.pk }} · {{ lead.full_name }}{% elif make_lead %}با سابقهٔ خرید ایجاد می‌شود{% else %}منبع ورود در فایل موجود نیست{% endif %}</p>
+<p>ورودی سرنخ {{ review.origin|default:'—' }} {% if owner %} · مسئول {{ owner }}{% endif %}</p>
+<ul>{% for pay in payments %}<li>رسید {{ pay.pk }} · {{ pay.person_name }} · {{ pay.amount }} ریال</li>{% endfor %}</ul>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}"><button type="submit">ثبت تطبیق بررسی‌شده</button></form>
+{% else %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">پیش‌نمایش تطبیق</button> <button name="hold" value="1" type="submit">پیش‌نمایش ثبت مغایرت</button></form>
+{% endif %}
+{% endblock %}

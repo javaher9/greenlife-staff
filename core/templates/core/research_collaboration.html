@@ -1,0 +1,13 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>همکاری پژوهشی | گرین‌لایف</title>
+<style>body{margin:0;background:#f6f5f0;color:#1c2722;font:16px system-ui,sans-serif;line-height:1.85}main{max-width:48rem;margin:2rem auto;padding:1.5rem;background:white;border-radius:1rem}input:not([type=checkbox]),textarea,select{display:block;box-sizing:border-box;width:100%;padding:.65rem;border:1px solid #69766f;border-radius:.45rem}button{background:#214b3a;color:white;border:0;border-radius:.45rem;padding:.65rem 1.4rem;font:inherit}li{overflow-wrap:anywhere}a{color:#214b3a}.errorlist{color:#922}</style></head><body><main>
+{% if inbox %}<h1>درخواست‌های همکاری پژوهشی</h1>
+<ol>{% for row in page %}<li><strong>{{ row.name }}</strong>؛ {{ row.get_area_display }}<br><bdi>{{ row.contact }}</bdi>{% if row.experience %}<br>{{ row.experience }}{% endif %}<br><small>{{ row.created_at|date:"Y-m-d H:i" }}</small></li>{% empty %}<li>هنوز درخواستی ثبت نشده.</li>{% endfor %}</ol>
+{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">قبلی</a>{% endif %}
+{% if page.has_next %}<a href="?page={{ page.next_page_number }}">بعدی</a>{% endif %}
+{% else %}<h1>درخواست همکاری در طرح پژوهشی</h1>
+{% if thanks %}<p>ممنون، درخواست شما دریافت شد. در صورت وجود زمینهٔ همکاری، برای پیگیری با شما تماس می‌گیریم.</p>
+{% else %}<p>برای همکاری در ثبت اختراع، ارزیابی ایمنی یا توسعهٔ تولید، اطلاعات تماس کاری‌تان را بگذارید. پاسخ‌های این فرم در استاف فقط برای حساب دکتر جواهریان نمایش داده می‌شود. اطلاعات پزشکی یا جزئیات محرمانه وارد نکنید.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">ثبت درخواست</button></form>{% endif %}
+{% endif %}</main></body></html>

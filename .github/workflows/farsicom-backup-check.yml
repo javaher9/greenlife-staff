@@ -1,0 +1,18 @@
+name: Verify Farsicom patient migration on a restored backup
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: farsicom-backup-check
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore the Staff backup and check the patient schema in isolation
+        shell: bash
+        run: bash scripts/verify_farsicom_backup.sh

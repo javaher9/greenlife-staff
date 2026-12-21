@@ -13,7 +13,7 @@ from . import management_alert_views
 from . import action_center_views
 from . import camp_views
 from . import monthly_staff_network_views
-from . import referral_views
+from . import referral_views, private_event_views
 from . import referral_admin_views
 from . import referral_tree_views
 from . import meeting_views
@@ -29,6 +29,7 @@ from . import task_management_views
 from . import lead_command_views
 from . import lead_management_views
 from . import doctor_views
+from . import independent_treatment_views
 from . import treatment_content_views
 from . import diet_companion_views
 from . import diet_daily_views
@@ -42,7 +43,7 @@ from . import device_booking_views
 from . import consultant_expense_views
 from . import body_progress_views
 from . import scan_station_views
-from . import patient_360_views
+from . import patient_360_views, patient_360_search
 from . import phone_center_views, server_health_views
 from . import assistant_queue_views, phone_call_metrics, phone_control_views, phone_ratings
 from . import phone_voice_samples
@@ -52,11 +53,16 @@ from . import lead_freshness_views
 from . import call_center_deposit_views
 from . import sales_target_views
 from .mcp import mcp_endpoint
-from . import animated_agents, instagram_room_receipt
+from . import animated_agents, instagram_room_receipt, franchise_views, agent_office, agent_campaigns, agent_acquisition
 
 urlpatterns = [
     path('api/integrations/instagram-room-status/', instagram_room_receipt.ingest, name='instagram_room_receipt'),
+    path('website/agents/<slug:key>/', agent_acquisition.landing, name='agent_landing'),
+    path('call-center/priorities/', agent_office.priorities, name='agent_priorities'),
+    path('management/animated-agents/campaign/', agent_campaigns.campaign, name='agent_campaign'),
+    path('management/animated-agents/office/', agent_office.office, name='agent_office'),
     path('management/animated-agents/', animated_agents.room, name='animated_agents'),
+    path('management/animated-agents/franchise/', franchise_views.board, name='franchise_board'),
     path("management/phone-center/", phone_center_views.phone_center, name="phone_center"),
     path("management/phone-center/sample/<slug:assistant>/", phone_voice_samples.play_sample, name="phone_voice_sample"),
     path("api/private/phone-center/sample/<slug:assistant>/install/", phone_voice_samples.install_sample, name="phone_voice_sample_install"),
@@ -82,6 +88,7 @@ path('lead-management/follow-ups/',follow_up_views.management_follow_up_agenda,n
 path('management/all-leads/',all_leads_views.all_leads,name='management_all_leads'),
 path('management/website-articles/',website_article_report,name='management_website_articles'),
 path('management/all-leads/data/',all_leads_views.all_leads_data,name='management_all_leads_data'),
+path('management/all-leads/comparison/',all_leads_views.all_leads_comparison,name='management_all_leads_comparison'),
 path('api/leads/last-arrival/',lead_freshness_views.live_last_lead,name='live_last_lead'),
 path('skin-care/',skin_care_views.skin_care_home,name='skin_care_home'),
 path('finance/executive/',executive_finance_hub_views.executive_finance_hub,name='executive_finance_hub'),
@@ -123,6 +130,7 @@ path('workspace/language/',views.language_switch,name='language_switch'),
 path('workspace/country/',views.country_switch,name='country_switch'),
 path('settings/device-capacity/',device_booking_views.device_capacity_settings,name='device_capacity_settings'),
 path('device-bookings/',device_booking_views.device_booking_schedule,name='device_booking_schedule'),
+path('patients/search/',patient_360_search.patient_360_search,name='patient_360_search'),
 path('patients/<int:pk>/',patient_360_views.patient_360,name='patient_360'),
 path('patients/<int:pk>/sms/',patient_360_views.patient_360_send_sms,name='patient_360_send_sms'),
 path('patients/<int:pk>/photo/',patient_360_views.patient_360_photo,name='patient_360_photo'),
@@ -135,6 +143,8 @@ path('consultant/expenses/',consultant_expense_views.consultant_expense_entry,na
 path('device-bookings/<int:pk>/cancel/',device_booking_views.device_booking_cancel,name='device_booking_cancel'),
 path('device-bookings/<int:pk>/status/<str:status>/',device_booking_views.device_booking_status,name='device_booking_status'),
 path('lead-management/attention/assign/',lead_management_views.lead_attention_bulk_action,name='lead_attention_bulk_action'),path('lead-management/<int:pk>/reassign/',lead_management_views.lead_reassign_operator,name='lead_reassign_operator'),path('lead-management/api/trend/',lead_management_views.lead_management_trend_data,name='lead_management_trend_data'),path('lead-command/',lead_command_views.lead_command_center,name='lead_command_center'),path('lead-command/api/live/',lead_command_views.lead_command_center_live,name='lead_command_center_live'),path('service-worker.js',views.service_worker,name='service_worker'),path('camp/',camp_views.camp_dashboard,name='camp_dashboard'),
+path('independent-treatment/',independent_treatment_views.independent_treatment_home,name='independent_treatment_home'),
+path('independent-treatment/<int:pk>/',independent_treatment_views.independent_treatment_detail,name='independent_treatment_detail'),
 path('doctor/',doctor_views.doctor_dashboard,name='doctor_dashboard'),
 path('api/doctor/actions/',doctor_views.doctor_action_api,name='doctor_action_api'),
 path('payroll/',payroll_views.payroll_dashboard,name='payroll_dashboard'),
@@ -144,6 +154,7 @@ path('call-center/greenlife-me/<int:pk>/',me_desk_views.detail,name='me_desk_det
 path('call-center/greenlife-me/<int:pk>/followup/',me_desk_views.followup,name='me_desk_followup'),
 path('call-center/',referral_views.call_center_dashboard,name='call_center_dashboard'),
 path('call-center/groups/ai-analysis/',call_center_group_analysis_views.call_center_group_ai_analysis,name='call_center_group_ai_analysis'),
+path('call-center/private-event/<slug:slug>/',private_event_views.private_call_center_event,name='private_call_center_event'),
 path('call-center/groups/new/',referral_views.call_center_group_create,name='call_center_group_create'),path('call-center/quick-message/',referral_views.call_center_quick_message,name='call_center_quick_message'),path('call-center/notebook/',referral_views.call_center_notebook,name='call_center_notebook'),path('call-center/today-appointments/live/',referral_views.call_center_today_appointments_live,name='call_center_today_appointments_live'),
 path('call-center/leads/new/',referral_views.call_center_lead_create,name='call_center_lead_create'),path('call-center/leads/direct/new/',referral_views.call_center_direct_lead_create,name='call_center_direct_lead_create'),
 path('call-center/leads/<int:pk>/',referral_views.call_center_lead,name='call_center_lead'),
@@ -253,3 +264,10 @@ path('guidelines/manage/new/',views.guideline_create,name='guideline_create'),
 path('job-duties/new/',views.job_duty_create,name='job_duty_create'),
 path('job-duties/<int:pk>/edit/',views.job_duty_edit,name='job_duty_edit')]
 
+
+from . import research_collaboration_views
+urlpatterns += [
+    path('research-collaboration/', research_collaboration_views.receive, name='research_collaboration'),
+    path('research-collaboration/thanks/', research_collaboration_views.thanks, name='research_collaboration_thanks'),
+    path('my-office/research-intake/', research_collaboration_views.inbox, name='research_collaboration_inbox'),
+]

@@ -7,7 +7,7 @@ from django.db.models.functions import Coalesce, Lower, Replace, Trim
 from django.utils import timezone
 
 from .country_workspace import scoped_queryset
-from .models import Attendance, EmployeeProfile
+from .models import Attendance, Branch, EmployeeProfile
 
 
 def open_attendance(now):
@@ -18,7 +18,7 @@ def open_attendance(now):
     )
 
 
-def pump_presence(request, now):
+def _pump_operator_id(request):
     staff = EmployeeProfile.objects.filter(is_active=True, user__is_active=True)
     operator_id = getattr(settings, 'ANIMATED_PUMP_OPERATOR_ID', '')
     if operator_id:
@@ -40,9 +40,14 @@ def pump_presence(request, now):
         if not profile.branch_id:
             return None
         visible = visible.filter(branch_id=profile.branch_id)
-    if not visible.exists():
+    return users[0] if visible.exists() else None
+
+
+def pump_presence(request, now):
+    operator = _pump_operator_id(request)
+    if operator is None:
         return None
-    return open_attendance(now).filter(user_id=users[0]).exists()
+    return open_attendance(now).filter(user_id=operator).exists()
 
 
 def reception_presence(branch_ids, now):
@@ -76,3 +81,47 @@ def clinic_staff_presence(branch_ids, now):
     for branch_id, user_id in here.values_list('location', 'user_id'):
         presence[branch_id].add(user_id)
     return presence
+
+
+def finance_presence(request, now, desk_names):
+    """Current duty only, independent of receipt dates and ledger filters."""
+    profile = request.user.profile
+    if not profile.is_active or profile.role not in ('admin', 'manager'):
+        return {}
+
+    branches = scoped_queryset(request, Branch.objects.filter(
+        is_active=True, name__in=desk_names,
+    ))
+    if profile.role == 'manager':
+        branches = branches.filter(pk=profile.branch_id)
+    desks = dict(branches.values_list('pk', 'name'))
+    active = scoped_queryset(request, open_attendance(now), 'user__profile__country').filter(
+        break_started_at__isnull=True,
+        check_in_location_status__in=('verified', 'manual', 'legacy', 'remote'),
+    )
+    # A desk must be staffed on site. A substitute works at the check-in
+    # branch, with the assigned branch used only on older branchless records.
+    local = active.filter(user__profile__role='receptionist').exclude(
+        check_in_location_status='remote',
+    ).annotate(location=Coalesce('branch_id', 'user__profile__branch_id'))
+    occupied = set(local.filter(location__in=desks.keys()).values_list('location', flat=True))
+    result = {'desks': {name: pk in occupied for pk, name in desks.items()}}
+    if profile.role != 'admin':
+        return result
+
+    # Only expose an aggregate, including permitted remote shifts. Keep the
+    # control operator separate even if their profile also has the team role.
+    operator = _pump_operator_id(request)
+    # Migration 0107 seeds a manual routing slot. It becomes a team member
+    # only if the administrator configures the account.
+    team = scoped_queryset(request, EmployeeProfile.objects.filter(
+        role='call_center', is_active=True, user__is_active=True,
+    ).exclude(user__username='flower-gandom', user__password='!'))
+    if operator is not None:
+        team = team.exclude(user_id=operator)
+    result['team'] = team.aggregate(
+        total=Count('pk'),
+        present=Count('pk', filter=Q(user_id__in=active.order_by().values('user_id'))),
+    )
+    result['control'] = active.filter(user_id=operator).exists() if operator is not None else None
+    return result

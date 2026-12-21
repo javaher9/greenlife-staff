@@ -147,3 +147,35 @@ admin.site.register(MeetingMinute)
 admin.site.register(MeetingActionItem)
 admin.site.register(MeetingActionStep)
 admin.site.register(MeetingActionUpdate)
+
+from . import farsicom_admin  # Register the restricted patient archive and import view.
+
+
+from django.contrib.auth import get_user_model
+from .private_event_models import PrivateCallCenterEvent
+
+
+@admin.register(PrivateCallCenterEvent)
+class PrivateCallCenterEventAdmin(admin.ModelAdmin):
+    list_display = ("title", "slug", "active")
+    filter_horizontal = ("editors",)
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        if db_field.name == "editors":
+            kwargs["queryset"] = get_user_model().objects.filter(is_active=True, profile__is_active=True, profile__role="call_center")
+        return super().formfield_for_manytomany(db_field, request, **kwargs)

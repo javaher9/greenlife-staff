@@ -1,12 +1,15 @@
 import json
+from datetime import datetime
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from core.models import ReferralLead
+from core.models import Attendance, ReferralLead
 from core.website_story import BODY_LIMIT, PREVIEW_ORIGIN, SOURCE_TITLE
 
 
@@ -35,7 +38,7 @@ class WebsiteStoryTests(TestCase):
         self.assertIn('POST', options['Access-Control-Allow-Methods'])
         self.assertFalse(ReferralLead.objects.exists())
 
-    @patch('core.website_story._assign_lead')
+    @patch('core.website_story.assign_external_lead')
     def test_stores_and_routes_full_story_with_fixed_provenance(self, assign):
         note = 'ک' * 2500
         self.payload.update(message=note, source='instagram', source_url='https://example.test/')
@@ -76,4 +79,44 @@ class WebsiteStoryTests(TestCase):
         response = self.send({})
         self.assertEqual(response.status_code, 429)
         self.assertIn('Retry-After', response)
+        self.assertFalse(ReferralLead.objects.exists())
+
+    def test_real_routing_respects_working_hours(self):
+        operator = User.objects.create_user(username='story-routing', first_name='فاطمه',
+                                            last_name='بابایی', password='test-only')
+        profile = operator.profile
+        profile.role = 'call_center'
+        profile.is_active = True
+        profile.save(update_fields=['role', 'is_active'])
+        daytime = timezone.make_aware(datetime(2026, 10, 17, 12, 0))
+        with patch('django.utils.timezone.now', return_value=daytime):
+            Attendance.objects.update_or_create(
+                user=operator, date=timezone.localdate(),
+                defaults={'check_in': daytime, 'check_out': None, 'status': 'present'},
+            )
+            self.assertEqual(self.send().status_code, 201)
+            lead = ReferralLead.objects.get()
+            self.assertEqual(lead.assigned_to_id, profile.pk)
+            self.assertIsNotNone(lead.assigned_at)
+        evening = timezone.make_aware(datetime(2026, 10, 17, 20, 30))
+        with patch('django.utils.timezone.now', return_value=evening):
+            other = {**self.payload, 'phone': '09121234568', 'idempotency_key': str(uuid4())}
+            self.assertEqual(self.send(other).status_code, 201)
+            pending = ReferralLead.objects.get(phone='09121234568')
+            self.assertIsNone(pending.assigned_to_id)
+            self.assertIsNone(pending.assigned_at)
+
+    @patch('core.website_story.assign_external_lead', side_effect=RuntimeError('routing failed'))
+    def test_failed_routing_rolls_back_story(self, assign):
+        with self.assertRaises(RuntimeError):
+            self.send()
+        self.assertFalse(ReferralLead.objects.exists())
+
+    @patch('core.website_story.MAX_ATTEMPTS', 1)
+    def test_forwarded_headers_cannot_bypass_rate_limit(self):
+        for expected, header in [(400, '198.51.100.1'), (429, '198.51.100.2')]:
+            response = self.client.post(self.url, '{}', content_type='application/json',
+                                        HTTP_ORIGIN=PREVIEW_ORIGIN, HTTP_X_FORWARDED_FOR=header,
+                                        HTTP_X_REAL_IP=header)
+            self.assertEqual(response.status_code, expected)
         self.assertFalse(ReferralLead.objects.exists())

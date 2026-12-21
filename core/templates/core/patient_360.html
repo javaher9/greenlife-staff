@@ -521,7 +521,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
         <div>
           <h1>{{ patient.full_name }}</h1>
           <p><bdi class="p360-phone" dir="ltr">{{ patient_phone_display }}</bdi>{% if patient.home_branch %} · شعبه {{ patient.home_branch.name }}{% endif %} · عضو از {{ customer_since|date:"Y/m/d" }} · {{ appointment_count }} مراجعه ثبت‌شده</p>
-          <div class="p360-tags"><span class="p360-active">● بیمار فعال</span>{% if patient.is_vip %}<span>VIP</span>{% endif %}{% if linked_profile_count > 1 %}<span>اطلاعات موبایل یکپارچه شده</span>{% endif %}</div>
+          <div class="p360-tags"><span class="p360-active">● بیمار فعال</span>{% if patient.farsicom_status == "won" %}<span>مشتری با خرید قبلی · فارسیکام</span>{% endif %}{% if patient.is_vip %}<span>VIP</span>{% endif %}{% if linked_profile_count > 1 %}<span>اطلاعات موبایل یکپارچه شده</span>{% endif %}</div>
           {% if can_capture_photo %}
           <div class="p360-photo-actions">
             <button type="button" class="p360-mini-btn" id="p360-open-camera">📷 گرفتن عکس با دوربین</button>
@@ -530,9 +530,20 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
           {% endif %}
         </div>
       </div>
-      <a class="p360-back" href="{{ back_url }}">← بازگشت</a>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">
+        {% if can_search_patient_360 %}<a class="p360-back" href="{% url 'patient_360_search' %}">جست‌وجوی پروندهٔ 360</a>{% endif %}
+        <a class="p360-back" href="{{ back_url }}">← بازگشت</a>
+      </div>
     </div>
     <div class="p360-facts">
+      {% if patient.case_number %}<div class="p360-fact"><b>شماره پرونده بایگانی</b><span><bdi dir="ltr">{{ patient.case_number }}</bdi></span></div>{% endif %}
+      {% if can_view_full_phone %}
+        {% if patient.farsicom_source %}<div class="p360-fact"><b>ورودی سرنخ فارسیکام</b><span>{{ patient.farsicom_source }}</span></div>{% endif %}
+        {% if patient.farsicom_name and patient.farsicom_name != patient.full_name %}<div class="p360-fact"><b>نام در فارسیکام</b><span>{{ patient.farsicom_name }}</span></div>{% endif %}
+        {% if patient.crm_id %}<div class="p360-fact"><b>کد مشتری CRM</b><span><bdi dir="ltr">{{ patient.crm_id }}</bdi></span></div>{% endif %}
+        {% if patient.landline %}<div class="p360-fact"><b>تلفن ثابت</b><span><bdi dir="ltr">{{ patient.landline }}</bdi></span></div>{% endif %}
+        {% if patient.email %}<div class="p360-fact"><b>ایمیل بیمار</b><span><bdi dir="ltr">{{ patient.email }}</bdi></span></div>{% endif %}
+      {% endif %}
       <div class="p360-fact"><b>موبایل</b><span class="p360-phone" dir="ltr">{{ patient_phone_display }}</span></div>
       <div class="p360-fact"><b>سن / جنسیت</b><span>{% if age %}{{ age }} سال{% else %}—{% endif %}{% if patient.sex %} · {{ patient.get_sex_display }}{% endif %}</span></div>
       <div class="p360-fact"><b>قد</b><span>{% if patient.height_cm %}{{ patient.height_cm }} cm{% else %}—{% endif %}</span></div>
@@ -568,6 +579,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
   <nav class="p360-quicknav" aria-label="دسترسی سریع پرونده">
     <a href="#p360-analysis">آنالیز بدن</a>
     <a href="#p360-visits">ویزیت‌ها و برنامه‌ها</a>
+    <a href="#p360-independent-treatment">خدمات مستقل</a>
     <a href="#p360-devices">جلسات دستگاه</a>
     {% if followup_rows %}<a href="#p360-followup">پیگیری نتیجه</a>{% endif %}
     {% if can_rate_patient %}<a href="#p360-rating">ارزیابی تیم</a>{% endif %}
@@ -577,6 +589,24 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
     <a href="#p360-notes">یادداشت‌های بالینی</a>
   </nav>
 
+  <section class="p360-card" id="p360-independent-treatment" style="border:1px solid #d5e5de;border-radius:19px;background:#fff;margin:12px 0;overflow:hidden">
+    <div class="p360-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div><h2 style="margin:0;color:#255442">خدمات خارج از چرخه</h2><span style="font-size:10px;color:#71877c">پیشنهاد مشاور، بررسی پزشک، سپس نوبت واقعی؛ مستقل از ویزیت‌های عادی</span></div>
+      {% if can_create_independent %}
+      <a href="{% url 'independent_treatment_home' %}?patient={{ patient.pk }}" style="display:inline-flex;padding:9px 13px;border-radius:10px;background:#e6f4ee;color:#1b7956;text-decoration:none;font-size:11px;font-weight:900;border:1px solid #badcc9">＋ پیشنهاد جدید برای این بیمار</a>
+      {% endif %}
+    </div>
+    <div class="p360-body" style="display:grid;gap:8px">
+      {% for req in independent_requests %}
+      <a href="{% url 'independent_treatment_detail' req.pk %}" style="display:flex;align-items:center;justify-content:space-between;gap:11px;flex-wrap:wrap;text-decoration:none;border:1px solid #e1ebe6;padding:12px;border-radius:13px;background:#f8fbf9;color:#2e5748">
+        <div><strong style="display:block;color:#264e3f">درخواست #{{ req.pk }} · {{ req.branch.name }}</strong>
+          <span style="font-size:10px;color:#73857e">مشاور: {{ req.consultant.get_full_name|default:req.consultant.username }} · گل مالی: {% if req.call_center_owner %}{{ req.call_center_owner.get_full_name|default:req.call_center_owner.username }}{% else %}بدون انتساب{% endif %} · {{ req.created_at|date:"Y/m/d" }}</span>
+        </div>
+        <span style="background:#eff0fa;color:#68559d;border-radius:999px;padding:6px 10px;font-size:10px;font-weight:900">{{ req.get_status_display }}</span>
+      </a>
+      {% empty %}<p style="font-size:11px;color:#788c82">هنوز پیشنهادی خارج از چرخه برای این بیمار ثبت نشده است.</p>{% endfor %}
+    </div>
+  </section>
   <div class="p360-grid">
     <div class="p360-col">
       {% if me_meal_reports != None %}<section class="p360-card" id="p360-meals">
@@ -629,7 +659,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
 
       <section class="p360-card" id="p360-devices">
         <div class="p360-head"><h2>جلسات دستگاه</h2><span>رزرو، انجام، لغو و جابه‌جایی</span></div>
-        <div class="p360-body"><div class="p360-side-list">{% for s in device_sessions %}<div class="p360-row blue"><div><strong>{{ s.device.name }}{% if s.secondary_device %} + {{ s.secondary_device.name }}{% endif %}</strong><small>{{ s.starts_at|date:"Y/m/d H:i" }} · {{ s.plan_item.title }}<br>جلسه {{ s.progress_completed }} از {{ s.progress_total }} انجام شده{% if s.progress_remaining %} · {{ s.progress_remaining }} جلسه باقی‌مانده{% else %} · خدمت تکمیل شده{% endif %}</small></div><b>{% if s.progress_status == 'completed' %}✓ تکمیل پکیج{% else %}{{ s.get_status_display }}{% endif %}</b></div>{% empty %}<div class="p360-empty">جلسه دستگاهی ثبت نشده است.</div>{% endfor %}</div></div>
+        <div class="p360-body"><div class="p360-side-list">{% for s in device_sessions %}<div class="p360-row blue"><div><strong>{{ s.device.name }}{% if s.secondary_device %} + {{ s.secondary_device.name }}{% endif %}</strong><small>{{ s.starts_at|date:"Y/m/d H:i" }} · {{ s.display_service }}{% if s.plan_item_id %}<br>جلسه {{ s.progress_completed }} از {{ s.progress_total }} انجام شده{% if s.progress_remaining %} · {{ s.progress_remaining }} جلسه باقی‌مانده{% else %} · خدمت تکمیل شده{% endif %}{% endif %}</small></div><b>{% if s.progress_status == 'completed' %}✓ تکمیل پکیج{% else %}{{ s.get_status_display }}{% endif %}</b></div>{% empty %}<div class="p360-empty">جلسه دستگاهی ثبت نشده است.</div>{% endfor %}</div></div>
       </section>
 
       {% if followup_rows %}

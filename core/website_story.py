@@ -10,7 +10,8 @@ from django.utils.cache import patch_vary_headers
 from django.utils.crypto import salted_hmac
 from django.views.decorators.csrf import csrf_exempt
 
-from .lead_ingest_views import _assign_lead, _honeypot_triggered, _normalize_valid_lead_phone, _source_profile
+from .lead_ingest_views import _honeypot_triggered, _normalize_valid_lead_phone, _source_profile
+from .lead_routing import assign_external_lead
 from .models import DuplicateLeadError, ReferralLead
 
 
@@ -40,7 +41,10 @@ class StoryForm(forms.Form):
 
 
 def _rate_limited(request):
-    # REMOTE_ADDR is supplied by the serving stack, not a caller-controlled header.
+    # Keep a conservative per-peer limit: the public nginx proxy can be shared
+    # by visitors. Never trust caller-supplied forwarded addresses. With the
+    # default local-memory cache this is per worker, not a distributed ban.
+    # A public origin allowlist is a browser CORS policy, not authentication.
     address = request.META.get('REMOTE_ADDR') or 'unknown'
     key = 'website-story:' + hashlib.sha256(address.encode()).hexdigest()
     if cache.add(key, 1, timeout=WINDOW_SECONDS):
@@ -68,7 +72,7 @@ def _store_story(values, source_page):
                 source='link', source_url=source_page, interested_service=SOURCE_TITLE, notes=notes,
                 initial_description=SOURCE_TITLE + '\n' + note, status='new',
             )
-            _assign_lead(lead, 'website')
+            assign_external_lead(lead, 'website')
     except DuplicateLeadError as error:
         previous = error.existing_lead
         if receipt and previous and previous.interested_service == SOURCE_TITLE and previous.notes.splitlines()[1:2] == [receipt]:

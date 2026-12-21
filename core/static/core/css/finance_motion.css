@@ -1,0 +1,273 @@
+/* Executive finance only. The static layout is also the no-script/reduced-motion view. */
+.fin44 .fin-motion-control {gap:6px;cursor:pointer}
+.fin44 .fin-motion-control svg {width:13px;height:13px}
+.fin44 .fin-motion-control[aria-pressed=true] {
+  background:#11362f!important;border-color:#286953!important;color:#92f2cb!important;
+}
+.fin-motion-control[aria-pressed=true] .fin-play,
+.fin-motion-control[aria-pressed=false] .fin-stop {display:none}
+.fin44 .fin49-live-summary:not([data-live-state=current]) .fin48-status-dot {background:#8095a5}
+.fin44 .fin49-live-summary:is([data-live-state=offline],[data-live-state=error]) .fin48-status-dot {background:#e5cc95}
+.fin44 .fin48-status-dot {position:relative;width:7px;height:7px}
+.fin44 .fin48-status-dot::after {
+  content:"";position:absolute;inset:-1px;border-radius:inherit;border:1px solid #65efb5;opacity:0;
+}
+.fin44 .fin44-kpis {gap:9px}
+.fin44 .fin44-kpi.orange {--tone:#ffd07a;--surface:#33291c;--delay:0ms}
+.fin44 .fin44-kpi.green {--tone:#61f3b3;--surface:#083329;--delay:75ms}
+.fin44 .fin44-kpi.blue {--tone:#75cdff;--surface:#0b2947;--delay:150ms}
+.fin44 .fin44-kpi.purple {--tone:#c8a9ff;--surface:#271f43;--delay:225ms}
+.fin44 .fin44-kpis a.fin44-kpi {
+  container:finance-kpi / inline-size;
+  grid-template-columns:minmax(0,1fr) auto min(35%,110px);grid-template-rows:auto auto;
+  min-height:91px;align-content:center;gap:4px 2px;padding:10px 14px 10px 4px;
+  isolation:isolate;border-radius:14px;border:1px solid color-mix(in srgb,var(--tone) 35%,#102331);
+  background:radial-gradient(ellipse 42% 115% at 19% 46%,color-mix(in srgb,var(--tone) 16%,transparent),transparent),
+    linear-gradient(118deg,#091724 0%,var(--surface) 72%,color-mix(in srgb,var(--surface),var(--tone) 6%))!important;
+  box-shadow:inset 0 1px #ffffff0f,0 6px 12px #020d1626;
+}
+.fin44 .fin44-kpis .fin44-kpi::before {
+  display:block;inset:0 auto auto 7%;width:48%;height:1px;opacity:.85;
+  background:linear-gradient(90deg,transparent,var(--tone),transparent);pointer-events:none;
+}
+.fin44 .fin44-kpis .fin44-kpi .fin44-kpi-top {grid-area:1/1;min-width:0;line-height:1.55}
+.fin44 .fin44-kpis .fin44-kpi-name {font-size:13px!important;line-height:1.55}
+.fin44 .fin44-kpis .fin44-kpi>b {
+  grid-area:2/1/3/3;align-self:center;white-space:normal;overflow-wrap:anywhere;letter-spacing:-.6px;
+  font-size:clamp(13px,calc(97cqi / var(--fin-chars,5)),clamp(24px,2.1vw,33px))!important;
+  font-weight:800;line-height:1.18;color:var(--tone)!important;
+  transform-origin:right center;font-variant-numeric:tabular-nums;
+}
+.fin44 .fin44-kpis .fin44-kpi>small {
+  grid-area:1/2;justify-self:end;align-self:center;color:#e3edf3!important;margin-inline-end:8px;
+  padding:1px 6px;border-radius:6px;background:#ffffff0b;
+  font-size:11px!important;line-height:1.6;
+}
+.fin44 .fin44-kpis .fin44-kpi>small span {display:inline-block;font-variant-numeric:tabular-nums;color:inherit!important}
+.fin44 .fin-medal {
+  grid-area:1/3/3/4;width:100%;height:auto;align-self:center;justify-self:center;
+  color:var(--tone);overflow:visible;pointer-events:none;
+}
+.fin44 .fin44-kpis .fin44-kpi:is(:hover,:focus-visible) {border-color:var(--tone)}
+.fin44 .fin44-kpis .fin44-kpi:is(:hover,:focus-visible) .fin-medal {filter:brightness(1.17)}
+.fin44 .fin50-breakdowns,.fin44 .fin50-charts.fin44-grid3 {gap:9px}
+.fin44 .fin50-breakdowns>section {--tint:#5de7b7}
+.fin44 .fin50-breakdowns .fin44-payment-card {--tint:#72c6ff}
+.fin44 .fin50-breakdowns .fin50-service-card {--tint:#c5a6ff}
+.fin44 .fin50-breakdowns>section.fin44-panel {
+  border-radius:13px;border-color:#284454;
+  background:radial-gradient(ellipse 80% 160px at 100% -40px,color-mix(in srgb,var(--tint) 10%,transparent),transparent),
+    linear-gradient(135deg,#102331,var(--panel))!important;
+  padding:10px 13px!important;
+}
+.fin44 .fin50-breakdowns :is(.fin44-card-head,.fin44-real-head) {
+  border-bottom:1px solid #8acdea21;padding-bottom:7px;min-height:36px;margin-bottom:4px;
+}
+.fin44 .fin50-breakdowns h2 {display:flex;align-items:center;gap:8px}
+.fin44 .fin-pictogram {
+  width:21px;height:21px;flex-shrink:0;color:var(--tint);stroke:currentColor;fill:none;
+  stroke-linejoin:round;stroke-linecap:round;stroke-width:1.7;
+}
+.fin44 .fin44-real-total b {color:#b0f7df!important}
+.fin44 .fin50-breakdowns .fin44-real-row {
+  grid-template-columns:48px minmax(70px,1fr) auto;grid-template-rows:auto auto;
+  padding-block:6px;gap:4px 12px;min-height:60px;
+}
+.fin44 .fin50-breakdowns .fin44-real-row b {font-size:16px!important;max-width:100%;overflow-wrap:anywhere}
+.fin44 .fin50-breakdowns .fin50-branch-label {font-size:13px}
+.fin44 .fin50-breakdowns .fin44-real-row .fin44-real-track {grid-column:2/-1}
+.fin44 .fin-share {grid-area:1/1/3/2;position:relative;display:grid;place-items:center;aspect-ratio:1}
+.fin44 .fin-share svg {position:absolute;width:100%;height:100%;stroke:#274250;stroke-width:3.7;fill:none}
+.fin44 .fin-share .fin-arc {stroke:var(--rc)}
+.fin44 .fin-share small {
+  color:var(--text)!important;font-size:11px!important;line-height:1!important;font-weight:700;letter-spacing:-.25px;
+  font-variant-numeric:tabular-nums;
+}
+.fin44 .fin50-breakdowns :is(.fin44-real-row,.fin44-payment-row,.fin44-service) {border-radius:7px}
+.fin44 .fin50-breakdowns a:is(:hover,:focus-visible) {background:#87d4ff0b!important}
+.fin44 .fin50-breakdowns :is(.fin44-real-track,.fin44-payment-track,.fin44-track) i {
+  position:relative;overflow:hidden;transform-origin:right;isolation:isolate;
+}
+.fin44 .fin50-breakdowns i::after {pointer-events:none}
+.fin44 .fin50-breakdowns :is(.fin44-real-track,.fin44-payment-track,.fin44-track) i::after {
+  content:"";position:absolute;inset:0;transform:translateX(100%);
+  background:linear-gradient(110deg,transparent 25%,#fff2 43%,#fffc 50%,transparent 74%);
+}
+.fin44 .fin44-chart-card .fin44-chart-empty {display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1}
+.fin44 .fin-empty-wallet {width:72px;height:49px;color:var(--accent)}
+.fin44 .fin50-source-card .fin50-empty-note {text-align:center;line-height:1.95}
+.fin44 .fin50-source-card .fin50-empty-note::before {
+  content:"";display:block;width:40px;height:40px;border-radius:50%;margin:0 auto 13px;
+  border:7px solid #294454;outline:1px dashed #527184;outline-offset:5px;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-amount {
+  font-size:clamp(12px,1.15vw,16px)!important;white-space:normal;overflow-wrap:anywhere;
+}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-col {min-width:0}
+.fin44 .fin50-charts .fin44-branch-card .fin44-revenue-bar {transform-origin:center bottom}
+.fin44 .fin44-branch-legend button[aria-pressed=true] i {box-shadow:0 0 7px currentColor}
+@container finance-kpi (max-width:210px) {
+  .fin44 .fin44-kpis .fin44-kpi>small {grid-area:3/1/4/3;justify-self:start;padding:0;background:none}
+  .fin44 .fin44-kpis .fin44-kpi-name {font-size:12px!important}
+  .fin44 .fin-medal {grid-row:1/4}
+}
+@media (min-width:761px) and (max-width:1320px), (max-width:520px) {
+  .fin44 .fin44-kpis a.fin44-kpi {gap:2px 0;padding:8px 10px 8px 2px}
+}
+@media (min-width:761px) and (max-width:980px) {
+  .fin44 .fin44-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fin44 .fin44-kpis a.fin44-kpi {min-height:82px;grid-template-columns:minmax(0,1fr) auto min(33%,86px)}
+  .fin44 .fin50-breakdowns {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fin44 .fin50-breakdowns .fin44-real {grid-column:1/-1}
+}
+@media (max-width:760px) {
+  .fin44 .fin44-kpis {gap:6px}
+  .fin44 .fin44-kpis a.fin44-kpi {min-height:84px;border-radius:11px}
+  .fin44 .fin50-breakdowns>section.fin44-panel {padding:9px 10px!important}
+  .fin44 .fin50-breakdowns .fin44-real-row {grid-template-columns:42px minmax(70px,1fr) auto;min-height:56px}
+  .fin44 .fin-motion-control {min-width:42px}
+  .fin44 .fin-share small {font-size:10px!important}
+  .fin44 .fin-motion-control span {display:none}
+}
+@media (max-width:395px) {
+  .fin44 .fin44-kpis .fin44-kpi-name {font-size:11px!important}
+}
+
+/* Disable shared Staff link transitions too when motion is paused. */
+.fin44[data-motion=off] *,
+.fin44[data-motion=off] *::before,
+.fin44[data-motion=off] *::after {animation:none!important;transition:none!important}
+
+/* Motion is opt-in in the DOM. All end states are defined above or in the base charts. */
+@media screen and (prefers-reduced-motion:no-preference) {
+  .fin44[data-motion=on] {
+    --ease:cubic-bezier(.22,.78,.26,1);
+  }
+  .fin44[data-motion=on] :is(.fin44-kpi,.fin-medal,.fin48-button,.fin44-periods button,.fin44-branch-legend button,.fin50-breakdowns a) {
+    transition:transform .23s var(--ease),border-color .23s,filter .23s,background-color .23s;
+  }
+  .fin44[data-motion=on] :is(.fin44-kpi,.fin48-button,.fin44-periods button,.fin44-branch-legend button):active {transform:scale(.97)}
+  @media (hover:hover) {
+    .fin44[data-motion=on] .fin44-kpis a:hover {transform:translateY(-2px)}
+    .fin44[data-motion=on] .fin44-kpi:hover .fin-medal {transform:scale(1.09)}
+    .fin44[data-motion=on] :is(.fin44-periods button,.fin48-button,.fin44-branch-legend button):hover {filter:brightness(1.2);transform:translateY(-1px)}
+  }
+  .fin44[data-motion=on] .fin-visible .fin44-logo i {
+    transform-origin:bottom;animation:fin-equalize 2.4s ease-in-out infinite;
+  }
+  .fin44[data-motion=on] .fin44-logo i:nth-child(2) {animation-delay:-.8s}
+  .fin44[data-motion=on] .fin44-logo i:nth-child(3) {animation-delay:-1.6s}
+  .fin44[data-motion=on] [data-live-state=current] .fin-visible .fin48-status-dot::after {
+    animation:fin-pulse 2.6s ease-out infinite;
+  }
+  .fin44[data-motion=on] .fin-visible .fin49-refresh:disabled span {animation:fin-turn 1s linear .18s infinite}
+  .fin44[data-motion=on] .fin-entered .fin44-kpi {animation:fin-rise .55s var(--ease) var(--delay) backwards}
+  .fin44[data-motion=on] .fin-entered .fin44-kpi>b {animation:fin-roll .68s var(--ease) var(--delay) backwards}
+  .fin44[data-motion=on] [data-finance-value].fin-updated {animation:fin-update .85s var(--ease)!important}
+  .fin44[data-motion=on] :is(.fin49-report-changed:not([hidden]),.fin48-date-panel:not([hidden]),.fin48-dimensions[open]>.fin48-filter-main,.fin49-comparison-details[open]>.fin48-comparison-tables) {
+    animation:fin-rise .32s var(--ease);
+  }
+  .fin44[data-motion=on] .fin-visible .fin-orbit {animation:fin-orbit 6s linear calc(-11 * var(--delay)) infinite}
+  .fin44[data-motion=on] .fin-visible .fin-coin {animation:fin-float 4s ease-in-out calc(-14 * var(--delay,0ms)) infinite}
+  .fin44[data-motion=on] .fin-visible .fin-spark {transform-box:fill-box;transform-origin:center;animation:fin-glint 3.8s ease-in-out calc(-13 * var(--delay,0ms)) infinite}
+  .fin44[data-motion=on] .fin-visible .fin-empty-wallet .fin-spark {animation-name:fin-twinkle}
+  .fin44[data-motion=on] .fin-visible .fin-hourglass {transform-origin:58px 43px;animation:fin-flip 6s var(--ease) infinite}
+  .fin44[data-motion=on] .fin-visible .fin-sand {animation:fin-sand .55s linear infinite}
+  .fin44[data-motion=on] .fin-visible :is(.fin-check,.fin-ink) {stroke-dasharray:1;animation:fin-write 7s var(--ease) infinite}
+  .fin44[data-motion=on] .fin-visible .fin-ink {animation-delay:-3.2s}
+  .fin44[data-motion=on] .fin-visible .fin-scales {transform-origin:58px 35px;animation:fin-weigh 4.5s ease-in-out infinite}
+
+  /* Stagger only the visible rows. Widths, proportions and empty tracks come from the server. */
+  .fin44 .fin50-breakdowns a:nth-child(2),.fin44 .fin44-revenue-col:nth-child(2),.fin44 .finance-funnel-stage:nth-child(2) {--lag:.09s}
+  .fin44 .fin50-breakdowns a:nth-child(3),.fin44 .fin44-revenue-col:nth-child(3),.fin44 .finance-funnel-stage:nth-child(3) {--lag:.18s}
+  .fin44 .fin50-breakdowns a:nth-child(4),.fin44 .fin44-revenue-col:nth-child(4) {--lag:.27s}
+  .fin44 .fin50-breakdowns a:nth-child(5) {--lag:.36s}
+  .fin44 .fin50-breakdowns a:nth-child(6) {--lag:.45s}
+  .fin44 .fin50-breakdowns a:nth-child(7) {--lag:.54s}
+  .fin44 .fin50-breakdowns a:nth-child(n+8) {--lag:.63s}
+  .fin44[data-motion=on] .fin50-breakdowns>.fin-entered .fin-pictogram {animation:fin-rise .6s var(--ease)}
+  .fin44[data-motion=on] .fin-entered .fin-share {animation:fin-rise .55s var(--ease) var(--lag,0s) backwards}
+  .fin44[data-motion=on] .fin-entered .fin-arc {animation:fin-share 1.15s var(--ease) var(--lag,0s) backwards}
+  .fin44[data-motion=on] .fin-entered :is(.fin44-real-track,.fin44-payment-track,.fin44-track) i {
+    animation:fin-fill 1.1s var(--ease) var(--lag,0s) backwards;
+  }
+  .fin44[data-motion=on] .fin-visible :is(.fin44-real-track,.fin44-payment-track,.fin44-track) i::after {
+    animation:fin-sheen 8.5s ease-in-out calc(1.1s + var(--lag,0s) + var(--phase,0s)) infinite;
+  }
+  .fin44 .fin44-payment-card {--phase:2.1s}
+  .fin44 .fin50-service-card {--phase:4.2s}
+  .fin44[data-motion=on] .fin-entered .fin44-revenue-bar {animation:fin-column 1s var(--ease) var(--lag,0s) backwards}
+  .fin44[data-motion=on] .fin-entered .fin44-revenue-percent {animation:fin-label .4s ease-out calc(.65s + var(--lag,0s)) backwards}
+  .fin44[data-motion=on] .fin-entered .finance-source-solid {animation:fin-ring 1.05s var(--ease)}
+  .fin44[data-motion=on] .fin-entered :is(.finance-source-face,.finance-source-slice) {
+    animation:fin-spin 1.3s var(--ease);
+  }
+  .fin44[data-motion=on] .fin-entered .finance-source-reading {animation:fin-label .55s ease-out .38s backwards}
+  .fin44[data-motion=on] .fin-entered .fin44-legend-row,
+  .fin44[data-motion=on] .fin-entered .fin48-comparison-summary>div {animation:fin-rise .6s var(--ease) .12s backwards}
+  .fin44[data-motion=on] .fin-entered .finance-funnel-sculpture {animation:fin-rise .7s var(--ease)}
+  .fin44[data-motion=on] .fin-entered .finance-funnel-sculpture g path {stroke-dasharray:150;animation:fin-callout .85s var(--ease) .35s backwards}
+  .fin44[data-motion=on] .fin-entered .finance-funnel-stage {animation:fin-rise .5s var(--ease) calc(.65s + var(--lag,0s)) backwards}
+  .fin44[data-motion=on] .fin-entered #fin44BranchChart polyline {
+    stroke-dasharray:1;animation:fin-line 1.35s cubic-bezier(.4,0,.2,1) backwards;
+  }
+  .fin44[data-motion=on] .fin-entered .fin-branch-points {animation:fin-label .55s ease-out .8s backwards}
+  .fin44[data-motion=on] .fin-entered .fin-branch-points:has(>circle:only-child) {animation-delay:0s}
+  .fin44[data-motion=on].fin-suspended *,
+  .fin44[data-motion=on].fin-suspended *::before,
+  .fin44[data-motion=on].fin-suspended *::after {animation-play-state:paused!important}
+}
+@media print {
+  .fin44 .fin-motion-control {display:none!important}
+}
+@keyframes fin-rise {from{opacity:.42;transform:translateY(9px)}}
+@keyframes fin-roll {from{opacity:.3;transform:translateY(7px) scale(.93)}}
+@keyframes fin-update {
+  0% {transform:translateY(5px);opacity:.5}
+  40% {text-shadow:0 0 15px currentColor;transform:translateY(-2px)}
+  100% {transform:none;text-shadow:none}
+}
+@keyframes fin-equalize {0%,100%{transform:scaleY(1)}50%{transform:scaleY(.48)}}
+@keyframes fin-pulse {0%{opacity:.95;transform:scale(.85)}75%,100%{opacity:0;transform:scale(2.6)}}
+@keyframes fin-turn {to{transform:rotate(360deg)}}
+@keyframes fin-orbit {to{stroke-dashoffset:-100}}
+@keyframes fin-float {50%{transform:translateY(-4px)}}
+@keyframes fin-glint {0%,100%{opacity:.38;transform:scale(.6)}50%{opacity:1;transform:scale(1.1) rotate(90deg)}}
+@keyframes fin-flip {0%,75%{transform:rotate(0)}93%,100%{transform:rotate(180deg)}}
+@keyframes fin-sand {to{stroke-dashoffset:-4}}
+@keyframes fin-write {0%,12%,100%{stroke-dashoffset:0}3%{stroke-dashoffset:1}}
+@keyframes fin-weigh {0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+@keyframes fin-fill {from{transform:scaleX(0)}}
+@keyframes fin-share {from{stroke-dasharray:0 100}}
+@keyframes fin-sheen {0%{transform:translateX(100%)}16%,100%{transform:translateX(-100%)}}
+@keyframes fin-column {from{transform:scaleY(0)}}
+@keyframes fin-twinkle {50%{opacity:.2}}
+@keyframes fin-spin {from{transform:translateY(-50%) scaleY(.54) rotate(-150deg)}}
+@keyframes fin-ring {from{opacity:.18;transform:translateY(7px) scale(.7)}}
+@keyframes fin-label {from{opacity:0}}
+@keyframes fin-line {from{stroke-dashoffset:1}}
+@keyframes fin-callout {from{stroke-dashoffset:150}}
+
+/* Keep attendance separate from the branch colour and the amount link. */
+.fin44 .fin50-breakdowns .fin50-branch-label {
+  flex-wrap:wrap;gap:3px 8px;line-height:1.55;
+}
+.fin44 .fin-duty {
+  display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+  font-size:10px!important;line-height:1.6;font-weight:500;
+  color:#a0b4c0!important;font-variant-numeric:tabular-nums;
+}
+.fin44 .fin-duty::before {
+  content:"";width:5px;height:5px;box-sizing:border-box;border-radius:50%;
+  border:1px solid #88a2b3;flex:none;
+}
+.fin44 .fin-duty.is-present {color:#99e5c4!important}
+.fin44 .fin-duty.is-present::before {
+  background:#44f6a0;border:0;box-shadow:0 0 5px #44f6a088;
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .fin44[data-motion=on] .fin-visible .fin-duty.is-present::before {
+    animation:fin-duty-on .48s ease-out;
+  }
+}
+@keyframes fin-duty-on {from{transform:scale(.6)}55%{transform:scale(1.45)}}

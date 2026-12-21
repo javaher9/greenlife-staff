@@ -1729,6 +1729,8 @@ def finance_entry(request):
             pk=int(requested_appointment),branch=profile.branch
         ).select_related('consultation_plan').first()
         if preset_appointment:
+            if preset_appointment.source=='independent':
+                initial['sale_origin']='branch_walk_in'
             initial['person_name']=preset_appointment.full_name
             plan=getattr(preset_appointment,'consultation_plan',None)
             if plan and plan.status in ('finalized','payment_pending','partial_paid'):
@@ -1805,7 +1807,7 @@ def finance_entry(request):
         if checkout_mode==INSTANT and (not appointment or is_skin_care or obj.entry_type!='inc'):
             messages.error(request, 'تسویهٔ آنی فقط برای دریافت کامل پکیج نوبتِ واجد شرایط است.')
             return redirect('finance_entry')
-        obj.sale_origin='afsariyeh' if appointment else 'branch_walk_in'
+        obj.sale_origin=('branch_walk_in' if appointment.source=='independent' else 'afsariyeh') if appointment else 'branch_walk_in'
         if appointment:
             obj.person_name=appointment.full_name
             owner=appointment.lead.first_appointment_by if appointment.lead_id else None
@@ -1813,7 +1815,23 @@ def finance_entry(request):
                 owner=(VisitAppointment.objects.filter(
                     lead_id=appointment.lead_id,source='call_center',created_by__isnull=False,
                 ).order_by('created_at','id').values_list('created_by',flat=True).first() if appointment.lead_id else None)
-            obj.call_center_owner_id=getattr(owner,'pk',owner) or appointment.created_by_id
+            if appointment.source=='independent':
+                independent=getattr(appointment,'independent_treatment_request',None)
+                obj.call_center_owner_id=(
+                    getattr(independent,'call_center_owner_id',None)
+                    if independent else None
+                )
+                if not obj.call_center_owner_id and appointment.lead_id:
+                    if appointment.lead.first_appointment_by_id:
+                        obj.call_center_owner_id=appointment.lead.first_appointment_by_id
+                    elif (appointment.lead.assigned_to_id
+                          and appointment.lead.assigned_to.role=='call_center'):
+                        obj.call_center_owner_id=appointment.lead.assigned_to.user_id
+                # A consultant who creates the independent appointment must
+                # never inherit the call-center flower field by default.
+            else:
+                obj.call_center_owner_id=(getattr(owner,'pk',owner)
+                                          or appointment.created_by_id)
         if is_skin_care:
             obj.call_center_owner_id=None
             obj.appointment=None
@@ -1834,7 +1852,14 @@ def finance_entry(request):
             'appointment_id':appointment.pk if appointment else None,
             'lead_id':appointment.lead_id if appointment else None,
             'call_center_user_id':obj.call_center_owner_id if appointment else None,
-            'first_appointment_owner_id':obj.call_center_owner_id if appointment else None,
+            'first_appointment_owner_id':(
+                appointment.lead.first_appointment_by_id
+                if appointment and appointment.source=='independent' and appointment.lead_id
+                else (obj.call_center_owner_id if appointment and appointment.source!='independent' else None)
+            ),
+            'existing_flower_owner_id':(
+                obj.call_center_owner_id if appointment and appointment.source=='independent' else None
+            ),
             'payment_method':obj.payment_method,
             'cash_currency':obj.cash_currency,
             'cash_amount':str(obj.cash_amount) if obj.cash_amount is not None else None,
@@ -2766,6 +2791,11 @@ def _branch_live_scope(request):
 
 @manager_required
 def branch_live_dashboard(request):
+    from . import daybook_views
+    if request.GET.get('classic') != '1' and daybook_views.can_open(request):
+        return daybook_views.dashboard(request)
+    if request.GET.get('format') == 'json' or request.method == 'POST':
+        raise PermissionDenied
     from .models import Branch
     branch = _branch_live_scope(request)
     branches = Branch.objects.filter(is_active=True).order_by('name')
@@ -4005,6 +4035,15 @@ def executive_workspace(request):
 
     return render(request,'core/executive_workspace.html',{
         'today':today,
+        'followup_title': {
+            'money': 'بررسی اسناد مالی معلق و موارد نیازمند اصلاح',
+            'visits': 'تطبیق نتیجه نوبت‌های باز با پذیرش',
+            'flowers': 'تطبیق رزرو اعلامی کال‌سنتر با نوبت‌های ایجادشده',
+            'leads': 'تعیین مسئول و پیگیری لیدهای باز',
+            'team': 'بررسی تردد و گزارش‌ها پس از پایان مهلت',
+            'device-issuesmanage': 'پیگیری خرابی‌های باز دستگاه',
+            'tasks': 'بررسی مهلت وظایف باز',
+        }.get(request.GET.get('focus'), ''),
         'the_thing':the_thing,
         'would_be_nice':would_be_nice,
         'on_fire':on_fire,

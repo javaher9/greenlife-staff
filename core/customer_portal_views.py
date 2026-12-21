@@ -432,7 +432,7 @@ def staff_customer_request_action(request,pk):
                     DeviceSessionBooking.objects.select_related('appointment'),pk=int(id_text),
                     branch_id=row.branch_id,status__in=('booked','arrived','completed')
                 )
-                if normalize_lead_phone(booking.appointment.phone)!=row.member.phone:
+                if normalize_lead_phone(booking.contact.phone)!=row.member.phone:
                     raise PermissionDenied('شماره تماس جلسه با درخواست مشتری مطابقت ندارد.')
                 row.device_session=booking
             row.status='booked'

@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -45,6 +45,8 @@ jobs:
         run: python manage.py check
       - name: Require models and migrations to agree
         run: python manage.py makemigrations --check --dry-run
+      - name: Private research intake access checks
+        run: python manage.py test core.tests.test_research_collaboration --verbosity 2
       - name: payments regression tests
         run: python manage.py test payments.tests --verbosity 2
   appointments:
@@ -52,7 +54,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -83,7 +85,7 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: appointments regression tests
-        run: python manage.py test core.tests.test_appointments --verbosity 2
+        run: python manage.py test core.tests.test_appointments core.tests.test_farsicom_import core.tests.test_patient_360_search --verbosity 2
       - name: Verified Me account and cross-device sync tests
         run: python manage.py test core.tests.test_me_sync core.tests.test_customer_portal core.tests.test_me_diet core.tests.test_diet_companion core.tests.test_me_members core.tests.test_clinic_followup_reminders --verbosity 2
   lead-routing:
@@ -91,7 +93,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -122,13 +124,13 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: lead-routing regression tests
-        run: python manage.py test core.tests.test_unified_lead_routing core.tests.test_lead_ingest --verbosity 2
+        run: python manage.py test core.tests.test_unified_lead_routing core.tests.test_lead_ingest core.tests.test_website_story core.tests.test_website_public_consultation --verbosity 2
   server-health:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -165,7 +167,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -202,7 +204,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -239,7 +241,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -270,13 +272,13 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: finance-regressions regression tests
-        run: python manage.py test core.tests.test_appointment_payment_visibility core.tests.test_consultant_finance core.tests.test_clinic_journey core.tests.test_daya_package_catalog --verbosity 2
+        run: python manage.py test core.tests.test_appointment_payment_visibility core.tests.test_consultant_finance core.tests.test_clinic_journey core.tests.test_daya_package_catalog core.tests.test_independent_treatment_workflow --verbosity 2
   external-leads:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -313,7 +315,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -344,13 +346,13 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: doctor-device regression tests
-        run: python manage.py test core.tests.test_doctor_dashboard core.tests.test_six_scan_display core.tests.test_patient_360 core.tests.test_unified_device_pricing core.tests.test_treatment_catalog_settings core.tests.test_treatment_catalog_number_display core.tests.test_treatment_master_data core.tests.test_daya_visit_review --verbosity 2
+        run: python manage.py test core.tests.test_doctor_dashboard core.tests.test_six_scan_display core.tests.test_patient_360 core.tests.test_unified_device_pricing core.tests.test_treatment_catalog_settings core.tests.test_treatment_catalog_number_display core.tests.test_treatment_master_data core.tests.test_daya_visit_review core.tests.test_consultant_device_dropdowns --verbosity 2
   diets:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -387,7 +389,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -424,7 +426,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -472,7 +474,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife

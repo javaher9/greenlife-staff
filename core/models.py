@@ -484,6 +484,7 @@ class VisitAppointment(models.Model):
     SOURCE=[
         ('call_center','کال‌سنتر'),
         ('receptionist','منشی'),
+        ('independent','نوبت واقعی خدمات خارج از چرخه'),
         ('admin','مدیریت'),
     ]
     lead=models.ForeignKey(
@@ -558,6 +559,17 @@ class VisitAppointment(models.Model):
 
 
 
+class FarsicomReviewCase(models.Model):
+    crm_id = models.CharField('کد فارسیکام', max_length=120, unique=True)
+    source_record = models.JSONField('داده بایگانی بررسی‌شده')
+    reason = models.TextField('علت باز ماندن')
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved = models.BooleanField('رفع مغایرت شد', default=False)
+
+    def __str__(self):
+        return f"{self.crm_id} · {self.source_record.get('name', '')}"
+
+
 class PatientProfile(models.Model):
     """Longitudinal clinic patient record shared across appointments and care modules."""
     SEX=[('female','زن'),('male','مرد'),('other','سایر')]
@@ -575,6 +587,16 @@ class PatientProfile(models.Model):
     medical_history=models.TextField(blank=True)
     is_vip=models.BooleanField(default=False,db_index=True)
     crm_id=models.CharField(max_length=120,blank=True,null=True,db_index=True)
+    case_number = models.CharField('شماره پرونده بایگانی', max_length=64, blank=True, null=True, db_index=True)
+    landline = models.CharField('تلفن ثابت', max_length=30, blank=True, null=True)
+    email = models.EmailField('ایمیل بیمار', blank=True, null=True)
+    farsicom_name = models.CharField('نام در فارسیکام', max_length=140, blank=True, null=True)
+    farsicom_source = models.CharField('ورودی سرنخ در فارسیکام', max_length=160, blank=True, null=True)
+    farsicom_lead = models.OneToOneField(ReferralLead, on_delete=models.PROTECT, null=True, blank=True, related_name='farsicom_patient')
+    farsicom_status = models.CharField(
+        'خرید قبلی در فارسیکام', max_length=12, blank=True, null=True, editable=False,
+        choices=[('won', 'مشتری با خرید قبلی')],
+    )
     created_by=models.ForeignKey(
         User,on_delete=models.SET_NULL,null=True,blank=True,related_name='created_patient_profiles'
     )
@@ -583,6 +605,14 @@ class PatientProfile(models.Model):
 
     class Meta:
         ordering=['full_name','id']
+        constraints = [
+            models.UniqueConstraint(fields=['crm_id'], condition=models.Q(farsicom_status='won'),
+                                    name='uniq_farsicom_purchased_crm'),
+            models.CheckConstraint(condition=(
+                models.Q(farsicom_status__isnull=True) |
+                (models.Q(farsicom_status='won', crm_id__isnull=False) & ~models.Q(crm_id=''))
+            ), name='farsicom_purchase_has_crm'),
+        ]
 
     def __str__(self):
         return self.full_name
@@ -2355,3 +2385,51 @@ class InstagramRoomSnapshot(models.Model):
 
 # Register the internal notification models without coupling the clinical domain.
 from .clinic_followup_models import ClinicFollowupReminderEvent, ClinicFollowupReminderPreference  # noqa: E402,F401
+
+# Patient-linked proposals outside the ordinary receptionist → doctor → consultant queue.
+from .independent_treatment_models import IndependentTreatmentRequest, IndependentTreatmentItem  # noqa: E402,F401
+
+from .franchise_models import FranchiseProspect, FranchiseEvent  # noqa: E402,F401
+
+# Registered here so Django includes the private event models in migrations.
+from .private_event_models import PrivateCallCenterEvent, PrivateCallCenterGuest
+
+
+class AgentOpportunity(models.Model):
+    """First observation of an actionable lead. Keep contact details on the lead."""
+    lead = models.OneToOneField(ReferralLead, on_delete=models.CASCADE, related_name='agent_opportunity')
+    desk = models.CharField(max_length=16)
+    detected_at = models.DateTimeField(db_index=True)
+
+
+class AgentScanPulse(models.Model):
+    """Singleton (pk=1) updated only in the same transaction as a completed scan."""
+    checked_at = models.DateTimeField()
+
+
+class ExecutiveDigest(models.Model):
+    """One bounded, patient-free management snapshot per Tehran business date."""
+    day = models.DateField(unique=True)
+    captured_at = models.DateTimeField()
+    payload = models.JSONField()
+
+
+class AgentIntake(models.Model):
+    """Acquisition receipt. Timing and current ownership come from the lead."""
+    lead = models.OneToOneField(ReferralLead, on_delete=models.CASCADE, related_name='agent_intake')
+    agent = models.CharField(max_length=32, db_index=True)
+    fresh = models.BooleanField()
+
+
+class ResearchCollaboration(models.Model):
+    class Area(models.TextChoices):
+        PATENT = "patent", "ثبت اختراع"
+        SAFETY = "safety", "ارزیابی ایمنی"
+        PRODUCTION = "production", "ساخت نمونه یا تولید"
+        OTHER = "other", "همکاری دیگر"
+
+    name = models.CharField(max_length=120)
+    area = models.CharField(max_length=16, choices=Area.choices)
+    experience = models.CharField(max_length=500, blank=True)
+    contact = models.CharField(max_length=254)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)

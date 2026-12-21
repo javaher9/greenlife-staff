@@ -1,7 +1,7 @@
 """Keep call-center sales attribution in sync with real approved appointment income."""
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -28,8 +28,11 @@ def sync_call_center_sale(transaction):
             review_status='approved',
         ).exclude(sale_reason='skin_care')
         .filter(
-            # Preserve the immutable first-booking ownership rule.
-            appointment__lead__first_appointment_by_id=owner_id,
+            # Normal visits: immutable first-booking owner wins.
+            # Out-of-cycle visits: a stored pre-existing assigned flower also
+            # qualifies when no first call-center appointment ever existed.
+            Q(appointment__lead__first_appointment_by_id=owner_id)
+            | Q(appointment__source='independent',call_center_owner_id=owner_id),
         )
         .aggregate(total=Sum('amount'))['total'] or Decimal('0')
     )

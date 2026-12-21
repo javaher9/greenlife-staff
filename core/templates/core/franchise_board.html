@@ -1,0 +1,68 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block content %}
+<div id="franchise-board">
+<template id="franchise-view">
+  <link rel="stylesheet" href="{% static 'core/franchise_board.css' %}">
+  <section class="board" dir="rtl" lang="fa">
+    <header>
+      <div><h1>جذب نمایندگی</h1><p id="scope"></p></div>
+      <div class="actions">
+        <a id="back" href="{% url 'animated_agents' %}">ایجنت‌های متحرک</a>
+        <button id="import" class="primary" type="button">ورود مراکز</button>
+        <input type="file" id="file" hidden accept=".json,.html">
+      </div>
+    </header>
+    <p id="notice" role="status" hidden></p>
+    <div class="metrics"></div>
+    <div class="toolbar">
+      <input id="search" placeholder="نام، محله یا تلفن" aria-label="جست‌وجو">
+      <select id="city" aria-label="شهر"><option value="">همه شهرها</option></select>
+      <select id="plan" aria-label="پکیج"><option value="">همه پکیج‌ها</option></select>
+      <select id="stage" aria-label="وضعیت"><option value="">همه مراحل</option><option value="due">پیگیری سررسیده</option></select>
+    </div>
+    <div class="heading"><strong id="count"></strong>
+      <details>
+        <summary>امتیاز چگونه محاسبه می‌شود؟</summary>
+        <p>امتیاز برای اولویت بررسی است. تغذیه همراه با دستگاه ۵۵، لاغری موضعی ۵۰، مدیریت وزن ۴۵، تغذیه ۳۷ و پوست و زیبایی ۲۲ امتیاز دارند. تلفن عمومی ۱۵، نشانی محلی ۱۰، یک منبع ۱۰ و دو منبع ۲۰ امتیاز دارد. اعتبار شماره، ظرفیت سرمایه‌گذاری و علاقه به همکاری باید در گفت‌وگو بررسی شود.</p>
+      </details>
+    </div>
+    <div class="grid"><div class="list"></div><section class="profile" hidden></section></div>
+    <template id="detail">
+      <div class="identity">
+        <button type="button" id="close">بازگشت به فهرست</button>
+        <small id="area"></small><h2></h2><nav></nav>
+      </div>
+      <div class="info"><h3>دلیل انتخاب و پکیج پیشنهادی</h3><p id="reason"></p><p id="ask"></p></div>
+      <div class="info"><h3>پیش‌نویس گفت‌وگو</h3><p id="draft"></p><button type="button" id="copy">کپی متن</button></div>
+      <details class="math">
+        <summary>برآورد پوشش حق ورود</summary>
+        <p>ارقام به میلیون تومان است. هزینه ثابت ماهانه و سود هر دوره قبل از کسر هزینه ثابت را وارد کنید.</p>
+        <div class="fields">
+          <label>حق ورود<input id="fee" type="number" min="0" step="any"></label>
+          <label>مدت به ماه<input id="months" type="number" min="1" max="120" step="1"></label>
+          <label>هزینه ثابت ماهانه<input id="cost" type="number" min="0" step="any"></label>
+          <label>سود هر دوره فروش<input id="margin" type="number" min="0" step="any"></label>
+        </div>
+        <p id="estimate" aria-live="polite"></p>
+      </details>
+      <form id="track">
+        <h3>ثبت پیگیری</h3>
+        <div class="fields">
+          <label>مرحله<select name="stage"></select></label>
+          <label>پیگیری بعدی<input name="follow_up" type="date"></label>
+        </div>
+        <label>یادداشت<textarea name="note" maxlength="1200" rows="3"></textarea></label>
+        <p>تأیید متن فقط در پرونده ثبت می‌شود. مراحل بعدی را پس از انجام کار ثبت کنید.</p>
+        <button class="primary" type="submit">ذخیره پیگیری</button>
+        <p class="error" role="status"></p>
+      </form>
+      <ol id="history"></ol>
+    </template>
+  </section>
+</template>
+</div>
+<div id="franchise-token" hidden>{% csrf_token %}</div>
+{{ records|json_script:"franchise-records" }}
+<script src="{% static 'core/franchise_board.js' %}"></script>
+{% endblock %}

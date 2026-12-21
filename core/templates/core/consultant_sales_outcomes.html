@@ -951,6 +951,21 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
   body.gl-page-consultant_sales_outcomes .care-personal-insights{padding:8px!important}
 }
 
+
+/* Consultant device editing uses the exact doctor dropdowns, not free text. */
+body.gl-page-consultant_sales_outcomes .care .consultant-device-choice{
+  appearance:auto!important;
+  -webkit-appearance:menulist!important;
+  cursor:pointer!important;
+  min-width:0!important;
+  width:100%!important;
+  color-scheme:light!important;
+}
+body.gl-page-consultant_sales_outcomes .care :is(.item,.add-row) .consultant-device-choice:disabled{
+  cursor:default!important;opacity:.73;
+}
+body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
+
 </style>
 <div class="care">
   <section class="care-hero">
@@ -1016,6 +1031,25 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
     </aside>
     {% endif %}
   </section>
+  <section class="consultant-independent-panel" style="border:1px solid #d6e5dc;border-radius:17px;background:#fff;padding:13px 15px;box-shadow:0 6px 21px rgba(28,78,56,.055)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <strong style="display:block;font-size:13px;color:#245942">خدمات خارج از چرخه</strong>
+        <small style="font-size:10px;color:#73867b">ثبت پیشنهاد مستقل برای بیمار، بررسی پزشکی و پیگیری تا نوبت و مالی</small>
+      </div>
+      <a href="{% url 'independent_treatment_home' %}" style="display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 13px;border-radius:10px;background:#e5f4ec;border:1px solid #badcc8;color:#206c4e;font-size:11px;font-weight:900;text-decoration:none">＋ ثبت بیمار / پیشنهاد مستقل</a>
+    </div>
+    {% if independent_requests %}
+    <div style="display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:3px">
+    {% for req in independent_requests %}
+      <a href="{% url 'independent_treatment_detail' req.pk %}" style="flex:0 0 auto;min-width:145px;border:1px solid #e0e9e4;border-radius:11px;background:#f7fbf9;padding:9px 11px;text-decoration:none">
+        <strong style="display:block;color:#32594b;font-size:11px">{{ req.patient.full_name }}</strong>
+        <small style="display:block;margin-top:4px;color:#6b8276;font-size:9px">#{{ req.pk }} · {{ req.get_status_display }} · گل مالی: {% if req.call_center_owner %}{{ req.call_center_owner.get_full_name|default:req.call_center_owner.username }}{% else %}بدون انتساب{% endif %}</small>
+      </a>
+    {% endfor %}
+    </div>
+    {% endif %}
+  </section>
   <section class="care-metrics" aria-label="{% gl_t 'con.work_status' %}">
     <div class="care-metric"><small>{% gl_t 'con.today_appointments' %}</small><strong>{{ kpis.appointments_today }}</strong><em>{% gl_t 'con.branch_cases' %}</em><span class="metric-ico">✓</span></div>
     <div class="care-metric"><small>{% gl_t 'con.waiting_consult' %}</small><strong>{{ kpis.awaiting_consultation }}</strong><em>{% gl_t 'con.ready_package' %}</em><span class="metric-ico">●</span></div>
@@ -1054,14 +1088,63 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
           {% for item,new_price in untracked_tariffs %}<div>{{ item.title }}: ثبت‌شده {{ item.unit_price_toman|toman_million }}، تعرفه امروز {{ new_price|toman_million }} میلیون تومان / واحد</div>{% endfor %}
         </div>
         {% endif %}
+        {% if late_doctor_treatments %}
+        <div class="status-note">
+          <p>این خدمات در نسخهٔ پزشک هستند، اما هنوز به این پیش‌نویس اضافه نشده‌اند. برای ویرایش، به پکیج اضافه‌شان کنید.</p>
+          {% for item in late_doctor_treatments %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="import_doctor_treatment">
+            <input type="hidden" name="appointment_id" value="{{ selected.pk }}">
+            <input type="hidden" name="doctor_treatment_id" value="{{ item.pk }}">
+            <input type="hidden" name="doctor_treatment_kind" value="{{ item.kind }}">
+            <span>{{ item.title }} · {{ item.area|default:"—" }}</span>
+            <button type="submit" class="save">افزودن به پکیج نهایی</button>
+          </form>
+          {% endfor %}
+        </div>
+        {% endif %}
         {% for item in plan_items %}
         <form method="post" class="item {{ item.source }}">{% csrf_token %}<input type="hidden" name="action" value="update_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}"><input type="hidden" name="item_id" value="{{ item.pk }}">
-          <label>{% gl_t 'common.service' %}<input name="title" value="{{ item.title }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          <label>{% gl_t 'con.area' %}<input name="area" value="{{ item.area }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          <label>{% gl_t 'con.quantity' %}<input name="quantity" type="number" min="1" max="99" value="{{ item.quantity }}" {% if package_paid or item.kind == 'daya_package' and not daya_quote_editable %}readonly{% endif %}></label>
-          <label>{% gl_t 'con.units_per_session' %}<input name="units_per_session" type="number" min="1" max="12" value="{{ item.units_per_session }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          <label>قیمت واحد (میلیون تومان)<input name="unit_price_million" data-money-exempt="1" type="number" min="0" step="0.001" value="{{ item.unit_price_toman|toman_million }}" {% if package_paid or item.kind == 'daya_package' %}readonly{% endif %}></label>
-          <div class="item-actions"><label class="toggle"><input type="checkbox" name="included" value="1" {% if item.included %}checked{% endif %}{% if package_paid or item.kind == 'daya_package' and not daya_quote_editable %} disabled{% endif %}> {% gl_t 'con.in_package' %}</label>{% if not package_locked %}{% if item.kind != 'daya_package' or daya_quote_editable %}<button class="save" type="submit">{% gl_t 'common.save' %}</button>{% endif %}{% endif %}</div>
+          {% if item.kind == 'device' or item.kind == 'lipolytic' %}
+          <label>{% gl_t 'common.service' %}
+            <select name="title" class="consultant-device-choice" aria-label="{% if item.kind == 'device' %}انتخاب دستگاه از فهرست پزشک{% else %}انتخاب لیپولیتیک از فهرست پزشک{% endif %}" required {% if package_locked %}disabled{% endif %}>
+              {% if item.kind == 'device' %}
+                {% if not item.catalog_device_known %}<option value="{{ item.title }}" selected>ثبت‌شده قبلی: {{ item.title }}</option>{% endif %}
+                {% for option in device_options %}<option value="{{ option.name }}" data-price-million="{{ option.price_million }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }} — {{ option.price_label }}</option>{% endfor %}
+              {% else %}
+                {% if not item.catalog_lipolytic_known %}<option value="{{ item.title }}" selected>ثبت‌شده قبلی: {{ item.title }}</option>{% endif %}
+                {% for option in lipolytic_options %}<option value="{{ option.name }}" data-price-million="{{ option.price_million }}" {% if option.name == item.title %}selected{% endif %}>{{ option.name }} — {{ option.price_label }}</option>{% endfor %}
+              {% endif %}
+            </select>
+          </label>
+          <label>{% gl_t 'con.area' %}
+            <select name="area" class="consultant-device-choice" aria-label="انتخاب ناحیه درمان از فهرست پزشک" {% if package_locked %}disabled{% endif %}>
+              <option value="" {% if not item.area %}selected{% endif %}>انتخاب ناحیه</option>
+              {% if item.area and not item.catalog_area_known %}<option value="{{ item.area }}" selected>ثبت‌شده قبلی: {{ item.area }}</option>{% endif %}
+              {% for area in body_areas %}<option value="{{ area }}" {% if area == item.area %}selected{% endif %}>{{ area }}</option>{% endfor %}
+            </select>
+          </label>
+          {% else %}
+          <label>{% gl_t 'common.service' %}<input name="title" value="{{ item.title }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
+          <label>{% gl_t 'con.area' %}<input name="area" value="{{ item.area }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
+          {% endif %}
+          <label>{% gl_t 'con.quantity' %}<input name="quantity" type="number" min="1" max="99" value="{{ item.quantity }}" {% if package_locked or item.kind == 'daya_package' and not daya_quote_editable %}readonly{% endif %}></label>
+          <label>{% gl_t 'con.units_per_session' %}<input name="units_per_session" type="number" min="1" max="12" value="{{ item.units_per_session }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
+          <label>قیمت واحد (میلیون تومان)<input name="unit_price_million" data-money-exempt="1" type="number" min="0" step="0.001" value="{{ item.unit_price_toman|toman_million }}" {% if package_locked or item.kind == 'daya_package' %}readonly{% endif %}></label>
+          <div class="item-actions"><label class="toggle"><input type="checkbox" name="included" value="1" {% if item.included %}checked{% endif %}{% if package_locked or item.kind == 'daya_package' and not daya_quote_editable %} disabled{% endif %}> {% gl_t 'con.in_package' %}</label>{% if not package_locked %}{% if item.kind != 'daya_package' or daya_quote_editable %}<button class="save" type="submit">{% gl_t 'common.save' %}</button>{% endif %}{% endif %}</div>
+          {% if item.kind == 'device' or item.kind == 'lipolytic' %}
+            <div class="original">
+              {% if not item.included %}<span>خارج از پکیج</span>{% endif %}
+              {% if not package_locked %}
+                {% if item.included %}
+                  <button type="submit" class="save" name="item_membership" value="remove" formnovalidate>حذف از پکیج</button>
+                {% else %}
+                  <button type="submit" class="save" name="item_membership" value="restore" formnovalidate>برگرداندن به پکیج</button>
+                {% endif %}
+              {% endif %}
+            </div>
+          {% endif %}
           {% if item.kind == 'daya_package' and item.complimentary_sessions %}<div class="original">دایا: {{ item.quantity }} جلسه، {{ item.billable_quantity }} جلسه قابل پرداخت، 1 جلسه هدیه. مبلغ ردیف: {{ item.line_total_toman|toman_million }} میلیون تومان.</div>{% endif %}
           {% if item.source == 'doctor' %}<div class="original">{% gl_t "con.doctor_original" title=item.doctor_snapshot.title area=item.doctor_snapshot.area|default:"" qty=item.doctor_snapshot.quantity %}</div>{% endif %}
         </form>
@@ -1074,7 +1157,20 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
         </form>{% endif %}
         {% if not package_locked %}<form method="post" class="add-row" data-new-quote-item>{% csrf_token %}<input type="hidden" name="action" value="add_item"><input type="hidden" name="appointment_id" value="{{ selected.pk }}">
           <select name="kind">{% for key,label in item_kinds %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-          <input name="title" placeholder="{% gl_t 'con.new_service_placeholder' %}" required><input name="area" placeholder="{% gl_t 'con.area_short_placeholder' %}">
+          <input name="title" data-quote-title-text placeholder="{% gl_t 'con.new_service_placeholder' %}" required>
+          <select name="title" data-quote-title-device class="consultant-device-choice" aria-label="نام دستگاه از فهرست پزشک" hidden disabled>
+            <option value="">انتخاب دستگاه</option>
+            {% for option in device_options %}<option value="{{ option.name }}" data-price-million="{{ option.price_million }}">{{ option.name }} — {{ option.price_label }}</option>{% endfor %}
+          </select>
+          <select name="title" data-quote-title-lipolytic class="consultant-device-choice" aria-label="انتخاب لیپولیتیک از فهرست پزشک" hidden disabled>
+            <option value="">انتخاب لیپولیتیک</option>
+            {% for option in lipolytic_options %}<option value="{{ option.name }}" data-price-million="{{ option.price_million }}">{{ option.name }} — {{ option.price_label }}</option>{% endfor %}
+          </select>
+          <input name="area" data-quote-area-text placeholder="{% gl_t 'con.area_short_placeholder' %}">
+          <select name="area" data-quote-area-device class="consultant-device-choice" aria-label="ناحیه درمان از فهرست پزشک" hidden disabled>
+            <option value="">انتخاب ناحیه</option>
+            {% for area in body_areas %}<option value="{{ area }}">{{ area }}</option>{% endfor %}
+          </select>
           <input name="quantity" type="number" min="1" value="1"><input name="units_per_session" type="number" min="1" max="12" value="1" title="{% gl_t 'con.unit_or_cup' %}"><input name="unit_price_million" data-money-exempt="1" type="number" min="0" step="0.001" inputmode="decimal" placeholder="قیمت واحد (میلیون تومان)"><button class="save" type="submit">＋ {% gl_t 'con.add' %}</button>
         </form>{% endif %}
         <div class="final-box"><div class="totals"><div class="total-card"><span>{% gl_t 'con.package_total' %}</span><strong>{{ plan.subtotal_toman|toman_million }} <small>میلیون تومان</small></strong></div><div class="total-card"><span>{% gl_t 'con.discount' %}</span><strong>{{ plan.discount_toman|toman_million }} <small>میلیون تومان</small></strong></div><div class="total-card"><span>{% gl_t 'con.final_amount' %}</span><strong>{{ plan.final_amount_toman|toman_million }} <small>میلیون تومان</small></strong></div></div>
@@ -1104,17 +1200,86 @@ body.gl-page-consultant_sales_outcomes .care-funnel-sale{background:#24aa7a}
 </div>
 <script>
 (() => {
+  // Existing proposals retain their negotiated price until the service
+  // actually changes. Changing the service previews that service's real rate.
+  document.querySelectorAll('form.item').forEach((form) => {
+    const title = form.querySelector('select[name="title"].consultant-device-choice');
+    const amount = form.querySelector('input[name="unit_price_million"]');
+    if (!title || !amount || title.disabled) return;
+    const originalName = title.value;
+    const originalPrice = amount.value;
+    const updatePrice = () => {
+      if (title.value === originalName) {
+        amount.value = originalPrice;
+        amount.placeholder = 'قیمت واحد (میلیون تومان)';
+        amount.required = false;
+        return;
+      }
+      const option = title.options[title.selectedIndex];
+      const selectedPrice = option ? (option.dataset.priceMillion || '') : '';
+      // No inherited 210 (or any stale amount) for another lipolytic.
+      amount.value = selectedPrice;
+      amount.placeholder = selectedPrice
+        ? 'تعرفه انتخاب‌شده (میلیون تومان)'
+        : 'تعرفه ثبت نشده؛ قیمت واحد را وارد کنید';
+      amount.required = !selectedPrice;
+    };
+    title.addEventListener('change', updatePrice);
+  });
+})();
+</script>
+<script>
+(() => {
   const form = document.querySelector('[data-new-quote-item]');
   if (!form) return;
   const kind = form.elements.namedItem('kind');
   const amount = form.elements.namedItem('unit_price_million');
+  const textTitle = form.querySelector('[data-quote-title-text]');
+  const deviceTitle = form.querySelector('[data-quote-title-device]');
+  const lipolyticTitle = form.querySelector('[data-quote-title-lipolytic]');
+  const textArea = form.querySelector('[data-quote-area-text]');
+  const treatmentArea = form.querySelector('[data-quote-area-device]');
+  const setCatalogPrice = () => {
+    const select = kind.value === 'device' ? deviceTitle
+      : kind.value === 'lipolytic' ? lipolyticTitle : null;
+    if (!select) {
+      amount.readOnly = false;
+      amount.required = true;
+      amount.placeholder = 'قیمت واحد (میلیون تومان)';
+      return;
+    }
+    const selected = select.options[select.selectedIndex];
+    const official = selected ? (selected.dataset.priceMillion || '') : '';
+    amount.value = official;
+    amount.readOnly = Boolean(official);
+    amount.required = !official;
+    amount.placeholder = official
+      ? 'تعرفه ثبت‌شده همان خدمت'
+      : 'تعرفه ثبت نشده؛ قیمت واحد را وارد کنید';
+  };
   const sync = () => {
     const device = kind.value === 'device';
-    amount.disabled = device;
-    amount.required = !device;
-    amount.placeholder = device ? 'طبق تعرفه پایه دستگاه' : 'قیمت واحد (میلیون تومان)';
+    const lipolytic = kind.value === 'lipolytic';
+    const structured = device || lipolytic;
+    // Show prices even for devices; the server always checks the catalog.
+    amount.disabled = false;
+    for (const [field, enabled] of [
+      [textTitle, !structured], [deviceTitle, device],
+      [lipolyticTitle, lipolytic], [textArea, !structured],
+      [treatmentArea, structured]
+    ]) {
+      if (!field) continue;
+      field.disabled = !enabled;
+      field.hidden = !enabled;
+    }
+    textTitle.required = !structured;
+    deviceTitle.required = device;
+    lipolyticTitle.required = lipolytic;
+    setCatalogPrice();
   };
   kind.addEventListener('change', sync);
+  deviceTitle.addEventListener('change', setCatalogPrice);
+  lipolyticTitle.addEventListener('change', setCatalogPrice);
   sync();
 })();
 </script>

@@ -1,0 +1,63 @@
+{% extends 'core/base.html' %}{% load jalali_tags %}
+{% block content %}
+<style>
+.ind-flow{max-width:1260px;margin:12px auto 60px;direction:rtl;color:#25483d;font-family:Tahoma,Arial,sans-serif}
+.ind-flow *{box-sizing:border-box}
+.ind-hero{padding:21px 24px;border:1px solid #d5e5dd;border-radius:20px;background:linear-gradient(115deg,#eef9f4,#fff 68%,#f3edfa)}
+.ind-hero h1{margin:0 0 7px;font-size:23px;color:#245640}.ind-hero p{margin:0;font-size:12px;line-height:2;color:#64786f}
+.ind-panel{background:#fff;border:1px solid #dbe8e0;border-radius:17px;padding:20px;margin-top:13px;box-shadow:0 8px 26px #244b3b0b}
+.ind-panel h2{color:#254b3b;font-size:16px;margin:0 0 12px}.ind-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ind-fields label{font-size:12px;font-weight:800;color:#47675d}
+.ind-fields input{display:block;width:100%;height:44px;margin-top:5px;border:1px solid #cedfd7;background:#fff;color:#25473c;border-radius:11px;padding:9px;font:13px Tahoma}
+.ind-fields input:focus{outline:2px solid #b2d8c6}
+.ind-btn{display:inline-flex;align-items:center;justify-content:center;min-height:43px;padding:8px 16px;margin-top:12px;background:#25775a;border:0;border-radius:11px;color:#fff;text-decoration:none;font:bold 12px Tahoma;cursor:pointer}
+.ind-table{width:100%;border-collapse:collapse;font-size:12px}.ind-table td,.ind-table th{padding:13px 10px;text-align:right;border-bottom:1px solid #edf2ef;color:#355448}
+.ind-table a{color:#6550a0;font-weight:900}.ind-muted{color:#72867e;font-size:11px;line-height:1.9}
+@media(max-width:680px){.ind-fields{grid-template-columns:1fr}.ind-panel{padding:12px}.ind-table{font-size:10px}.ind-table td,.ind-table th{padding:9px 5px}}
+</style>
+<div class="ind-flow">
+  <header class="ind-hero">
+    <h1>خدمات خارج از چرخه</h1>
+    <p>پیشنهاد مستقل مشاور، بررسی پزشکی، و سپس نوبت واقعی و ثبت مالی. ایجاد درخواست به معنای انجام ویزیت پزشک یا دریافت وجه نیست.</p>
+    {% if branch %}<p style="font-weight:900;color:#267351">شعبه: {{ branch.name }}</p>{% endif %}
+  </header>
+  {% if can_create %}
+  <section class="ind-panel">
+    <h2>＋ شروع درخواست جدید</h2>
+    <form method="post">{% csrf_token %}
+      {% if selected_patient %}
+        <input type="hidden" name="patient_id" value="{{ selected_patient.pk }}">
+        <p>بیمار انتخاب‌شده: <b>{{ selected_patient.full_name }}</b> · <span dir="ltr">{{ selected_patient.phone }}</span></p>
+        <a href="{% url 'patient_360' selected_patient.pk %}">پرونده ۳۶۰ بیمار</a>
+      {% else %}
+        <div class="ind-fields">
+          <label>نام و نام خانوادگی بیمار<input name="full_name" required maxlength="140" autocomplete="off"></label>
+          <label>شماره موبایل بیمار<input name="phone" required maxlength="30" inputmode="tel" dir="ltr" autocomplete="off" placeholder="09120000000"></label>
+        </div>
+        <p class="ind-muted">اگر این شماره قبلاً پرونده داشته باشد، همان بیمار انتخاب می‌شود؛ پرونده تکراری ساخته نمی‌شود.</p>
+      {% endif %}
+      <button class="ind-btn" type="submit">ساخت پیشنهاد مستقل بیمار</button>
+    </form>
+  </section>
+  {% endif %}
+  <section class="ind-panel">
+    <h2>{% if can_create %}پیشنهادهای من{% else %}پیشنهادهای خارج از چرخه{% endif %}</h2>
+    <div style="overflow:auto">
+      <table class="ind-table">
+        <thead><tr><th>بیمار</th><th>شعبه</th><th>مشاور</th><th>گل قبلی</th><th>وضعیت</th><th>ثبت</th><th>جزئیات</th></tr></thead>
+        <tbody>
+        {% for item in requests %}
+          <tr><td>{{ item.patient.full_name }}</td><td>{{ item.branch.name }}</td>
+          <td>{{ item.consultant.get_full_name|default:item.consultant.username }}</td>
+          <td>{% if item.call_center_owner %}{{ item.call_center_owner.get_full_name|default:item.call_center_owner.username }}{% else %}بدون گل{% endif %}</td>
+          <td><strong>{{ item.get_status_display }}</strong></td>
+          <td>{{ item.created_at|jdate }}</td>
+          <td><a href="{% url 'independent_treatment_detail' item.pk %}">مشاهده / ادامه ←</a></td></tr>
+        {% empty %}<tr><td colspan="7" class="ind-muted">درخواستی ثبت نشده است.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <a class="ind-btn" style="background:#eff4f1;color:#2b654f" href="{% url 'dashboard' %}">بازگشت به استاف</a>
+</div>
+{% endblock %}
