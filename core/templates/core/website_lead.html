@@ -49,7 +49,7 @@
         <h1 id="consultation-title">{{ agent_title }}</h1>
         <p class="consultation-intro">برای راهنمایی تلفنی، نام و شمارهٔ خودتان را بنویسید.</p>
         {% else %}
-        <h1 id="consultation-title">ما شما را لاغر می‌کنیم</h1>
+        <h1 id="consultation-title">{% if website_form and 'جوان‌سازی پوست' in request.GET.cta %}مشاوره جوان‌سازی پوست{% elif website_form and 'آنالیز بدن' in request.GET.cta %}مشاوره آنالیز بدن{% elif website_form and 'لاغری با دستگاه' in request.GET.cta %}مشاوره لاغری با دستگاه{% elif website_form and 'کاهش وزن' in request.GET.cta %}مشاوره کاهش وزن{% elif website_form and 'خدمات |' in request.GET.cta %}مشاوره خدمات گرین لایف{% else %}ما شما را لاغر می‌کنیم{% endif %}</h1>
         <p class="consultation-intro">از یک گفت‌وگو شروع کنیم.</p>
         <p class="consultation-caption"><span>درخواست مشاوره رایگان</span></p>
         {% endif %}
