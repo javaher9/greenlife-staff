@@ -49,6 +49,25 @@ class AgentOfficeTests(TestCase):
         self.client.force_login(self.flower)
         self.assertEqual(self.client.get(reverse('agent_priorities'), foreign).status_code, 400)
 
+    def test_operator_recovery_follows_current_work_and_uses_own_records_only(self):
+        self.client.force_login(self.flower)
+        url = reverse('agent_priorities')
+        old = timezone.now() - timedelta(days=12)
+        ReferralLead.objects.filter(pk=self.second.pk).update(created_at=old, assigned_at=old)
+        params = {'desk': 'backlog', 'flower': self.other.profile.pk}
+        self.assertEqual(self.client.get(url, params).json()['rows'], [])
+        auto = {'desk': 'auto', 'fallback': '1'}
+        self.assertNotIn('backlog', self.client.get(url, auto).json())
+        lead = ReferralLead.objects.filter(pk=self.lead.pk)
+        lead.update(created_at=old, assigned_at=old)
+        for query in (params, auto):
+            data = self.client.get(url, query).json()
+            self.assertEqual(data['backlog'], 1)
+            self.assertEqual([r['url'] for r in data['rows']],
+                             [reverse('call_center_lead', args=[self.lead.pk])])
+        lead.update(status='contacted')
+        self.assertEqual(self.client.get(url, auto).json()['rows'], [])
+
     def test_member_can_only_view_their_own_priority_list(self):
         url = reverse('agent_priorities')
         self.assertEqual(self.client.get(url).status_code, 302)
