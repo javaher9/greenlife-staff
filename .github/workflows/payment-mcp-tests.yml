@@ -1,0 +1,46 @@
+name: Payment MCP isolated tests
+on:
+  pull_request:
+    paths:
+      - 'payments/**'
+      - 'core/mcp.py'
+      - '.github/workflows/payment-mcp-tests.yml'
+permissions:
+  contents: read
+jobs:
+  payment-mcp-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: greenlife_test
+          POSTGRES_USER: greenlife_test
+          POSTGRES_PASSWORD: synthetic-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U greenlife_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DEBUG: '0'
+      SECRET_KEY: 'synthetic-ci-only-key-not-for-production-8bc13e9f'
+      POSTGRES_DB: greenlife_test
+      POSTGRES_USER: greenlife_test
+      POSTGRES_PASSWORD: synthetic-ci-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: '5432'
+      PAYMENT_MCP_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python manage.py check
+      - run: python manage.py test payments.test_payment_mcp payments.tests --noinput
