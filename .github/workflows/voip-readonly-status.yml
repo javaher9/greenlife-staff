@@ -1,4 +1,4 @@
-name: Check voice service and line signaling
+name: Verify voice signaling on the configured source port
 on:
   push:
     branches: [ops/voip-sip-install]
@@ -10,7 +10,7 @@ jobs:
     runs-on: [self-hosted, linux, greenlife-prod]
     timeout-minutes: 2
     steps:
-      - name: Read Asterisk state and send one unauthenticated OPTIONS per selected line
+      - name: Check only if UDP 5060 is free using non-registering OPTIONS
         if: runner.name == 'greenlife-prod-ubuntu'
         shell: bash
         run: |
@@ -74,8 +74,8 @@ jobs:
               start = time.monotonic()
               try:
                   sock.send(msg.encode('ascii'))
-                  while time.monotonic() < start+4:
-                      sock.settimeout(max(0.01,start+4-time.monotonic()))
+                  while time.monotonic() < start+2:
+                      sock.settimeout(max(0.01,start+2-time.monotonic()))
                       s = sock.recv(8192).decode('ascii','replace').split('\r\n\r\n')[0]
                       headers = [x.strip().split(':',1) for x in s.splitlines()[1:] if ':' in x]
                       h = {k.lower().strip():v.strip() for k,v in headers}
@@ -89,81 +89,35 @@ jobs:
               except OSError as e:
                   return ['net_error',e.errno]
               return ['timeout']
-          def read_status(r):
+          def verify(r,t):
+              path = root / 'config/pjsip.conf'
+              if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root):
+                  with path.open(errors='ignore') as f:
+                      r['registration_sections']=0
+                      r['includes']=0
+                      for line in f:
+                          item=line.split(';')[0].strip().lower()
+                          if re.fullmatch(r'type\s*=\s*registration',item): r['registration_sections']+=1
+                          if item.startswith(('#include','#tryinclude')): r['includes']+=1
+              running=run('docker','ps','--format','{{.Names}} {{.Image}}')
+              r['phone_containers_live']= None if running is None else sum(
+                  bool(re.search(r'asterisk|greenlife-voip|sip-phone|freepbx|issabel',c,re.I)) for c in running.splitlines())
               proc=run('ps','-e','-o','comm=')
-              r['asterisk_process']=None if proc is None else 'asterisk' in proc.split()
-              ss=run('ss','-H','-lun','sport = :5060')
-              r['udp5060_bound']=None if ss is None else bool(ss.strip())
-              prefixes=[[]]
-              names=run('docker','ps','-a','--format','{{.Names}}|{{.State}}|{{.Image}}')
-              r['containers']=[] if names is not None else None
-              for row in (names or '').splitlines():
-                  name,state,img=row.split('|',2)
-                  if not re.fullmatch(r'greenlife-(?:voip|asterisk|sip)(?:[-_.][A-Za-z0-9_.-]+)?',name):
-                      continue
-                  if len(r['containers'])>=8: break
-                  state=state.lower()
-                  item={'state':state,'smoke':'smoke' in name or 'test' in name,'ast':'asterisk' in name+img}
-                  if state=='running' and item['ast']:
-                      prefixes.append(['docker','exec',name])
-                  if state in ('exited','created','dead') and item['ast']:
-                      msg=run('docker','inspect','-f','{{.State.ExitCode}}|{{.State.Error}}|{{.State.FinishedAt}}',name) or ''
-                      if msg.count('|')==2:
-                          ec,err,finished=msg.strip().split('|')
-                          item['rc']=ec if ec.isdigit() else None
-                          item['end']=finished[:19] if re.match(r'^20\d\d-',finished) else None
-                      msg+=' '+(run('docker','logs','--tail','8',name,combined=True) or '')
-                      if re.search(r'asterisk.{0,50}(?:operation not permitted|permission denied)',msg,re.I): item['error']='exec denied'
-                      elif 'Module initialization failed' in msg: item['error']='modules'
-                  r['containers'].append(item)
-              r['cli']=0
-              r['registry']={}
-              for prefix in prefixes:
-                  def ast(q):
-                      return run(*(prefix+['asterisk','-rx',q])) or ''
-                  if 'Asterisk' not in ast('core show version'): continue
-                  r['cli']+=1
-                  for q in ('pjsip show registrations','sip show registry'):
-                      raw=ast(q)
-                      if not raw or 'No such command' in raw: continue
-                      r['registry'].setdefault(q,[])
-                      for row in raw.splitlines():
-                          s=re.search(r'\b(Registered|Unregistered|Rejected|Failed|Auth[.] Sent|Request Sent|Timeout|Stopped|No Authentication|Trying|Rejected Permanently)\b',row,re.I)
-                          if not s: continue
-                          ids=extract(row)
-                          if not ids and q.startswith('pjsip') and '/' in row:
-                              obj=row.strip().split('/')[0]
-                              if re.fullmatch(r'[A-Za-z0-9_.-]{1,70}',obj) and len(r['registry'][q])<4:
-                                  detail=ast('pjsip show registration '+obj)
-                                  ids=extract(' '.join(l for l in detail.splitlines() if re.search('client_uri|contact_user',l,re.I)))
-                          if ids:
-                              r['registry'][q].append([sorted(ids)[:3],s[1]])
-              r['configured']={}
-              files={'base':'.env','phone':'telecom-sip-phone/.env','ini':'telecom-sip-phone/sip.ini',
-                     'pjsip':'config/pjsip.conf','preview':'telecom-sip-phone/pjsip-telecom-env-preview.conf'}
-              for kind,file in files.items():
-                  p=root/file
-                  if p.is_symlink() or not p.is_file() or not p.resolve().is_relative_to(root): continue
-                  ids=set()
-                  try:
-                      with p.open(errors='ignore') as f:
-                          for line in f:
-                              if re.search('pass|secret|token|key|cred',line,re.I): continue
-                              if re.match(r'(?i)^\s*(?:\[|[a-z0-9_.-]*(?:user|number|line|did|client_uri|account|caller_id|phone|contact_user)[a-z0-9_.-]*\s*=)',line):
-                                  ids.update(extract(line.split('#')[0]))
-                      r['configured'][kind]=sorted(ids)[:5]
-                  except OSError:
-                      r['configured'][kind]=None
-          def extract(row):
-              return set(re.findall(r'(?<![0-9])(?:(?:0098|98|0)?21)?(4033[0-9]{4})(?![0-9])',row))
+              if proc is not None:
+                  r['pbx']=sorted({'asterisk','pjsua','baresip','freeswitch','kamailio','opensips'}.intersection(proc.split()))
+              ss=run('ss','-H','-uan')
+              if ss is not None:
+                  r['udp5060_busy']=any(len(row.split())>=5 and row.split()[3].endswith(':5060') for row in ss.splitlines())
+                  r['connected_udp_to_peer']=any(row.split()[-1:]==[t['peer']+':5060'] for row in ss.splitlines())
+              return (not r.get('pbx',True) and r.get('udp5060_busy') is False and
+                  r.get('connected_udp_to_peer') is False and r['phone_containers_live']==0)
           def main(r):
               if not root.is_dir() or root.is_symlink():
                   r['stop']='project missing'
                   return
               t=read_target()
               r['input_ok']=bool(t)
-              read_status(r)
-              if not t: return
+              if not t or not verify(r,t): return
               ip=run('ip','-o','-4','addr','show') or ''
               addrs={v.split('/')[0] for v in ip.split() if '/' in v}
               r['lan']=t['lan'] in addrs
@@ -173,7 +127,8 @@ jobs:
               r['route']=bool(rt and re.search(r'\bdev\s+ens192\b',rt))
               if not r['route']: return
               with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
-                  sock.bind((t['local'],0))
+                  sock.bind((t['local'],5060))
+                  r['source_port']=sock.getsockname()[1]
                   sock.connect((t['peer'],5060))
                   r['options']={line:probe(sock,line,t['peer']) for line in t['lines']}
           def seal(report):
