@@ -1,0 +1,90 @@
+name: Encrypt and verify Staff backup on server
+on:
+  push:
+    branches: [ops/backup-offsite-readiness-20261222]
+    paths: ['.github/workflows/staff-private-backup-encrypt.yml']
+permissions: {}
+concurrency:
+  group: greenlife-backup-isolated
+  cancel-in-progress: false
+jobs:
+  encrypt:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 8
+    steps:
+      - name: Encrypt local pair, stream-verify against originals, and split ciphertext only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os,pathlib as P,subprocess as S,base64,re,hashlib,tarfile,shutil
+          home=P.Path.home()
+          base=home/'greenlife-staff-runtime/backups'
+          files=[base/'db_20261222_101214.dump',base/'media_20261222_101214.tar.gz']
+          sizes=[12501365,297253525]
+          for p,n in zip(files,sizes):
+              if not p.is_file() or p.is_symlink() or p.stat().st_size!=n:raise SystemExit('Backup pair changed or unavailable; no transfer')
+          root=home/'.local/greenlife-backup-transfer-20261222-01'
+          key=root/'recovery.pem'
+          if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077:raise SystemExit('One-time recovery key unavailable')
+          if shutil.disk_usage(root).free < 1000000000:raise SystemExit('Insufficient free space for encrypted staging; no transfer')
+          out=root/'greenlife-staff-20261222-101214.tar.gpg'
+          parts=root/'ciphertext-parts'
+          if out.exists() or parts.exists():raise SystemExit('Encrypted staging already exists; no repeat')
+          ghome=root/'gpg';ghome.mkdir(mode=0o700)
+          use=key.with_name('recovery-consuming.pem')
+          os.replace(key,use)
+          try:
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(use),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('PP9y/+JDI6tlXr1mzNkMKIrwL3Oyk8OHn3t8uipLGGtBi7Vuoj6RpaTqIyVe+QzKd8/aefTmBHRtdIhIAwbNvc2+nopzIIjnyG5URmdnt121pqaQsuLwKsQN2QOLYaviia+E5h3BMCKOguHUyIFz4rLkmvN0cw81S0cwMWF62HqQyEDk3MCg16QSfe1fZ5j/3yQb8YoixcxLw2nh4p6H7CBN34WTZGf+h09Ou2N4d+nmawohdmtfqXXXDRT9HiEImZQ/6HTQ46ydCMmuR3vnTTjnufGaJp1+UxTjNv6gA4N+Xt7FBec7zJCYeI6WT5VLUlX1Zh89YJVRo5v288HyyZWfKDgPqry3dhdykjsohFQoDg/UiSd5zB1lU4V2cwJqsAPNRtihEqzbQhv3gR6mRghdVQKEIDyLHw+2omk4cUVUo8xG2DaEFt9V3cP0anzABHg//J4V0QauY6PPMVUt3nD2QePBOf/BaDI0tCMlijIsl0DrKafmNExOclQ7DAk5',validate=True),capture_output=True)
+              if dec.returncode or not re.fullmatch(rb'[0-9a-f]{48}',dec.stdout):raise SystemExit('Recovery password invalid; no encryption')
+              password=dec.stdout
+          finally:use.unlink(missing_ok=True)
+          def digest(file):
+              h=hashlib.sha256()
+              with file.open('rb') as f:
+                  for b in iter(lambda:f.read(1048576),b''):h.update(b)
+              return h.hexdigest()
+          original={p.name:digest(p) for p in files}
+          def start_gpg(extra,stdin=None,stdout=None):
+              rd,wr=os.pipe()
+              try:
+                  os.write(wr,password+b'\n')
+              finally:os.close(wr)
+              try:
+                  return S.Popen(['gpg','--no-options','--homedir',str(ghome),'--batch','--no-tty','--pinentry-mode','loopback','--no-symkey-cache','--passphrase-fd',str(rd),*extra],stdin=stdin,stdout=stdout,stderr=S.DEVNULL,pass_fds=(rd,))
+              finally:os.close(rd)
+          tmp=out.with_suffix('.partial')
+          tar=S.Popen(['tar','-C',str(base),'-cf','-',*[p.name for p in files]],stdout=S.PIPE,stderr=S.DEVNULL)
+          g=start_gpg(['--symmetric','--cipher-algo','AES256','--compress-algo','none','--output',str(tmp)],stdin=tar.stdout,stdout=S.DEVNULL)
+          tar.stdout.close()
+          if g.wait()!=0 or tar.wait()!=0 or not tmp.is_file():raise SystemExit('Local backup encryption failed')
+          os.chmod(tmp,0o600);os.replace(tmp,out)
+          recovered={}
+          verify=start_gpg(['--decrypt',str(out)],stdout=S.PIPE)
+          try:
+              with tarfile.open(fileobj=verify.stdout,mode='r|') as tf:
+                  for m in tf:
+                      if m.name not in original or not m.isfile() or m.name in recovered:raise RuntimeError('Unexpected archive member')
+                      h=hashlib.sha256();f=tf.extractfile(m)
+                      for b in iter(lambda:f.read(1048576),b''):h.update(b)
+                      recovered[m.name]=h.hexdigest()
+          finally:
+              verify.stdout.close()
+          if verify.wait()!=0 or recovered!=original:raise SystemExit('Encrypted restore verification failed; no transfer')
+          password=b''
+          print('Encrypted archive decrypt-and-compare verified: two exact originals; no plaintext copied outside server.')
+          print('Encrypted archive size:',out.stat().st_size)
+          print('Encrypted archive SHA256:',digest(out))
+          parts.mkdir(mode=0o700)
+          with out.open('rb') as f:
+              i=0
+              while True:
+                  b=f.read(18*1024*1024)
+                  if not b:break
+                  i+=1;p=parts/f'greenlife-staff-20261222.tar.gpg.part{i:02d}'
+                  p.write_bytes(b);p.chmod(0o600)
+                  print('Ciphertext part:',p.name,'bytes:',len(b),'sha256:',hashlib.sha256(b).hexdigest())
+          print('Ciphertext parts prepared:',i)
+          print('No upload attempted; original backup untouched.')
+          PY
