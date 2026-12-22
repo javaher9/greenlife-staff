@@ -25,4 +25,6 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python manage.py test core.tests.test_start_slimming_intake core.tests.test_lead_ingest core.tests.test_website_lead_settings --verbosity 2
-      - run: php -l integrations/wordpress/start-slimming/greenlife-start-slimming.php
+      - if: always()
+        run: php -l integrations/wordpress/start-slimming/greenlife-start-slimming.php
+      - run: php integrations/wordpress/start-slimming/test-bridge.php

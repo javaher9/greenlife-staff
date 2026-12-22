@@ -68,7 +68,7 @@ class StartSlimmingTests(TestCase):
     def test_normal_queue_assigns_present_flower_without_sms(self):
         now = datetime(2026, 12, 22, 12, 30, tzinfo=ZoneInfo('Asia/Tehran'))
         with timezone.override('Asia/Tehran'), patch('django.utils.timezone.now', return_value=now):
-            user = User.objects.create_user(username='synthetic-flower')
+            user = User.objects.create_user(username='narges-synthetic-flower')
             flower, _ = EmployeeProfile.objects.update_or_create(
                 user=user, defaults={'role':'call_center', 'is_active':True})
             Attendance.objects.update_or_create(user=user, date=now.date(), defaults={'check_in':now})
