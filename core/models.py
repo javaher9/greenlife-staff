@@ -2535,4 +2535,5 @@ class TelephoneBill(models.Model):
 
 from .start_slimming_models import StartSlimmingIntake  # noqa: E402,F401
 
-from .phone_assistant_desk_models import PhoneAssistantKnowledge, PhoneAssistantProspect  # noqa: E402,F401
+
+from .phone_assistant_desk_models import PhoneAssistantKnowledge, PhoneAssistantProspect, PhoneAssistantCallEvent, PhoneAssistantProfile, PhoneAssistantOutboundContent, PhoneAssistantContentDelivery  # noqa: E402,F401
