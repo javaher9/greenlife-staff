@@ -1,0 +1,238 @@
+name: Single approved outbound test with SIP result
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-one-call-diagnose.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  register:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - name: One approved call, temporary registration and test tone
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os, pathlib as P, subprocess as S, socket, tempfile, time, re, ipaddress, base64, wave, struct, math, secrets
+          home=P.Path.home()
+          key=home/'.local/greenlife-voip-test-call-key-20261222-02/private.pem'
+          if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077: raise SystemExit('One-time call authorization channel unavailable or consumed')
+          consumed=key.with_name('consuming.pem')
+          os.replace(key,consumed)
+          try:
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('adCXUyRQe/N0qM3JzGUFg72oDX+pvL/0WCSlSEbRQbWVc37rgCTImhg0Uwe7cpLvMRcWNhEEKCdsOvPqO+O34gDb0WWtRr8RTxtbVzz/Ggqw101808TSmhN6VlbZJMnpMTb63qDqiP5b+XZbiSCUPiZ1sxSeswtX/K3CCDNqxDNIY0gQN7HoPHHaFggS4cVwTR0Z+r2dtdMdc1W2dh3Q45tJHYXkdcOcAdUx7D1kTZ+VHyChsISK8Uu32Ryr+gajr7pK7RJ7WXwL4TtpgWaDp1eQDl0OnJ7PeHQHmHF9WHKI0Nyvqu2muJzt7K88h9O1SY/lrO9lvK4IPBa+/im4GyyEw95H+zsGxphGQP3Rast759AXNzj5V14ySfx8DsWRW9yy8e1vtigBN9/x4WhIpBgKSNntY0Di+AZLfOEnXoY76mq+pivDzcR7XNMwzAH5IrWptPcQ5ylup1EK5ga7htZNuu23uUcP0lY62S2B73vl/iaNIRNnt6n9fShv5mu9'),capture_output=True)
+          finally: consumed.unlink(missing_ok=True)
+          if dec.returncode: raise SystemExit('Private destination decryption failed')
+          phone=dec.stdout.decode('ascii')
+          if not re.fullmatch(r'\+989\d{9}',phone): raise SystemExit('Unexpected approved destination format')
+          dial='0'+phone[3:]
+          root=home/'.local/greenlife-voip-native-20261222'
+          binary=root/'usr/sbin/asterisk'
+          modules=list(root.glob('usr/lib/**/res_pjsip.so'))
+          docs=[p for p in root.glob('**/documentation/core-en_US.xml') if p.is_file()]
+          if not binary.is_file() or len(modules)!=1 or not docs: raise SystemExit('Verified native staging unavailable')
+          module_dir=modules[0].parent
+          datadir=docs[0].parent.parent
+          arch=S.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True).strip()
+          env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib'}
+          f=home/'greenlife-voip/telecom-sip-phone/.env'
+          if not f.is_file() or f.is_symlink() or f.stat().st_mode & 0o077: raise SystemExit('Private config unavailable')
+          v={}
+          for l in f.read_text(errors='strict').splitlines():
+              if '=' not in l or l.lstrip().startswith('#'): continue
+              k,a=l.split('=',1); v[k.strip()]=a.strip()
+          pairs=[k.removeprefix('SIP_USERNAME_') for k in v if re.fullmatch(r'SIP_USERNAME_[0-9]+',k) and v[k] and v.get('SIP_PASSWORD_'+k.removeprefix('SIP_USERNAME_'))]
+          if len(pairs)!=1: raise SystemExit('Expected single configured line only')
+          ident=pairs[0]
+          u=v['SIP_USERNAME_'+ident]; pw=v['SIP_PASSWORD_'+ident]
+          if ident[-4:]!='2149' or not re.fullmatch(r'\d{8}',ident) or not v.get('SIP_LINE','').endswith(ident): raise SystemExit('Configured line does not match approved target')
+          if not re.fullmatch(r'[A-Za-z0-9_.+@-]{1,80}',u) or not re.fullmatch(r'[A-Za-z0-9!#$%&()*+,./:<=>?@\[\]^_`{|}~-]{1,160}',pw): raise SystemExit('Credential requires safe manual config; no change')
+          if v.get('SIP_AUTH_MODE')!='REGISTER' or v.get('SIP_TRANSPORT','').lower()!='udp': raise SystemExit('Unexpected provider authentication mode')
+          try:
+              local=str(ipaddress.IPv4Address(v['SIP_LOCAL_IP']))
+              peer=str(ipaddress.IPv4Address(v['SIP_REGISTRAR']))
+              port=int(v['SIP_REGISTRAR_PORT']); bindport=int(v['SIP_LOCAL_PORT'])
+              allowed=str(ipaddress.IPv4Address(v['SIP_ALLOWED_SOURCE_IP']))
+          except (KeyError,ValueError): raise SystemExit('Incomplete provider configuration')
+          if local!=allowed or not (1<=port<=65535 and 1<=bindport<=65535): raise SystemExit('Invalid binding')
+          if v.get('SIP_OUTBOUND_PROXY',peer)!=peer or v.get('SIP_OUTBOUND_PROXY_PORT',str(port))!=str(port): raise SystemExit('Unexpected outbound proxy requires review')
+          expected=f'sip:{u}@{peer}'
+          client=v.get('SIP_CLIENT_URI','')
+          if client not in (expected,f'{expected}:{port}'): raise SystemExit('Configured client URI mismatch')
+          rt=S.run(['ip','-4','route','get',peer,'from',local],capture_output=True,text=True)
+          iface=v.get('SIP_INTERFACE','')
+          if rt.returncode or not re.fullmatch(r'[A-Za-z0-9_.-]+',iface) or not re.search(r'\bdev\s+'+re.escape(iface)+r'\b',rt.stdout): raise SystemExit('Provider route not verified')
+          if S.run(['pgrep','-x','asterisk'],stdout=S.DEVNULL,stderr=S.DEVNULL).returncode==0: raise SystemExit('Another Asterisk process running; stop')
+          try:
+              with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock: sock.bind((local,bindport))
+          except OSError: raise SystemExit('Configured SIP port is busy; stop')
+          print('Private credentials, route and free bind verified; testing one line only.')
+          with tempfile.TemporaryDirectory(prefix='greenlife-ast-register-') as d:
+              w=P.Path(d)
+              for name in ('etc','run','log','spool','db','var','keys','agi','cache'): (w/name).mkdir(mode=0o700)
+              conf=w/'etc/asterisk.conf'
+              conf.write_text('[directories]\n'+''.join(f'{k} => {x}\n' for k,x in {
+                  'astetcdir':w/'etc','astmoddir':module_dir,'astvarlibdir':w/'var',
+                  'astdbdir':w/'db','astkeydir':w/'keys','astdatadir':datadir,
+                  'astagidir':w/'agi','astspooldir':w/'spool','astrundir':w/'run',
+                  'astlogdir':w/'log','astcachedir':w/'cache'}.items())+
+                  '[options]\nverbose=0\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
+              requested=['res_sorcery_config.so','res_sorcery_memory.so','res_sorcery_astdb.so','res_pjproject.so','res_pjsip.so','res_pjsip_acl.so','res_pjsip_authenticator_digest.so','res_pjsip_outbound_authenticator_digest.so','res_pjsip_outbound_registration.so','res_rtp_asterisk.so','res_pjsip_session.so','res_pjsip_pubsub.so','res_pjsip_sdp_rtp.so','res_pjsip_caller_id.so','res_pjsip_nat.so','chan_pjsip.so','codec_alaw.so','codec_ulaw.so','format_wav.so','app_playback.so','res_timing_timerfd.so','res_clioriginate.so','res_pjsip_logger.so']
+              (w/'etc/modules.conf').write_text('[modules]\nautoload=no\n'+''.join(f'load={m}\n' for m in requested if (module_dir/m).is_file())+'require=res_pjsip_outbound_authenticator_digest.so\n')
+              (w/'etc/pjsip.conf').write_text('[provider-transport]\ntype=transport\nprotocol=udp\n'
+                  f'bind={local}:{bindport}\n'
+                  '[test-auth]\ntype=auth\nauth_type=userpass\n'
+                  f'username={u}\npassword={pw}\n'
+                  '[test-reg]\ntype=registration\ntransport=provider-transport\noutbound_auth=test-auth\n'
+                  f'server_uri=sip:{peer}:{port}\nclient_uri={client}\ncontact_user={u}\n'
+                  'expiration=120\nretry_interval=60\nmax_retries=1\nforbidden_retry_interval=0\nauth_rejection_permanent=yes\n'
+                  '[test-aor]\ntype=aor\n'+f'contact=sip:{peer}:{port}\n'
+                  '[test-endpoint]\ntype=endpoint\ntransport=provider-transport\naors=test-aor\noutbound_auth=test-auth\n'
+                  f'from_user={u}\nfrom_domain={peer}\n'
+                  'context=test-no-inbound\ndisallow=all\nallow=alaw,ulaw\ndirect_media=no\nrtp_symmetric=yes\nforce_rport=yes\n')
+              (w/'etc/http.conf').write_text('[general]\nenabled=no\n')
+              with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sk:
+                  sk.bind(('127.0.0.1',0)); amiport=sk.getsockname()[1]
+              amipw=secrets.token_hex(32)
+              (w/'etc/manager.conf').write_text(f'[general]\nenabled=yes\nwebenabled=no\nbindaddr=127.0.0.1\nport={amiport}\n[test-local]\nsecret={amipw}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\nread=call,reporting,system\nwrite=originate\n')
+              tone=w/'var/test-tone.wav'
+              with wave.open(str(tone),'wb') as audio:
+                  audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(8000)
+                  samples=[]
+                  for i in range(32000):
+                      t=i/8000
+                      on=(int(t*2)%2)==0
+                      value=int(6000*math.sin(2*math.pi*700*t)) if on else 0
+                      samples.append(value)
+                  audio.writeframes(struct.pack('<'+'h'*len(samples),*samples))
+              (w/'etc/logger.conf').write_text('[logfiles]\nconsole => notice,warning,error,verbose,debug\n')
+              args=[str(binary),'-C',str(conf)]
+              with (w/'startup.log').open('w+') as log:
+                  p=S.Popen(args+['-f','-q','-n'],env=env,stdout=log,stderr=S.STDOUT)
+                  registered=False
+                  def cli(c):
+                      try:return S.run(args+['-rx',c],env=env,capture_output=True,text=True,timeout=4).stdout
+                      except S.TimeoutExpired:return ''
+                  def status():
+                      t=cli('pjsip show registrations')
+                      for line in t.splitlines():
+                          if 'test-reg/' not in line: continue
+                          m=re.search(r'\b(Registered|Unregistered|Rejected|Stopped|Trying|Timeout)\b',line,re.I)
+                          if m:return m.group(1)
+                      return 'not confirmed'
+                  try:
+                      for _ in range(25):
+                          if p.poll() is not None: break
+                          if (w/'run/asterisk.ctl').exists():
+                              state=status()
+                              if state.lower() in ('registered','rejected','stopped'):
+                                  registered=state.lower()=='registered'; break
+                          else: state='not confirmed'
+                          time.sleep(1)
+                      print('Outbound authenticator running:',bool(re.search(r'res_pjsip_outbound_authenticator_digest\.so.*Running',cli('module show like res_pjsip_outbound_authenticator_digest.so'),re.I)))
+                      print('One-line registration status:',state if p.poll() is None else 'core exited')
+                      if not registered:
+                          log.flush(); log.seek(0); msg=log.read()
+                          print('Failure classification:', 'forbidden' if re.search(r'\b403\b|Forbidden',msg,re.I) else 'auth challenge or rejection' if re.search(r'\b401\b|\b407\b|authentication',msg,re.I) else 'timeout' if re.search(r'no response|timeout',msg,re.I) else 'unconfirmed')
+                      else:
+                          channel=cli('module show like chan_pjsip.so')
+                          app=cli('core show application Playback')
+                          endpoint=cli('pjsip show endpoint test-endpoint')
+                          if not re.search(r'chan_pjsip\.so.*Running',channel,re.I) or 'Syntax' not in app or 'Endpoint:' not in endpoint:
+                              print('Audio-call readiness failed; no dialing attempted.')
+                          else:
+                              cli('core set verbose 5')
+                              cli('pjsip set logger on')
+                              try:
+                                  sock=socket.create_connection(('127.0.0.1',amiport),timeout=3)
+                              except OSError:
+                                  print('Local AMI unavailable; no dialing attempted.')
+                                  sock=None
+                              if sock:
+                                  with sock:
+                                      sock.settimeout(.75)
+                                      buffer=b''
+                                      def readframes(old):
+                                          try: chunk=sock.recv(65536)
+                                          except (socket.timeout,OSError): chunk=b''
+                                          b=old+chunk; out=[]
+                                          while b'\r\n\r\n' in b:
+                                              raw,b=b.split(b'\r\n\r\n',1)
+                                              obj={}
+                                              for ln in raw.decode(errors='replace').splitlines():
+                                                  if ': ' in ln:
+                                                      k,val=ln.split(': ',1);obj[k]=val
+                                              if obj:out.append(obj)
+                                          return b[-131072:],out
+                                      def send(fields):
+                                          sock.sendall(('\r\n'.join(f'{k}: {val}' for k,val in fields.items())+'\r\n\r\n').encode())
+                                      send({'Action':'Login','Username':'test-local','Secret':amipw,'Events':'on'})
+                                      logged=False
+                                      until=time.monotonic()+4
+                                      while time.monotonic()<until:
+                                          buffer,events=readframes(buffer)
+                                          if any(e.get('Response')=='Success' for e in events):logged=True;break
+                                      if not logged:
+                                          print('Local AMI authentication failed; no dialing attempted.')
+                                      else:
+                                          action=secrets.token_hex(8)
+                                          send({'Action':'Originate','ActionID':action,'Channel':f'PJSIP/{dial}@test-endpoint','Application':'Playback','Data':str(tone.with_suffix('')),'Timeout':'22000','Async':'true'})
+                                          print('One outbound attempt submitted.')
+                                          accepted=False; answered=False; outcome='unconfirmed'; reason=''; causes=set(); states=set()
+                                          until=time.monotonic()+32
+                                          done=False
+                                          while time.monotonic()<until and not done:
+                                              buffer,events=readframes(buffer)
+                                              for e in events:
+                                                  matches=e.get('ActionID')==action
+                                                  chan=e.get('Channel','').startswith('PJSIP/test-endpoint-')
+                                                  if matches and e.get('Event')=='OriginateResponse':
+                                                      outcome=e.get('Response','unconfirmed')
+                                                      if outcome not in ('Success','Failure'):outcome='unconfirmed'
+                                                      if e.get('Reason','').isdigit():reason=e['Reason']
+                                                      if outcome=='Success' and reason=='4':answered=True
+                                                      if outcome=='Failure':done=True
+                                                  elif matches and e.get('Response')=='Success':accepted=True
+                                                  elif matches and e.get('Response')=='Error':outcome='rejected by local AMI';done=True
+                                                  if chan and e.get('Event') in ('Newstate','Newchannel'):
+                                                      st=e.get('ChannelStateDesc','')
+                                                      if st in ('Up','Ring','Ringing','Down','Dialing','Reserved'):states.add(st)
+                                                      if st=='Up':answered=True
+                                                  if chan and e.get('Event')=='Hangup':
+                                                      cause=e.get('Cause','')
+                                                      if cause.isdigit():causes.add(cause)
+                                                      done=True
+                                          print('AMI accepted request:',accepted)
+                                          print('Originate outcome:',outcome)
+                                          print('AMI reason code:',reason or 'not observed')
+                                          print('Call states:',','.join(sorted(states)) or 'none observed')
+                                          print('Answer observed:',answered)
+                                          print('Hangup cause codes:',','.join(sorted(causes)) or 'none observed')
+                              cli('pjsip set logger off')
+                              log.flush();log.seek(0); raw=log.read()
+                              codes=[]
+                              for mo in re.finditer(r'(?m)^SIP/2\.0 ([1-6]\d\d)\b',raw):
+                                  header=raw[mo.end():mo.end()+2300].split('\n\n',1)[0]
+                                  if re.search(r'(?im)^CSeq:\s*\d+\s+INVITE\b',header):codes.append(mo.group(1))
+                              print('SIP INVITE response codes:',','.join(dict.fromkeys(codes)) or 'not observed')
+
+                  finally:
+                      if p.poll() is None:
+                          cli('pjsip send unregister test-reg')
+                          result='unconfirmed'
+                          for _ in range(6):
+                              if status().lower() in ('unregistered','stopped'):
+                                  result='observed unregistered'; break
+                              time.sleep(.5)
+                          print('Temporary unregister result:',result)
+                          p.terminate()
+                          try:p.wait(timeout=8)
+                          except S.TimeoutExpired:p.kill();p.wait()
+              print('Temporary instance stopped; one-time destination consumed; no credentials or destination printed.')
+          PY
