@@ -1,33 +1,18 @@
 import re
 from collections import defaultdict
-from functools import wraps
 
 from django import forms
-from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
 from .models import TelephoneBill, TelephoneLine, TelephoneLineChange
-from .views import _is_executive_user
+from .phone_lock.gate import protected
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _AUDIT = ("custodian", "custodian_center", "handover_receipt", "sim_returned", "accounts_returned")
-
-
-def owner_only(view):
-    @never_cache
-    @login_required
-    @wraps(view)
-    def protected(request, *args, **kwargs):
-        if request.user.get_username() != "drjavaherian" or not _is_executive_user(request.user):
-            raise PermissionDenied
-        return view(request, *args, **kwargs)
-    return protected
 
 
 class LineForm(forms.ModelForm):
@@ -75,7 +60,7 @@ class BillForm(forms.ModelForm):
         return data
 
 
-@owner_only
+@protected
 @require_safe
 def inventory(request):
     filters = {key: request.GET.get(key, "") for key in ("q", "center", "owner", "kind", "carrier", "group", "review")}
@@ -117,7 +102,7 @@ def inventory(request):
     })
 
 
-@owner_only
+@protected
 @require_http_methods(["GET", "POST"])
 def line_form(request, pk=None):
     with transaction.atomic():
@@ -138,7 +123,7 @@ def line_form(request, pk=None):
     })
 
 
-@owner_only
+@protected
 @require_http_methods(["GET", "POST"])
 def bill_form(request, pk=None):
     bill = get_object_or_404(TelephoneBill, pk=pk) if pk else None
