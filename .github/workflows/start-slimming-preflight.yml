@@ -1,0 +1,48 @@
+name: Start slimming preflight private backup
+on:
+  push:
+    branches: [ops/start-slimming-preflight-20261222]
+    paths: ['.github/workflows/start-slimming-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-staff-production
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/ops/start-slimming-preflight-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 15
+    steps:
+      - name: Confirm current runtime and make private PostgreSQL backup
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          root=/home/ubuntu/greenlife-staff-runtime
+          mountpoint -q "$root"
+          exec 9>/tmp/greenlife_staff_deploy.lock
+          flock -n 9
+          expected=9779b7119919d83d707943d4a968ee0efb56e668
+          test "$(cat "$root/.rollback/deployed-commit")" = "$expected"
+          for svc in greenlife-staff-runtime-web-1 greenlife-staff-runtime-web_lan-1; do
+            test "$(docker inspect -f '{{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$svc")" = "true $expected"
+          done
+          echo "Current public and LAN release verified."
+          free_kb=$(df -Pk "$root" | awk 'NR==2 {print $4}')
+          test "$free_kb" -ge 12582912
+          db=greenlife-staff-runtime-db-1
+          test "$(docker inspect -f '{{.State.Running}}' "$db")" = true
+          dir=$(mktemp -d "$root/backups/preflight-236.XXXXXXXX")
+          tmp="$dir/database.dump.partial"
+          trap 'rm -f -- "$tmp"' EXIT
+          docker exec "$db" sh -ec 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$tmp"
+          test -s "$tmp"
+          docker exec -i "$db" pg_restore --list < "$tmp" > /dev/null
+          docker exec -i "$db" pg_restore --file=/dev/null < "$tmp"
+          mv "$tmp" "$dir/database.dump"
+          chmod 600 "$dir/database.dump"
+          (cd "$dir" && sha256sum database.dump > database.dump.sha256 && sha256sum -c database.dump.sha256)
+          echo "Fresh private database dump created; archive list and full decode checked. No database restore or customer write."
+          stat -c 'Backup bytes: %s' "$dir/database.dump"
