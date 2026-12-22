@@ -1,0 +1,76 @@
+name: Transfer verified ciphertext to private relay
+on:
+  push:
+    branches: [ops/backup-offsite-readiness-20261222]
+    paths: ['.github/workflows/staff-private-backup-relay-upload.yml']
+permissions: {}
+concurrency:
+  group: greenlife-backup-isolated
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 15
+    steps:
+      - name: Send only encrypted parts to the owner-private relay
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import pathlib as P,subprocess as S,os,base64,re,json,hashlib,urllib.request as U,urllib.error as E,time,concurrent.futures as F
+          root=P.Path.home()/'.local/greenlife-backup-transfer-20261222-01'
+          key=root/'upload.pem'
+          secret=root/'relay-token.private'
+          if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077:raise SystemExit('One-time upload key unavailable')
+          used=key.with_name('upload-consuming.pem')
+          os.replace(key,used)
+          try:
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(used),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('BTxhId3JqMLhh+QE8yoSg9aPnMXGttUbm65Skbvqb+QxcBEwHvwypKP0vTVJHuQKvj9OzzW/8cHuy38QpppijYrMeM06qrNNoudhJWkhennyJQzsnMRGohnSlbgtfZQWcGweWRiF1U/1E15JZktTXAsuoehFVgIzhZzVIQC2LCHLrlXc3oaNlT5BXgdeSVUW5n9RTj4nGXFV5QnkBNBvZgIVEEL2mf4EMHbYJw8bE+Q/qy7O/j2lSkYQ26dndRqPRgveWoflqzBsm8tzBcmyGrcsfOrMJ+V+vocv+bLNt7TEbY4v1iQl8Pjg0zu6PUwN6DraVP9e0mWkEpxJXCoYXnhu9i7X2IDktALLigLnHeLaV+zgbzfqlxXhMTdd2WvyuvgKTRCzoXE9/bTYH5KoKmTqH5Yt05T/PmYxOEmG7OSbcSdcDcOTZ8/W7/Hk9xexxySrBGgHNtjSz7xztX3KDLsxo1v4Uz3ci+9XCrmHFrBm+YK20YiucuSyRQtgOF/N',validate=True),capture_output=True)
+              if dec.returncode or not re.fullmatch(rb'[A-Za-z0-9_-]{43}',dec.stdout):raise SystemExit('Relay authorization invalid; no upload')
+              token=dec.stdout.decode('ascii')
+          finally:used.unlink(missing_ok=True)
+          manifest=[{"name":"greenlife-staff-20261222.tar.gpg.part01","size":18874368,"sha":"e8f72a69005033bdcaa8b24db0244bfbdd7ac91a6067cf9ce2030f1619006076"},{"name":"greenlife-staff-20261222.tar.gpg.part02","size":18874368,"sha":"7eb72fbaf3df7c7f03f854cf51f9a68fbbc0ae88b7f69f6663d7cfd7885c95db"},{"name":"greenlife-staff-20261222.tar.gpg.part03","size":18874368,"sha":"e53a24f406c6be78921e4625723095e3ba0578f27554eb181dde6f909e3842cd"},{"name":"greenlife-staff-20261222.tar.gpg.part04","size":18874368,"sha":"cdfbd790742033522bb74ce70958fa3e69f888c7b00b145db46a872c1cd5962f"},{"name":"greenlife-staff-20261222.tar.gpg.part05","size":18874368,"sha":"c3cb71210afb2932f1de0b117ae5ad2e10eec3204d3f2be07780e902fbb6ea27"},{"name":"greenlife-staff-20261222.tar.gpg.part06","size":18874368,"sha":"fff2c00c3a0e664c30120345c04cf1c30705f4dbc7e90b981d52171fbb954d2e"},{"name":"greenlife-staff-20261222.tar.gpg.part07","size":18874368,"sha":"d12dcb1aed8c7b8ded4b0919d71ae1783bc0bd10835109b92b3f34caf7484884"},{"name":"greenlife-staff-20261222.tar.gpg.part08","size":18874368,"sha":"9f2607cefc042970c253d95cf9c8a7606eed08d0648fb49e3e2d1ed3feda4622"},{"name":"greenlife-staff-20261222.tar.gpg.part09","size":18874368,"sha":"818725b5f0c1371b9071b869bda71a32afd184bd40a354b7b54129f68d754190"},{"name":"greenlife-staff-20261222.tar.gpg.part10","size":18874368,"sha":"ee8a15d1bc9bce43fe7faf614de72cc10b6c9040069437738576f6e594f01f41"},{"name":"greenlife-staff-20261222.tar.gpg.part11","size":18874368,"sha":"5d09bdc35fbd6e53979ac4d703f0f7315ceb1612b56b27350037a3e915924d92"},{"name":"greenlife-staff-20261222.tar.gpg.part12","size":18874368,"sha":"2d208c22a959ee894540b0da1a9fa3e837aa592ae85bb8d80ba29b7952427078"},{"name":"greenlife-staff-20261222.tar.gpg.part13","size":18874368,"sha":"56925c5dea40a28c222669b0ec0609bf4cc1c60ecb371c64715bf93b38dddce1"},{"name":"greenlife-staff-20261222.tar.gpg.part14","size":18874368,"sha":"ad2682230269f68a6f7975d6ba371c2a54030b6916bb12ce1fda8950e84e4bfc"},{"name":"greenlife-staff-20261222.tar.gpg.part15","size":18874368,"sha":"fbf736a586b0f4d9b557d85e16075ec69e7cdbc592029696963733eab2c70284"},{"name":"greenlife-staff-20261222.tar.gpg.part16","size":18874368,"sha":"64f7cba90c40d04330689357a705e3da19e87f3b49b846a117df945afe3da045"},{"name":"greenlife-staff-20261222.tar.gpg.part17","size":7906799,"sha":"0c9f62dc8dd91f0e2684edc252d3c9d7a5caed264d0509b0cd2256b5ffe5a2b0"}]
+          url='https://greenlife-encrypted-backup-relay.javaher9.chatgpt.site'
+          paths=root/'ciphertext-parts'
+          if not paths.is_dir():raise SystemExit('Encrypted staging unavailable')
+          for p in manifest:
+              path=paths/p['name']
+              if not path.is_file() or path.is_symlink() or path.stat().st_size!=p['size']:raise SystemExit('Ciphertext part missing or wrong size')
+              if hashlib.sha256(path.read_bytes()).hexdigest()!=p['sha']:raise SystemExit('Ciphertext integrity check failed')
+          headers={'OAI-Sites-Authorization':'Bearer '+token}
+          def put(p):
+              source=paths/p['name'];data=source.read_bytes()
+              for attempt in range(2):
+                  try:
+                      # The target accepts only the predeclared hashes and sizes.
+                      req=U.Request(url+'/'+p['name'],data=data,headers={**headers,'Content-Type':'application/octet-stream','Content-Length':str(len(data))},method='PUT')
+                      with U.urlopen(req,timeout=90) as response:
+                          if response.geturl()!=url+'/'+p['name']:return (p['name'],False,'unexpected redirect')
+                          result=json.load(response)
+                          if result.get('ok') is True and result.get('size')==p['size'] and result.get('sha256')==p['sha']:return (p['name'],True,'verified')
+                          return (p['name'],False,'response not verified')
+                  except E.HTTPError as e:
+                      if e.code not in (408,429,500,502,503,504):return (p['name'],False,'HTTP '+str(e.code))
+                      if attempt: return (p['name'],False,'HTTP '+str(e.code))
+                  except (OSError,ValueError):
+                      if attempt:return (p['name'],False,'network or invalid response')
+                  time.sleep(3)
+              return (p['name'],False,'not confirmed')
+          # A private relay token may only be reused to finish this same authorized transfer.
+          if secret.exists():raise SystemExit('Existing transfer token state; stop')
+          fd=os.open(secret,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+          with os.fdopen(fd,'w') as f:f.write(token)
+          outcomes=[]
+          with F.ThreadPoolExecutor(max_workers=3) as pool:
+              for name,ok,detail in pool.map(put,manifest):
+                  print('Encrypted relay part',name,'complete:',ok,detail,flush=True);outcomes.append(ok)
+          if not all(outcomes):raise SystemExit('Some encrypted relay parts were not verified; no final Drive upload yet')
+          req=U.Request(url+'/manifest',headers=headers)
+          with U.urlopen(req,timeout=30) as response:actual=json.load(response)['objects']
+          found={x['name']:x for x in actual}
+          if not all(found.get(p['name'],{}).get('present') and found[p['name']]['sha256']==p['sha'] and found[p['name']]['size']==p['size'] for p in manifest):raise SystemExit('Relay manifest verification failed')
+          secret.unlink(missing_ok=True)
+          print('All ciphertext parts verified on private relay:',len(outcomes))
+          print('No raw backup or recovery password transferred.')
+          PY
