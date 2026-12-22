@@ -72,8 +72,8 @@ jobs:
                   'astagidir':w/'agi','astspooldir':w/'spool','astrundir':w/'run',
                   'astlogdir':w/'log','astcachedir':w/'cache'}.items())+
                   '[options]\nverbose=0\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
-              requested=['res_sorcery_config.so','res_sorcery_memory.so','res_sorcery_astdb.so','res_pjproject.so','res_pjsip.so','res_pjsip_acl.so','res_pjsip_authenticator_digest.so','res_pjsip_outbound_registration.so']
-              (w/'etc/modules.conf').write_text('[modules]\nautoload=no\n'+''.join(f'load={m}\n' for m in requested if (module_dir/m).is_file()))
+              requested=['res_sorcery_config.so','res_sorcery_memory.so','res_sorcery_astdb.so','res_pjproject.so','res_pjsip.so','res_pjsip_acl.so','res_pjsip_authenticator_digest.so','res_pjsip_outbound_authenticator_digest.so','res_pjsip_outbound_registration.so']
+              (w/'etc/modules.conf').write_text('[modules]\nautoload=no\n'+''.join(f'load={m}\n' for m in requested if (module_dir/m).is_file())+'require=res_pjsip_outbound_authenticator_digest.so\n')
               (w/'etc/pjsip.conf').write_text('[provider-transport]\ntype=transport\nprotocol=udp\n'
                   f'bind={local}:{bindport}\n'
                   '[test-auth]\ntype=auth\nauth_type=userpass\n'
@@ -107,6 +107,7 @@ jobs:
                                   registered=state.lower()=='registered'; break
                           else: state='not confirmed'
                           time.sleep(1)
+                      print('Outbound authenticator running:',bool(re.search(r'res_pjsip_outbound_authenticator_digest\.so.*Running',cli('module show like res_pjsip_outbound_authenticator_digest.so'),re.I)))
                       print('One-line registration status:',state if p.poll() is None else 'core exited')
                       if not registered:
                           log.flush(); log.seek(0); msg=log.read()
