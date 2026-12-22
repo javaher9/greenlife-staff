@@ -75,6 +75,9 @@ jobs:
                       else:
                           log.flush(); log.seek(0); s=log.read()
                           print('Core failure classification:', 'permission' if 'Permission denied' in s else 'modules' if 'Module' in s else 'other')
+                          print('Process return code:',p.poll())
+                          for line in s.splitlines()[-18:]:
+                              print('Synthetic start:',line.replace(str(home),'[home]').replace(str(w),'[test]').replace(str(root),'[bundle]')[:350])
                   finally:
                       if p.poll() is None:
                           p.terminate()
