@@ -1,0 +1,48 @@
+name: Prepare private encrypted Staff backup transfer
+on:
+  push:
+    branches: [ops/backup-offsite-readiness-20261222]
+    paths: ['.github/workflows/staff-private-backup-transfer-preflight.yml']
+permissions: {}
+concurrency:
+  group: greenlife-backup-isolated
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Check backup metadata and generate one-time recipient keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import pathlib as P,re,subprocess as S,os,datetime
+          home=P.Path.home()
+          root=home/'greenlife-staff-runtime'
+          if not root.is_dir():raise SystemExit('Expected Staff runtime directory unavailable')
+          dirs=[root/'backups',root/'backup',root/'.backups',home/'greenlife-backups',home/'backups']
+          dirs += [p for p in root.iterdir() if p.is_dir() and 'backup' in p.name.lower()]
+          paths=set()
+          for d in dirs:
+              if not d.is_dir() or d.is_symlink():continue
+              for p in d.glob('**/*'):
+                  if len(p.relative_to(d).parts)>3 or p.is_symlink() or not p.is_file():continue
+                  if re.search(r'(backup|dump|media|database|db|postgres).*(\.gz|\.dump|\.tgz|\.tar|\.sql|\.backup)$',p.name,re.I):paths.add(p)
+          for p in sorted(paths,key=lambda p:p.stat().st_mtime,reverse=True)[:12]:
+              if not re.fullmatch(r'[A-Za-z0-9_.-]+',p.name):continue
+              print('Backup candidate:',str(p.relative_to(home)),'size:',p.stat().st_size,'UTC:',datetime.datetime.fromtimestamp(p.stat().st_mtime,datetime.timezone.utc).isoformat())
+          print('GPG available:',S.run(['gpg','--version'],stdout=S.DEVNULL,stderr=S.DEVNULL).returncode==0)
+          print('Candidate count:',len(paths))
+          PY
+          dir="$HOME/.local/greenlife-backup-transfer-20261222-01"
+          mkdir -m 700 "$dir"
+          for purpose in recovery upload; do
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$dir/$purpose.pem" >/dev/null 2>&1
+            chmod 600 "$dir/$purpose.pem"
+            printf '%s_PUBLIC_KEY=' "$(echo "$purpose" | tr '[:lower:]' '[:upper:]')"
+            openssl pkey -in "$dir/$purpose.pem" -pubout -outform DER | base64 -w0
+            printf '\n'
+          done
+          echo 'No backup content or private key was printed; no files transferred.'
