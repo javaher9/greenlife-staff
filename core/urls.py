@@ -44,7 +44,7 @@ from . import consultant_expense_views
 from . import body_progress_views
 from . import scan_station_views
 from . import patient_360_views, patient_360_search
-from . import phone_center_views, server_health_views
+from . import phone_center_views, server_health_views, phone_assistant_desk_views
 from . import assistant_queue_views, phone_call_metrics, phone_control_views, phone_ratings
 from . import phone_voice_samples
 from . import live_status_views
@@ -64,6 +64,9 @@ urlpatterns = [
     path('management/animated-agents/', animated_agents.room, name='animated_agents'),
     path('management/animated-agents/franchise/', franchise_views.board, name='franchise_board'),
     path("management/phone-center/", phone_center_views.phone_center, name="phone_center"),
+    path("management/phone-center/assistants/", phone_assistant_desk_views.assistant_desk, name="phone_assistant_desk"),
+    path("management/phone-center/assistants/recording/<int:pk>/", phone_assistant_desk_views.assistant_recording, name="phone_assistant_recording"),
+    path("api/private/phone-center/knowledge/", phone_assistant_desk_views.assistant_knowledge_read, name="phone_assistant_knowledge"),
     path("management/phone-center/sample/<slug:assistant>/", phone_voice_samples.play_sample, name="phone_voice_sample"),
     path("api/private/phone-center/sample/<slug:assistant>/install/", phone_voice_samples.install_sample, name="phone_voice_sample_install"),
     path("management/phone-center/follow-ups/", phone_center_views.phone_center_follow_ups, name="phone_center_follow_ups"),
