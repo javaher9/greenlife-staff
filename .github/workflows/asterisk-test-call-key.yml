@@ -18,7 +18,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           umask 077
-          dir="$HOME/.local/greenlife-voip-test-call-key-20261222-03"
+          dir="$HOME/.local/greenlife-voip-test-call-key-20261222-04"
           mkdir -m 700 "$dir"
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$dir/private.pem" >/dev/null 2>&1
           chmod 600 "$dir/private.pem"
@@ -28,7 +28,17 @@ jobs:
           echo 'Only the public key is printed; no call attempted.'
           # Prepare a local speech synthesizer without installing system packages.
           tts="$HOME/.local/greenlife-voip-tts-20261222"
-          if [ -e "$tts" ]; then echo 'Speech staging already exists'; exit 0; fi
+          if [ -e "$tts" ]; then
+            echo 'Speech staging already exists'
+            printf 'Speech executable: '; test -x "$tts/usr/bin/espeak-ng" && echo yes || echo no
+            echo 'Bundled data candidates:'
+            find "$tts/usr" -name espeak-ng-data -printf '%P (%y)\n' 2>/dev/null || true
+            echo 'System data candidates:'
+            find /usr/lib /usr/share -name espeak-ng-data -type d -print 2>/dev/null || true
+            echo 'Bundled Persian dictionaries:'
+            find "$tts/usr" -name fa_dict -printf '%P (%y)\n' 2>/dev/null || true
+            exit 0
+          fi
           tmp="$(mktemp -d)"
           trap 'rm -rf -- "$tmp"' EXIT
           cd "$tmp"
