@@ -1,0 +1,50 @@
+name: Inspect remaining 4033 registrations without changes
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-remaining-lines-preflight.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Private config presence and registration prerequisites only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import pathlib as P,subprocess as S,re,ipaddress,socket
+          home=P.Path.home()
+          f=home/'greenlife-voip/telecom-sip-phone/.env'
+          if not f.is_file() or f.is_symlink() or f.stat().st_mode & 0o077:raise SystemExit('Private config unavailable or permissions too broad')
+          vals={}
+          for l in f.read_text().splitlines():
+              if '=' in l and not l.lstrip().startswith('#'):
+                  k,v=l.split('=',1);vals[k.strip()]=v.strip()
+          for suffix in ('2149','2175','2184'):
+              pairs=[k.removeprefix('SIP_USERNAME_') for k in vals if re.fullmatch(r'SIP_USERNAME_[0-9]+',k) and k.endswith(suffix)]
+              present=bool(len(pairs)==1 and vals.get('SIP_USERNAME_'+pairs[0]) and vals.get('SIP_PASSWORD_'+pairs[0]))
+              print('Line ending '+suffix+' complete credential pair:',present)
+          try:
+              local=str(ipaddress.IPv4Address(vals['SIP_LOCAL_IP']))
+              peer=str(ipaddress.IPv4Address(vals['SIP_REGISTRAR']))
+              bind=int(vals['SIP_LOCAL_PORT'])
+              iface=vals['SIP_INTERFACE']
+          except (KeyError,ValueError):raise SystemExit('Provider configuration incomplete')
+          route=S.run(['ip','-4','route','get',peer,'from',local],capture_output=True,text=True)
+          print('Provider private route available:',route.returncode==0 and bool(re.search(r'\bdev\s+'+re.escape(iface)+r'\b',route.stdout)))
+          try:
+              with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:s.bind((local,bind))
+              free=True
+          except OSError:free=False
+          print('Local SIP binding currently free:',free)
+          print('Existing native Asterisk process:',S.run(['pgrep','-x','asterisk'],stdout=S.DEVNULL,stderr=S.DEVNULL).returncode==0)
+          binary=home/'.local/greenlife-voip-native-20261222/usr/sbin/asterisk'
+          print('Existing isolated native Asterisk available:',binary.is_file())
+          print('No provider registration, phone call or production configuration change attempted.')
+          PY
