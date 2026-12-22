@@ -30,7 +30,7 @@ class TelephoneInventoryTests(TestCase):
         menu = reverse("phone_center")
         self.client.force_login(self.owner)
         page = self.client.get(menu)
-        self.assertContains(page, f'href="{self.url}">لیست تلفن‌ها')
+        self.assertContains(page, f'href="{self.url}">لیست همه تلفن‌ها')
         self.assertNotContains(self.client.get(reverse("executive_workspace")), f'href="{self.url}"')
         self.assertContains(self.client.get(self.url), f'href="{menu}">مرکز تلفن گرین‌لایف')
         self.client.force_login(self.other)
