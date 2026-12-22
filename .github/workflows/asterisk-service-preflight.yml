@@ -1,0 +1,27 @@
+name: Inspect dedicated SIP service lifecycle
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-service-preflight.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Read-only service-manager checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          uid="$(id -u)"
+          echo "User systemd bus socket available: $([ -S "/run/user/$uid/bus" ] && echo yes || echo no)"
+          if XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user list-units --no-pager >/dev/null 2>&1; then echo 'User service manager available: yes'; else echo 'User service manager available: no'; fi
+          linger="$(loginctl show-user "$uid" -p Linger --value 2>/dev/null || true)"
+          case "$linger" in yes|no) echo "User linger enabled: $linger";; *) echo 'User linger enabled: unconfirmed';; esac
+          if systemctl is-system-running >/dev/null 2>&1; then echo 'Host system service manager: running'; else echo 'Host system service manager: not fully running or restricted'; fi
+          echo "Dedicated service unit exists: $([ -e "$HOME/.config/systemd/user/greenlife-sip.service" ] && echo yes || echo no)"
+          echo "Existing isolated binary available: $([ -x "$HOME/.local/greenlife-voip-native-20261222/usr/sbin/asterisk" ] && echo yes || echo no)"
+          echo 'No service started, no configuration changed.'
