@@ -1,0 +1,149 @@
+name: Import two encrypted SIP identities and register three lines
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-private-three-line-register.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  register:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - name: Server-only import and one isolated concurrent registration test
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os,pathlib as P,subprocess as S,socket,tempfile,time,re,ipaddress,base64,json,stat
+          home=P.Path.home()
+          source=home/'greenlife-voip/telecom-sip-phone/.env'
+          key=home/'.local/greenlife-voip-credential-intake-20261222-01/private.pem'
+          if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077:raise SystemExit('One-time credential intake key unavailable or consumed')
+          if not source.is_file() or source.is_symlink() or source.stat().st_mode & 0o077:raise SystemExit('Existing private config unavailable')
+          before=source.read_text()
+          def parse(s):
+              vals={}
+              for l in s.splitlines():
+                  if '=' in l and not l.lstrip().startswith('#'):
+                      k,v=l.split('=',1);vals[k.strip()]=v.strip()
+              return vals
+          v=parse(before)
+          identities=('40332149','40332175','40332184')
+          def safe_pair(u,p):
+              return isinstance(u,str) and isinstance(p,str) and re.fullmatch(r'[A-Za-z0-9_.+@-]{1,80}',u) and re.fullmatch(r'[A-Za-z0-9!#$%&()*+,./:<=>?@\[\]^_`{|}~-]{1,160}',p)
+          first=identities[0]
+          if not safe_pair(v.get('SIP_USERNAME_'+first),v.get('SIP_PASSWORD_'+first)) or not v.get('SIP_LINE','').endswith(first):raise SystemExit('Existing first identity could not be validated')
+          if v.get('SIP_AUTH_MODE')!='REGISTER' or v.get('SIP_TRANSPORT','').lower()!='udp':raise SystemExit('Unexpected authentication mode; stop')
+          try:
+              local=str(ipaddress.IPv4Address(v['SIP_LOCAL_IP']));peer=str(ipaddress.IPv4Address(v['SIP_REGISTRAR']));port=int(v['SIP_REGISTRAR_PORT']);bindport=int(v['SIP_LOCAL_PORT']);allowed=str(ipaddress.IPv4Address(v['SIP_ALLOWED_SOURCE_IP']))
+          except (KeyError,ValueError):raise SystemExit('Provider config incomplete')
+          if local!=allowed or not (1<=port<=65535 and 1<=bindport<=65535):raise SystemExit('Unexpected binding')
+          if v.get('SIP_OUTBOUND_PROXY',peer)!=peer or v.get('SIP_OUTBOUND_PROXY_PORT',str(port))!=str(port):raise SystemExit('Unexpected proxy')
+          u=v['SIP_USERNAME_'+first]
+          if v.get('SIP_CLIENT_URI') not in (f'sip:{u}@{peer}',f'sip:{u}@{peer}:{port}'):raise SystemExit('First identity URI mismatch')
+          iface=v.get('SIP_INTERFACE','')
+          route=S.run(['ip','-4','route','get',peer,'from',local],capture_output=True,text=True)
+          if route.returncode or not re.fullmatch(r'[A-Za-z0-9_.-]+',iface) or not re.search(r'\bdev\s+'+re.escape(iface)+r'\b',route.stdout):raise SystemExit('Provider route not verified')
+          if S.run(['pgrep','-x','asterisk'],stdout=S.DEVNULL,stderr=S.DEVNULL).returncode==0:raise SystemExit('Existing Asterisk running; stop without importing')
+          try:
+              with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sk:sk.bind((local,bindport))
+          except OSError:raise SystemExit('SIP binding busy; stop')
+          root=home/'.local/greenlife-voip-native-20261222';binary=root/'usr/sbin/asterisk'
+          mods=list(root.glob('usr/lib/**/res_pjsip.so'));docs=[p for p in root.glob('**/documentation/core-en_US.xml') if p.is_file()]
+          if not binary.is_file() or len(mods)!=1 or not docs:raise SystemExit('Native Asterisk prerequisite missing')
+          moddir=mods[0].parent;datadir=docs[0].parent.parent
+          consumed=key.with_name('consuming.pem')
+          if consumed.exists():raise SystemExit('Another import is pending')
+          os.replace(key,consumed)
+          new={}
+          try:
+              for line,enc in zip(identities[1:],('bWgeoX+TdFqYr8pmq/M9Uea38d/IirE4n1ZvqyYaJ2f2V/C67oCKn05B63UNMlGf3RoB1F0rLehqj0ASemFay+zB7VeyLsQSZXCeUpIFQhhR/X0JUq2TOJY/gFZG15VpBURHyYrnC8KLczFy5KLMLN/YSYWuK5CQzTY19Ac+Oue35VPm3ytpQTar4R1XAavQZnngwoSU6PjrPYpqv7Gy2PFRoj3AvHCwAjuJ6b3HK7Y1z4Reszlu+pAp1ztUoK1AdwXKsCKoAB8atEzdig6QpZqwip8jz/782haRl6IlldLtgslpb8RE8KmHdY62mIBYur0L7QyUctSp1ApOQqJCXZdZv528TTfbu9a3sJqANkV6StU2CBqwgbl/a7ERL9zbxtNnCuDQ6kFZ/CgscGt8u4JURrKZlcu5fhkyWsvIrUF0ilaQCBqjPkQDPIEurNjvVZHAxMcmA1EmU0g/zNncEbbjq5TCoXKXC4/SE+v2udJWXEgDYFi0bpYbsUrX2qLi','aYkSAAnLUo4SOfLGyIRCzshq7pt+uvJ+nSyqI4ZRjuY5HmGO1kOuHuxKXzsPoXr4lXwqZBMVakLeWQOhHY8BR7OCseJW9q8NnF7LEgdRDIOhCKf/AHCbZiYKLwVToco7vb71dKCstAHQo9LEPSqGVVs8rcjcZYAdfAk4ESnV1Z4g+hANcQHKcZ0qgk8vD7myES2tBq/GMz8dwxcUcWwonb5tQYJmaK9M6xps9Jdj6r/wFZug1GzMkpKlaihf9QH+9Ti1MLEvAY5JxMznHd26NNfuJdwFIKwHH7ez0hvuHSdfVxbhEFS4eGC1r78kCwqogaD23Pu8BLvahMTERkDb/7Cd85ryimog4JzBFOVBI7zkyFoJOgJT+KbvRqvOpGvhtoQuBPZK5a+7iZ2cy7mrws7KhZSQkeHPNPeK+5PvuDo+g4sXepnJuFtoFLtDvFkoOlTxH6ybRivoX4umyrNBhHrfB9ouybejCcc8QVDpX4ESxWuMAZgapibqGP3LKjMk')):
+                  dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode(enc,validate=True),capture_output=True)
+                  if dec.returncode:raise SystemExit('Encrypted payload could not be decrypted')
+                  try:obj=json.loads(dec.stdout.decode('utf-8'))
+                  except (ValueError,UnicodeError):raise SystemExit('Encrypted credential format invalid')
+                  if not isinstance(obj,dict) or set(obj)!=set(('line','username','password')) or obj['line']!=line or not safe_pair(obj['username'],obj['password']):raise SystemExit('Credential input format not accepted; no changes')
+                  new['SIP_USERNAME_'+line]=obj['username'];new['SIP_PASSWORD_'+line]=obj['password']
+              for k,value in new.items():
+                  if v.get(k) and v[k]!=value:raise SystemExit('A different existing identity is already configured; no change')
+              merged={**v,**new}
+              if len({merged['SIP_USERNAME_'+i] for i in identities})!=3:raise SystemExit('Expected three distinct provider usernames; no change')
+              text=before;lines=text.splitlines();present=set()
+              for n,ln in enumerate(lines):
+                  if '=' in ln and not ln.lstrip().startswith('#'):
+                      k,_=ln.split('=',1);k=k.strip()
+                      if k in new:
+                          if k in present:raise SystemExit('Duplicate secure config key; no change')
+                          lines[n]=k+'='+new[k];present.add(k)
+              for k,value in new.items():
+                  if k not in present:lines.append(k+'='+value)
+              after='\n'.join(lines)+'\n'
+              if any(parse(after).get(k)!=value for k,value in merged.items()):raise SystemExit('Config validation failed; no change')
+              if source.read_text()!=before:raise SystemExit('Existing config changed concurrently; no change')
+              fd,tmp=tempfile.mkstemp(prefix='.sip-intake-',dir=source.parent)
+              try:
+                  with os.fdopen(fd,'w') as f:f.write(after);f.flush();os.fsync(f.fileno())
+                  os.chmod(tmp,0o600);os.replace(tmp,source)
+              finally:
+                  if os.path.exists(tmp):os.unlink(tmp)
+              v=merged
+              print('Two authorized credential pairs installed privately; first pair and provider configuration preserved.')
+          finally:consumed.unlink(missing_ok=True)
+          arch=S.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True).strip()
+          env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib'}
+          with tempfile.TemporaryDirectory(prefix='greenlife-three-line-register-') as d:
+              w=P.Path(d)
+              for name in ('etc','run','log','spool','db','var','keys','agi','cache'):(w/name).mkdir(mode=0o700)
+              conf=w/'etc/asterisk.conf'
+              conf.write_text('[directories]\n'+''.join(f'{k} => {x}\n' for k,x in {'astetcdir':w/'etc','astmoddir':moddir,'astvarlibdir':w/'var','astdbdir':w/'db','astkeydir':w/'keys','astdatadir':datadir,'astagidir':w/'agi','astspooldir':w/'spool','astrundir':w/'run','astlogdir':w/'log','astcachedir':w/'cache'}.items())+'[options]\nverbose=0\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
+              requested=['res_sorcery_config.so','res_sorcery_memory.so','res_sorcery_astdb.so','res_pjproject.so','res_pjsip.so','res_pjsip_acl.so','res_pjsip_authenticator_digest.so','res_pjsip_outbound_authenticator_digest.so','res_pjsip_outbound_registration.so','res_rtp_asterisk.so','res_pjsip_session.so','res_pjsip_pubsub.so','res_pjsip_sdp_rtp.so','res_pjsip_caller_id.so','res_pjsip_nat.so','chan_pjsip.so','codec_alaw.so','codec_ulaw.so','res_timing_timerfd.so']
+              (w/'etc/modules.conf').write_text('[modules]\nautoload=no\n'+''.join(f'load={m}\n' for m in requested if (moddir/m).is_file())+'require=res_pjsip_outbound_authenticator_digest.so\n')
+              config=f'[provider-transport]\ntype=transport\nprotocol=udp\nbind={local}:{bindport}\n'
+              for line in identities:
+                  suffix=line[-4:];u=v['SIP_USERNAME_'+line];pw=v['SIP_PASSWORD_'+line]
+                  client=v['SIP_CLIENT_URI'] if line==first else f'sip:{u}@{peer}'
+                  config+=f'\n[auth-{suffix}]\ntype=auth\nauth_type=userpass\nusername={u}\npassword={pw}\n[reg-{suffix}]\ntype=registration\ntransport=provider-transport\noutbound_auth=auth-{suffix}\nserver_uri=sip:{peer}:{port}\nclient_uri={client}\ncontact_user={u}\nexpiration=120\nretry_interval=60\nmax_retries=1\nforbidden_retry_interval=0\nauth_rejection_permanent=yes\n[aor-{suffix}]\ntype=aor\ncontact=sip:{peer}:{port}\n[endpoint-{suffix}]\ntype=endpoint\ntransport=provider-transport\naors=aor-{suffix}\noutbound_auth=auth-{suffix}\nfrom_user={u}\nfrom_domain={peer}\ncontext=test-no-inbound\ndisallow=all\nallow=alaw,ulaw\ndirect_media=no\nrtp_symmetric=yes\nforce_rport=yes\n'
+              (w/'etc/pjsip.conf').write_text(config)
+              (w/'etc/http.conf').write_text('[general]\nenabled=no\n')
+              (w/'etc/manager.conf').write_text('[general]\nenabled=no\n')
+              (w/'etc/logger.conf').write_text('[logfiles]\nconsole=>notice,warning,error\n')
+              args=[str(binary),'-C',str(conf)]
+              with (w/'startup.log').open('w+') as log:
+                  proc=S.Popen(args+['-f','-q','-n'],env=env,stdout=log,stderr=S.STDOUT)
+                  def cli(c):
+                      try:return S.run(args+['-rx',c],env=env,capture_output=True,text=True,timeout=4).stdout
+                      except S.TimeoutExpired:return ''
+                  def statuses():
+                      result={i[-4:]:'not confirmed' for i in identities}
+                      for l in cli('pjsip show registrations').splitlines():
+                          for suffix in result:
+                              if 'reg-'+suffix+'/' in l:
+                                  m=re.search(r'\b(Registered|Unregistered|Rejected|Stopped|Trying|Timeout)\b',l,re.I)
+                                  if m:result[suffix]=m.group(1)
+                      return result
+                  try:
+                      final={}
+                      for _ in range(30):
+                          if proc.poll() is not None:break
+                          if (w/'run/asterisk.ctl').exists():
+                              final=statuses()
+                              if all(x.lower() in ('registered','rejected','stopped') for x in final.values()):break
+                          time.sleep(1)
+                      for line in identities:print('Registration ending '+line[-4:]+':',final.get(line[-4:],'not confirmed'))
+                      print('Three simultaneous registrations confirmed:',len(final)==3 and all(x.lower()=='registered' for x in final.values()))
+                  finally:
+                      if proc.poll() is None:
+                          for line in identities:cli('pjsip send unregister reg-'+line[-4:])
+                          time.sleep(2)
+                          observed=statuses()
+                          for line in identities:print('Temporary unregister ending '+line[-4:]+':',observed.get(line[-4:],'not confirmed'))
+                          proc.terminate()
+                          try:proc.wait(timeout=8)
+                          except S.TimeoutExpired:proc.kill();proc.wait()
+              print('Temporary Asterisk stopped. No calls, no internal extensions or Staff deployment changed.')
+          PY
