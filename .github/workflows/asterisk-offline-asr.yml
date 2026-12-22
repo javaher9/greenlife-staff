@@ -1,0 +1,68 @@
+name: Prepare local Persian speech recognition
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-offline-asr.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  asr:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 20
+    steps:
+      - name: Stage offline model and verify synthetic telephone-bandwidth input
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          mem="$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)"
+          disk="$(df -B1 --output=avail "$HOME" | tail -1)"
+          if [ "$mem" -lt 3000000 ] || [ "$disk" -lt 4000000000 ]; then echo 'Resource safety gate: insufficient'; exit 1; fi
+          base="$HOME/.local/greenlife-offline-asr-20261222"
+          if [ -e "$base" ]; then echo 'Existing staging: refusing overwrite'; exit 1; fi
+          tmp="$(mktemp -d)"
+          trap 'rm -rf -- "$tmp"' EXIT
+          mkdir -m 700 "$tmp/stage"
+          python3 -m venv "$tmp/stage/venv" > "$tmp/venv.log" 2>&1 || { echo 'Private venv unavailable'; exit 1; }
+          "$tmp/stage/venv/bin/python" -m pip --isolated install --index-url https://pypi.org/simple --disable-pip-version-check --no-cache-dir --only-binary=:all: --timeout 20 --retries 1 faster-whisper==1.2.1 > "$tmp/pip.log" 2>&1 || { echo 'Speech recognition wheel setup failed'; exit 1; }
+          export STAGE="$tmp/stage"
+          export HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_XET=1 HF_HUB_DOWNLOAD_TIMEOUT=90
+          "$tmp/stage/venv/bin/python" - <<'PY'
+          import os, pathlib
+          from huggingface_hub import snapshot_download
+          root=pathlib.Path(os.environ['STAGE'])
+          snapshot_download(repo_id='Systran/faster-whisper-small',revision='536b0662742c02347bc0e980a01041f333bce120',
+              local_dir=root/'model',allow_patterns=['config.json','model.bin','tokenizer.json','vocabulary.txt'],max_workers=1,token=False)
+          if (root/'model/model.bin').stat().st_size<400_000_000:
+              raise SystemExit('Model download incomplete')
+          print('Pinned multilingual model fetched.')
+          PY
+          OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 15 timeout 100 "$tmp/stage/venv/bin/python" - <<'PY'
+          import os,pathlib, time, wave, re
+          import numpy as np
+          from faster_whisper import WhisperModel
+          allowed=sorted(os.sched_getaffinity(0))
+          os.sched_setaffinity(0,set(allowed[:min(2,len(allowed))]))
+          source=pathlib.Path.home()/'.local/greenlife-female-voice-20261222/synthetic-test.wav'
+          if not source.is_file():raise SystemExit('Synthetic audio not found')
+          with wave.open(str(source),'rb') as w:
+              sr=w.getframerate(); s=np.frombuffer(w.readframes(w.getnframes()),dtype='<i2').astype(np.float32)/32768
+          narrow=np.interp(np.arange(int(len(s)*8000/sr))*sr/8000,np.arange(len(s)),s)
+          s16=np.interp(np.arange(len(narrow)*2)*.5,np.arange(len(narrow)),narrow).astype(np.float32)
+          root=pathlib.Path(os.environ['STAGE'])
+          t=time.monotonic()
+          model=WhisperModel(str(root/'model'),device='cpu',compute_type='int8',cpu_threads=2,local_files_only=True)
+          print('Model load seconds:',round(time.monotonic()-t,2))
+          t=time.monotonic()
+          seg,_=model.transcribe(s16,language='fa',beam_size=3,condition_on_previous_text=False)
+          transcript=' '.join(x.text.strip() for x in seg)
+          print('Synthetic telephone ASR transcript:',transcript)
+          print('Recognition seconds:',round(time.monotonic()-t,2))
+          print('Greeting word recognized:',bool(re.search('سلام',transcript)))
+          PY
+          mkdir -p -m 700 "$(dirname "$base")"
+          mv "$tmp/stage" "$base"
+          echo 'Offline ASR staged; no call, recording, CRM or production service change.'
