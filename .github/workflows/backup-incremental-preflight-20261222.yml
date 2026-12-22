@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   preflight:
-    runs-on: [self-hosted, greenlife-prod-ubuntu]
+    runs-on: [self-hosted, linux, greenlife-prod]
     timeout-minutes: 6
     steps:
       - name: Verify isolated tools and synthetic data only
