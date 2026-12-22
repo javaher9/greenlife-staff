@@ -10,6 +10,26 @@
 .tlinv-filter,.tlinv-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.tlinv-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));align-items:start}.tlinv :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;background:#0b1b29;color:#eaf2ff!important;border:1px solid #395675;border-radius:8px;padding:7px;font:inherit}.tlinv-filter label{flex:1 1 128px}.tlinv label{display:block;color:#dbe8f8}.tlinv .errorlist{color:#ffafae}.tlinv-filter .inline{flex:0 1 auto}
 .tlinv-scroll{overflow-x:auto;border-radius:13px;border:1px solid #294456;background:#0a1925;margin-top:10px}.tlinv table{width:100%;min-width:740px;border-collapse:collapse;background:#0a1925!important}.tlinv th,.tlinv td{font-size:12px;padding:9px 10px;white-space:nowrap;text-align:right;color:#edf6ff!important;background:#0a1925!important;border-bottom:1px solid #233b4c}.tlinv thead th{background:#112c42!important;color:#c5e8ff!important}.tlinv .tlinv-group{background:#211c3e;color:#e3d6ff;padding:10px 13px}.tlinv .tlinv-badge{border-radius:7px;background:#15324b;color:#b7e1ff;border:1px solid #3c6589;padding:3px 6px;display:inline-block}.tlinv .tlinv-badge.active{background:#124333;border-color:#39816b;color:#adf6d8}.tlinv .tlinv-badge.suspended,.tlinv .tlinv-badge.disconnected,.tlinv .tlinv-due{color:#ffd599}.tlinv .tlinv-panel{background:#102331;border:1px solid #294456;border-radius:13px;padding:12px;margin:12px 0}
 @media(max-width:520px){.tlinv-cardgrid{gap:5px}.tlinv-stat{padding:6px;font-size:12px}.tlinv-stat strong{font-size:18px}.tlinv-filter label{flex-basis:43%}}
+
+.tlinv .tlinv-group{padding:6px 12px;background:linear-gradient(100deg,#122039,#202643)}
+.tlinv .tlinv-group h2{font-size:14px}
+.tlinv .lines-grid{table-layout:fixed;min-width:1070px}
+.tlinv .lines-grid :is(th,td){padding:5px 6px;height:39px;vertical-align:middle;line-height:1.6;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.tlinv .lines-grid thead th{height:31px;font-size:12px;font-weight:500}
+.tlinv .lines-grid tr>:first-child{position:sticky;right:0;z-index:1;box-shadow:-1px 0 #294456}
+.tlinv .lines-grid tbody tr:hover>*{background:#122f3d!important}
+.tlinv .lines-grid a{color:#92e8dc!important;text-decoration:none}
+.tlinv .lines-grid a:hover{text-decoration:underline}
+.tlinv .lines-grid bdi{font:600 14px/1.5 monospace;letter-spacing:.2px}
+.tlinv .lines-grid button{padding:3px 9px;font-size:12px}
+.tlinv .lines-grid .tlinv-badge{padding:1px 6px;font-size:11px}
+.tlinv .lines-grid .unknown{background:none;border-color:transparent;color:#a5b8c7}
+.tlinv .lines-grid .late{color:#ffc182!important}
+.tlinv .line-info{margin:auto;position:fixed;inset:0;width:min(375px,92vw);height:fit-content;max-height:85dvh;overflow:auto;border:1px solid #3d6378;background:#102331;color:#edf6ff;padding:18px;border-radius:16px;white-space:normal}
+.tlinv .line-info::backdrop{background:#030914ad}
+.tlinv .line-info dl{display:grid;grid-template-columns:auto 1fr;gap:10px;text-align:right}
+.tlinv .line-info dd{margin:0;text-align:left}
+.tlinv .line-info dt{color:#b8c9db}
 </style>
 <div class="tlinv">
 <div class="tlinv-top"><div><small>مرکز تلفن گرین‌لایف / دسترسی خصوصی</small><h1>لیست همه تلفن‌ها</h1></div><div class="tlinv-tools"><a class="tlinv-btn" href="{% url 'phone_center' %}">مرکز تلفن گرین‌لایف</a>{% if form %}<a class="tlinv-btn" href="{% url 'telephone_inventory' %}">بازگشت به فهرست</a>{% else %}<a class="tlinv-btn tlinv-primary" href="{% url 'telephone_line_new' %}">+ افزودن خط</a><a class="tlinv-btn" href="{% url 'telephone_bill_new' %}">ثبت قبض یا شارژ</a>{% endif %}</div></div>
@@ -36,8 +56,38 @@
 <button>اعمال</button><a class="tlinv-btn" href="{% url 'telephone_inventory' %}">پاک کردن</a></form>
 {% for label, lines in groups %}
 <section class="tlinv-scroll" aria-label="{{ label }}"><div class="tlinv-group"><h2>{{ label }}</h2><small>{{ lines|length }} خط</small></div>
-<table><thead><tr><th>شماره / نوع</th><th>مالک رسمی</th><th>مرکز استفاده</th><th>تحویل‌گیرنده</th><th>وضعیت‌ها</th><th>آخرین پرداخت</th><th>سررسید باز</th></tr></thead><tbody>
-{% for line in lines %}<tr><th scope="row"><a class="tlinv-btn" href="{% url 'telephone_line_edit' line.pk %}"><bdi dir="ltr">{{ line.number }}</bdi></a><small>{{ line.get_kind_display }} · {{ line.get_carrier_display|default:"نامشخص" }}</small></th><td>{{ line.owner_label }}</td><td>{{ line.get_center_display }}</td><td>{{ line.custodian|default:"تحویل‌نشده" }}<small>{{ line.get_custodian_center_display }}</small></td><td><span class="tlinv-badge {{ line.state }}">{{ line.get_state_display }}</span><small>استاف: {{ line.get_staff_connection_display }} · دستیار: {{ line.get_assistant_connection_display }}</small><small>{{ line.get_usage_display }}{% if line.kind == "sip" %} · ورودی: {{ line.get_inbound_test_display }} · خروجی: {{ line.get_outbound_test_display }}{% endif %}</small></td><td>{% if line.last_payment %}{{ line.last_payment.amount }} تومان<small>{{ line.last_payment.paid_on }}</small>{% else %}—{% endif %}</td><td>{% if line.next_bill %}<a class="tlinv-btn" href="{% url 'telephone_bill_edit' line.next_bill.pk %}">{{ line.next_bill.due_on }}{% if line.next_bill.due_on < today %} · عقب‌افتاده{% endif %}</a>{% else %}—{% endif %}</td></tr>{% endfor %}
+<table class="lines-grid">
+<colgroup><col style="width:11%"><col style="width:8%"><col style="width:8%"><col style="width:15%"><col style="width:11%"><col style="width:12%"><col style="width:8%"><col style="width:10%"><col style="width:10%"><col style="width:7%"></colgroup>
+<thead><tr><th scope="col">شماره تلفن</th><th scope="col">نوع خط</th><th scope="col">اپراتور</th><th scope="col">تحویل‌گیرنده</th><th scope="col">مرکز استفاده</th><th scope="col">مالک رسمی</th><th scope="col">وضعیت</th><th scope="col">آخرین پرداخت</th><th scope="col">سررسید باز</th><th scope="col">جزئیات</th></tr></thead>
+<tbody>
+{% for line in lines %}
+<tr>
+<th scope="row"><a href="{% url 'telephone_line_edit' line.pk %}" title="ویرایش خط"><bdi dir="ltr">{{ line.number }}</bdi></a></th>
+<td>{{ line.get_kind_display }}</td>
+<td>{{ line.get_carrier_display|default:"نامشخص" }}</td>
+<td title="{{ line.custodian }}">{{ line.custodian|default:"تحویل‌نشده" }}</td>
+<td>{{ line.get_center_display }}</td>
+<td title="{{ line.owner_label }}">{{ line.owner_label }}</td>
+<td><span class="tlinv-badge {{ line.state }}">{{ line.get_state_display }}</span></td>
+<td>{% if line.last_payment %}<span title="{{ line.last_payment.amount }} تومان">{{ line.last_payment.paid_on }}</span>{% else %}—{% endif %}</td>
+<td>{% if line.next_bill %}<a {% if line.next_bill.due_on < today %}class="late" title="عقب‌افتاده"{% endif %} href="{% url 'telephone_bill_edit' line.next_bill.pk %}">{% if line.next_bill.due_on < today %}⚠ {% endif %}{{ line.next_bill.due_on }}</a>{% else %}—{% endif %}</td>
+<td><button type="button" popovertarget="line-info-{{ line.pk }}" aria-label="جزئیات {{ line.number }}">جزئیات</button>
+<div popover id="line-info-{{ line.pk }}" class="line-info" dir="rtl">
+<div class="tlinv-tools"><bdi dir="ltr">{{ line.number }}</bdi><button type="button" popovertarget="line-info-{{ line.pk }}" popovertargetaction="hide">بستن</button></div>
+<dl>
+<dt>تحویل‌گیرنده</dt><dd>{{ line.custodian|default:"تحویل‌نشده" }}</dd>
+<dt>مرکز تحویل‌گیرنده</dt><dd>{{ line.get_custodian_center_display|default:"—" }}</dd>
+<dt>مالک رسمی</dt><dd>{{ line.owner_label }}</dd>
+<dt>اتصال به استاف</dt><dd>{{ line.get_staff_connection_display }}</dd>
+<dt>اتصال به دستیار</dt><dd>{{ line.get_assistant_connection_display }}</dd>
+<dt>سابقهٔ استفاده</dt><dd>{{ line.get_usage_display }}</dd>
+{% if line.kind == "sip" %}<dt>آزمون ورودی</dt><dd>{{ line.get_inbound_test_display }}</dd><dt>آزمون خروجی</dt><dd>{{ line.get_outbound_test_display }}</dd>{% endif %}
+{% if line.last_payment %}<dt>آخرین پرداخت</dt><dd>{{ line.last_payment.amount }} تومان · {{ line.last_payment.paid_on }}</dd>{% endif %}
+{% if line.next_bill %}<dt>سررسید باز</dt><dd><a href="{% url 'telephone_bill_edit' line.next_bill.pk %}">{{ line.next_bill.due_on }}{% if line.next_bill.due_on < today %} · عقب‌افتاده{% endif %}</a></dd>{% endif %}
+</dl><a href="{% url 'telephone_line_edit' line.pk %}">ویرایش خط</a>
+</div></td>
+</tr>
+{% endfor %}
 </tbody></table></section>{% empty %}<p class="tlinv-panel">خطی پیدا نشد. برای شروع یک خط اضافه کنید یا فیلترها را پاک کنید.</p>{% endfor %}
 <p>قبض مشترک فقط یک‌بار ثبت می‌شود و می‌تواند چند خط را پوشش دهد. اتصال و وضعیت تماس دستی ثبت می‌شوند.</p>
 {% endif %}</div>
