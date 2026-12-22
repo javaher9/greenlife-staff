@@ -1,0 +1,51 @@
+name: Read-only offsite backup readiness
+on:
+  push:
+    branches: [ops/backup-offsite-readiness-20261222]
+    paths: ['.github/workflows/offsite-backup-readiness.yml']
+permissions: {}
+concurrency:
+  group: greenlife-staff-production
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/ops/backup-offsite-readiness-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - name: Check only backup prerequisites and metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /home/ubuntu/greenlife-staff-runtime
+          for app in gpg age rclone; do
+            if command -v "$app" >/dev/null 2>&1; then
+              printf '%s installed: yes\n' "$app"
+            else
+              printf '%s installed: no\n' "$app"
+            fi
+          done
+          if command -v rclone >/dev/null 2>&1; then
+            if remotes="$(rclone listremotes 2>/dev/null)"; then
+              printf 'Configured transfer remote count: %s\n' "$(printf '%s\n' "$remotes" | grep -c . || true)"
+            else
+              echo 'Transfer configuration: unavailable'
+            fi
+          fi
+          if [ ! -d backups ]; then
+            echo 'Default backup directory: absent'
+            exit 0
+          fi
+          echo 'Default backup directory: present'
+          if [ "$(stat -c %d .)" = "$(stat -c %d backups)" ]; then
+            echo 'Backup directory shares runtime filesystem: yes'
+          else
+            echo 'Backup directory shares runtime filesystem: no'
+          fi
+          printf 'Latest database archive bytes and timestamp: '
+          find backups -maxdepth 1 -type f -name 'db_*.dump' -printf '%T@ %s\n' | sort -nr | sed -n '1p'
+          printf 'Latest media archive bytes and timestamp: '
+          find backups -maxdepth 1 -type f -name 'media_*.tar.gz' -printf '%T@ %s\n' | sort -nr | sed -n '1p'
+          printf 'Available bytes on runtime filesystem: '
+          df -B1 --output=avail . | tail -1
+          echo 'No database content, secrets, or backup bytes read or transferred.'
