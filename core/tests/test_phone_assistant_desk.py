@@ -17,6 +17,7 @@ class AssistantDeskTests(TestCase):
     def post(self,**body):return self.client.post(self.url,body)
     def test_layout_private_roles_and_disabled(self):
         r=self.client.get(self.url)
+        self.assertContains(r,'class="app-sidebar"'); self.assertContains(r,'viewBox="0 0 60 60"'); self.assertContains(r,'x="0" y="0" width="60" height="60"')
         for value in ('اتاق فرمان دستیارهای صوتی','بانک سؤال‌وجواب','میز تماس خروجی دستیارها','تماس خودکار','هپی‌کال','نمونه قبلی رز','گوش دادن زنده','جدول عملکرد روزانه'):self.assertContains(r,value)
         self.assertContains(self.client.get(reverse('phone_center')),self.url)
         self.client.force_login(self.other);self.assertEqual(self.client.get(self.url).status_code,403)
@@ -113,7 +114,7 @@ class AssistantDeskTests(TestCase):
         with self.assertRaises(IntegrityError),transaction.atomic():
             PhoneAssistantCallEvent.objects.create(prospect=p,assistant='rose',occurred_at=timezone.now(),answered=True,transcript='متن بدون رضایت')
         call=PhoneAssistantCallEvent.objects.create(prospect=p,assistant='rose',occurred_at=timezone.now(),answered=True,transcription_consent=True,transcript='دستیار: سلام.\nمخاطب: هزینه زیاده.',duration_seconds=10)
-        r=self.client.get(reverse('phone_assistant_call_detail',args=[call.pk]));self.assertContains(r,'هزینه زیاده')
+        r=self.client.get(reverse('phone_assistant_call_detail',args=[call.pk]));self.assertContains(r,'هزینه زیاده'); self.assertContains(r,'class="app-sidebar"')
         self.assertEqual(self.post(action='call_analyze',id=str(call.pk)).status_code,302)
         call.refresh_from_db();self.assertEqual(call.analysis_state,'needs_review');self.assertIn('هزینه',call.decline_reason)
         r=self.client.get(self.url);rose=r.context['assistants'][0]
@@ -143,7 +144,7 @@ class AssistantDeskTests(TestCase):
         from django.utils import timezone
         from unittest.mock import patch
         url=reverse('phone_assistant_content_library')
-        self.assertContains(self.client.get(url),'کتابخانه پیام‌ها')
+        r=self.client.get(url);self.assertContains(r,'کتابخانه پیام‌ها');self.assertContains(r,'class="app-sidebar"')
         self.assertEqual(self.client.post(url,{'title':'آزمون','kind':'website','url':'http://example.com','approved':'yes','sms_allowed':'yes'}).status_code,200)
         self.assertEqual(self.client.post(url,{'title':'فیلم آزمایشی','kind':'video','url':'https://example.com/movie','approved':'yes','sms_allowed':'yes','whatsapp_allowed':'yes'}).status_code,302)
         c=PhoneAssistantOutboundContent.objects.get(title='فیلم آزمایشی')
