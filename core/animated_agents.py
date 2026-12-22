@@ -66,6 +66,9 @@ def room_connections(now):
 @require_GET
 @management_required
 def room(request):
+    if request.GET.get('seo_home') == '1':
+        from .agent_seo import probe
+        return JsonResponse(probe())
     now = timezone.localtime()
     leads = _lead_hub_queryset(request, ReferralLead.objects.all())
     states = room_connections(now)
