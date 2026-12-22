@@ -1,0 +1,67 @@
+name: Stage offline Persian female voice lab
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-offline-female-voice.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  voice:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 15
+    steps:
+      - name: Check resources and prepare local-only female TTS in a private venv
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          printf 'Available memory KiB: '; awk '/^MemAvailable:/{print $2}' /proc/meminfo
+          printf 'CPU count: '; nproc
+          printf 'Available disk bytes: '; df -B1 --output=avail "$HOME" | tail -1
+          printf 'Python version: '; python3 --version
+          if systemctl --user is-system-running >/dev/null 2>&1; then echo 'User service manager: available'; else echo 'User service manager: not confirmed'; fi
+          root="$HOME/.local/greenlife-voip-native-20261222"
+          if find "$root/usr/lib" -name app_audiosocket.so -print -quit | grep -q .; then echo 'AudioSocket module present: yes'; else echo 'AudioSocket module present: no'; fi
+          mem="$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)"
+          disk="$(df -B1 --output=avail "$HOME" | tail -1)"
+          if [ "$mem" -lt 2000000 ] || [ "$disk" -lt 3000000000 ]; then echo 'Resource safety gate: insufficient'; exit 1; fi
+          base="$HOME/.local/greenlife-female-voice-20261222"
+          if [ -e "$base" ]; then echo 'Existing voice stage: refusing overwrite'; exit 1; fi
+          tmp="$(mktemp -d)"
+          trap 'rm -rf -- "$tmp"' EXIT
+          mkdir -m 700 "$tmp/stage"
+          python3 -m venv "$tmp/stage/venv" > "$tmp/venv.log" 2>&1 || { echo 'Private venv unavailable'; exit 1; }
+          "$tmp/stage/venv/bin/python" -m pip --isolated install --index-url https://pypi.org/simple --disable-pip-version-check --no-cache-dir --only-binary=:all: --timeout 20 --retries 1 piper-tts==1.3.0 > "$tmp/pip.log" 2>&1 || { echo 'Official Piper wheel setup failed'; exit 1; }
+          model="$tmp/stage/fa_IR-mana-medium.onnx"
+          url="https://huggingface.co/MahtaFetrat/Mana-Persian-Piper/resolve/main"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 180 "$url/fa_IR-mana-medium.onnx" -o "$model"
+          echo "e390c0e74ba71fd97c49ba662ee0c6e1724b462ba2d4561698af4f564840f126  $model" | sha256sum -c --status
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 60 "$url/fa_IR-mana-medium.onnx.json" -o "$model.json"
+          export STAGE="$tmp/stage"
+          OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 15 timeout 75 "$tmp/stage/venv/bin/python" - <<'PY'
+          import os, pathlib, wave, time, json
+          try:
+              from piper import PiperVoice, SynthesisConfig
+          except ImportError:
+              from piper_tts import PiperVoice, SynthesisConfig
+          allowed=os.sched_getaffinity(0)
+          os.sched_setaffinity(0,{min(allowed)})
+          root=pathlib.Path(os.environ['STAGE'])
+          config=json.loads((root/'fa_IR-mana-medium.onnx.json').read_text())
+          if config.get('espeak',{}).get('voice')!='fa': raise SystemExit('Unexpected voice configuration')
+          start=time.monotonic()
+          voice=PiperVoice.load(str(root/'fa_IR-mana-medium.onnx'))
+          with wave.open(str(root/'synthetic-test.wav'),'wb') as w:
+              voice.synthesize_wav('سلام، وقتتون بخیر. من دستیار صوتی آزمایشی گرین لایف هستم.',w,syn_config=SynthesisConfig(length_scale=1.03,noise_scale=.55))
+          with wave.open(str(root/'synthetic-test.wav'),'rb') as w:
+              duration=w.getnframes()/w.getframerate()
+              if not (1<=duration<=15):raise SystemExit('Unexpected audio duration')
+              print('Female Piper local synthetic test audio generated; duration seconds:',round(duration,2))
+              print('Load and synthesis wall seconds:',round(time.monotonic()-start,2))
+          PY
+          mkdir -p -m 700 "$(dirname "$base")"
+          mv "$tmp/stage" "$base"
+          echo 'Private voice lab staged. No calls, CRM writes, or system package installation performed.'
