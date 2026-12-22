@@ -29,7 +29,8 @@
           {% else %}
           <span class="nav-link" aria-disabled="true">🔒 لیست همه تلفن‌ها (ویژه مالک)</span>
           {% endif %}
-          <a class="nav-link" href="#assistants" data-tab="assistants"><span class="nav-glyph" aria-hidden="true">◉</span> دستیارهای گرین‌لایف</a>
+          <a class="nav-link" href="{% url 'phone_assistant_desk' %}"><span class="nav-glyph" aria-hidden="true">◉</span> دستیارهای گرین‌لایف</a>
+          <a class="nav-link" href="#assistants" data-tab="assistants">نمونه‌های صدا</a>
           {% if phone_follow_ups %}
           <a class="nav-link" href="{{ phone_follow_ups }}"><span class="nav-glyph" aria-hidden="true">↶</span> پیگیری‌های کال‌سنتر</a>
           {% endif %}

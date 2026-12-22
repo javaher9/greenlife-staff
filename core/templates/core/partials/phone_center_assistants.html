@@ -3,9 +3,9 @@
     <div class="section-heading">
       <div>
         <h2 id="assistant-heading">دستیارهای گرین‌لایف</h2>
-        <p>برای شنیدن صدای هر دستیار، «پخش نمونه» را بزنید.</p>
+        <p>برای شنیدن نمونهٔ قبلی هر دستیار، «پخش نمونه» را بزنید. متن پایین نقش برنامه‌ریزی‌شده است؛ تماس ورودی خودکار نیست.</p>
       </div>
-      <span class="chip violet">پیش‌نمایش</span>
+      <a class="btn primary" href="{% url 'phone_assistant_desk' %}">میز کار و سؤال‌وجواب</a><span class="chip violet">تماس خودکار غیرفعال</span>
     </div>
     {% for assistant in phone_assistants %}
     <article class="panel assistant-card" data-assistant="{{ assistant.id }}">
