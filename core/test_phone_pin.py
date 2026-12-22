@@ -5,7 +5,7 @@ from django.urls import reverse
 from .phone_lock.models import InventoryLock
 
 
-@override_settings(EXECUTIVE_USERNAMES={'drjavaherian', 'admin', 'other_exec'})
+@override_settings(TELEPHONE_PIN_ENABLED=True, EXECUTIVE_USERNAMES={'drjavaherian', 'admin', 'other_exec'})
 class PinTests(TestCase):
     def setUp(self):
         self.owner = get_user_model().objects.create_user('drjavaherian', password='test-owner')
