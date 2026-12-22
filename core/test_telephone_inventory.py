@@ -14,6 +14,15 @@ class TelephoneInventoryTests(TestCase):
         self.line = TelephoneLine.objects.create(number="09000000001", kind="sim", owner="green")
         self.url = reverse("telephone_inventory")
 
+    @override_settings(EXECUTIVE_USERNAMES={"admin", "drjavaherian"})
+    def test_admin_direct_access_without_pin(self):
+        from .phone_lock.models import InventoryLock
+        self.client.force_login(get_user_model().objects.create_user("admin"))
+        self.assertContains(self.client.get(self.url), self.line.number)
+        self.assertRedirects(self.client.get(reverse("telephone_pin")), self.url)
+        self.assertRedirects(self.client.post(reverse("telephone_pin"), {"mode": "setup"}), self.url)
+        self.assertFalse(InventoryLock.objects.exists())
+
     def test_private_reads_and_writes(self):
         self.assertEqual(self.client.get(self.url).status_code, 302)
         self.client.force_login(self.other)
@@ -26,20 +35,21 @@ class TelephoneInventoryTests(TestCase):
                 self.assertEqual(self.client.post(url, {}).status_code, 403)
         self.assertEqual(TelephoneLine.objects.count(), 1)
 
-    def test_phone_center_inventory_link_is_owner_only(self):
+    def test_phone_center_inventory_link_checks_access(self):
         menu = reverse("phone_center")
+        gate = self.url
         self.client.force_login(self.owner)
         page = self.client.get(menu)
-        self.assertContains(page, f'href="{self.url}">لیست همه تلفن‌ها')
+        self.assertContains(page, f'href="{gate}">لیست همه تلفن‌ها')
         self.assertNotContains(self.client.get(reverse("executive_workspace")), f'href="{self.url}"')
-        self.assertContains(self.client.get(self.url), f'href="{menu}">مرکز تلفن گرین‌لایف')
+        self.assertContains(self.client.get(gate), f'href="{menu}">مرکز تلفن گرین‌لایف')
         self.client.force_login(self.other)
         other_menu = self.client.get(menu)
-        self.assertContains(page, f'data-inventory-url="{self.url}"')
+        self.assertContains(page, f'data-inventory-url="{gate}"')
         self.assertNotContains(other_menu, "data-inventory-url")
         self.assertContains(other_menu, "ویژه مالک")
         self.assertEqual(other_menu.status_code, 200)
-        self.assertNotContains(other_menu, f'href="{self.url}"')
+        self.assertNotContains(other_menu, f'href="{gate}"')
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
     def test_group_filter_and_cache(self):
