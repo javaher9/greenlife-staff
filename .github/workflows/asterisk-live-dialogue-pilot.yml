@@ -23,12 +23,12 @@ jobs:
           python3 - <<'PY'
           import os, pathlib as P, subprocess as S, socket, tempfile, time, re, ipaddress, base64, wave, struct, math, secrets, json, uuid
           home=P.Path.home()
-          key=home/'.local/greenlife-voip-test-call-key-20261222-05/private.pem'
+          key=home/'.local/greenlife-voip-test-call-key-20261222-06/private.pem'
           if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077: raise SystemExit('One-time call authorization channel unavailable or consumed')
           consumed=key.with_name('consuming.pem')
           os.replace(key,consumed)
           try:
-              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('EGxy6Wi8kXEPRQDpJf0rrwI/FTz9DM0uFbOzJDQYiwutwm2ZamZq/Dzu+UJtIPQsTg2bvGteo90cgQPV7KUdtfqtQjNlT4PQDGAqmSO7h8v2Kdn4+VKibQnoqmJsL40cpHOIjF6G568d4aDcMUkWjxs3bD5JxDhArwEj/yXv4nj1JT7GdFUt4E7t3r4Woh0FAaCA0JZVumX4Sq9nTQfgY6RfSRGS1UC6fuExej75r/DRe9NtQh+WgOC1Wt2v3ogI6DsJrPQS9CgDBXzUI7DFTlLohutSS3lA0SomWM//VPxxMF8+RDzQprX/3U2ifyiLI0z25wURaSkZ9Fa1hPSfiMtJtspTglntAFrLz7ps0V+uGAK4iujyZUkm/uZqc/J8wc/SrRTYWKZlCa+NapF4zvwpN38wcXgVGNRvvRqr16i1H3O7qGtL319FgLvsh4Ezv6DaKf5w2mAa4Aka+uZ2HiIzy0Uju/Y58++pcccetDN6E3Tu0StvdlSId6HD0tYl'),capture_output=True)
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('qUgMzwyBuvt+EVRtCGzBuN13xc8QN2o9iL2HMPaRHvQsD9+iKs7iQfouNulDE5D40+z0qGZFTK0ttHDte04mONB88VIV68w4LJ6nwjlZnxJouxS08AYPftjZeiG2M6+28xjKaMzGVnsCE2MSfxfKS1H7ZDprHx3twYQbx2W19PLGEF4AIpiZDuxg39rU3kn1f/SmUeeJeJav+2ISJU8zQqU4OuMrxR6W6CR4EkTxPvEkadZd/ZBYLexx7TR7oytKTuxHqAsYLowQSU/LkdQj6Ii+2oVJh9qgNn/gPQhDuAXMyCP3Y/KRK82l8H5JldHsAypor+2KGYF6QnPi5NQ2EjgiE2hw2nQtG5ZPeptUPLTiLRjK6M8+5eLxl9ojuYqgdEznBNsZ2VaNOgx1w0aA1fcVEnTMgnlXleoCgyhRHRB4Dtk5NWXHTr/IDhdHsonoRk35nPGOa0SwOVpm3q5YK3luTIQ80Z+sGC3pK84XYsOKqDiJjUYkjd8ntUMDWenK'),capture_output=True)
           finally: consumed.unlink(missing_ok=True)
           if dec.returncode: raise SystemExit('Private destination decryption failed')
           phone=dec.stdout.decode('ascii')
