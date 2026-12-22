@@ -1,0 +1,127 @@
+name: Activate dedicated persistent native SIP service
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-persistent-three-line-service.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  register:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - name: Enable dedicated user service and verify all three registrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os,pathlib as P,subprocess as S,socket,tempfile,time,re,ipaddress,base64,json,stat
+          home=P.Path.home()
+          source=home/'greenlife-voip/telecom-sip-phone/.env'
+          if not source.is_file() or source.is_symlink() or source.stat().st_mode & 0o077:raise SystemExit('Existing private config unavailable')
+          before=source.read_text()
+          def parse(s):
+              vals={}
+              for l in s.splitlines():
+                  if '=' in l and not l.lstrip().startswith('#'):
+                      k,v=l.split('=',1);vals[k.strip()]=v.strip()
+              return vals
+          v=parse(before)
+          identities=('40332149','40332175','40332184')
+          def safe_pair(u,p):
+              return isinstance(u,str) and isinstance(p,str) and re.fullmatch(r'[A-Za-z0-9_.+@-]{1,80}',u) and re.fullmatch(r'[A-Za-z0-9!#$%&()*+,./:<=>?@\[\]^_`{|}~-]{1,160}',p)
+          if not all(safe_pair(v.get('SIP_USERNAME_'+i),v.get('SIP_PASSWORD_'+i)) for i in identities):raise SystemExit('Three complete secure identities required')
+          if len({v['SIP_USERNAME_'+i] for i in identities})!=3:raise SystemExit('Three distinct provider usernames required')
+          first=identities[0]
+          if not safe_pair(v.get('SIP_USERNAME_'+first),v.get('SIP_PASSWORD_'+first)) or not v.get('SIP_LINE','').endswith(first):raise SystemExit('Existing first identity could not be validated')
+          if v.get('SIP_AUTH_MODE')!='REGISTER' or v.get('SIP_TRANSPORT','').lower()!='udp':raise SystemExit('Unexpected authentication mode; stop')
+          try:
+              local=str(ipaddress.IPv4Address(v['SIP_LOCAL_IP']));peer=str(ipaddress.IPv4Address(v['SIP_REGISTRAR']));port=int(v['SIP_REGISTRAR_PORT']);bindport=int(v['SIP_LOCAL_PORT']);allowed=str(ipaddress.IPv4Address(v['SIP_ALLOWED_SOURCE_IP']))
+          except (KeyError,ValueError):raise SystemExit('Provider config incomplete')
+          if local!=allowed or not (1<=port<=65535 and 1<=bindport<=65535):raise SystemExit('Unexpected binding')
+          if v.get('SIP_OUTBOUND_PROXY',peer)!=peer or v.get('SIP_OUTBOUND_PROXY_PORT',str(port))!=str(port):raise SystemExit('Unexpected proxy')
+          u=v['SIP_USERNAME_'+first]
+          if v.get('SIP_CLIENT_URI') not in (f'sip:{u}@{peer}',f'sip:{u}@{peer}:{port}'):raise SystemExit('First identity URI mismatch')
+          iface=v.get('SIP_INTERFACE','')
+          route=S.run(['ip','-4','route','get',peer,'from',local],capture_output=True,text=True)
+          if route.returncode or not re.fullmatch(r'[A-Za-z0-9_.-]+',iface) or not re.search(r'\bdev\s+'+re.escape(iface)+r'\b',route.stdout):raise SystemExit('Provider route not verified')
+          if S.run(['pgrep','-x','asterisk'],stdout=S.DEVNULL,stderr=S.DEVNULL).returncode==0:raise SystemExit('Existing Asterisk running; stop without service changes')
+          try:
+              with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sk:sk.bind((local,bindport))
+          except OSError:raise SystemExit('SIP binding busy; stop')
+          root=home/'.local/greenlife-voip-native-20261222';binary=root/'usr/sbin/asterisk'
+          mods=list(root.glob('usr/lib/**/res_pjsip.so'));docs=[p for p in root.glob('**/documentation/core-en_US.xml') if p.is_file()]
+          if not binary.is_file() or len(mods)!=1 or not docs:raise SystemExit('Native Asterisk prerequisite missing')
+          moddir=mods[0].parent;datadir=docs[0].parent.parent
+          arch=S.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True).strip()
+          env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib'}
+          w=home/'.local/greenlife-sip-service-20261222'
+          unit=home/'.config/systemd/user/greenlife-sip.service'
+          if w.exists() or unit.exists():raise SystemExit('Dedicated service already exists; no changes')
+          if not re.fullmatch(r'[A-Za-z0-9_./-]+',str(home)):raise SystemExit('Unsupported local path')
+          envsys={**os.environ,'XDG_RUNTIME_DIR':f'/run/user/{os.getuid()}'}
+          if S.run(['systemctl','--user','list-units','--no-pager'],env=envsys,stdout=S.DEVNULL,stderr=S.DEVNULL).returncode:raise SystemExit('User service manager unavailable')
+          w.mkdir(mode=0o700)
+          for name in ('etc','run','log','spool','db','var','keys','agi','cache'):(w/name).mkdir(mode=0o700)
+          conf=w/'etc/asterisk.conf'
+          conf.write_text('[directories]\n'+''.join(f'{k} => {x}\n' for k,x in {'astetcdir':w/'etc','astmoddir':moddir,'astvarlibdir':w/'var','astdbdir':w/'db','astkeydir':w/'keys','astdatadir':datadir,'astagidir':w/'agi','astspooldir':w/'spool','astrundir':w/'run','astlogdir':w/'log','astcachedir':w/'cache'}.items())+'[options]\nverbose=0\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
+          requested=['res_sorcery_config.so','res_sorcery_memory.so','res_sorcery_astdb.so','res_pjproject.so','res_pjsip.so','res_pjsip_acl.so','res_pjsip_authenticator_digest.so','res_pjsip_outbound_authenticator_digest.so','res_pjsip_outbound_registration.so','res_rtp_asterisk.so','res_pjsip_session.so','res_pjsip_pubsub.so','res_pjsip_sdp_rtp.so','res_pjsip_caller_id.so','res_pjsip_nat.so','chan_pjsip.so','codec_alaw.so','codec_ulaw.so','res_timing_timerfd.so','res_clioriginate.so','res_audiosocket.so','app_audiosocket.so','app_playback.so','format_wav.so','codec_resample.so','pbx_config.so']
+          (w/'etc/modules.conf').write_text('[modules]\nautoload=no\n'+''.join(f'load={m}\n' for m in requested if (moddir/m).is_file())+'require=res_pjsip_outbound_authenticator_digest.so\n')
+          config=f'[provider-transport]\ntype=transport\nprotocol=udp\nbind={local}:{bindport}\n'
+          for line in identities:
+              suffix=line[-4:];u=v['SIP_USERNAME_'+line];pw=v['SIP_PASSWORD_'+line]
+              client=v['SIP_CLIENT_URI'] if line==first else f'sip:{u}@{peer}'
+              config+=f'\n[auth-{suffix}]\ntype=auth\nauth_type=userpass\nusername={u}\npassword={pw}\n[reg-{suffix}]\ntype=registration\ntransport=provider-transport\noutbound_auth=auth-{suffix}\nserver_uri=sip:{peer}:{port}\nclient_uri={client}\ncontact_user={u}\nexpiration=120\nretry_interval=60\nmax_retries=20\nforbidden_retry_interval=0\nauth_rejection_permanent=yes\n[aor-{suffix}]\ntype=aor\ncontact=sip:{peer}:{port}\n[endpoint-{suffix}]\ntype=endpoint\ntransport=provider-transport\naors=aor-{suffix}\noutbound_auth=auth-{suffix}\nfrom_user={u}\nfrom_domain={peer}\ncontext=greenlife-sip-no-inbound\ndisallow=all\nallow=alaw,ulaw\ndirect_media=no\nrtp_symmetric=yes\nforce_rport=yes\n'
+          (w/'etc/pjsip.conf').write_text(config)
+          (w/'etc/http.conf').write_text('[general]\nenabled=no\n')
+          (w/'etc/manager.conf').write_text('[general]\nenabled=no\n')
+          (w/'etc/logger.conf').write_text('[logfiles]\nconsole=>notice,warning,error\n')
+          (w/'etc/extensions.conf').write_text('[general]\nstatic=yes\nwriteprotect=yes\n[greenlife-sip-no-inbound]\n; No external inbound routing or automated calls enabled.\n')
+          # Service is entirely scoped to the current user, native binary, and dedicated local directories.
+          stop=w/'stop.sh'
+          stop.write_text('#!/bin/sh\n'+''.join(f'"{binary}" -C "{conf}" -rx "pjsip send unregister reg-{i[-4:]}" >/dev/null 2>&1 || true\n' for i in identities)+'sleep 2\n'+f'"{binary}" -C "{conf}" -rx "core stop now" >/dev/null 2>&1 || true\n')
+          stop.chmod(0o700)
+          unit.parent.mkdir(parents=True,exist_ok=True)
+          unit.write_text('[Unit]\nDescription=GreenLife dedicated three-line SIP Asterisk\nStartLimitIntervalSec=0\n[Service]\nType=simple\nUMask=0077\nNice=10\nNoNewPrivileges=yes\nRestart=on-failure\nRestartSec=30s\nTimeoutStopSec=15s\n'+f'Environment=LD_LIBRARY_PATH={env["LD_LIBRARY_PATH"]}\nWorkingDirectory={w}\nExecStart={binary} -C {conf} -f -q -n\nExecStop={stop}\n[Install]\nWantedBy=default.target\n')
+          unit.chmod(0o600)
+          def sys(*args):
+              return S.run(['systemctl','--user',*args],env=envsys,capture_output=True,text=True,timeout=30)
+          def cli(c):
+              try:return S.run([str(binary),'-C',str(conf),'-rx',c],env=env,capture_output=True,text=True,timeout=4).stdout
+              except S.TimeoutExpired:return ''
+          def statuses():
+              result={i[-4:]:'not confirmed' for i in identities}
+              for l in cli('pjsip show registrations').splitlines():
+                  for suffix in result:
+                      if 'reg-'+suffix+'/' in l:
+                          m=re.search(r'\b(Registered|Unregistered|Rejected|Stopped|Trying|Timeout)\b',l,re.I)
+                          if m:result[suffix]=m.group(1)
+              return result
+          ok=False
+          try:
+              if sys('daemon-reload').returncode:raise SystemExit('User manager reload failed')
+              if sys('enable','--now','greenlife-sip.service').returncode:raise SystemExit('Dedicated service start failed')
+              final={}
+              for _ in range(30):
+                  final=statuses()
+                  if len(final)==3 and all(x.lower() in ('registered','rejected','stopped') for x in final.values()):break
+                  time.sleep(1)
+              active=sys('is-active','greenlife-sip.service').stdout.strip()=='active'
+              enabled=sys('is-enabled','greenlife-sip.service').stdout.strip()=='enabled'
+              print('Dedicated user service active:',active)
+              print('Dedicated user service enabled:',enabled)
+              for i in identities:print('Persistent registration ending '+i[-4:]+':',final.get(i[-4:],'not confirmed'))
+              ok=active and enabled and len(final)==3 and all(x.lower()=='registered' for x in final.values())
+              if not ok:raise SystemExit('All persistent registrations not verified; rollback service')
+              print('All three registered under one enabled user service. No incoming assistant, automated call, or internal extensions enabled.')
+          finally:
+              if not ok:
+                  sys('disable','--now','greenlife-sip.service')
+                  unit.unlink(missing_ok=True)
+                  sys('daemon-reload')
+                  print('New service disabled and stopped; private credential file preserved.')
+          PY
