@@ -17,7 +17,7 @@ from . import referral_views, private_event_views
 from . import referral_admin_views
 from . import referral_tree_views
 from . import meeting_views
-from . import appointment_views
+from . import appointment_views, voice_booking_views
 from . import message_views
 from . import sms_views
 from . import marketing_sms_views
@@ -167,6 +167,9 @@ path('call-center/leads/<int:pk>/appointment/',appointment_views.call_center_app
 path('call-center/leads/<int:pk>/appointment/slot/',appointment_views.call_center_appointment_slot_create,name='call_center_appointment_slot_create'),
 path('appointments/',appointment_views.appointment_schedule,name='appointment_schedule'),
 path('appointments/<int:pk>/edit/',appointment_views.appointment_edit,name='appointment_edit'),
+path('api/voice-booking/centers/',voice_booking_views.voice_centers,name='voice_centers'),
+path('api/voice-booking/slots/',voice_booking_views.voice_slots,name='voice_slots'),
+path('api/voice-booking/book/',voice_booking_views.voice_book,name='voice_book'),
 path('appointments/availability/',appointment_views.appointment_availability,name='appointment_availability'),
 path('appointments/new/',appointment_views.receptionist_appointment_create,name='receptionist_appointment_create'),
 path('appointments/<int:pk>/status/<str:status>/',appointment_views.receptionist_appointment_status,name='receptionist_appointment_status'),
