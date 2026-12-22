@@ -1,7 +1,6 @@
 {% extends 'core/base.html' %}
 {% load jalali_tags %}
 {% block content %}
-<script>window.addEventListener('pageshow',function(event){if(event.persisted)location.replace("{% url 'telephone_pin' %}");});</script>
 <style>
 .tlinv{background:#07131d;color:#f1f7ff;direction:rtl;border-radius:22px;padding:clamp(12px,2vw,26px);font:14px Tahoma,Arial,sans-serif}
 .tlinv *{box-sizing:border-box}.tlinv h1,.tlinv h2,.tlinv b{color:#f1f7ff!important}.tlinv h1{margin:5px 0;font-size:clamp(19px,3vw,29px)}.tlinv h2{font-size:16px;margin:0}.tlinv p,.tlinv small{color:#b8c9db!important;display:block}.tlinv bdi{display:inline-block}
@@ -13,7 +12,7 @@
 @media(max-width:520px){.tlinv-cardgrid{gap:5px}.tlinv-stat{padding:6px;font-size:12px}.tlinv-stat strong{font-size:18px}.tlinv-filter label{flex-basis:43%}}
 </style>
 <div class="tlinv">
-<div class="tlinv-top"><div><small>مرکز تلفن گرین‌لایف / دسترسی خصوصی</small><h1>لیست همه تلفن‌ها</h1></div><div class="tlinv-tools"><a class="tlinv-btn" href="{% url 'telephone_pin' %}">🔒 قفل کردن</a><a class="tlinv-btn" href="{% url 'phone_center' %}">مرکز تلفن گرین‌لایف</a>{% if form %}<a class="tlinv-btn" href="{% url 'telephone_inventory' %}">بازگشت به فهرست</a>{% else %}<a class="tlinv-btn tlinv-primary" href="{% url 'telephone_line_new' %}">+ افزودن خط</a><a class="tlinv-btn" href="{% url 'telephone_bill_new' %}">ثبت قبض یا شارژ</a>{% endif %}</div></div>
+<div class="tlinv-top"><div><small>مرکز تلفن گرین‌لایف / دسترسی خصوصی</small><h1>لیست همه تلفن‌ها</h1></div><div class="tlinv-tools"><a class="tlinv-btn" href="{% url 'phone_center' %}">مرکز تلفن گرین‌لایف</a>{% if form %}<a class="tlinv-btn" href="{% url 'telephone_inventory' %}">بازگشت به فهرست</a>{% else %}<a class="tlinv-btn tlinv-primary" href="{% url 'telephone_line_new' %}">+ افزودن خط</a><a class="tlinv-btn" href="{% url 'telephone_bill_new' %}">ثبت قبض یا شارژ</a>{% endif %}</div></div>
 {% if form %}
 <section class="tlinv-panel"><h2>{{ form_title }}</h2><p>ثبت اطلاعات است، نه برقراری اتصال یا انجام پرداخت. رمز سیپ یا اطلاعات بانکی وارد نکنید.</p>
 <form method="post">{% csrf_token %}{{ form.non_field_errors }}
