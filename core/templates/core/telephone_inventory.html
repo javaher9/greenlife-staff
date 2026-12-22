@@ -12,7 +12,7 @@
 @media(max-width:520px){.tlinv-cardgrid{gap:5px}.tlinv-stat{padding:6px;font-size:12px}.tlinv-stat strong{font-size:18px}.tlinv-filter label{flex-basis:43%}}
 </style>
 <div class="tlinv">
-<div class="tlinv-top"><div><small>مرکز تلفن گرین‌لایف / دسترسی مالک</small><h1>لیست تلفن‌ها</h1></div><div class="tlinv-tools"><a class="tlinv-btn" href="{% url 'phone_center' %}">مرکز تلفن گرین‌لایف</a>{% if form %}<a class="tlinv-btn" href="{% url 'telephone_inventory' %}">بازگشت به فهرست</a>{% else %}<a class="tlinv-btn tlinv-primary" href="{% url 'telephone_line_new' %}">+ افزودن خط</a><a class="tlinv-btn" href="{% url 'telephone_bill_new' %}">ثبت قبض یا شارژ</a>{% endif %}</div></div>
+<div class="tlinv-top"><div><small>مرکز تلفن گرین‌لایف / دسترسی مالک</small><h1>لیست همه تلفن‌ها</h1></div><div class="tlinv-tools"><a class="tlinv-btn" href="{% url 'phone_center' %}">مرکز تلفن گرین‌لایف</a>{% if form %}<a class="tlinv-btn" href="{% url 'telephone_inventory' %}">بازگشت به فهرست</a>{% else %}<a class="tlinv-btn tlinv-primary" href="{% url 'telephone_line_new' %}">+ افزودن خط</a><a class="tlinv-btn" href="{% url 'telephone_bill_new' %}">ثبت قبض یا شارژ</a>{% endif %}</div></div>
 {% if form %}
 <section class="tlinv-panel"><h2>{{ form_title }}</h2><p>ثبت اطلاعات است، نه برقراری اتصال یا انجام پرداخت. رمز سیپ یا اطلاعات بانکی وارد نکنید.</p>
 <form method="post">{% csrf_token %}{{ form.non_field_errors }}
