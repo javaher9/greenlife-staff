@@ -18,7 +18,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           umask 077
-          dir="$HOME/.local/greenlife-voip-test-call-key-20261222-07"
+          dir="$HOME/.local/greenlife-voip-test-call-key-20261222-08"
           mkdir -m 700 "$dir"
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$dir/private.pem" >/dev/null 2>&1
           chmod 600 "$dir/private.pem"
