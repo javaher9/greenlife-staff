@@ -18,7 +18,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           umask 077
-          dir="$HOME/.local/greenlife-voip-test-call-key-20261222-04"
+          dir="$HOME/.local/greenlife-voip-test-call-key-20261222-05"
           mkdir -m 700 "$dir"
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$dir/private.pem" >/dev/null 2>&1
           chmod 600 "$dir/private.pem"
@@ -26,31 +26,3 @@ jobs:
           openssl pkey -in "$dir/private.pem" -pubout -outform DER | base64 -w0
           printf '\n'
           echo 'Only the public key is printed; no call attempted.'
-          # Prepare a local speech synthesizer without installing system packages.
-          tts="$HOME/.local/greenlife-voip-tts-20261222"
-          if [ -e "$tts" ]; then
-            echo 'Speech staging already exists'
-            printf 'Speech executable: '; test -x "$tts/usr/bin/espeak-ng" && echo yes || echo no
-            echo 'Bundled data candidates:'
-            find "$tts/usr" -name espeak-ng-data -printf '%P (%y)\n' 2>/dev/null || true
-            echo 'System data candidates:'
-            find /usr/lib /usr/share -name espeak-ng-data -type d -print 2>/dev/null || true
-            echo 'Bundled Persian dictionaries:'
-            find "$tts/usr" -name fa_dict -printf '%P (%y)\n' 2>/dev/null || true
-            exit 0
-          fi
-          tmp="$(mktemp -d)"
-          trap 'rm -rf -- "$tmp"' EXIT
-          cd "$tmp"
-          apt-get -s --no-install-recommends install espeak-ng > simulation.log 2>&1 || { echo 'Speech package plan unavailable'; exit 1; }
-          if grep -q '^Remv ' simulation.log || grep -Eq '^Inst (libc6|libc-bin|systemd|libsystemd0|docker|snapd)([: ]|$)' simulation.log; then echo 'Unexpected system dependencies; stopping'; exit 1; fi
-          mapfile -t packs < <(awk '/^Inst / {print $2}' simulation.log | sort -u)
-          if [ "${#packs[@]}" -eq 0 ] || [ "${#packs[@]}" -gt 50 ]; then echo 'Unexpected package count'; exit 1; fi
-          mkdir -m 700 pkgs extracted
-          ( cd pkgs; apt -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 download "${packs[@]}" ) > download.log 2>&1 || { echo 'Speech download unavailable'; exit 1; }
-          shopt -s nullglob
-          for deb in pkgs/*.deb; do dpkg-deb -x "$deb" extracted; done
-          if [ ! -x extracted/usr/bin/espeak-ng ]; then echo 'Speech executable not available'; exit 1; fi
-          mkdir -p -m 700 "$(dirname "$tts")"
-          mv extracted "$tts"
-          echo 'Isolated speech bundle prepared; no call attempted.'
