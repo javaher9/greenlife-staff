@@ -18,6 +18,13 @@ class AssistantDeskTests(TestCase):
     def test_layout_private_roles_and_disabled(self):
         r=self.client.get(self.url)
         self.assertContains(r,'class="app-sidebar"'); self.assertContains(r,'viewBox="0 0 60 60"'); self.assertContains(r,'x="0" y="0" width="60" height="60"')
+        self.assertContains(r,'<div class="va-bar">')
+        self.assertContains(r,'<div class="va-nav" role="navigation"')
+        self.assertNotContains(r,'<header class="bar">')
+        self.assertNotContains(r,'<nav class="nav">')
+        self.assertContains(r,'class="va-kpi"')
+        self.assertContains(r,'color:#a9d9ff!important')
+
         for value in ('اتاق فرمان دستیارهای صوتی','بانک سؤال‌وجواب','میز تماس خروجی دستیارها','تماس خودکار','هپی‌کال','نمونه قبلی رز','گوش دادن زنده','جدول عملکرد روزانه'):self.assertContains(r,value)
         self.assertContains(self.client.get(reverse('phone_center')),self.url)
         self.client.force_login(self.other);self.assertEqual(self.client.get(self.url).status_code,403)
