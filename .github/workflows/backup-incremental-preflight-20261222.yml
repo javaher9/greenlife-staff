@@ -1,0 +1,98 @@
+name: GreenLife incremental backup isolated readiness
+on:
+  push:
+    branches: [ops/backup-offsite-readiness-20261222]
+    paths: ['.github/workflows/backup-incremental-preflight-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: [self-hosted, greenlife-prod-ubuntu]
+    timeout-minutes: 6
+    steps:
+      - name: Verify isolated tools and synthetic data only
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          d="$HOME/.local/greenlife-restic-stage-20261222"
+          mkdir -p "$d"
+          chmod 700 "$d"
+          cat > "$d/backup.sh" <<'STAGED_SCRIPT'
+          #!/usr/bin/env bash
+          # Separate from Staff deploy; no restart, database write, or deletion of original backups.
+          set -Eeuo pipefail
+          umask 077
+          BASE="${STAFF_RUNTIME:-$HOME/greenlife-staff-runtime}"
+          STATE="${BACKUP_STATE:-$HOME/.local/state/greenlife-restic}"
+          : "${RESTIC_REPOSITORY:?Set a dedicated encrypted repository}"
+          : "${RESTIC_PASSWORD_FILE:?Set path to a private password file}"
+          [[ -f "$RESTIC_PASSWORD_FILE" && ! -L "$RESTIC_PASSWORD_FILE" ]]
+          [[ "$(stat -c '%a' "$RESTIC_PASSWORD_FILE")" = 600 ]]
+          mkdir -p "$STATE"
+          chmod 700 "$STATE"
+          exec 3>&1
+          exec >> "$STATE/run.log" 2>&1
+          exec 9>"$STATE/backup.lock"
+          flock -n 9 || { echo 'Backup already running'; exit 75; }
+          # Stable path enables deduplication between snapshots; no sensitive output in logs.
+          STAGE="$STATE/stage"
+          [[ ! -e "$STAGE" ]] || { echo 'Previous staging exists; investigate before proceeding' >&2; exit 1; }
+          mkdir -m 700 "$STAGE"
+          cleanup() { [[ "$STAGE" = "$STATE/stage" ]] && rm -rf -- "$STAGE"; }
+          trap 'rc=$?; cleanup; if (( rc != 0 )); then printf "Backup failed (exit %d); private log available.\n" "$rc" >&3; fi' EXIT
+          cd "$BASE"
+          # Custom uncompressed pg_dump improves block deduplication; verify archive structure.
+          docker compose exec -T db sh -ec 'pg_dump -Fc -Z0 -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$STAGE/database.dump"
+          [[ -s "$STAGE/database.dump" ]]
+          docker compose exec -T db pg_restore --list < "$STAGE/database.dump" > /dev/null
+          mkdir -m 700 "$STAGE/media"
+          # Use the running web container to obtain a read-only copy; pipefail catches incomplete copy.
+          docker compose exec -T web tar -cf - -C /app/media . | tar -xf - -C "$STAGE/media" --no-same-owner --no-same-permissions
+          # Do not auto-init a typo'd or inaccessible repository; check registered repo before writes.
+          restic snapshots --json >/dev/null
+          # Each snapshot points to a complete recoverable dataset, only changed blocks uploaded.
+          restic backup --quiet --tag greenlife-staff --host greenlife-afsariyeh "$STAGE/database.dump" "$STAGE/media"
+          restic snapshots --latest 1 --tag greenlife-staff --host greenlife-afsariyeh --json > "$STATE/latest-snapshot.json.tmp"
+          mv "$STATE/latest-snapshot.json.tmp" "$STATE/latest-snapshot.json"
+          printf 'Backup snapshot created and catalog verified: %s\n' "$(date -u +%FT%TZ)" >&3
+          STAGED_SCRIPT
+          cat > "$d/greenlife-incremental-backup.service" <<'STAGED_SERVICE'
+          [Unit]
+          Description=GreenLife encrypted incremental backup
+          [Service]
+          Type=oneshot
+          EnvironmentFile=%h/.config/greenlife-restic/backup.env
+          ExecStart=%h/.local/bin/greenlife-incremental-backup
+          Nice=10
+          IOSchedulingClass=idle
+          TimeoutStartSec=45min
+          UMask=0077
+          STAGED_SERVICE
+          cat > "$d/greenlife-incremental-backup.timer" <<'STAGED_TIMER'
+          [Unit]
+          Description=GreenLife backups every six hours
+          [Timer]
+          OnCalendar=*-*-* 00,06,12,18:15:00
+          Persistent=true
+          RandomizedDelaySec=180
+          [Install]
+          WantedBy=timers.target
+          STAGED_TIMER
+          bash -n "$d/backup.sh"
+          test -d "$HOME/greenlife-staff-runtime" && echo 'Staff runtime present'
+          if command -v restic >/dev/null 2>&1; then
+            restic version
+          elif test -x "$d/restic"; then
+            "$d/restic" version
+          else
+            if curl -fsSL --connect-timeout 10 --max-time 80 https://github.com/restic/restic/releases/download/v0.19.0/restic_0.19.0_linux_amd64.bz2 -o "$d/restic.bz2" && printf '%s  %s\n' '13176fe6d89d4357947a2cd107218ab2873a5f9d8e1ac2d4cd1c8e07e6839c21' "$d/restic.bz2" | sha256sum -c --status; then
+              bzip2 -dc "$d/restic.bz2" > "$d/restic"
+              chmod 700 "$d/restic"
+              "$d/restic" version
+            else
+              echo 'Verified Restic download unavailable; staged scripts retained'
+            fi
+          fi
+          if command -v rclone >/dev/null 2>&1; then echo 'rclone binary present'; else echo 'rclone requires setup'; fi
+          echo 'Staged only; no live backup, no upload, no timer, no production modifications.'
