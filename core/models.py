@@ -2531,3 +2531,6 @@ class TelephoneBill(models.Model):
     paid_on = models.DateField("تاریخ پرداخت", null=True, blank=True)
     receipt = models.CharField("شمارهٔ پیگیری پرداخت", max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+from .start_slimming_models import StartSlimmingIntake  # noqa: E402,F401

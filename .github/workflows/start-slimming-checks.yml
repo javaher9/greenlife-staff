@@ -1,0 +1,28 @@
+name: Start slimming isolated checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'core/start_slimming*'
+      - 'core/tests/test_start_slimming_intake.py'
+      - 'core/migrations/0167_start_slimming_intake.py'
+      - 'integrations/wordpress/start-slimming/**'
+      - '.github/workflows/start-slimming-checks.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DJANGO_SETTINGS_MODULE: greenlife.test_settings
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python manage.py test core.tests.test_start_slimming_intake core.tests.test_lead_ingest core.tests.test_website_lead_settings --verbosity 2
+      - run: php -l integrations/wordpress/start-slimming/greenlife-start-slimming.php

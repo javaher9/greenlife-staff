@@ -381,6 +381,13 @@ def ingest_lead(request):
 
     is_digital_assistant = _digital_assistant_request(request)
     data = _merged_payload(payload)
+    # Keep legacy/Elementor and digital-assistant traffic unchanged. The new
+    # pilot is explicitly versioned so old WordPress clients keep working.
+    if not is_digital_assistant and data.get('form_id') == 'greenlife-start-slimming-v2':
+        if _honeypot_triggered(data):
+            return JsonResponse({'ok': False, 'error': 'spam_rejected'}, status=400)
+        from .start_slimming import ingest
+        return ingest(data)
     if is_digital_assistant:
         data['source'] = 'instagram'
         data['source_url'] = 'https://www.instagram.com/greenlifeclinics/'
