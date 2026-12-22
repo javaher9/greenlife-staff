@@ -1,4 +1,4 @@
-name: One approved private speech call
+name: One authorized private Rose message on persistent SIP service
 on:
   push:
     branches: [ops/asterisk-isolated-check-20261222]
@@ -8,248 +8,84 @@ concurrency:
   group: greenlife-voip-isolated
   cancel-in-progress: false
 jobs:
-  register:
+  single-message:
     if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
     runs-on: [self-hosted, linux, greenlife-prod]
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
-      - name: One approved call, temporary registration and test tone
+      - name: Deliver one encrypted requested message without recording
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           python3 - <<'PY'
-          import os, pathlib as P, subprocess as S, socket, tempfile, time, re, ipaddress, base64, wave, struct, math, secrets, json
+          import base64,hashlib,json,os,pathlib as P,re,subprocess as S,tempfile,time,fcntl
           home=P.Path.home()
-          key=home/'.local/greenlife-voip-test-call-key-20261222-04/private.pem'
-          if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077: raise SystemExit('One-time call authorization channel unavailable or consumed')
+          key=home/'.local/greenlife-voip-test-call-key-20261222-08/private.pem'
+          root=home/'.local/greenlife-voip-native-20261222'
+          w=home/'.local/greenlife-sip-service-20261222'
+          conf=w/'etc/asterisk.conf'
+          binary=root/'usr/sbin/asterisk'
+          if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077:
+              raise SystemExit('One-time channel unavailable or already consumed')
           consumed=key.with_name('consuming.pem')
           os.replace(key,consumed)
           try:
-              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('htVkv3BbHqWpwjb5ykW5uuXEKjrBmwdiljSrSakcK5H5W4PjFQI2iktyppNPBxG0FU+qPY9IBhMSPz3+tHtXXzcux9CaaW4/+U2Rd/ObAIaROEEnpOt5iuoaiC+KAve+2G2n3vD1jR1uGqgnoQf7qMZbw30g7Z9VzTCsoygLSHeV/4QC2BaWR7Xa+Jny/MVaoT/riW52EIUW2cFKPojsneQprYCqqrMX00ss8kIfZxXPJLcne9Q+DE8Z1sAB+QICL9WBqprsHp+gHJll2F6CUH8HwRa9osVZVPyU2Zuo6H1Oam+Zz2OHFLWOgFnfmh5vmSsiw+2orzCZY8DqnRMgTGqQZtQRw+PHATKK0bbEvr1d4AucdM5tAk54aYnlHC57lMMvdW64euTVkaEqTmjaJF/woV+EkyNAf6nZhzC4d6kw1dyYac90QKAHKZsNCKgswKj2ztAj9dI/Za9VJzfdknO/Y//EH7kAXoJi3TDI9qbbmPLQzW19ugc+tT8/6gUA'),capture_output=True)
-          finally: consumed.unlink(missing_ok=True)
-          if dec.returncode: raise SystemExit('Private destination decryption failed')
-          payload=json.loads(dec.stdout.decode('utf-8'))
-          phone=payload['phone']; phrase=payload['message']
-          if not isinstance(phrase,str) or not 2<=len(phrase)<=150 or any(c in phrase for c in '\r\n\x00'): raise SystemExit('Invalid speech input')
-          if not re.fullmatch(r'\+989\d{9}',phone): raise SystemExit('Unexpected approved destination format')
-          dial='0'+phone[3:]
-          root=home/'.local/greenlife-voip-native-20261222'
-          binary=root/'usr/sbin/asterisk'
-          modules=list(root.glob('usr/lib/**/res_pjsip.so'))
-          docs=[p for p in root.glob('**/documentation/core-en_US.xml') if p.is_file()]
-          if not binary.is_file() or len(modules)!=1 or not docs: raise SystemExit('Verified native staging unavailable')
-          module_dir=modules[0].parent
-          datadir=docs[0].parent.parent
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('JqTtNwwo6rqMLJ/P5MERdaF5HKNBEkdQbn8U2+aeV+owGv0EP/4kz4O0x9ZyUUFXN2j8tdVUA9EVkp2PfoaEewaccesh1xyt2qrDUQbPz7uhAfYnOatZfcpkF3A7/ogO3qijZJdNhU3S/25p9aE8KJRUUgvsRpOQcjvztOmNyOyDC5Zk3blbg62FI0n5deub9cvX4PvvjnNp1l+d3OSXSNVYm1JH2sBTtZS2adi4Tl0QP+HlrjPSyr4YMmDJLGrF5ErOHh20a/rmJ1lO5G9BY4W419eThXphc4l9/DFMtYWsDeOPVnFeuAeptINkpTJVEean2/op0x+aOoZDNhZwPBLtAVDlbFE1IVkU3/PKvKhykbke8juyHa22GAJm2MZ0G2d0GEp0ef8Sd1EuPVwjEl7TpCeSdLT2otxQyiNDEwOP/9BhvfnIpERmAH6Mv4K9WgZX6XKtnTghIM0wNOTrsq/6eD0cC14gYMKQu/77e2ifMRxzC4UhZYm9j6D50pFv'),capture_output=True,timeout=5)
+          finally:
+              consumed.unlink(missing_ok=True)
+          if dec.returncode:raise SystemExit('Private envelope decryption failed')
+          obj=json.loads(dec.stdout)
+          phone=obj['phone']; secret=obj['key']; digest=obj['sha256']; expires=obj['expires']
+          if not re.fullmatch(r'\+989\d{9}',phone) or not re.fullmatch(r'[a-f0-9]{64}',secret) or not re.fullmatch(r'[a-f0-9]{64}',digest) or not isinstance(expires,int) or time.time()>expires:
+              raise SystemExit('Authorization expired or invalid; no call')
+          if not binary.is_file() or not conf.is_file() or not (w/'run/asterisk.ctl').is_socket():
+              raise SystemExit('Dedicated SIP service unavailable')
           arch=S.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True).strip()
-          env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib'}
-          f=home/'greenlife-voip/telecom-sip-phone/.env'
-          if not f.is_file() or f.is_symlink() or f.stat().st_mode & 0o077: raise SystemExit('Private config unavailable')
-          v={}
-          for l in f.read_text(errors='strict').splitlines():
-              if '=' not in l or l.lstrip().startswith('#'): continue
-              k,a=l.split('=',1); v[k.strip()]=a.strip()
-          pairs=[k.removeprefix('SIP_USERNAME_') for k in v if re.fullmatch(r'SIP_USERNAME_[0-9]+',k) and v[k] and v.get('SIP_PASSWORD_'+k.removeprefix('SIP_USERNAME_'))]
-          if len(pairs)!=1: raise SystemExit('Expected single configured line only')
-          ident=pairs[0]
-          u=v['SIP_USERNAME_'+ident]; pw=v['SIP_PASSWORD_'+ident]
-          if ident[-4:]!='2149' or not re.fullmatch(r'\d{8}',ident) or not v.get('SIP_LINE','').endswith(ident): raise SystemExit('Configured line does not match approved target')
-          if not re.fullmatch(r'[A-Za-z0-9_.+@-]{1,80}',u) or not re.fullmatch(r'[A-Za-z0-9!#$%&()*+,./:<=>?@\[\]^_`{|}~-]{1,160}',pw): raise SystemExit('Credential requires safe manual config; no change')
-          if v.get('SIP_AUTH_MODE')!='REGISTER' or v.get('SIP_TRANSPORT','').lower()!='udp': raise SystemExit('Unexpected provider authentication mode')
-          try:
-              local=str(ipaddress.IPv4Address(v['SIP_LOCAL_IP']))
-              peer=str(ipaddress.IPv4Address(v['SIP_REGISTRAR']))
-              port=int(v['SIP_REGISTRAR_PORT']); bindport=int(v['SIP_LOCAL_PORT'])
-              allowed=str(ipaddress.IPv4Address(v['SIP_ALLOWED_SOURCE_IP']))
-          except (KeyError,ValueError): raise SystemExit('Incomplete provider configuration')
-          if local!=allowed or not (1<=port<=65535 and 1<=bindport<=65535): raise SystemExit('Invalid binding')
-          if v.get('SIP_OUTBOUND_PROXY',peer)!=peer or v.get('SIP_OUTBOUND_PROXY_PORT',str(port))!=str(port): raise SystemExit('Unexpected outbound proxy requires review')
-          expected=f'sip:{u}@{peer}'
-          client=v.get('SIP_CLIENT_URI','')
-          if client not in (expected,f'{expected}:{port}'): raise SystemExit('Configured client URI mismatch')
-          rt=S.run(['ip','-4','route','get',peer,'from',local],capture_output=True,text=True)
-          iface=v.get('SIP_INTERFACE','')
-          if rt.returncode or not re.fullmatch(r'[A-Za-z0-9_.-]+',iface) or not re.search(r'\bdev\s+'+re.escape(iface)+r'\b',rt.stdout): raise SystemExit('Provider route not verified')
-          if S.run(['pgrep','-x','asterisk'],stdout=S.DEVNULL,stderr=S.DEVNULL).returncode==0: raise SystemExit('Another Asterisk process running; stop')
-          try:
-              with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock: sock.bind((local,bindport))
-          except OSError: raise SystemExit('Configured SIP port is busy; stop')
-          print('Private credentials, route and free bind verified; testing one line only.')
-          with tempfile.TemporaryDirectory(prefix='greenlife-ast-register-') as d:
-              w=P.Path(d)
-              for name in ('etc','run','log','spool','db','var','keys','agi','cache'): (w/name).mkdir(mode=0o700)
-              conf=w/'etc/asterisk.conf'
-              conf.write_text('[directories]\n'+''.join(f'{k} => {x}\n' for k,x in {
-                  'astetcdir':w/'etc','astmoddir':module_dir,'astvarlibdir':w/'var',
-                  'astdbdir':w/'db','astkeydir':w/'keys','astdatadir':datadir,
-                  'astagidir':w/'agi','astspooldir':w/'spool','astrundir':w/'run',
-                  'astlogdir':w/'log','astcachedir':w/'cache'}.items())+
-                  '[options]\nverbose=0\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
-              requested=['res_sorcery_config.so','res_sorcery_memory.so','res_sorcery_astdb.so','res_pjproject.so','res_pjsip.so','res_pjsip_acl.so','res_pjsip_authenticator_digest.so','res_pjsip_outbound_authenticator_digest.so','res_pjsip_outbound_registration.so','res_rtp_asterisk.so','res_pjsip_session.so','res_pjsip_pubsub.so','res_pjsip_sdp_rtp.so','res_pjsip_caller_id.so','res_pjsip_nat.so','chan_pjsip.so','codec_alaw.so','codec_ulaw.so','format_wav.so','app_playback.so','res_timing_timerfd.so','res_clioriginate.so','res_pjsip_logger.so']
-              (w/'etc/modules.conf').write_text('[modules]\nautoload=no\n'+''.join(f'load={m}\n' for m in requested if (module_dir/m).is_file())+'require=res_pjsip_outbound_authenticator_digest.so\n')
-              (w/'etc/pjsip.conf').write_text('[provider-transport]\ntype=transport\nprotocol=udp\n'
-                  f'bind={local}:{bindport}\n'
-                  '[test-auth]\ntype=auth\nauth_type=userpass\n'
-                  f'username={u}\npassword={pw}\n'
-                  '[test-reg]\ntype=registration\ntransport=provider-transport\noutbound_auth=test-auth\n'
-                  f'server_uri=sip:{peer}:{port}\nclient_uri={client}\ncontact_user={u}\n'
-                  'expiration=120\nretry_interval=60\nmax_retries=1\nforbidden_retry_interval=0\nauth_rejection_permanent=yes\n'
-                  '[test-aor]\ntype=aor\n'+f'contact=sip:{peer}:{port}\n'
-                  '[test-endpoint]\ntype=endpoint\ntransport=provider-transport\naors=test-aor\noutbound_auth=test-auth\n'
-                  f'from_user={u}\nfrom_domain={peer}\n'
-                  'context=test-no-inbound\ndisallow=all\nallow=alaw,ulaw\ndirect_media=no\nrtp_symmetric=yes\nforce_rport=yes\n')
-              (w/'etc/http.conf').write_text('[general]\nenabled=no\n')
-              with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sk:
-                  sk.bind(('127.0.0.1',0)); amiport=sk.getsockname()[1]
-              amipw=secrets.token_hex(32)
-              (w/'etc/manager.conf').write_text(f'[general]\nenabled=yes\nwebenabled=no\nbindaddr=127.0.0.1\nport={amiport}\n[test-local]\nsecret={amipw}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\nread=call,reporting,system\nwrite=originate\n')
-              tone=w/'var/test-tone.wav'
-              tts=home/'.local/greenlife-voip-tts-20261222'
-              binary_tts=tts/'usr/bin/espeak-ng'
-              datasets=[p for p in tts.glob('usr/**/espeak-ng-data') if p.is_dir() and (p/'fa_dict').is_file()]
-              if not binary_tts.is_file() or len(datasets)!=1: raise SystemExit('Isolated speech tool unavailable; no call attempted')
-              ttsenv={**os.environ,'LD_LIBRARY_PATH':f'{tts}/usr/lib/{arch}:{tts}/lib/{arch}:{tts}/usr/lib'}
-              rawwav=w/'var/private-source.wav'
-              synth=S.run([str(binary_tts),'--path='+str(datasets[0].parent),'-v','fa','-s','150','-w',str(rawwav),'--stdin'],input=phrase.encode('utf-8'),capture_output=True,env=ttsenv,timeout=15)
-              if synth.returncode or not rawwav.is_file(): raise SystemExit('Persian speech generation failed; no call attempted')
-              with wave.open(str(rawwav),'rb') as src:
-                  rate=src.getframerate(); n=src.getnframes()
-                  if src.getnchannels()!=1 or src.getsampwidth()!=2 or not (10000<=rate<=48000) or n<rate or n>rate*15:
-                      raise SystemExit('Voice waveform validation failed; no call attempted')
-                  samples=struct.unpack('<'+'h'*n,src.readframes(n))
-              count=int(n*8000/rate)
-              resampled=[]
-              for i in range(count):
-                  pos=i*rate/8000; j=min(int(pos),n-2); q=pos-j
-                  resampled.append(round(samples[j]*(1-q)+samples[j+1]*q))
-              if max(map(abs,resampled))<100: raise SystemExit('Speech volume too low')
-              with wave.open(str(tone),'wb') as dest:
-                  dest.setnchannels(1);dest.setsampwidth(2);dest.setframerate(8000)
-                  dest.writeframes(struct.pack('<'+'h'*len(resampled),*resampled))
-              rawwav.unlink()
-              print('Private offline Persian speech synthesized and converted to PBX-compatible WAV.')
-              (w/'etc/logger.conf').write_text('[logfiles]\nconsole => notice,warning,error,verbose,debug\n')
-              args=[str(binary),'-C',str(conf)]
-              with (w/'startup.log').open('w+') as log:
-                  p=S.Popen(args+['-f','-q','-n'],env=env,stdout=log,stderr=S.STDOUT)
-                  registered=False
-                  def cli(c):
-                      try:return S.run(args+['-rx',c],env=env,capture_output=True,text=True,timeout=4).stdout
-                      except S.TimeoutExpired:return ''
-                  def status():
-                      t=cli('pjsip show registrations')
-                      for line in t.splitlines():
-                          if 'test-reg/' not in line: continue
-                          m=re.search(r'\b(Registered|Unregistered|Rejected|Stopped|Trying|Timeout)\b',line,re.I)
-                          if m:return m.group(1)
-                      return 'not confirmed'
-                  try:
-                      for _ in range(25):
-                          if p.poll() is not None: break
-                          if (w/'run/asterisk.ctl').exists():
-                              state=status()
-                              if state.lower() in ('registered','rejected','stopped'):
-                                  registered=state.lower()=='registered'; break
-                          else: state='not confirmed'
-                          time.sleep(1)
-                      print('Outbound authenticator running:',bool(re.search(r'res_pjsip_outbound_authenticator_digest\.so.*Running',cli('module show like res_pjsip_outbound_authenticator_digest.so'),re.I)))
-                      print('One-line registration status:',state if p.poll() is None else 'core exited')
-                      if not registered:
-                          log.flush(); log.seek(0); msg=log.read()
-                          print('Failure classification:', 'forbidden' if re.search(r'\b403\b|Forbidden',msg,re.I) else 'auth challenge or rejection' if re.search(r'\b401\b|\b407\b|authentication',msg,re.I) else 'timeout' if re.search(r'no response|timeout',msg,re.I) else 'unconfirmed')
-                      else:
-                          channel=cli('module show like chan_pjsip.so')
-                          app=cli('core show application Playback')
-                          endpoint=cli('pjsip show endpoint test-endpoint')
-                          if not re.search(r'chan_pjsip\.so.*Running',channel,re.I) or 'Syntax' not in app or 'Endpoint:' not in endpoint:
-                              print('Audio-call readiness failed; no dialing attempted.')
-                          else:
-                              cli('core set verbose 5')
-                              cli('pjsip set logger on')
-                              try:
-                                  sock=socket.create_connection(('127.0.0.1',amiport),timeout=3)
-                              except OSError:
-                                  print('Local AMI unavailable; no dialing attempted.')
-                                  sock=None
-                              if sock:
-                                  with sock:
-                                      sock.settimeout(.75)
-                                      buffer=b''
-                                      def readframes(old):
-                                          try: chunk=sock.recv(65536)
-                                          except (socket.timeout,OSError): chunk=b''
-                                          b=old+chunk; out=[]
-                                          while b'\r\n\r\n' in b:
-                                              raw,b=b.split(b'\r\n\r\n',1)
-                                              obj={}
-                                              for ln in raw.decode(errors='replace').splitlines():
-                                                  if ': ' in ln:
-                                                      k,val=ln.split(': ',1);obj[k]=val
-                                              if obj:out.append(obj)
-                                          return b[-131072:],out
-                                      def send(fields):
-                                          sock.sendall(('\r\n'.join(f'{k}: {val}' for k,val in fields.items())+'\r\n\r\n').encode())
-                                      send({'Action':'Login','Username':'test-local','Secret':amipw,'Events':'on'})
-                                      logged=False
-                                      until=time.monotonic()+4
-                                      while time.monotonic()<until:
-                                          buffer,events=readframes(buffer)
-                                          if any(e.get('Response')=='Success' for e in events):logged=True;break
-                                      if not logged:
-                                          print('Local AMI authentication failed; no dialing attempted.')
-                                      else:
-                                          action=secrets.token_hex(8)
-                                          send({'Action':'Originate','ActionID':action,'Channel':f'PJSIP/{dial}@test-endpoint','Application':'Playback','Data':str(tone.with_suffix('')),'Timeout':'22000','Async':'true'})
-                                          print('One outbound speech attempt submitted.')
-                                          accepted=False; answered=False; outcome='unconfirmed'; reason=''; causes=set(); states=set()
-                                          until=time.monotonic()+32
-                                          done=False
-                                          while time.monotonic()<until and not done:
-                                              buffer,events=readframes(buffer)
-                                              for e in events:
-                                                  matches=e.get('ActionID')==action
-                                                  chan=e.get('Channel','').startswith('PJSIP/test-endpoint-')
-                                                  if matches and e.get('Event')=='OriginateResponse':
-                                                      outcome=e.get('Response','unconfirmed')
-                                                      if outcome not in ('Success','Failure'):outcome='unconfirmed'
-                                                      if e.get('Reason','').isdigit():reason=e['Reason']
-                                                      if outcome=='Success' and reason=='4':answered=True
-                                                      if outcome=='Failure':done=True
-                                                  elif matches and e.get('Response')=='Success':accepted=True
-                                                  elif matches and e.get('Response')=='Error':outcome='rejected by local AMI';done=True
-                                                  if chan and e.get('Event') in ('Newstate','Newchannel'):
-                                                      st=e.get('ChannelStateDesc','')
-                                                      if st in ('Up','Ring','Ringing','Down','Dialing','Reserved'):states.add(st)
-                                                      if st=='Up':answered=True
-                                                  if chan and e.get('Event')=='Hangup':
-                                                      cause=e.get('Cause','')
-                                                      if cause.isdigit():causes.add(cause)
-                                                      done=True
-                                          print('AMI accepted request:',accepted)
-                                          print('Originate outcome:',outcome)
-                                          print('AMI reason code:',reason or 'not observed')
-                                          print('Call states:',','.join(sorted(states)) or 'none observed')
-                                          print('Answer observed:',answered)
-                                          print('Hangup cause codes:',','.join(sorted(causes)) or 'none observed')
-                              cli('pjsip set logger off')
-                              log.flush();log.seek(0); raw=log.read()
-                              codes=[]
-                              for mo in re.finditer(r'(?m)^SIP/2\.0 ([1-6]\d\d)\b',raw):
-                                  header=raw[mo.end():mo.end()+2300].split('\n\n',1)[0]
-                                  if re.search(r'(?im)^CSeq:\s*\d+\s+INVITE\b',header):codes.append(mo.group(1))
-                              print('SIP INVITE response codes:',','.join(dict.fromkeys(codes)) or 'not observed')
-
-                  finally:
-                      if p.poll() is None:
-                          cli('pjsip send unregister test-reg')
-                          result='unconfirmed'
-                          for _ in range(6):
-                              if status().lower() in ('unregistered','stopped'):
-                                  result='observed unregistered'; break
-                              time.sleep(.5)
-                          print('Temporary unregister result:',result)
-                          p.terminate()
-                          try:p.wait(timeout=8)
-                          except S.TimeoutExpired:p.kill();p.wait()
-              print('Temporary instance stopped; one-time destination consumed; no credentials or destination printed.')
+          env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib','XDG_RUNTIME_DIR':f'/run/user/{os.getuid()}'}
+          def cli(command,timeout=5):
+              return S.run([str(binary),'-C',str(conf),'-rx',command],env=env,capture_output=True,text=True,timeout=timeout)
+          if S.run(['systemctl','--user','is-active','--quiet','greenlife-sip.service'],env=env).returncode:
+              raise SystemExit('Dedicated SIP service not active')
+          state=cli('pjsip show registrations')
+          if not any('reg-2149/' in l and re.search(r'\bRegistered\b',l) for l in state.stdout.splitlines()):
+              raise SystemExit('Approved outward line is not registered')
+          if 'Syntax' not in cli('core show application Playback').stdout:
+              raise SystemExit('Playback unavailable; no call')
+          lock=w/'single-message.lock'
+          with lock.open('a') as guard:
+              try:fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              except BlockingIOError:raise SystemExit('A private call is already running')
+              if any(l.startswith('PJSIP/endpoint-2149-') for l in cli('core show channels concise').stdout.splitlines()):
+                  raise SystemExit('Approved line busy; no call')
+              with tempfile.TemporaryDirectory(prefix='one-rose-',dir=w/'var') as d:
+                  p=P.Path(d); encrypted=p/'message.enc'; audio=p/'message.ogg'; wav=p/'message.wav'
+                  encrypted.write_bytes(base64.b64decode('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'))
+                  out=S.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-iter','100000','-pass','stdin','-in',str(encrypted),'-out',str(audio)],input=(secret+'\n').encode(),capture_output=True,timeout=12)
+                  if out.returncode or hashlib.sha256(audio.read_bytes()).hexdigest()!=digest:
+                      raise SystemExit('Private audio integrity verification failed')
+                  out=S.run(['ffmpeg','-nostdin','-v','error','-i',str(audio),'-ac','1','-ar','8000','-c:a','pcm_s16le',str(wav)],capture_output=True,timeout=12)
+                  if out.returncode or not 10000<wav.stat().st_size<500000:
+                      raise SystemExit('Audio preparation failed; no call')
+                  if time.time()>expires:raise SystemExit('Authorization expired; no call')
+                  dial='0'+phone[3:]
+                  pending=S.Popen([str(binary),'-C',str(conf),'-rx',f'channel originate PJSIP/{dial}@endpoint-2149 application Playback {wav.with_suffix("")}'],env=env,stdout=S.PIPE,stderr=S.PIPE,text=True)
+                  print('One outbound attempt initiated on dedicated line.')
+                  up=False; playback=False; seen=False; end=time.monotonic()+45
+                  while time.monotonic()<end:
+                      lines=cli('core show channels concise').stdout.splitlines()
+                      ours=[l for l in lines if l.startswith('PJSIP/endpoint-2149-')]
+                      if ours:
+                          seen=True
+                          for l in ours:
+                              parts=l.split('!')
+                              if len(parts)>5 and parts[4]=='Up':up=True
+                              if len(parts)>6 and parts[5]=='Playback':playback=True
+                      if seen and not ours and pending.poll() is not None:break
+                      if not seen and pending.poll() is not None and time.monotonic()>end-35:break
+                      time.sleep(.5)
+                  try:pending.communicate(timeout=3)
+                  except S.TimeoutExpired:pending.terminate();pending.communicate(timeout=3)
+                  print('Channel observed:',seen,'Answer observed:',up,'Playback observed:',playback)
+                  print('No call recording, no private data printed, no retries, no service changes.')
           PY
