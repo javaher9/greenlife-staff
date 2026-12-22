@@ -2,6 +2,7 @@ import re
 from datetime import timedelta
 from functools import wraps
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import PermissionDenied
@@ -19,6 +20,10 @@ KEY = 'telephone_pin_access'
 OWNER = 'drjavaherian'
 
 
+def pin_enabled():
+    return getattr(settings, 'TELEPHONE_PIN_ENABLED', False)
+
+
 def eligible(user):
     from core.views import _is_executive_user
     return user.get_username() in (OWNER, 'admin') and _is_executive_user(user)
@@ -31,6 +36,8 @@ def protected(view):
     def guard(request, *args, **kwargs):
         if not eligible(request.user):
             raise PermissionDenied
+        if not pin_enabled():
+            return view(request, *args, **kwargs)
         uid, deadline = request.session.get(KEY, (None, 0))
         if uid != str(request.user.pk) or deadline <= timezone.now().timestamp():
             request.session.pop(KEY, None)
@@ -47,6 +54,8 @@ class Relock:
         return self.get_response(request)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
+        if not pin_enabled():
+            return
         if (request.resolver_match.url_name not in {
                 'telephone_inventory', 'telephone_line_new', 'telephone_line_edit',
                 'telephone_bill_new', 'telephone_bill_edit', 'telephone_pin'}
@@ -65,6 +74,8 @@ def unlock(request):
     if not eligible(request.user):
         raise PermissionDenied
     request.session.pop(KEY, None)
+    if not pin_enabled():
+        return redirect('telephone_inventory')
     owner = request.user.get_username() == OWNER
     error = ''
     if request.method == 'GET':

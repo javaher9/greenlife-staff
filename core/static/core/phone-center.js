@@ -199,7 +199,7 @@
       ? '<button type="button" class="btn primary" data-tab="routing">آزمون مسیر</button>'
       : '<a class="btn primary" href="'+e(screen.dataset.controlUrl)+'">کنترل تماس</a>';
     const inventoryAction = screen.dataset.inventoryUrl
-      ? '<a class="btn primary" href="'+e(screen.dataset.inventoryUrl)+'">🔒 لیست همه تلفن‌ها</a>'
+      ? '<a class="btn primary" href="'+e(screen.dataset.inventoryUrl)+'">لیست همه تلفن‌ها</a>'
       : '<span class="chip" aria-disabled="true">🔒 لیست همه تلفن‌ها · ویژه مالک</span>';
     const hero = '<header class="hero"><div class="wave" aria-hidden="true"></div>'+
       '<div class="spread"><div><h1 id="page-heading" tabindex="-1">مرکز تلفن گرین‌لایف</h1>'+
