@@ -14,6 +14,13 @@ class TelephoneInventoryTests(TestCase):
         self.line = TelephoneLine.objects.create(number="09000000001", kind="sim", owner="green")
         self.url = reverse("telephone_inventory")
 
+    def open_inventory(self):
+        from django.contrib.auth.hashers import make_password
+        from .phone_lock.models import InventoryLock
+        InventoryLock.objects.create(pk=1, digest=make_password("4321"))
+        self.client.force_login(self.owner)
+        self.assertRedirects(self.client.post(reverse("telephone_pin"), {"mode":"unlock","password":"4321"}), self.url)
+
     def test_private_reads_and_writes(self):
         self.assertEqual(self.client.get(self.url).status_code, 302)
         self.client.force_login(self.other)
@@ -28,22 +35,23 @@ class TelephoneInventoryTests(TestCase):
 
     def test_phone_center_inventory_link_is_owner_only(self):
         menu = reverse("phone_center")
+        gate = reverse("telephone_pin")
         self.client.force_login(self.owner)
         page = self.client.get(menu)
-        self.assertContains(page, f'href="{self.url}">لیست همه تلفن‌ها')
+        self.assertContains(page, f'href="{gate}">🔒 لیست همه تلفن‌ها')
         self.assertNotContains(self.client.get(reverse("executive_workspace")), f'href="{self.url}"')
-        self.assertContains(self.client.get(self.url), f'href="{menu}">مرکز تلفن گرین‌لایف')
+        self.assertContains(self.client.get(gate), f'href="{menu}">مرکز تلفن گرین‌لایف')
         self.client.force_login(self.other)
         other_menu = self.client.get(menu)
-        self.assertContains(page, f'data-inventory-url="{self.url}"')
+        self.assertContains(page, f'data-inventory-url="{gate}"')
         self.assertNotContains(other_menu, "data-inventory-url")
         self.assertContains(other_menu, "ویژه مالک")
         self.assertEqual(other_menu.status_code, 200)
-        self.assertNotContains(other_menu, f'href="{self.url}"')
+        self.assertNotContains(other_menu, f'href="{gate}"')
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
     def test_group_filter_and_cache(self):
-        self.client.force_login(self.owner)
+        self.open_inventory()
         response = self.client.get(self.url)
         self.assertContains(response, "تخصیص‌نیافته")
         self.assertContains(response, self.line.number)
@@ -53,7 +61,7 @@ class TelephoneInventoryTests(TestCase):
         self.assertContains(self.client.get(reverse("telephone_line_edit", args=[self.line.pk])), "وضعیت خط")
 
     def test_add_and_handover_history(self):
-        self.client.force_login(self.owner)
+        self.open_inventory()
         values = dict(number="0900 000 0002", carrier="shatel", kind="sim", owner="well", center="call",
                       usage="unused", state="active", staff_connection="off",
                       assistant_connection="off", custodian="Test custodian",
@@ -70,7 +78,7 @@ class TelephoneInventoryTests(TestCase):
         self.assertFalse(line.changes.latest("pk").current["accounts_returned"])
 
     def test_one_shared_bill_and_no_payment_action(self):
-        self.client.force_login(self.owner)
+        self.open_inventory()
         other = TelephoneLine.objects.create(number="09000000003", kind="sip", owner="well")
         values = {"lines": [self.line.pk, other.pk], "reference": "test-only", "amount": 100, "payer": "well"}
         self.assertRedirects(self.client.post(reverse("telephone_bill_new"), values), self.url)
