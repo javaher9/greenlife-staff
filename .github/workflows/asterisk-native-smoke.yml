@@ -1,0 +1,94 @@
+name: Native Asterisk loopback smoke test
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-native-smoke.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - name: Test core and PJSIP without external network
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os, pathlib as P, subprocess as S, socket, tempfile, time, re, stat
+          home=P.Path.home()
+          root=home/'.local/greenlife-voip-native-20261222'
+          binary=root/'usr/sbin/asterisk'
+          if not binary.is_file(): raise SystemExit('Native staging missing')
+          modules=list(root.glob('usr/lib/**/res_pjsip.so'))
+          if len(modules)!=1: raise SystemExit('PJSIP modules missing or ambiguous')
+          module_dir=modules[0].parent
+          arch=S.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True).strip()
+          env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib'}
+          with tempfile.TemporaryDirectory(prefix='greenlife-ast-smoke-') as d:
+              w=P.Path(d)
+              for name in ('etc','run','log','spool','db','var','keys','agi','cache'): (w/name).mkdir(mode=0o700)
+              conf=w/'etc/asterisk.conf'
+              conf.write_text('[directories]\n'+''.join(f'{k} => {v}\n' for k,v in {
+                  'astetcdir':w/'etc','astmoddir':module_dir,'astvarlibdir':w/'var',
+                  'astdbdir':w/'db','astkeydir':w/'keys','astdatadir':w/'var',
+                  'astagidir':w/'agi','astspooldir':w/'spool','astrundir':w/'run',
+                  'astlogdir':w/'log','astcachedir':w/'cache'}.items())+
+                  '[options]\nverbose=0\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
+              requested=['res_sorcery_config.so','res_sorcery_memory.so','res_sorcery_astdb.so',
+                         'res_pjproject.so','res_pjsip.so','res_pjsip_acl.so',
+                         'res_pjsip_authenticator_digest.so','res_pjsip_outbound_registration.so']
+              (w/'etc/modules.conf').write_text('[modules]\nautoload=no\n'+''.join(f'load={m}\n' for m in requested if (module_dir/m).is_file()))
+              with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+                  sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
+              (w/'etc/pjsip.conf').write_text(f'[local-test]\ntype=transport\nprotocol=udp\nbind=127.0.0.1:{port}\n')
+              (w/'etc/http.conf').write_text('[general]\nenabled=no\n')
+              (w/'etc/manager.conf').write_text('[general]\nenabled=no\n')
+              (w/'etc/logger.conf').write_text('[logfiles]\nconsole => notice,warning,error\n')
+              args=[str(binary),'-C',str(conf)]
+              with (w/'startup.log').open('w+') as log:
+                  p=S.Popen(args+['-f','-q','-n'],env=env,stdout=log,stderr=S.STDOUT)
+                  try:
+                      def cli(command):
+                          try:
+                              x=S.run(args+['-rx',command],env=env,stdout=S.PIPE,stderr=S.STDOUT,text=True,timeout=4)
+                              return x.stdout
+                          except S.TimeoutExpired: return ''
+                      core=False
+                      for _ in range(20):
+                          if p.poll() is not None: break
+                          if (w/'run/asterisk.ctl').exists() and 'Asterisk' in cli('core show version'):
+                              core=True; break
+                          time.sleep(.5)
+                      print('Native Asterisk core started:',core)
+                      if core:
+                          mod=cli('module show like res_pjsip_outbound_registration.so')
+                          reg=bool(re.search(r'res_pjsip_outbound_registration\.so.*Running',mod,re.I))
+                          tr=cli('pjsip show transports')
+                          print('Outbound registration module running:',reg)
+                          print('SIP transport bound only to loopback:',f'127.0.0.1:{port}' in tr and '0.0.0.0:' not in tr)
+                          print('No live registrations or calls attempted.')
+                      else:
+                          log.flush(); log.seek(0); s=log.read()
+                          print('Core failure classification:', 'permission' if 'Permission denied' in s else 'modules' if 'Module' in s else 'other')
+                  finally:
+                      if p.poll() is None:
+                          p.terminate()
+                          try:p.wait(timeout=8)
+                          except S.TimeoutExpired:p.kill();p.wait()
+          # Count credential pairs without printing any identity or value.
+          envfile=home/'greenlife-voip/telecom-sip-phone/.env'
+          if envfile.is_file() and not envfile.is_symlink() and not (envfile.stat().st_mode & 0o077):
+              kv={}
+              for l in envfile.read_text(errors='ignore').splitlines():
+                  if '=' in l and not l.lstrip().startswith('#'):
+                      k,v=l.split('=',1); kv[k.strip()]=v.strip()
+              ids=[k.removeprefix('SIP_USERNAME_') for k in kv if re.fullmatch(r'SIP_USERNAME_[0-9]+',k) and kv[k]]
+              print('Nonempty SIP credential pairs present:',sum(bool(kv.get('SIP_PASSWORD_'+i)) for i in ids))
+              print('Configured REGISTER mode:',kv.get('SIP_AUTH_MODE','').upper()=='REGISTER')
+          else: print('Private SIP configuration unavailable to runner')
+          PY
