@@ -1,0 +1,54 @@
+name: Prepare isolated offsite transfer tool
+on:
+  push:
+    branches: [ops/backup-offsite-readiness-20261222]
+    paths: ['.github/workflows/offsite-transfer-tool.yml']
+permissions: {}
+concurrency:
+  group: greenlife-staff-production
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/ops/backup-offsite-readiness-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 8
+    steps:
+      - name: Verify signed upstream release and install only user-local binary
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          version=v1.76.1
+          case "$(uname -m)" in
+            x86_64) arch=amd64 ;;
+            aarch64) arch=arm64 ;;
+            *) echo 'Unsupported architecture'; exit 1 ;;
+          esac
+          target="$HOME/.local/greenlife-backup-tools/$version"
+          if [ -e "$target/rclone" ]; then
+            echo 'Target already exists; refusing to overwrite.'
+            exit 1
+          fi
+          tmp="$(mktemp -d)"
+          trap 'rm -rf -- "$tmp"' EXIT
+          cd "$tmp"
+          export GNUPGHOME="$tmp/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          get() { curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 150 "$1" -o "$2"; }
+          archive="rclone-$version-linux-$arch.zip"
+          get "https://rclone.org/KEYS" KEYS
+          get "https://downloads.rclone.org/$version/SHA256SUMS" SHA256SUMS
+          gpg --batch --import KEYS >/dev/null 2>&1
+          gpg --batch --status-fd 3 --output SHA256SUMS.verified --decrypt SHA256SUMS 3>signature.status 2>signature.log
+          awk '$2=="VALIDSIG" && ($3=="FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA" || $NF=="FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA"){ok=1} END{exit !ok}' signature.status
+          echo 'Upstream release signature verified.'
+          get "https://downloads.rclone.org/$version/$archive" "$archive"
+          awk -v archive="$archive" '$2==archive{print; n++} END{exit n!=1}' SHA256SUMS.verified > archive.sha256
+          sha256sum -c archive.sha256
+          unzip -p "$archive" "rclone-$version-linux-$arch/rclone" > rclone
+          chmod 700 rclone
+          ./rclone version | head -1
+          mkdir -p -m 700 "$target"
+          install -m 700 rclone "$target/rclone"
+          "$target/rclone" version | head -1
+          echo 'Isolated transfer binary prepared; authentication not configured; no data copied.'
