@@ -46,7 +46,7 @@ def reply(text):
     if re.search(r"اسم|کی هستی|کیه",text):
         return "من مانا، دستیار صوتی آزمایشی گرین لایف هستم. این تماس فقط برای تست صداست.",False
     if re.search(r"^بله\b|^آره\b|می شنوم|واضح",text) and not re.search(r"نه|نیست|نمی شنوم",text):
-        return "خیلی ممنون. خوشحالم صدای من رو می شنوین. اگه دوست دارین می تونین یک سوال ساده از من بپرسین.",False
+        return "خیلی ممنون. خوشحالم صدای من رو می شنوین. حالا برای بررسی کیفیت تماس، دوست دارین یک سوال ساده از من بپرسین؟",False
     if re.search(r"خوبی|حالت",text):
         return "ممنونم، من یک دستیار صوتی هستم. داریم کیفیت این تماس رو امتحان می کنیم.",False
     return REPEAT,False
@@ -94,7 +94,7 @@ async def play(writer,pcm,interrupt):
         await writer.drain()
         await asyncio.sleep(.02)
 
-async def collect(reader,interrupt,timeout=12):
+async def collect(reader,interrupt,timeout=12,listen_enabled=None):
     buf=b"";frames=[];pre=[];active=0;silent=0;started=False
     end=asyncio.get_running_loop().time()+timeout
     while asyncio.get_running_loop().time()<end:
@@ -102,6 +102,10 @@ async def collect(reader,interrupt,timeout=12):
         except asyncio.TimeoutError: break
         if kind==HANGUP: raise EOFError
         if kind!=PCM: continue
+        # Ignore caller-side echo while our own prompt is playing; still observe hangup.
+        if listen_enabled is not None and not listen_enabled.is_set():
+            buf=b"";pre=[];active=0
+            continue
         if len(data)%2: raise ValueError("unaligned PCM")
         buf+=data
         while len(buf)>=FRAME:
@@ -126,12 +130,17 @@ async def call(reader,writer,models,approved_uuid,result):
             return
         result["authorized"]=True
         prompt=GREETING
+        missed=0
         for turn in range(3):
             stop=asyncio.Event()
+            listening=asyncio.Event()
             playable=await asyncio.wait_for(asyncio.to_thread(models.speak,prompt),12)
-            listener=asyncio.create_task(collect(reader,stop))
+            listener=asyncio.create_task(collect(reader,stop,timeout=12+len(playable)/16000,listen_enabled=listening))
             try:
                 await play(writer,playable,stop)
+                # Let the far-end echo settle briefly before accepting a new utterance.
+                await asyncio.sleep(.12)
+                listening.set()
                 spoken=await listener
             finally:
                 if not listener.done():
@@ -139,9 +148,19 @@ async def call(reader,writer,models,approved_uuid,result):
                     await asyncio.gather(listener,return_exceptions=True)
             heard=await asyncio.wait_for(asyncio.to_thread(models.hear,spoken),12) if spoken else ""
             result["turns"]=turn+1
-            result["recognized"]+=bool(heard)
+            heard=heard.strip()
+            if not heard:
+                missed+=1
+                if missed>=2:break
+                prompt=REPEAT
+                continue
+            missed=0
+            result["recognized"]+=1
             prompt,done=reply(heard)
-            if done: break
+            if done:break
+            # Never discard the last answer just because the turn budget was reached.
+            if turn==2:
+                await play(writer,await asyncio.wait_for(asyncio.to_thread(models.speak,prompt),12),asyncio.Event())
         await play(writer,await asyncio.wait_for(asyncio.to_thread(models.speak,BYE),12),asyncio.Event())
     except (EOFError,asyncio.IncompleteReadError,asyncio.TimeoutError,ConnectionError,ValueError):
         result["ended_early"]=True
@@ -170,7 +189,11 @@ async def selftest():
         r,w=await asyncio.open_connection("127.0.0.1",port)
         w.write(packet(UUID,key.bytes));await w.drain()
         assert (await frame(r,2))[0]==PCM
-        # Four loud frames trigger barge-in, then trailing silence ends speech.
+        # Frames while the assistant is talking are ignored (possible echo).
+        w.write(packet(PCM,struct.pack("<h",1800)*160)*8+packet(PCM,b"\0"*320)*27)
+        await w.drain()
+        await asyncio.sleep(.6)
+        # A fresh utterance after playback is accepted.
         w.write(packet(PCM,struct.pack("<h",1800)*160)*8+packet(PCM,b"\0"*320)*27)
         await w.drain()
         while True:
@@ -181,7 +204,7 @@ async def selftest():
     assert outcome["authorized"] and outcome["recognized"]==1
     assert reply("دیگه تماس نگیر")[1]
     assert not reply("")[1]
-    print("Synthetic bidirectional framing, barge-in and one recognized turn passed.")
+    print("Synthetic framing, playback echo guard and one recognized turn passed.")
 
 async def serve(args):
     allowed=sorted(os.sched_getaffinity(0))
