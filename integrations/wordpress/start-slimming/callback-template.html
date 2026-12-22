@@ -1,0 +1,188 @@
+<template id="gl-callback-template">
+  <dialog id="gl-callback" dir="rtl" aria-labelledby="gl-callback-title" aria-describedby="gl-callback-help">
+    <button type="button" class="gl-callback-close" aria-label="بستن" autofocus="">×</button>
+    <h2 id="gl-callback-title">درخواست تماس برای مشاوره لاغری</h2>
+    <p id="gl-callback-help">کارشناس گرین‌لایف برای هماهنگی مشاوره با شما تماس می‌گیرد.</p>
+    <form method="post" action="/wp-json/greenlife/v1/start-slimming" novalidate="">
+      <label for="gl-callback-mobile">شماره موبایل</label>
+      <input id="gl-callback-mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="مثلاً ۰۹۱۲…" minlength="10" maxlength="28" dir="ltr" required="" aria-describedby="gl-callback-error">
+      <label for="gl-callback-name">نام و نام خانوادگی</label>
+      <input id="gl-callback-name" name="name" type="text" autocomplete="name" maxlength="140" required>
+      <label for="gl-callback-branch">شعبه موردنظر</label>
+      <select id="gl-callback-branch" name="branch" required style="width:100%;padding:.6rem;border:1px solid #c8c4cd;border-radius:.5rem;background:white;color:#24202a"><option value="">انتخاب شعبه</option><option value="niavaran">نیاوران</option><option value="pounak">پونک</option></select>
+      <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" name="contact_consent" value="1" required style="width:auto"> با تماس گرین‌لایف برای همین درخواست مشاوره موافقم.</label>
+      <input type="text" name="website" hidden="" tabindex="-1" autocomplete="off">
+      <p id="gl-callback-error" role="alert"></p>
+      <button type="submit" class="gl-callback-submit">ثبت درخواست تماس</button>
+      <p class="gl-callback-privacy">شماره شما برای پیگیری همین درخواست استفاده می‌شود.</p>
+    </form>
+    <p role="status" id="gl-callback-success" hidden="">درخواست تماس شما ثبت شد.</p>
+  </dialog>
+</template>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const sources = new Map([
+    ['/', ['home', 'صفحهٔ اصلی']],
+    ['/library/', ['library', 'کتابخانه']],
+    ['/hypnosis-for-weight-loss/', ['hypnosis', 'لاغری با هیپنوتیزم']]
+  ]);
+  const path = location.pathname.replace(/\/?$/, '/');
+  const source = sources.get(path);
+  const query = new URLSearchParams(location.search);
+  if (!source || !window.HTMLDialogElement || !HTMLDialogElement.prototype.showModal ||
+      query.has('preview') || query.has('elementor-preview') || query.has('preview_id')) return;
+
+  const template = document.querySelector('#gl-callback-template');
+  const home = document.querySelector('#gl-home-page');
+  const selector = '#gl-home-page a[href^="https://app.greenlifeclinics.com/website/lead/"]:not(.plaque-info), a.gl-callback-entry';
+  const label = 'درخواست تماس برای مشاوره لاغری';
+  let dialog;
+  let sent = false;
+  let requestId;
+  let requestSignature;
+  let trackingReady = false;
+  let trigger;
+
+  function sendAnalytics(stage, placement) {
+    const property = 'G-0G4ET09BKH';
+    if (!trackingReady) {
+      trackingReady = true;
+      if (typeof window.gtag !== 'function') {
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { window.dataLayer.push(arguments); };
+        window.gtag('js', new Date());
+        window.gtag('config', property, {send_page_view:false, allow_google_signals:false});
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = 'https://www.googletagmanager.com/gtag/js?id=' + property;
+        document.head.append(script);
+      }
+    }
+    window.gtag('event', 'gl_callback_' + stage, {
+      send_to:property, gl_callback_source:source[0], gl_callback_placement:placement,
+      page_location:location.origin + path, page_referrer:''
+    });
+  }
+
+  function track(stage, placement) {
+    try { sendAnalytics(stage, placement); } catch (_) { /* Analytics cannot interrupt the form. */ }
+  }
+
+  function normalize(value) {
+    const digits = '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩';
+    return value.replace(/[۰-۹٠-٩]/g, digit => String(digits.indexOf(digit) % 10))
+      .replace(/[\s\u200c\u200e\u200f().\-–]/g, '')
+      .replace(/^(?:\+98|0098)(?=9\d{9}$)/, '0');
+  }
+
+  function buildDialog() {
+    document.body.append(template.content.cloneNode(true));
+    dialog = document.querySelector('#gl-callback');
+    const form = dialog.querySelector('form');
+    const mobile = form.elements.mobile;
+    const error = dialog.querySelector('#gl-callback-error');
+    const submit = dialog.querySelector('.gl-callback-submit');
+    const close = dialog.querySelector('.gl-callback-close');
+    const success = dialog.querySelector('#gl-callback-success');
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+      if (trigger && trigger.getClientRects().length) trigger.focus({preventScroll:true});
+    });
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (submit.disabled || sent) return;
+      const phone = normalize(mobile.value);
+      error.textContent = '';
+      mobile.removeAttribute('aria-invalid');
+      if (!/^09\d{9}$/.test(phone)) {
+        mobile.setAttribute('aria-invalid', 'true');
+        error.textContent = 'شماره موبایل را به‌صورت ۱۱ رقمی وارد کنید.';
+        mobile.focus();
+        return;
+      }
+      const name = form.elements.name.value.trim();
+      const branch = form.elements.branch.value;
+      if (!name || !['niavaran','pounak'].includes(branch) || !form.elements.contact_consent.checked) {
+        error.textContent = 'نام، شعبه و رضایت تماس را تکمیل کنید.';
+        form.reportValidity();
+        return;
+      }
+      const placement = dialog.dataset.placement;
+      const signature = phone + ':' + branch;
+      if (requestSignature !== signature) {
+        requestSignature = signature;
+        requestId = window.crypto.randomUUID();
+      }
+      mobile.value = phone;
+      const payload = new URLSearchParams({
+        name, branch, contact_consent:'1', campaign_id:'start-slimming-tehran',
+        mobile:phone, website:form.elements.website.value,
+        service:source[0] === 'hypnosis' ? 'لاغری با هیپنوتیزم' : 'مشاوره لاغری',
+        notes:'درخواست تماس کوتاه | محل ثبت: ' + source[1],
+        page_url:location.origin + path, landing_page:location.origin + path,
+        page_title:document.title, form_name:'درخواست تماس کوتاه', cta_label:label,
+        external_id:requestId
+      });
+      for (const field of ['source','medium','campaign','content','term']) {
+        const key = 'utm_' + field;
+        if (query.has(key)) payload.set(key, query.get(key));
+      }
+      submit.disabled = true;
+      submit.textContent = 'در حال ثبت…';
+      try {
+        track('submit', placement);
+        const response = await fetch(form.action, {
+          method:'POST', credentials:'omit', body:payload,
+          signal:typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(22000) : undefined
+        });
+        const result = await response.json();
+        if (!response.ok || result.ok !== true || !Number.isSafeInteger(result.lead_id) || result.lead_id <= 0) throw new Error('registration_failed');
+        sent = true;
+        form.reset();
+        form.hidden = true;
+        success.hidden = false;
+        dialog.querySelector('#gl-callback-help').hidden = true;
+        dialog.setAttribute('aria-describedby', 'gl-callback-success');
+        close.focus();
+        track('confirmed', placement);
+      } catch (_) {
+        if (!sent) {
+          error.textContent = 'ثبت درخواست انجام نشد. دوباره تلاش کنید یا با 02134247 تماس بگیرید.';
+        }
+      } finally {
+        submit.disabled = false;
+        submit.textContent = 'ثبت درخواست تماس';
+      }
+    });
+  }
+
+  if (home) {
+    const hero = home.querySelector('.gl-hero-links a.entry-consult');
+    const stickyLink = home.querySelector('.sticky-start');
+    if (hero) hero.textContent = label;
+    if (stickyLink) stickyLink.textContent = label;
+    const passportForm = home.querySelector('#lead-form');
+    const sticky = home.querySelector('.sticky-actions');
+    if (passportForm && sticky && 'IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => {
+        sticky.classList.toggle('gl-callback-obscured', entry.isIntersecting);
+      }, {threshold:0.15}).observe(passportForm);
+    }
+  }
+
+  document.querySelectorAll(selector).forEach(link => link.setAttribute('aria-haspopup', 'dialog'));
+  document.addEventListener('click', function (event) {
+    const link = event.target.closest(selector);
+    if (!link || event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const placement = link.matches('.sticky-start') ? 'sticky' :
+      (link.closest('.gl-hero-links') ? 'hero' : 'content');
+    if (!dialog) buildDialog();
+    trigger = link;
+    dialog.dataset.placement = placement;
+    dialog.showModal();
+    event.preventDefault();
+    if (!sent) track('open', placement);
+  });
+}, {once:true});
+</script>
