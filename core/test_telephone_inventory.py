@@ -29,7 +29,10 @@ class TelephoneInventoryTests(TestCase):
     def test_phone_center_inventory_link_is_owner_only(self):
         menu = reverse("phone_center")
         self.client.force_login(self.owner)
-        self.assertContains(self.client.get(menu), f'href="{self.url}"')
+        page = self.client.get(menu)
+        self.assertContains(page, f'href="{self.url}">لیست همه تلفن‌ها')
+        self.assertNotContains(self.client.get(reverse("executive_workspace")), f'href="{self.url}"')
+        self.assertContains(self.client.get(self.url), f'href="{menu}">مرکز تلفن گرین‌لایف')
         self.client.force_login(self.other)
         other_menu = self.client.get(menu)
         self.assertEqual(other_menu.status_code, 200)
