@@ -1,0 +1,54 @@
+name: Prepare Asterisk without Docker
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-native-isolated.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 10
+    steps:
+      - name: Download official Ubuntu packages to private staging only
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          base="$HOME/.local/greenlife-voip-native-20261222"
+          if [ -e "$base" ]; then echo 'Existing staging directory; refusing overwrite'; exit 1; fi
+          tmp="$(mktemp -d)"
+          trap 'rm -rf -- "$tmp"' EXIT
+          cd "$tmp"
+          apt-get -s --no-install-recommends install asterisk > simulation.log 2>&1 || { echo 'Dependency simulation failed'; exit 1; }
+          if grep -q '^Remv ' simulation.log; then echo 'Simulation requests removals; stopping'; exit 1; fi
+          if grep -Eq '^Inst (libc6|libc-bin|systemd|libsystemd0|docker|snapd)([: ]|$)' simulation.log; then echo 'Simulation includes critical packages; stopping'; exit 1; fi
+          mapfile -t packages < <(awk '/^Inst / {print $2}' simulation.log | sort -u)
+          printf 'Packages needed for isolated test: %s\n' "${#packages[@]}"
+          if [ "${#packages[@]}" -eq 0 ] || [ "${#packages[@]}" -gt 80 ]; then echo 'Unexpected package count; stopping'; exit 1; fi
+          if ! printf '%s\n' "${packages[@]}" | grep -qx 'asterisk'; then echo 'Asterisk package missing from plan'; exit 1; fi
+          if [ "$(df -B1 --output=avail . | tail -1)" -lt 2000000000 ]; then echo 'Insufficient staging disk space'; exit 1; fi
+          mkdir -m 700 pkgs extracted
+          (
+            cd pkgs
+            apt -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 download "${packages[@]}"
+          ) > download.log 2>&1 || { echo 'Official package download failed; no installation performed'; exit 1; }
+          shopt -s nullglob
+          debs=(pkgs/*.deb)
+          if [ "${#debs[@]}" -ne "${#packages[@]}" ]; then echo 'Incomplete package download'; exit 1; fi
+          for deb in "${debs[@]}"; do dpkg-deb -x "$deb" extracted; done
+          if [ ! -x extracted/usr/sbin/asterisk ]; then echo 'Asterisk executable not in downloaded packages'; exit 1; fi
+          multiarch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          root="$(realpath extracted)"
+          export LD_LIBRARY_PATH="$root/usr/lib/$multiarch:$root/lib/$multiarch:$root/usr/lib"
+          if ! "$root/usr/sbin/asterisk" -V > version.log 2>&1; then
+            if grep -q 'error while loading shared libraries' version.log; then echo 'Isolated binary still missing library'; else echo 'Isolated binary failed'; fi
+            exit 1
+          fi
+          sed -nE '/^Asterisk [0-9]/p' version.log | head -1
+          mkdir -p -m 700 "$(dirname "$base")"
+          mv extracted "$base"
+          printf 'Isolated native binary prepared; no package installed system-wide, no daemon or registration started.\n'
