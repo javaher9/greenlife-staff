@@ -21,12 +21,12 @@ jobs:
           python3 - <<'PY'
           import os, pathlib as P, subprocess as S, socket, tempfile, time, re, ipaddress, base64, wave, struct, math, secrets, json
           home=P.Path.home()
-          key=home/'.local/greenlife-voip-test-call-key-20261222-03/private.pem'
+          key=home/'.local/greenlife-voip-test-call-key-20261222-04/private.pem'
           if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077: raise SystemExit('One-time call authorization channel unavailable or consumed')
           consumed=key.with_name('consuming.pem')
           os.replace(key,consumed)
           try:
-              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('EXM9eB/J/mNgGaqkOV8099Q2+7rBEW8FitDLj7hv7Nl14oMNJxvYjwgkb9+1ZWqUOHAa6/+8+Xd9PqCqbHK5cbj069qp8JlAeAcmnEkroNymEoKcvFpP3X5NSt+ZsX8iS+ukvouxUjgBDpva4fuxM5cbGwFKnWXJMcjjWFIUBWy69a09ulmD+lmU4Spdciv8XZQksdJLDFg1QhCf5tSk4ODj6wHipD16oLP8YsLQgHx177AlKuDP/YOkjaIhqtGzE8m1S040Qb0dTZ4dhdnYWItTQmNPnIbkTAIfEHBBXcJi81rRYVKO0/u9LfTV2qrh1W4DPB+W6ExzAYTfDlvp2/ZoFQQHEVydvXyvD1FWyDqV3L7g7JqjTOhzO/cfKmH23/DWkhoJjKYKV0BypjEmnV4tN1pA10qo8mDsEbcs454r3j8O6BRgrhCUWCvEJ+fM6XiAuK7TyZaCM747Xbo+ZXwkl8I4SPfalBDGFC3fSihn27oJyq2Y3lygXbF3s+oW'),capture_output=True)
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('htVkv3BbHqWpwjb5ykW5uuXEKjrBmwdiljSrSakcK5H5W4PjFQI2iktyppNPBxG0FU+qPY9IBhMSPz3+tHtXXzcux9CaaW4/+U2Rd/ObAIaROEEnpOt5iuoaiC+KAve+2G2n3vD1jR1uGqgnoQf7qMZbw30g7Z9VzTCsoygLSHeV/4QC2BaWR7Xa+Jny/MVaoT/riW52EIUW2cFKPojsneQprYCqqrMX00ss8kIfZxXPJLcne9Q+DE8Z1sAB+QICL9WBqprsHp+gHJll2F6CUH8HwRa9osVZVPyU2Zuo6H1Oam+Zz2OHFLWOgFnfmh5vmSsiw+2orzCZY8DqnRMgTGqQZtQRw+PHATKK0bbEvr1d4AucdM5tAk54aYnlHC57lMMvdW64euTVkaEqTmjaJF/woV+EkyNAf6nZhzC4d6kw1dyYac90QKAHKZsNCKgswKj2ztAj9dI/Za9VJzfdknO/Y//EH7kAXoJi3TDI9qbbmPLQzW19ugc+tT8/6gUA'),capture_output=True)
           finally: consumed.unlink(missing_ok=True)
           if dec.returncode: raise SystemExit('Private destination decryption failed')
           payload=json.loads(dec.stdout.decode('utf-8'))
@@ -106,7 +106,7 @@ jobs:
               tone=w/'var/test-tone.wav'
               tts=home/'.local/greenlife-voip-tts-20261222'
               binary_tts=tts/'usr/bin/espeak-ng'
-              datasets=[p for p in tts.glob('usr/**/espeak-ng-data') if p.is_dir()]
+              datasets=[p for p in tts.glob('usr/**/espeak-ng-data') if p.is_dir() and (p/'fa_dict').is_file()]
               if not binary_tts.is_file() or len(datasets)!=1: raise SystemExit('Isolated speech tool unavailable; no call attempted')
               ttsenv={**os.environ,'LD_LIBRARY_PATH':f'{tts}/usr/lib/{arch}:{tts}/lib/{arch}:{tts}/usr/lib'}
               rawwav=w/'var/private-source.wav'
