@@ -1,0 +1,28 @@
+name: Prepare private one-time test-call destination channel
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-test-call-key.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  key:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Create one-time RSA private key locally; publish its public key only
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          dir="$HOME/.local/greenlife-voip-test-call-key-20261222"
+          mkdir -m 700 "$dir"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$dir/private.pem" >/dev/null 2>&1
+          chmod 600 "$dir/private.pem"
+          printf 'TEST_CALL_PUBLIC_KEY='
+          openssl pkey -in "$dir/private.pem" -pubout -outform DER | base64 -w0
+          printf '\n'
+          echo 'Only the public key is printed; no call attempted.'
