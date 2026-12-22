@@ -1,0 +1,64 @@
+name: Isolated Asterisk diagnostics
+on:
+  push:
+    branches: [ops/asterisk-isolated-check-20261222]
+    paths: ['.github/workflows/asterisk-isolated-check.yml']
+permissions: {}
+concurrency:
+  group: greenlife-staff-production
+  cancel-in-progress: false
+jobs:
+  status:
+    if: github.ref == 'refs/heads/ops/asterisk-isolated-check-20261222'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - name: Inspect VoIP only and test existing image without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess as sp, re, uuid, shutil
+          from pathlib import Path
+          def run(args, timeout=20):
+              try:
+                  p=sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=timeout)
+                  return p.returncode,p.stdout
+              except (OSError,sp.TimeoutExpired): return -1,'unavailable or timed out'
+          def kind(t):
+              if re.search(r'operation not permitted|permission denied',t,re.I): return 'permission denied'
+              if re.search(r'no such file|not found',t,re.I): return 'missing'
+              if re.search(r'cannot open shared object',t,re.I): return 'library missing'
+              if re.search(r'module initialization failed',t,re.I): return 'modules'
+              return 'other'
+          print('Host Asterisk executable:',bool(shutil.which('asterisk')))
+          code,t=run(['pgrep','-x','asterisk'])
+          print('Host Asterisk process:',code==0)
+          code,t=run(['docker','ps','-a','--format','{{.Names}}|{{.State}}|{{.Image}}'])
+          if code: raise SystemExit('Docker inspection unavailable')
+          items=[l.split('|') for l in t.splitlines() if re.match(r'^greenlife-(?:voip|asterisk|sip)',l)]
+          print('VoIP container count:',len(items))
+          print('VoIP running count:',sum(len(a)>1 and a[1]=='running' for a in items))
+          for name,state,img in items:
+              if state=='running': continue
+              _,s=run(['docker','inspect','--format','{{.State.ExitCode}}|{{.State.Error}}',name])
+              _,log=run(['docker','logs','--tail','12',name])
+              print('Stopped VoIP container cause:',kind(s+' '+log))
+          _,pkg=run(['apt-cache','policy','asterisk'])
+          candidate=re.search(r'Candidate:\s*(\S+)',pkg)
+          print('Host package candidate available:',bool(candidate and candidate.group(1)!='(none)'))
+          code,_=run(['docker','image','inspect','greenlife-voip-asterisk:local-test'])
+          print('Existing test image present:',code==0)
+          if code: raise SystemExit(0)
+          for entry,args in [('/bin/sh',['-c','true']),('/usr/sbin/asterisk',['-V'])]:
+              n='greenlife-voip-diagnose-'+uuid.uuid4().hex[:12]
+              try:
+                  code,out=run(['docker','run','--rm','--pull','never','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--name',n,'--entrypoint',entry,'greenlife-voip-asterisk:local-test',*args],25)
+                  print('Isolated',entry,'result:', 'ok' if code==0 else kind(out))
+                  if code==0 and entry.endswith('asterisk'):
+                      ver=re.search(r'Asterisk\s+([0-9][0-9A-Za-z.\-]*)',out)
+                      print('Asterisk version:',ver.group(1) if ver else 'not reported')
+              finally:
+                  run(['docker','rm','-f',n],10)
+          print('No SIP registration, call, credential access, or production service change.')
+          PY
