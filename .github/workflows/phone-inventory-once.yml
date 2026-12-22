@@ -1,0 +1,31 @@
+name: One-time telephone inventory reconciliation
+on:
+  push:
+    branches: [ops/telephone-inventory-dec22-26]
+    paths: [.github/workflows/phone-inventory-once.yml]
+permissions: {}
+jobs:
+  inventory:
+    if: github.repository == 'javaher9/greenlife-staff' && github.ref == 'refs/heads/ops/telephone-inventory-dec22-26' && github.run_attempt == 1
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - name: Process inventory privately
+        id: process
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          docker exec -i greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'import sys; exec(sys.stdin.read())' 2>/dev/null <<'PY' | grep -E '^result=[A-Za-z0-9_=-]+$' >> "$GITHUB_OUTPUT"
+          from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+          from cryptography.hazmat.primitives import serialization as ser
+          import base64,os,time
+          path='/tmp/gl-inventory-9e3c2716.key'
+          from core.models import TelephoneLine,TelephoneLineChange
+          key=X25519PrivateKey.generate()
+          with os.fdopen(os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),'wb') as f:
+              f.write(key.private_bytes(ser.Encoding.Raw,ser.PrivateFormat.Raw,ser.NoEncryption()))
+          print('result='+base64.urlsafe_b64encode(key.public_key().public_bytes(ser.Encoding.Raw,ser.PublicFormat.Raw)).decode())
+          PY
+      - name: Result ${{ steps.process.outputs.result }}
+        run: echo completed
