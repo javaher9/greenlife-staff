@@ -27,6 +27,10 @@ jobs:
           modules=list(root.glob('usr/lib/**/res_pjsip.so'))
           if len(modules)!=1: raise SystemExit('PJSIP modules missing or ambiguous')
           module_dir=modules[0].parent
+          docs=[p for p in root.glob('**/documentation/core-en_US.xml') if p.is_file()]
+          print('Bundled core XML documentation candidates:',len(docs))
+          if not docs: raise SystemExit('Core XML documentation was not present in staged packages')
+          datadir=docs[0].parent.parent
           arch=S.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True).strip()
           env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib'}
           with tempfile.TemporaryDirectory(prefix='greenlife-ast-smoke-') as d:
@@ -35,7 +39,7 @@ jobs:
               conf=w/'etc/asterisk.conf'
               conf.write_text('[directories]\n'+''.join(f'{k} => {v}\n' for k,v in {
                   'astetcdir':w/'etc','astmoddir':module_dir,'astvarlibdir':w/'var',
-                  'astdbdir':w/'db','astkeydir':w/'keys','astdatadir':w/'var',
+                  'astdbdir':w/'db','astkeydir':w/'keys','astdatadir':datadir,
                   'astagidir':w/'agi','astspooldir':w/'spool','astrundir':w/'run',
                   'astlogdir':w/'log','astcachedir':w/'cache'}.items())+
                   '[options]\nverbose=0\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
