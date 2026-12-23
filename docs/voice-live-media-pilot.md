@@ -14,19 +14,26 @@ The Staff page uses Web Audio and microphone capture; browser syntax has been
 checked, but human listening quality and real-time browser/PBX latency are not
 yet verified.
 
-## Consent contract (mandatory, before real use)
-- Runtime first asks for permission to listen live: «من دستیار صوتی گرین‌لایف هستم.
-  آیا اجازه می‌دهید مدیر مجاز در همین تماس برای بررسی کیفیت، گفتگو را زنده بشنود؟
-  صدا ضبط نمی‌شود. اگر موافق هستید 1 و در غیر این صورت 2 را بزنید.»
-- Separately, before direct join: «آیا اجازه می‌دهید مدیر مجاز وارد همین مکالمه شده
-  و با شما صحبت کند؟ برای موافقت 1، برای مخالفت 2 را بزنید.»
-- Only the pilot runtime, after playing the entire disclosure and seeing the
-  explicit affirmative response, can transmit the respective consent signal
-  with its per-call worker lease. Silence, ambiguous speech, decline, error and
-  hangup must never be interpreted as consent. The runtime must provide a way
-  to withdraw: «هر زمان خواستید این دسترسی قطع شود، 2 را بزنید یا درخواست توقف کنید.»
-  Revocation clears buffers, removes/revokes manager access and stops injection.
-  Do not persist the caller's audio or transcript.
+## Consent contract (mandatory, before real use; updated user-directed UX)
+- Natural spoken consent only. Separate concise Rose disclosures for listening,
+  joining, and recording, each followed by a direct request to respond «بله یا نه».
+  Do not tell the caller to press any telephone key. Explain that consent can be
+  withdrawn at any time by asking to stop.
+- A trusted call controller must attest the exact disclosed prompt's entire
+  playback, exact call UUID and remote channel Uniqueid, drain all earlier
+  or overlapping audio, and capture the first short post-prompt utterance
+  in that specific mode. Only a high-confidence exact unambiguous affirmative
+  from that channel in that window can grant that specific permission. Silence,
+  negation, ambiguity, mixed/unknown speakers, stale speech, noise, uncertain
+  ASR and failure are never consent. No raw utterance or audio is persisted.
+- Mid-call spoken withdrawal must be watched independently of normal bot
+  responses even during a manager join; conservatively revoke recording and
+  monitoring on explicit stop, ambiguous stop-like speech or unavailable
+  continuous permission. Opt-out clears pending media and recording buffers.
+  Do not infer legal consent or speaker identity from ASR alone; real activation
+  remains locked until the single remote participant and withdrawal mechanism
+  are validated. DTMF tests below establish transport only; the optional internal
+  DTMF safety guard is not the consent UX and no key-press instruction is voiced.
 - Manager gateway separately enforces authenticated executive/superuser access,
   HTTPS, Django CSRF, and access audit; worker and manager tokens are different,
   private random secrets. Manager key is one-call and bound to authenticated
@@ -46,9 +53,7 @@ app_audiosocket and res_audiosocket already loaded and Application AudioSocket
 available. No service modification was made. **Important:** the exact
 [22.2.0 application source](https://raw.githubusercontent.com/asterisk/asterisk/22.2.0/apps/app_audiosocket.c)
 forwards voice only. Unlike newer branch documentation, DTMF cannot be assumed
-to arrive via this application. Collect explicit DTMF with two separate private
-pilot prompts before entering AudioSocket; bind both results to the same
-answered call's single-use UUID. Mid-call withdrawal requires a separately
+to arrive via this application. The earlier disposable DTMF fixture validated the independent transport control mechanism only. The current user-directed natural spoken UX requires the separate trusted ASR consent gate before any media relay opens; bind each exact prompt, reply window and receipt to the same answered call's single-use UUID and Uniqueid. Mid-call withdrawal requires a separately
 verified control channel (e.g. an isolated and scoped DTMF-event stream) or a
 tested fail-closed stop signal. The AMI opt-out guard in this draft binds only the exact call Uniqueid, handles received DTMF 2 and hangup irrevocably, and fails closed on disconnect or missing authenticated same-channel heartbeat within one second. The actual AMI transport/controller remains to be verified. Do not silently substitute ASR guesses for
 explicit affirmative consent; if the stop mechanism is unavailable, do not
@@ -56,7 +61,7 @@ open the media relay.
 
 The draft now contains a framed AudioSocket worker adapter and tests using a
 socketpair. It only accepts an already-connected socket, a matching UUID and
-single-use runtime receipt attesting the actual disclosed affirmative DTMF,
+single-use runtime receipt attesting the actual disclosed, specific affirmative consent (spoken gate for the intended UX; DTMF fixture is synthetic only),
 and a continuous permission callback. It mixes caller + prior actually sent
 audio for listening, sends manager mic frames only during a permitted join,
 suppresses bot audio while joined, and drops/clears frames on revoke, lease
@@ -95,4 +100,4 @@ The reproducible lab fixture is `deploy/asterisk/pilot/test_local_asterisk_lab.p
 ## Integrated rehearsal status
 The actual Vosk and Rose BotFrame from #536 were also exercised over a local socketpair with the #534 adapter, manager listening and a synchronized after-send recorder. A synthetic Persian caller asked whether the assistant heard them; the expected Rose hello clip was emitted, and a separate synthetic recording consent witness allowed the synthetic PCM to be encoded as Ogg Opus only in memory after the synthetic Hangup witness (13,561 bytes, no file written or published). This is independent from the successful disposable Asterisk mechanism test above.
 
-The draft `deploy/asterisk/pilot/integrated_local_lab.py` combines these with same-voice consent notice WAVs and exact-channel DTMF receipts on a new disposable Local Asterisk process. It performs the known deterministic greeting turn via actual Vosk and policy; the Qwen semantic branch is independently benchmarked, not exercised by that particular hello fixture. The manager test uses the actual private relay API and synthetic PCM (not a signed-in production browser). Recording and join are intentionally separate calls. It remains unrun until the single self-hosted runner is free after the unrelated Staff deployment and the private synthetic archive has been encrypted for transport. No audio files or credentials are included in this PR.
+The draft `deploy/asterisk/pilot/integrated_local_lab.py` combines these with same-voice notice WAVs and exact-channel DTMF receipts **as a transport-only legacy fixture, not the requested spoken-consent UX** on a new disposable Local Asterisk process. It performs the known deterministic greeting turn via actual Vosk and policy; the Qwen semantic branch is independently benchmarked, not exercised by that particular hello fixture. The manager test uses the actual private relay API and synthetic PCM (not a signed-in production browser). Recording and join are intentionally separate calls. It remains unrun until the single self-hosted runner is free after the unrelated Staff deployment and the private synthetic archive has been encrypted for transport. No audio files or credentials are included in this PR.
