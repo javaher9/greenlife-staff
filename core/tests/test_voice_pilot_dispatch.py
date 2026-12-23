@@ -9,9 +9,9 @@ from core.models import PhoneAssistantProspect,PhoneAssistantDispatch,PhoneAssis
 class VoicePilotDispatchTests(TestCase):
     def setUp(self):
         self.token="sample-local-test-token-no-production-credentials"
-        self.p=PhoneAssistantProspect.objects.create(phone="09120000000",assistant="rose",status="ready",contact_permission=True,consent_source="synthetic consent")
-        self.p2=PhoneAssistantProspect.objects.create(phone="09120000001",assistant="rose",status="ready",contact_permission=True,consent_source="synthetic consent")
-        self.other=PhoneAssistantProspect.objects.create(phone="09120000002",assistant="davoodi",status="ready",contact_permission=True,consent_source="synthetic consent")
+        self.p=PhoneAssistantProspect.objects.create(phone="09120000000",assistant="rose",status="ready",lead_category="prior_interest",contact_permission=True,consent_source="synthetic consent")
+        self.p2=PhoneAssistantProspect.objects.create(phone="09120000001",assistant="rose",status="ready",lead_category="prior_interest",contact_permission=True,consent_source="synthetic consent")
+        self.other=PhoneAssistantProspect.objects.create(phone="09120000002",assistant="davoodi",status="ready",lead_category="prior_interest",contact_permission=True,consent_source="synthetic consent")
         self.env={"VOICE_DISPATCH_ENABLED":"1","VOICE_DISPATCH_TOKEN_SHA256":hashlib.sha256(self.token.encode()).hexdigest(),"VOICE_DISPATCH_ASSISTANTS":"rose,davoodi","VOICE_DISPATCH_PILOT_IDS":f"{self.p.pk},{self.p2.pk},{self.other.pk}"}
         self.patcher=patch.dict(os.environ,self.env,clear=False); self.patcher.start();self.addCleanup(self.patcher.stop)
     def post(self,endpoint,body,auth=True):
@@ -40,6 +40,12 @@ class VoicePilotDispatchTests(TestCase):
         self.assertIsNone(self.claim().json()["job"])
         self.p2.consent_source="synthetic consent";self.p2.save()
         c=self.claim().json();self.assertEqual(c["prospect_id"],self.p2.pk);self.assertNotIn("phone",c)
+    def test_unknown_origin_never_dials_and_worker_gets_category(self):
+        self.p.lead_category="unknown";self.p.save()
+        self.p2.lead_category="new_intro";self.p2.save()
+        c=self.claim().json();self.assertEqual(c["prospect_id"],self.p2.pk)
+        res=self.post("start",{"lease_id":c["lease_id"]});self.assertEqual(res.status_code,200)
+        self.assertEqual(res.json()["lead_category"],"new_intro")
     def test_invalid_phone_cannot_start(self):
         self.p.phone="SIP/bad@host";self.p.save()
         # Both claim and start should fail closed on invalid destination.

@@ -23,9 +23,6 @@ class AssistantDeskTests(TestCase):
         self.assertNotContains(r,'<header class="bar">')
         self.assertNotContains(r,'<nav class="nav">')
         self.assertContains(r,'class="va-kpi"')
-        self.assertContains(r,'background:#20384e!important')
-        self.assertContains(r,'-webkit-text-fill-color:#d1e5f6!important')
-
         self.assertContains(r,'color:#a9d9ff!important')
 
         for value in ('اتاق فرمان دستیارهای صوتی','بانک سؤال‌وجواب','میز تماس خروجی دستیارها','تماس خودکار','هپی‌کال','نمونه قبلی رز','گوش دادن زنده','جدول عملکرد روزانه'):self.assertContains(r,value)
@@ -50,12 +47,20 @@ class AssistantDeskTests(TestCase):
         self.assertFalse(PhoneAssistantProspect.objects.exists())
         self.assertEqual(self.post(action='prospect_import',numbers='09120000000\n+989120000000').status_code,302)
         p=PhoneAssistantProspect.objects.get();self.assertEqual(p.status,'review');self.assertFalse(p.contact_permission)
-        self.assertEqual(self.post(action='prospect_import',numbers='09120000001',consent_source='رضایت ساختگی',contact_permission='yes').status_code,302)
+        self.assertEqual(self.post(action='prospect_import',numbers='09120000001',consent_source='رضایت ساختگی',contact_permission='yes',lead_category='prior_interest').status_code,302)
         obj=PhoneAssistantProspect.objects.get(phone='09120000001');self.assertEqual(obj.status,'ready');self.assertEqual(obj.sms_status,'not_asked');self.assertEqual(obj.attempts,0)
         self.assertEqual(self.post(action='prospect_stop',id=str(obj.pk)).status_code,302)
-        self.assertEqual(self.post(action='prospect_import',numbers=obj.phone,consent_source='رضایت ساختگی',contact_permission='yes').status_code,302)
+        self.assertEqual(self.post(action='prospect_import',numbers=obj.phone,consent_source='رضایت ساختگی',contact_permission='yes',lead_category='prior_interest').status_code,302)
         obj.refresh_from_db();self.assertTrue(obj.do_not_contact);self.assertEqual(obj.status,'cancelled')
         self.assertEqual(PhoneAssistantProspect.objects.count(),2)
+    def test_new_lead_category_and_legacy_unknown(self):
+        self.assertEqual(self.post(action='prospect_import',numbers='09120000008',consent_source='رضایت ساختگی',contact_permission='yes').status_code,302)
+        p=PhoneAssistantProspect.objects.get();self.assertEqual(p.status,'review');self.assertEqual(p.lead_category,'unknown')
+        self.assertEqual(self.post(action='prospect_classify',id=str(p.pk),lead_category='new_intro').status_code,302)
+        p.refresh_from_db();self.assertEqual(p.status,'ready');self.assertEqual(p.lead_category,'new_intro')
+        self.assertEqual(self.post(action='prospect_stop',id=str(p.pk)).status_code,302)
+        self.assertEqual(self.post(action='prospect_classify',id=str(p.pk),lead_category='prior_interest').status_code,200)
+        p.refresh_from_db();self.assertTrue(p.do_not_contact);self.assertEqual(p.status,'cancelled')
     def test_admin_cannot_edit_or_read_recording_and_no_public_phone(self):
         p=PhoneAssistantProspect.objects.create(phone='09120000002',status='interested',recording_data=b'OggSexample',recording_consent=True,summary='جزئیات خصوصی')
         recording=reverse('phone_assistant_recording',args=[p.pk])

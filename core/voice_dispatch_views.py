@@ -51,7 +51,7 @@ def allowed_assistant(slug):
     return isinstance(slug, str) and slug in {"rose", "davoodi"} and slug in os.environ.get("VOICE_DISPATCH_ASSISTANTS", "").split(",")
 
 def permitted(p):
-    return p.pk in pilot_ids() and allowed_assistant(p.assistant) and p.contact_permission and not p.do_not_contact and bool(p.consent_source.strip()) and bool(re.fullmatch(r"09[0-9]{9}",p.phone))
+    return p.pk in pilot_ids() and allowed_assistant(p.assistant) and p.lead_category in {"prior_interest","new_intro"} and p.contact_permission and not p.do_not_contact and bool(p.consent_source.strip()) and bool(re.fullmatch(r"09[0-9]{9}",p.phone))
 
 def claim_data(d):
     return {"ok": True, "lease_id": str(d.pk), "prospect_id": d.prospect_id, "expires_at": d.expires_at.isoformat(), "state": d.state}
@@ -82,7 +82,7 @@ def voice_pilot_claim(request):
             if PhoneAssistantDispatch.objects.filter(assistant=slug, state__in=["claimed","started"]).exists():
                 return response(409, ok=False, error="assistant_busy")
             p = (PhoneAssistantProspect.objects.select_for_update()
-                 .filter(pk__in=pilot_ids(), assistant=slug, contact_permission=True, do_not_contact=False, status="ready", attempts=0)
+                 .filter(pk__in=pilot_ids(), assistant=slug, lead_category__in=["prior_interest","new_intro"], contact_permission=True, do_not_contact=False, status="ready", attempts=0)
                  .filter(consent_source__regex=r"\S",phone__regex=r"^09[0-9]{9}$").exclude(dispatches__state__in=["claimed","started"]).defer("recording_data").order_by("pk").first())
             if not p or not permitted(p): return response(200, ok=True, job=None)
             d = PhoneAssistantDispatch.objects.create(request_id=request_id,prospect=p,assistant=slug,expires_at=now+timedelta(seconds=60))
@@ -111,7 +111,7 @@ def voice_pilot_start(request):
         # cannot cause an automatic redial: started jobs need explicit reconciliation.
         d.state="started";d.started_at=now;d.save(update_fields=["state","started_at"])
         p.status="calling";p.save(update_fields=["status","updated_at"])
-        return response(ok=True,lease_id=str(d.pk),phone=p.phone,assistant=d.assistant)
+        return response(ok=True,lease_id=str(d.pk),phone=p.phone,assistant=d.assistant,lead_category=p.lead_category)
 
 @csrf_exempt
 @never_cache
