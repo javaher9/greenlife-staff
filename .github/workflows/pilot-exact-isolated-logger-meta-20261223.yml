@@ -1,0 +1,64 @@
+name: Isolated SIP logger metadata and two exact sanitized call windows
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/pilot-exact-isolated-logger-meta-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,pathlib as P,re,subprocess as S,datetime as D,json,csv
+          home=P.Path.home();w=home/".local/greenlife-sip-service-20261222";root=home/".local/greenlife-voip-native-20261222";conf=w/"etc/asterisk.conf"
+          arch=S.check_output(["dpkg-architecture","-qDEB_HOST_MULTIARCH"],text=True).strip()
+          env={**os.environ,"LD_LIBRARY_PATH":f"{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib","XDG_RUNTIME_DIR":f"/run/user/{os.getuid()}"}
+          r=S.run([str(root/"usr/sbin/asterisk"),"-C",str(conf),"-rx","logger show channels"],env=env,capture_output=True,text=True,timeout=5)
+          paths=set()
+          for token in r.stdout.split():
+           if token.startswith("/"):
+            q=P.Path(token)
+            if q.is_relative_to(w) and q.is_file() and not q.is_symlink():paths.add(q)
+          m=re.search(r"(?m)^\s*astlogdir\s*=>\s*([^;\r\n]+)",conf.read_text())
+          if m:
+           q=P.Path(m.group(1).strip())
+           if q.is_relative_to(w) and q.is_dir():
+            for name in ("full","messages","cdr-csv/Master.csv"):
+             t=q/name
+             if t.is_file() and not t.is_symlink():paths.add(t)
+          print("LOGGER_QUERY_OK="+str(r.returncode==0));print("ISOLATED_LOG_SINK_COUNT="+str(len(paths)))
+          for k,lo,hi in (("FIRST","19:43:53","19:44:24"),("RETRY","19:48:00","19:48:30")):
+           a=D.datetime.fromisoformat("2026-12-23T"+lo+"+00:00");b=D.datetime.fromisoformat("2026-12-23T"+hi+"+00:00")
+           counts=dict(ring=0,answered=0,route=0,error=0,hangup=0,busy=0,noanswer=0);cd=set()
+           for p in paths:
+            with p.open("rb") as f:
+             n=p.stat().st_size;f.seek(max(0,n-65536));rows=f.read().decode(errors="replace").splitlines()
+            if n>65536:rows=rows[1:]
+            if p.name=="Master.csv":
+             for row in csv.reader(rows):
+              if len(row)<15 or not any("PJSIP/endpoint-2149-" in x for x in row[5:7]):continue
+              try:t=D.datetime.fromisoformat(row[9]).astimezone(D.timezone.utc)
+              except ValueError:continue
+              if a<=t<=b and row[14].upper() in {"ANSWERED","NO ANSWER","BUSY","FAILED","CONGESTION"}:cd.add(row[14].upper())
+            else:
+             for line in rows:
+              if not any(x in line.lower() for x in ("endpoint-2149","greenlife-voice-outbound-pilot","audiosocket")):continue
+              m=re.match(r"^\[([^\]]+)\]",line)
+              if not m:continue
+              t=None
+              for fmt in ("%Y-%m-%d %H:%M:%S","%b %d %H:%M:%S"):
+               try:
+                t=D.datetime.strptime(m.group(1),fmt)
+                if t.year==1900:t=t.replace(year=2026)
+                t=t.astimezone(D.timezone.utc);break
+               except ValueError:pass
+              if t and a<=t<=b:
+               for name,pat in {"ring":r"ringing","answered":r"\banswered\b","route":r"Executing.*AudioSocket","error":r"audio.?socket.*(fail|error|unable|refus)","hangup":r"hangup|hung up","busy":r"\bbusy\b","noanswer":r"no answer|not answer"}.items():counts[name]+=bool(re.search(pat,line,re.I))
+           print(k+"_EXACT_LOG_MARKERS="+json.dumps(counts,sort_keys=True));print(k+"_EXACT_CDR_DISPOSITION="+(",".join(sorted(cd)) or "unavailable"))
+          
+          PY
