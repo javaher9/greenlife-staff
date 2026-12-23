@@ -25,13 +25,15 @@ jobs:
           from django.test import RequestFactory
           from django.urls import reverse
           from hashlib import sha256
-          from core.phone_assistant_desk_views import assistant_desk
+          from core.phone_assistant_desk_views import assistant_desk, _roster
           from core.phone_center_views import phone_center, PHONE_ASSISTANTS
           from core.phone_voice_samples import play_sample
           from core.phone_assistant_desk_models import assistant_label
           from django.contrib.auth.models import AnonymousUser
           assert [a['id'] for a in PHONE_ASSISTANTS]==['rose','yasaman','camellia','davoodi']
           assert assistant_label('davoodi')=='داوودی'
+          actual=[a for a in _roster() if a['id']=='davoodi']
+          assert len(actual)==1 and actual[0]['name']=='داوودی' and actual[0]['role']=='تماس اول خروجی، معرفی مجموعه و نوبت‌دهی'
           user=get_user_model().objects.filter(username='drjavaherian',is_active=True).first()
           assert user is not None, 'Missing configured executive test user'
           factory=RequestFactory()
@@ -43,7 +45,7 @@ jobs:
           desk=assistant_desk(req('phone_assistant_desk'))
           assert desk.status_code==200
           html=desk.content.decode()
-          assert 'class="lane assistant-davoodi"' in html and 'href="#desk-flower-davoodi"' in html
+          assert html.count('class="lane assistant-davoodi"')==1 and 'href="#desk-flower-davoodi"' in html
           assert 'class="app-sidebar"' in html and 'تماس اول خروجی، معرفی مجموعه و نوبت‌دهی' in html
           assert reverse('phone_voice_sample',args=['davoodi']) in html
           assert 'data-assistant="davoodi"' in phone_center(req('phone_center')).content.decode()
