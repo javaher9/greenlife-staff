@@ -1,0 +1,62 @@
+name: Training FAQ only no recording isolated Local Asterisk
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/faq-no-record-local-lab-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  faq-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          stage="$base/faq-no-record-synthetic-assets-20261223"
+          tmp=$(mktemp -d)
+          consuming="$base/faq-no-record-lab-key-20261223/consuming.pem"
+          trap 'rm -rf "$tmp"; rm -f "$consuming"' EXIT
+          if [ ! -d "$stage" ]; then
+            key="$base/faq-no-record-lab-key-20261223/key.pem"
+            test -f "$key" && test ! -L "$key"
+            test "$(stat -c %a "$key")" = 600
+            mv "$key" "$consuming"
+            payload=$(printf '%s' 'UPNj6SRryQ+vF7v4BEX49k52NIRmhfVqqaR5+nf4IzBKcw8xWciwy3KwMAddsjn1pfSm9k5y7TAlKKswktPxu8MaWotrAT2baYtlWVSvp97xwk9HD2qNiVq1G1IWyZaSnExTRTtcmD2i1/jHgvD+Gw82woVX4QvasBQUOhTJMYtc5/snm5zW61u7/fn8tosQLTFu05OZXDmipUlBfE21NqJ7ppuFSsfpkzGtEfxoxiAnh/kgO47snt2PMsfAb6VbXnbNFNm6LsxBOYTFa83K/cJZcXdGQfgsBsDyJXWlDxRF97RW4lFqGrNyeM7InYK9qY1O5ev4FSZymyGTkRSCjA==' | base64 -d | openssl pkeyutl -decrypt -inkey "$consuming" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256)
+            rm -f "$consuming"
+            secret=${payload%%:*}; digest=${payload#*:}
+            [[ "$secret" =~ ^[a-f0-9]{64}$ ]]
+            test "$digest" = 648521f1213cef8a84a39e3a4ce9cb9e67532a5788a38a1e7ccb3264d98258db
+            cat "$work"/faq-cipher/chunk-*.enc > "$tmp/data.enc"
+            test "$(sha256sum "$tmp/data.enc" | cut -d' ' -f1)" = 05d94c4488496c583a2e27189ecde46e06791141942bff290305f7e25e0ce2d7
+            printf '%s\n' "$secret" | openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass stdin -in "$tmp/data.enc" -out "$tmp/asset.tar.gz"
+            unset secret payload
+            test "$(sha256sum "$tmp/asset.tar.gz" | cut -d' ' -f1)" = "$digest"
+            mkdir -m 700 "$tmp/assets"
+            python3 - "$tmp/asset.tar.gz" "$tmp/assets" <<'PY'
+          import hashlib,json,pathlib as P,re,sys,tarfile
+          archive=P.Path(sys.argv[1]); out=P.Path(sys.argv[2])
+          with tarfile.open(archive,"r:gz") as tar:
+              members=tar.getmembers(); names=[m.name for m in members]
+              assert len(members)==31 and len(set(names))==31
+              assert all(m.isfile() and m.size<=300000 and re.fullmatch(r"(manifest\.json|[a-z_]+\.wav)",m.name) for m in members)
+              assert sum(m.size for m in members)<5*1024*1024
+              for m in members: (out/m.name).write_bytes(tar.extractfile(m).read())
+          manifest=json.loads((out/"manifest.json").read_text())
+          assert set(manifest)==set(names)-{"manifest.json"}
+          assert all(hashlib.sha256((out/name).read_bytes()).hexdigest()==sha for name,sha in manifest.items())
+          PY
+            mv "$tmp/assets" "$stage"
+          fi
+          test ! -L "$stage"
+          test "$(stat -c %a "$stage")" = 700
+          export GL_LAB_ASSETS="$stage"
+          export PYTHONDONTWRITEBYTECODE=1
+          "$base/asr-20261223/venv/bin/python" -B "$work/faq_no_record_lab.py"
+          echo FAQ_SYNTHETIC_ONLY_STAGE_RETAINED
