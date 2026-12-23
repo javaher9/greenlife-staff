@@ -1,0 +1,50 @@
+name: Stage Rose training audio in isolated test folder
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/voice-rose-training-stage-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - name: Retrieve synthetic approved-style clips and verify exact PCM; no calling
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          dest="$base/rose-training-draft-20261223"
+          test ! -e "$dest" || { echo 'Draft already exists; no overwrite'; exit 1; }
+          mkdir -p "$base"
+          tmp="$(mktemp -d "$base/.rose-training-stage.XXXXXX")"
+          trap 'rm -rf -- "$tmp"' EXIT
+          cd "$tmp"
+          curl --fail --silent --show-error --location --connect-timeout 15 --max-time 90 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.raw+json' "https://api.github.com/repos/javaher9/greenlife-staff/git/blobs/e0c77908eb1ff8d65aba420e85495716ba35341a" -o archive.tar
+          echo 'f2e2765e417b419cd9dafda880bc41e3bdb62bd267c33d5fba054490de488fd1  archive.tar' | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib,tarfile,hashlib,wave,subprocess,json
+          manifest=json.loads('{"forgot_source": {"pcm_sha256": "5222d67aa9494f8bf4bf773424e8e019ebcaacdc3016f129659edf40dc4e5c27", "frames": 68480}, "media_permission": {"pcm_sha256": "921013691db2b0462de884b5592d6bc17425ff28662409409b808c47625f33b4", "frames": 61440}, "new_opening": {"pcm_sha256": "074db88f289751119eac5a89b38672e1b4f8c4164b3dd9ddab2acc09bd6192c8", "frames": 69760}, "price_includes": {"pcm_sha256": "0af70562751d468edc996621b0e71c3d689fb7e62c70bafc2236627704a33c03", "frames": 48640}, "price_initial": {"pcm_sha256": "2d74308b694cf2a32a46f6a0fdef721bd0b494b58ee2095ae0c7e58e833b7870", "frames": 67200}, "price_range": {"pcm_sha256": "8da03fb8e145e633aa63a4ac65ba8873078ad6a258281fec252b2da04c75bf26", "frames": 56960}, "prior_opening": {"pcm_sha256": "55262cbd6ef488a173c9d8eba3c9e59e5a593f246f506e48a742bfbbe6f727f8", "frames": 87360}, "private": {"pcm_sha256": "61055e6947422a068a5b0a764e93026b14c306c4794345e7f6b45362229adb0e", "frames": 47360}, "unknown": {"pcm_sha256": "05da687fd6c228fe38400ba54acd8bfaf448dce428cc452fc78d64c3e52bf8c6", "frames": 55680}, "weight_rate": {"pcm_sha256": "156bfd11e9d36a78a1a7bac0d142dc8bac2c6a0d165fa36679aabadfceb6fc2b", "frames": 65920}}')
+          expected={k+'.flac' for k in manifest}
+          out=pathlib.Path('draft');out.mkdir(mode=0o700)
+          with tarfile.open('archive.tar','r') as tar:
+              members={pathlib.PurePosixPath(i.name).name:i for i in tar.getmembers() if i.isfile()}
+              assert set(members)==expected
+              for k in expected:
+                  with tar.extractfile(members[k]) as s: pathlib.Path(k).write_bytes(s.read())
+          for name,meta in sorted(manifest.items()):
+              wav=out/(name+'.wav')
+              subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-i',name+'.flac','-c:a','pcm_s16le','-ar','8000','-ac','1',str(wav)],check=True)
+              with wave.open(str(wav)) as w:
+                  assert (w.getframerate(),w.getsampwidth(),w.getnchannels(),w.getnframes())==(8000,2,1,meta['frames'])
+                  assert hashlib.sha256(w.readframes(w.getnframes())).hexdigest()==meta['pcm_sha256']
+              print(name,'PCM verified',round(meta['frames']/8000,2),'seconds')
+          (out/'manifest.json').write_text(json.dumps(manifest,indent=2))
+          (out/'DRAFT_NOT_LIVE.txt').write_text('Synthetic draft audio only; not connected to any dialplan. Prior opening, brand pronunciation and exact terms require human review before activation. No contact, recording or messaging.')
+          PY
+          mv draft "$dest"
+          echo 'Verified ten synthetic clips staged. No live routes, calls, SMS, Staff writes or persistent service changes.'
