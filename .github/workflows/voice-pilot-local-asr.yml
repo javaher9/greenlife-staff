@@ -1,0 +1,41 @@
+name: Identify local ASR runtime
+on:
+  push:
+    branches: [ops/davoodi-voice-pilot-assets-20261223]
+    paths: ['.github/workflows/voice-pilot-local-asr.yml']
+permissions: {}
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Inspect only voice-related runtime directories and package availability
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -S "/run/user/$(id -u)/bus" ]; then
+            XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user show greenlife-sip.service -p WorkingDirectory --value || true
+          fi
+          python3 - <<'PY'
+          import pathlib, os, subprocess
+          home=pathlib.Path.home()
+          print("Voice-related top-level directories:")
+          candidates=[]
+          for p in home.iterdir():
+              if p.is_dir() and any(k in p.name.lower() for k in ("greenlife", "voice","whisper","asterisk","sip")):
+                  if any(k in p.name.lower() for k in ("voice","voip","whisper","asterisk","sip")): candidates.append(p)
+          for p in (home/".local/share").glob("*"):
+              if p.is_dir() and any(k in p.name.lower() for k in ("voice","whisper","asterisk","sip")): candidates.append(p)
+          for root in sorted(set(candidates)):
+              print(root)
+              for p in root.glob("*"):
+                  if p.is_dir() and any(k in p.name.lower() for k in ("venv","whisper","voice","speech","models","runtime")): print("  ",p.name)
+              envs=set(root.glob("*/bin/python")) | set(root.glob("*/*/bin/python"))
+              for env in sorted(envs)[:12]:
+                  try:
+                      output=subprocess.run([str(env),"-c","import importlib.util;print(' '.join(m for m in ('whisper','faster_whisper','torch','ctranslate2') if importlib.util.find_spec(m)))"],capture_output=True,text=True,timeout=4)
+                      if output.returncode==0 and output.stdout.strip(): print("  voice-python:",env,output.stdout.strip())
+                  except (OSError,subprocess.TimeoutExpired): pass
+          print("No config contents, credentials, patient data, or calls inspected.")
+          PY
