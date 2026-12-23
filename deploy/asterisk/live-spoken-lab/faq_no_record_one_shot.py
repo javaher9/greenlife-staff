@@ -73,12 +73,12 @@ class StrictIntro(Rehearsal):
     def respond(self,text,confidence=1.0):
         if self.ended:return self._reply("ended",None)
         if not self.permission:
-            t=norm(text)
-            if gate(t)=="optout" or re.search(r"(?:^|\s)(?:نه|خیر|نخیر|نمیخوام|نمی خوام)(?:\s|$)",t):
+            t=norm(text).strip(" .،؛؟!?:")
+            if gate(t)=="optout" or re.search(r"(?:^|\s)(?:نه|خیر|نخیر|نمیخوام|نمی خوام|نمی تونم|نمیتونم|نمی توانم|ندارم|نداریم)(?:\s|$)",t):
                 self.ended=True;return self._reply("intro_declined","decline")
-            if confidence>=.90 and t in {"بله","آره","اره","بلی","آره اجازه میدم","بله اجازه میدم","بله بفرمایید"}:
+            if confidence>=.90 and t in {"بله","آره","اره","بلی","آره اجازه میدم","بله اجازه میدم","بله بفرمایید","بفرمایید","در خدمتم","بله فرصت دارم","آره فرصت دارم","اره فرصت دارم","بلی فرصت دارم","بله وقت دارم","آره وقت دارم","اره وقت دارم","بلی وقت دارم","فرصت دارم","وقت دارم"}:
                 self.permission=True
-                return super().respond(t,confidence)
+                return super().respond("بله",confidence)
             if self.repeats==0:
                 self.repeats=1
                 return self._reply("repeat_identity" if re.search(r"دوباره|مجدد|تکرار|از اول|(?:کی|چه کسی)\s+هست(?:ی|ین|ید)|صدات(?:ون)?\s+(?:نیومد|نمیاد|نرسید)|نشنید",t) else "repeat_permission",None)
