@@ -22,6 +22,8 @@ jobs:
           test "$rev" = "$expected"
           docker exec -i "$container" python manage.py shell <<'PY'
           from django.contrib.auth import get_user_model
+          from django.conf import settings
+          from django.db.models.functions import Lower
           from django.test import RequestFactory
           from django.urls import reverse
           from hashlib import sha256
@@ -34,9 +36,12 @@ jobs:
           assert assistant_label('davoodi')=='داوودی'
           actual=[a for a in _roster() if a['id']=='davoodi']
           assert len(actual)==1 and actual[0]['name']=='داوودی' and actual[0]['role']=='تماس اول خروجی، معرفی مجموعه و نوبت‌دهی'
-          user=get_user_model().objects.filter(username='drjavaherian',is_active=True).first()
-          assert user is not None, 'Missing configured executive test user'
-          factory=RequestFactory()
+          users=get_user_model().objects.filter(is_active=True)
+          user=users.filter(is_superuser=True).first()
+          if user is None:
+              user=users.annotate(_lower_name=Lower('username')).filter(_lower_name__in=[name.lower() for name in settings.EXECUTIVE_USERNAMES]).first()
+          assert user is not None, 'No active configured executive principal available for render check'
+          factory=RequestFactory(HTTP_HOST='staff.greenlifeclinics.com')
           def req(name,**kwargs):
               r=factory.get(reverse(name),**kwargs)
               r.user=user
