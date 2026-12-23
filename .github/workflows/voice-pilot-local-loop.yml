@@ -1,0 +1,166 @@
+name: Isolated voice pilot end-to-end
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: ['.github/workflows/voice-pilot-local-loop.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-isolated-local-loop
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        if: runner.name == 'greenlife-prod-ubuntu'
+        with:
+          persist-credentials: false
+      - name: Five synthetic ASR routes and isolated Asterisk Local channel playback
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d /tmp/glvoice.XXXXXX)"
+          pid=""
+          cleanup() {
+            if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          base64 -d deploy/asterisk/pilot/voice-pilot-v2-fixtures.tar.gz.b64 > "$work/fixtures.tgz"
+          echo "8907f8d01a26bd78f797c15c7125f245f4ad0ce74bbf7c49c9cddc2d1f85f114  $work/fixtures.tgz"|sha256sum -c -
+          export GL_LAB="$work"
+          export PILOT_BANK_ROOT="$HOME/.local/share/greenlife-voice-pilot"
+          export VOSK_MODEL_PATH="$PILOT_BANK_ROOT/asr-20261223/vosk-model-small-fa-0.42"
+          export PILOT_AGI_RESULT="$work/agi.jsonl"
+          export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+          py="$PILOT_BANK_ROOT/asr-20261223/venv/bin/python"
+          python3 - <<'PY'
+          import os, pathlib, tarfile, wave, shutil
+          root=pathlib.Path(os.environ["GL_LAB"])
+          expected={"pilot_response_gate_v2.py","voice_fixture_test.py","local_agi_fixture.py","prompts/rose/handoff_confirm.wav","prompts/davoodi/handoff_confirm.wav",*("synthetic-caller-cache/"+p+".wav" for p in ("caller_hello","caller_allow","caller_decline","caller_handoff","silence"))}
+          with tarfile.open(root/"fixtures.tgz") as tar:
+              seen=set()
+              for m in tar.getmembers():
+                  name=m.name.removeprefix("./")
+                  if m.isdir() and name in ("",".","prompts","prompts/rose","prompts/davoodi","synthetic-caller-cache"): continue
+                  assert m.isfile() and name in expected and name not in seen,repr(name)
+                  seen.add(name)
+                  target=root/name
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(tar.extractfile(m).read())
+              assert seen==expected
+          for a in ("rose","davoodi"):
+              src=root/"prompts"/a/"handoff_confirm.wav"
+              with wave.open(str(src),"rb") as w:
+                  assert (w.getframerate(),w.getnchannels(),w.getsampwidth())==(8000,1,2)
+                  assert 1<w.getnframes()/8000<10
+              target=pathlib.Path(os.environ["PILOT_BANK_ROOT"])/(a+"-20261223")/src.name
+              assert target.parent.is_dir()
+              if target.exists(): assert target.read_bytes()==src.read_bytes()
+              else: shutil.copyfile(src,target)
+              print("Confirmation prompt staged",a)
+          PY
+          nice -n 15 "$py" -u "$work/pilot_response_gate_v2.py"
+          nice -n 15 "$py" -u "$work/voice_fixture_test.py"
+          echo "Offline synthetic audio to response selection verified."
+          # Completely separate Asterisk process. Nothing is written to the real service,
+          # its config or socket. Only Local channels are used; no SIP modules are loaded.
+          native="$HOME/.local/greenlife-voip-native-20261222"
+          bin="$native/usr/sbin/asterisk"
+          test -x "$bin"
+          mods="$(dirname "$(find "$native" -type f -name res_agi.so -print -quit)")"
+          test -f "$mods/res_agi.so"
+          export LD_LIBRARY_PATH="$native/usr/lib/x86_64-linux-gnu:$native/usr/lib:$native/lib/x86_64-linux-gnu:$native/lib"
+          mkdir -p "$work"/{etc,run,log,spool,varlib,agi,db,keys,cache,data}
+          cat > "$work/etc/asterisk.conf" <<EOF
+          [directories]
+          astetcdir => $work/etc
+          astmoddir => $mods
+          astvarlibdir => $work/varlib
+          astdbdir => $work/db
+          astkeydir => $work/keys
+          astdatadir => $work/data
+          astagidir => $work/agi
+          astspooldir => $work/spool
+          astrundir => $work/run
+          astlogdir => $work/log
+          astsbindir => $native/usr/sbin
+          [options]
+          nocolor = yes
+          verbose = 3
+          systemname = greenlife-local-lab
+          defaultlanguage = en
+          [files]
+          astctl = asterisk.ctl
+          astctlpermissions = 0600
+          EOF
+          cat > "$work/etc/modules.conf" <<EOF
+          [modules]
+          autoload=no
+          load=pbx_config.so
+          load=res_agi.so
+          load=format_wav.so
+          load=res_clioriginate.so
+          load=res_timing_timerfd.so
+          load=app_playback.so
+          EOF
+          printf '[general]\nenable=no\n' > "$work/etc/cdr.conf"
+          printf '[general]\nenable=no\n' > "$work/etc/cel.conf"
+          printf '[general]\n[logfiles]\nconsole => notice,warning,error,verbose\n' > "$work/etc/logger.conf"
+          printf '#!/bin/sh\nexec "%s" -u "%s/local_agi_fixture.py" "$@"\n' "$py" "$work" > "$work/agi/test-fixture"
+          chmod 700 "$work/agi/test-fixture"
+          cat > "$work/etc/extensions.conf" <<EOF
+          [general]
+          static=yes
+          writeprotect=yes
+          [voice-lab]
+          exten => 101,1,Answer()
+           same => n,AGI(test-fixture,caller_hello,rose)
+           same => n,Hangup()
+          exten => 102,1,Answer()
+           same => n,AGI(test-fixture,caller_handoff,rose)
+           same => n,Hangup()
+          exten => 201,1,Answer()
+           same => n,AGI(test-fixture,caller_hello,davoodi)
+           same => n,Hangup()
+          exten => 202,1,Answer()
+           same => n,AGI(test-fixture,caller_handoff,davoodi)
+           same => n,Hangup()
+          EOF
+          nice -n 15 "$bin" -C "$work/etc/asterisk.conf" -f -n > "$work/asterisk.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 25); do
+            if [ -S "$work/run/asterisk.ctl" ] && [ -f "$work/run/asterisk.pid" ]; then break; fi
+            kill -0 "$pid" 2>/dev/null || { tail -40 "$work/asterisk.log"; exit 1; }
+            sleep 0.4
+          done
+          test -S "$work/run/asterisk.ctl"
+          test "$(tr -d '[:space:]' < "$work/run/asterisk.pid")" = "$pid"
+          cli() { timeout 5s "$bin" -C "$work/etc/asterisk.conf" -rx "$1"; }
+          cli 'core show version'
+          tech="$(cli 'core show channeltypes')"
+          printf '%s\n' "$tech"
+          grep -qi 'Local' <<< "$tech"
+          if grep -Eiq '^([[:space:]]*)(PJSIP|SIP|IAX2|DAHDI|H323|MGCP|OOH323|Jingle|Motif|Skinny|Unistim)[[:space:]]' <<< "$tech"; then echo "Unexpected external channel type; refusing test"; exit 1; fi
+          for ext in 101 102 201 202; do
+            before="$(wc -l < "$PILOT_AGI_RESULT" 2>/dev/null || echo 0)"
+            cli "channel originate Local/$ext@voice-lab/n application Wait 20"
+            for i in $(seq 1 30); do
+              after="$(wc -l < "$PILOT_AGI_RESULT" 2>/dev/null || echo 0)"
+              if [ "$after" -gt "$before" ]; then break; fi
+              sleep 0.5
+            done
+            test "$after" -gt "$before" || { tail -45 "$work/asterisk.log"; exit 1; }
+          done
+          python3 - <<'PY'
+          import os,json,pathlib
+          rows=[json.loads(x) for x in pathlib.Path(os.environ["PILOT_AGI_RESULT"]).read_text().splitlines()]
+          for row in rows: print(row)
+          assert len(rows)==4 and all(row["pass"] for row in rows)
+          print("4/4 separate Local channel AGI playback tests passed.")
+          PY
+          cli 'core stop now' || true
+          echo "No SIP channel, no real number, no live service restart, no external call."
