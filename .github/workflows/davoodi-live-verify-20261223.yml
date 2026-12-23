@@ -1,0 +1,61 @@
+name: Verify deployed Davoodi assistant
+on:
+  push:
+    branches: [ops/davoodi-preview-stage-20261223]
+    paths: [.github/workflows/davoodi-live-verify-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          expected='91db1461beeca86842a2d3b51e64414eac8b09b2'
+          container=greenlife-staff-runtime-web-1
+          marker=/home/ubuntu/greenlife-staff-runtime/.rollback/deployed-commit
+          rev="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")"
+          test "$rev" = "$(cat "$marker")"
+          test "$rev" = "$expected"
+          docker exec -i "$container" python manage.py shell <<'PY'
+          from django.contrib.auth import get_user_model
+          from django.test import RequestFactory
+          from django.urls import reverse
+          from hashlib import sha256
+          from core.phone_assistant_desk_views import assistant_desk
+          from core.phone_center_views import phone_center, PHONE_ASSISTANTS
+          from core.phone_voice_samples import play_sample
+          from core.phone_assistant_desk_models import assistant_label
+          from django.contrib.auth.models import AnonymousUser
+          assert [a['id'] for a in PHONE_ASSISTANTS]==['rose','yasaman','camellia','davoodi']
+          assert assistant_label('davoodi')=='داوودی'
+          user=get_user_model().objects.filter(username='drjavaherian',is_active=True).first()
+          assert user is not None, 'Missing configured executive test user'
+          factory=RequestFactory()
+          def req(name,**kwargs):
+              r=factory.get(reverse(name),**kwargs)
+              r.user=user
+              r.session={}
+              return r
+          desk=assistant_desk(req('phone_assistant_desk'))
+          assert desk.status_code==200
+          html=desk.content.decode()
+          assert 'class="lane assistant-davoodi"' in html and 'href="#desk-flower-davoodi"' in html
+          assert 'class="app-sidebar"' in html and 'تماس اول خروجی، معرفی مجموعه و نوبت‌دهی' in html
+          assert reverse('phone_voice_sample',args=['davoodi']) in html
+          assert 'data-assistant="davoodi"' in phone_center(req('phone_center')).content.decode()
+          path=reverse('phone_voice_sample',args=['davoodi'])
+          r=factory.get(path);r.user=user
+          audio=play_sample(r,'davoodi')
+          assert audio.status_code==200 and sha256(audio.content).hexdigest()=='0ee7164810c49aad39e6961d5c368b90ef88bdd67b485f6173bf2cc360e6d86c'
+          r=factory.get(path,HTTP_RANGE='bytes=0-3');r.user=user
+          audio=play_sample(r,'davoodi')
+          assert audio.status_code==206 and audio.content==b'RIFF'
+          r=factory.get(path);r.user=AnonymousUser()
+          assert play_sample(r,'davoodi').status_code==302
+          print('DAVOODI_LIVE_ROSTER_AND_PRIVATE_PLAYBACK_VERIFIED')
+          PY
+          echo "Verified running revision: $rev"
