@@ -405,7 +405,7 @@ function paintSEO(){
  const time=Date.parse(r?.checked);
  const fresh=Number.isFinite(time)&&Math.abs(Date.now()-time)<600000;
  const ok=fresh&&r.state==='ok';
- const status=!r||r.state==='busy'?'در حال بررسی':r.state==='error'?'بررسی ناموفق '+(r.code||''):
+ const status=!r||r.state==='busy'?'در حال بررسی':r.state==='error'?(r.reason||(r.code?'خطای HTTP '+r.code:'پاسخ استاف دریافت نشد')):
   !fresh?'نتیجه قدیمی':ok?'۵ بررسی موفق':'بررسی شود · '+r.issues.join('، ');
  label.textContent='سئوی صفحه اول · '+status+(Number.isFinite(time)?' · '+new Date(time).toLocaleTimeString('fa-IR',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit'}):'');
  label.style.color=ok?'#65f5c8':'#ffce88';
@@ -425,7 +425,7 @@ async function checkSEO(){
   finally{clearTimeout(deadline)}
  }
  paintSEO();
- setTimeout(checkSEO,seoResult?.state==='busy'?12000:60000);
+ setTimeout(checkSEO,seoResult?.state==='busy'?5000:60000);
 }
 function renderSources(groups){
  sources.replaceChildren();
