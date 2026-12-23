@@ -1,0 +1,48 @@
+name: Combined updated conversation gate and independent spoken record consent actual Local
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/combined-intro-record-local-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          key="$base/combined-record-intro-key-20261223/key.pem"
+          consuming="$base/combined-record-intro-key-20261223/consuming.pem"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"; rm -f "$consuming"' EXIT
+          test -f "$key" && test ! -L "$key"
+          test "$(stat -c %a "$key")" = 600
+          mv "$key" "$consuming"
+          payload=$(printf '%s' 'oWHrGMyd+XlDRILJOuk7UptUuzjd18cvNJQgUQZs2OPFuhWvT/1V4LGmavnhN4OxLUbGCPc+xdHduPxiyMQjYJ1lpvtXXuEvn5Up7F/YCg1nir+xkpQzBQrwq06NrIJTscpeKNfbpPzTGFWmckM+keY1KA4vFgg/lZDNBUFLOiupMtyX71PdtbaiGLaF+D+VfbOOoegvgo51eaVYhrWSVIYD8i4Ng3kZhFduFzyOyNpvmvSVENnuPXdNlfjzWZjazXkAGJKOLFvKW5hSWw11dWRAd5tEKWY0fUn9oiqEWdw7FxgQ1IRMqnTYwYs9V9N38wMZTZYgNfsZVwWG7eIvPw==' | base64 -d | openssl pkeyutl -decrypt -inkey "$consuming" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256)
+          rm -f "$consuming"
+          secret=${payload%%:*}; digest=${payload#*:}
+          [[ "$secret" =~ ^[a-f0-9]{64}$ ]]
+          test "$digest" = faabfc804fed3e617b45023f0995251fc306415457db6fc7d5253499653dd658
+          cat "$work"/combo-cipher/chunk-*.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass fd:3 -out "$tmp/notices.tar.gz" 3<<<"$secret"
+          unset payload secret
+          test "$(sha256sum "$tmp/notices.tar.gz" | cut -d' ' -f1)" = "$digest"
+          python3 - "$tmp" <<'PY'
+          import pathlib as P,tarfile,sys
+          p=P.Path(sys.argv[1])
+          with tarfile.open(p/"notices.tar.gz") as t:
+              ms=t.getmembers()
+              assert len(ms)==2 and {m.name for m in ms}=={"record_notice.wav","withdrawal_notice.wav"}
+              assert all(m.isfile() and m.size<=100000 for m in ms)
+              for m in ms:(p/m.name).write_bytes(t.extractfile(m).read())
+          PY
+          export GL_COMBO_NOTICES="$tmp"
+          cd "$work"
+          "$base/asr-20261223/venv/bin/python" -B combined_intro_record_local.py
