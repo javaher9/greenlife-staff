@@ -61,6 +61,26 @@
     {
       "intent": "unrelated",
       "reply": "در این مورد اطلاعات دقیق ندارم، ولی دربارهٔ گرین‌لایف خوشحال می‌شم راهنمایی‌تون کنم."
+    },
+    {
+      "intent": "price_initial",
+      "reply": "چون شرایط بدنی هر فرد متفاوته، پزشک بعد از ارزیابی پکیج مناسب رو تعیین می‌کنه و هزینه به همون بستگی داره.",
+      "action": "give estimate promptly when asked; do_not_obstruct"
+    },
+    {
+      "intent": "price_range_requested",
+      "reply": "پکیج‌ها حدود 40 تا 50 میلیون تومان به بالا هستن و هزینهٔ ویزیت، برنامهٔ غذایی و دستگاه‌های تعیین‌شده در پکیج رو شامل می‌شن. مبلغ دقیق بعد از ارزیابی اعلام می‌شه.",
+      "action": "approximate owner-provided training price; verify current tariff before calls"
+    },
+    {
+      "intent": "first_visit_price",
+      "reply": "جلسه اول حدود 4 تا 5 میلیون تومنه؛ اگه همون جلسه پکیج رو شروع کنین، هزینهٔ همون جلسه دریافت نمی‌شه.",
+      "action": "owner-provided approximate; verify current policy before live use"
+    },
+    {
+      "intent": "installment_payment",
+      "reply": "در مورد شرایط اقساط اطلاعات قطعی ندارم؛ بهتره همکارانم شرایط رو خدمتتون اعلام کنن.",
+      "action": "pending clinic policy"
     }
   ],
   "ui_requirements": [
