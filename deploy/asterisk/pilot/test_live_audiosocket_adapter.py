@@ -29,12 +29,12 @@ class AdapterTests(unittest.TestCase):
         for t in self.threads:t.join(1)
     def receipt(self,listen="1",join="1",announcement=True):
         return ConsentReceipt(self.call_uuid,time.monotonic()+10,True,listen,True,join,announcement)
-    def connect(self,receipt=None,identity=None):
+    def connect(self,receipt=None,identity=None,after_send=None):
         c,s=socket.socketpair()
         c.settimeout(1)
         self.socks.append(c)
         r=receipt if receipt is not None else self.receipt()
-        th=threading.Thread(target=serve_connected,args=(s,self.relay,r,"rose",lambda pcm:BOT,self.permission.is_set),daemon=True)
+        th=threading.Thread(target=serve_connected,args=(s,self.relay,r,"rose",lambda pcm:BOT,self.permission.is_set),kwargs={"after_send":after_send},daemon=True)
         th.start();self.threads.append(th)
         try:c.sendall(packet(1,identity or self.call_uuid.bytes))
         except BrokenPipeError:pass
@@ -81,6 +81,21 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.send_frame(c),bytes(320))
         response=self.relay.manager_exchange(cid,"42",key)
         self.assertEqual(base64.b64decode(response["frames"][0]),mix(CALLER,MIC))
+    def test_after_send_only_for_transmitted_frames(self):
+        sent=[]
+        c=self.connect(self.receipt(join="2"),after_send=lambda i,o:sent.append((i,o)))
+        self.available()
+        self.assertEqual(self.send_frame(c),BOT)
+        for _ in range(100):
+            if sent:break
+            time.sleep(.001)
+        self.assertEqual(sent,[(CALLER,BOT)])
+        self.permission.clear()
+        try:c.sendall(packet(0x10,CALLER))
+        except OSError:pass
+        self.assert_closed(c)
+        self.assertEqual(sent,[(CALLER,BOT)])
+
     def test_join_announcement_missing(self):
         c=self.connect(self.receipt(announcement=False))
         call=self.available();self.assertFalse(call["can_join"])

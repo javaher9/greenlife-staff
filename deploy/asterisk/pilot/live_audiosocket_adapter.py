@@ -149,7 +149,7 @@ class UnixWorker:
 
 
 def serve_connected(sock,worker,receipt,assistant,bot_frame,permission_current,
-                    *,now=time.monotonic,pause=time.sleep):
+                    *,now=time.monotonic,pause=time.sleep,after_send=None):
     """Bridge one explicitly authorized, already answered pilot call.
 
     bot_frame(inbound) produces one 20 ms PCM frame from the assistant engine.
@@ -216,6 +216,9 @@ def serve_connected(sock,worker,receipt,assistant,bot_frame,permission_current,
                 if permission_current() is not True or now()>=deadline:
                     raise Denied("permission withdrawn or expired")
                 sock.sendall(packet(0x10,outgoing))
+                if after_send is not None:
+                    # Only successfully transmitted frames, never predicted or failed audio.
+                    after_send(incoming,outgoing)
                 previous=outgoing
                 next_frame=max(next_frame+.02,now())
     except Exception:
