@@ -1,0 +1,60 @@
+name: Verify unanswered inbox live read-only
+on:
+  push:
+    branches: [ops/verify-unanswered-live-20261223]
+    paths: [.github/workflows/verify-unanswered-live-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          expected='fd43f548126adca6ec740edabee6f7b8520f68ed'
+          container=greenlife-staff-runtime-web-1
+          marker=/home/ubuntu/greenlife-staff-runtime/.rollback/deployed-commit
+          rev="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")"
+          test "$rev" = "$(cat "$marker")"
+          test "$rev" = "$expected"
+          docker exec -i "$container" python manage.py shell <<'PY'
+          import os
+          from django.conf import settings
+          from django.contrib.auth import get_user_model
+          from django.contrib.auth.models import AnonymousUser
+          from django.db.models.functions import Lower
+          from django.db.migrations.recorder import MigrationRecorder
+          from django.test import RequestFactory
+          from django.urls import reverse
+          from core.models import PhoneAssistantKnowledge as K
+          from core.phone_assistant_desk_views import assistant_desk, assistant_unanswered_capture, _roster
+          assert MigrationRecorder.Migration.objects.filter(app='core',name='0169_voice_unanswered_knowledge').exists()
+          assert os.environ.get('VOICE_UNANSWERED_ENABLED')!='1'
+          rose_count=K.objects.filter(assistant='rose').count()
+          pending=K.objects.filter(status='draft',answer='',captured_key__isnull=False).count()
+          assert rose_count>=27
+          assert len([a for a in _roster() if a['id']=='davoodi'])==1
+          users=get_user_model().objects.filter(is_active=True)
+          user=users.filter(is_superuser=True).first()
+          if user is None:
+              user=users.annotate(_lower_name=Lower('username')).filter(_lower_name__in=[name.lower() for name in settings.EXECUTIVE_USERNAMES]).first()
+          assert user is not None
+          factory=RequestFactory(HTTP_HOST='staff.greenlifeclinics.com')
+          req=factory.get(reverse('phone_assistant_desk'));req.user=user;req.session={}
+          desk=assistant_desk(req)
+          assert desk.status_code==200
+          html=desk.content.decode()
+          assert 'id="unanswered-questions"' in html and 'سؤال‌های بی‌پاسخ' in html and str(pending)+' سؤال جدید' in html
+          assert 'دریافت خودکار از تماس زنده فعلاً غیرفعال است.' in html and 'class="lane assistant-davoodi"' in html
+          assert 'بانک سؤال‌وجواب' in html
+          route=reverse('phone_assistant_unanswered_capture')
+          fail=factory.post(route,data='{}',content_type='application/json',secure=True)
+          assert assistant_unanswered_capture(fail).status_code==403
+          anon=factory.get(reverse('phone_assistant_desk'));anon.user=AnonymousUser();anon.session={}
+          assert assistant_desk(anon).status_code==302
+          print('UNANSWERED_LIVE_READ_ONLY_VERIFIED ROSE_COUNT='+str(rose_count)+' PENDING='+str(pending)+' CAPTURE_DISABLED=1 DAVOODI=1')
+          PY
+          echo "Verified running revision: $rev"
