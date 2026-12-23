@@ -1,0 +1,62 @@
+name: Natural spoken record-only isolated Local Asterisk lab
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/record-only-spoken-local-lab-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  record-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          stage="$base/live-spoken-record-only-synthetic-assets-20261223"
+          tmp=$(mktemp -d)
+          consuming="$base/live-lab-key-20261223/consuming.pem"
+          trap 'rm -rf "$tmp"; rm -f "$consuming"' EXIT
+          if [ ! -d "$stage" ]; then
+            key="$base/live-lab-key-20261223/key.pem"
+            test -f "$key" && test ! -L "$key"
+            test "$(stat -c %a "$key")" = 600
+            mv "$key" "$consuming"
+            payload=$(printf '%s' 'xiZKdCrovI/fYQGkscC5gAPnqyWHaRaIB5ajB8XjEKGhsWDJ+L9wjDcRB44DYJ93RigdHZErORDlH/jpBzPeTatQqO/43XzG66p8esfxvSaXKZcu8Koc+UCzKN1naNNKbtM3rL4wQaxaji0REIhmrJGCTRuVCWUxXFnQ31vLTwjzkjO03fJ00852FhSm7lRCuJ0lDBZEuTI02WLIZP3PB1Z/lDwH2ReCIFmeXRhI/35HdYsKCNvZG1f2j5lQub3OoN369nDhhBzXQ+A61oHrV1bIgFbgndQq2PaLUu1LifrDpOYqUFPhjqpq4CFEAQCca9mMt6fF/NS3BZSSFHQ/Gw==' | base64 -d | openssl pkeyutl -decrypt -inkey "$consuming" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256)
+            rm -f "$consuming"
+            secret=${payload%%:*}; digest=${payload#*:}
+            [[ "$secret" =~ ^[a-f0-9]{64}$ ]]
+            test "$digest" = 240be348a6faffc02d1c1d4d329f10579cb9d676b0f029250dd649c2b19fd58c
+            cat "$work"/cipher/chunk-*.enc > "$tmp/data.enc"
+            test "$(sha256sum "$tmp/data.enc" | cut -d' ' -f1)" = 90652370f1e44713ec584c13195e3136566f138802fe1ca951cde3d517148447
+            printf '%s\n' "$secret" | openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass stdin -in "$tmp/data.enc" -out "$tmp/asset.tar.gz"
+            unset secret payload
+            test "$(sha256sum "$tmp/asset.tar.gz" | cut -d' ' -f1)" = "$digest"
+            mkdir -m 700 "$tmp/assets"
+            python3 - "$tmp/asset.tar.gz" "$tmp/assets" <<'PY'
+          import hashlib,json,pathlib as P,re,sys,tarfile
+          archive=P.Path(sys.argv[1]); out=P.Path(sys.argv[2])
+          with tarfile.open(archive,"r:gz") as tar:
+              members=tar.getmembers(); names=[m.name for m in members]
+              assert len(members)==26 and len(set(names))==26
+              assert all(m.isfile() and m.size<=300000 and re.fullmatch(r"(manifest\.json|[a-z_]+\.wav)",m.name) for m in members)
+              assert sum(m.size for m in members)<5*1024*1024
+              for m in members: (out/m.name).write_bytes(tar.extractfile(m).read())
+          manifest=json.loads((out/"manifest.json").read_text())
+          assert set(manifest)==set(names)-{"manifest.json"}
+          assert all(hashlib.sha256((out/name).read_bytes()).hexdigest()==sha for name,sha in manifest.items())
+          PY
+            mv "$tmp/assets" "$stage"
+          fi
+          test ! -L "$stage"
+          test "$(stat -c %a "$stage")" = 700
+          export GL_LAB_ASSETS="$stage"
+          export PYTHONDONTWRITEBYTECODE=1
+          "$base/asr-20261223/venv/bin/python" -B "$work/record_only_spoken_lab.py"
+          rm -rf "$stage"
