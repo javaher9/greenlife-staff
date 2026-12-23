@@ -395,6 +395,38 @@ dialog.querySelector('.detail-close').onclick=()=>dialog.close();
 dialog.addEventListener('close',()=>{controller?.abort();selected?.focus({preventScroll:true})});
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});
 
+let seoResult=null;
+function paintSEO(){
+ const label=root.querySelector('.seo-home');
+ if(!label)return;
+ const row=label.previousElementSibling;
+ const motor=row.querySelector('.seo-motor');
+ const r=seoResult;
+ const time=Date.parse(r?.checked);
+ const fresh=Number.isFinite(time)&&Math.abs(Date.now()-time)<600000;
+ const ok=fresh&&r.state==='ok';
+ const status=!r||r.state==='busy'?'در حال بررسی':r.state==='error'?'بررسی ناموفق '+(r.code||''):
+  !fresh?'نتیجه قدیمی':ok?'۵ بررسی موفق':'بررسی شود · '+r.issues.join('، ');
+ label.textContent='سئوی صفحه اول · '+status+(Number.isFinite(time)?' · '+new Date(time).toLocaleTimeString('fa-IR',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit'}):'');
+ label.style.color=ok?'#65f5c8':'#ffce88';
+ motor.dataset.active=String(ok);
+ row.title=label.textContent;
+ row.setAttribute('aria-description',label.textContent);
+}
+async function checkSEO(){
+ if(!document.hidden){
+  const controller=new AbortController();
+  const deadline=setTimeout(()=>controller.abort(),8500);
+  try{
+   const response=await fetch('?seo_home=1',{cache:'no-store',signal:controller.signal});
+   if(!response.ok)throw Error();
+   seoResult=await response.json();
+  }catch{seoResult={state:'error'}}
+  finally{clearTimeout(deadline)}
+ }
+ paintSEO();
+ setTimeout(checkSEO,seoResult?.state==='busy'?12000:60000);
+}
 function renderSources(groups){
  sources.replaceChildren();
  groups.forEach((group,index)=>{
@@ -435,6 +467,13 @@ function renderSources(groups){
     element(motor,'span',null,'seo-rotor');element(motor,'span',null,'seo-lamp');
    }
    list.append(row);
+   if(item.name==='greenlifeclinics.com'&&item.seo){
+    const status=element(list,'small','در حال بررسی','seo-home');
+    status.setAttribute('role','status');
+    status.style.cssText='font-size:11px;line-height:1.7;overflow-wrap:anywhere';
+    row.querySelector('.seo-motor').dataset.active='false';
+    queueMicrotask(paintSEO);
+   }
   }
   sources.append(box);
  });
@@ -552,5 +591,7 @@ let roomRequest=0;
 async function refreshRoom(){if(!document.hidden){const seq=++roomRequest;try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(seq===roomRequest)update(data)}catch{if(seq!==roomRequest)return;let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);office.flowers([]);if(machine.clientWidth && machine._hydroFrame)renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}}
 async function refresh(){await refreshRoom();setTimeout(refresh,25000)}
 setTimeout(refresh,25000);
+document.addEventListener('visibilitychange',paintSEO);
+checkSEO();
 })();
 </script>{% endblock %}
