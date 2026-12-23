@@ -80,3 +80,14 @@ Check audible both directions, latency, independent revocation, hangup cleanup,
 absence of persisted raw audio, permissions from non-manager, audit entries,
 and restoring the old path. Do not enable a general queue or change public
 phone routing. Keep Staff desk buttons disabled until that verification passes.
+
+## Isolated hardware/server validation (2026-12-23)
+
+GitHub Actions [run 51414763665](https://github.com/javaher9/greenlife-staff/actions/runs/51414763665) succeeded on the actual host, launching and cleaning up an entirely separate temporary Asterisk 22.2.0 process with autoload disabled and local channels only. It copied packaged XML documentation into its own disposable data directory, with separate run directory, Unix CLI socket and loopback AMI/AudioSocket ports. The exact observations were:
+
+- Two independent local DTMF `Read` operations returned the expected affirmative values (mechanism test, not a human recipient consent test).
+- Actual Asterisk AudioSocket PCM echoed in both directions across an isolated Local channel; no SIP channel driver or external call involved.
+- Actual AMI `DTMFEnd` Received digit 2 matched the exact Local channel Uniqueid and the synthetic AudioSocket stream was closed immediately.
+- Temporary process stopped. No production service, phone route, existing extension or caller recording was changed.
+
+The reproducible lab fixture is `deploy/asterisk/pilot/test_local_asterisk_lab.py`. It only runs when explicitly invoked on a host that already has the separate native Asterisk package installed. This proves the three transport/control mechanisms; the real EAGI/BotFrame orchestration, trusted consent receipt generation from actual prompts, continuous AMI heartbeat/controller integration, and signed-in Staff browser are still untested end to end. Both live flags remain OFF.
