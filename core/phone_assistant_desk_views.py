@@ -24,6 +24,7 @@ from .phone_center_views import can_access_phone_center, PHONE_ASSISTANTS
 from .jalali import format_jalali
 from .phone_assistant_analysis import analyze_call
 from .phone_unanswered_questions import normalize, safe_question, capture_key
+from .phone_assistant_desk_models import ROSE_DAVOODI_KNOWLEDGE, ROSE_DAVOODI_MEMBERS, knowledge_scope, applicable_knowledge_scopes
 from .views import _is_executive_user
 
 
@@ -78,14 +79,17 @@ def _daily_performance(raw_days,roster):
 def assistant_desk(request):
     if not can_access_phone_center(request.user): raise PermissionDenied
     manager=_owner(request.user)
-    roster=_roster(); ids={a['id'] for a in roster}; scopes=[('all','مشترک')]+[(a['id'],a['name']) for a in roster]
+    roster=_roster(); ids={a['id'] for a in roster}
+    # Only the knowledge dropdown groups Rose and Davoodi; telephony keeps individual IDs.
+    scopes=[('all','مشترک'),(ROSE_DAVOODI_KNOWLEDGE,'رز و داوودی')]+[(a['id'],a['name']) for a in roster if a['id'] not in ROSE_DAVOODI_MEMBERS]
+    valid_knowledge_scopes=set(dict(scopes)) | set(ROSE_DAVOODI_MEMBERS)
     error=''
     if request.method=='POST':
         if not manager: raise PermissionDenied
         action=request.POST.get('action')
         if action=='profile_add':
             slug=request.POST.get('slug','').strip().lower(); name=request.POST.get('name','').strip(); role=request.POST.get('role','').strip()
-            if not re.fullmatch(r'[a-z][a-z0-9-]{1,11}',slug) or slug=='all' or slug in ids or not 1<=len(name)<=40 or not 1<=len(role)<=120 or len(roster)>=30:
+            if not re.fullmatch(r'[a-z][a-z0-9-]{1,11}',slug) or slug in {'all',ROSE_DAVOODI_KNOWLEDGE} or slug in ids or not 1<=len(name)<=40 or not 1<=len(role)<=120 or len(roster)>=30:
                 error='شناسه یا مشخصات دستیار معتبر نیست.'
             else:
                 with transaction.atomic():
@@ -130,7 +134,7 @@ def assistant_desk(request):
                 return redirect('phone_assistant_desk')
         elif action=='knowledge_save':
             scope=request.POST.get('assistant','all'); question=request.POST.get('question','').strip(); answer=request.POST.get('answer','').strip(); status=request.POST.get('status','draft'); pk=request.POST.get('id','')
-            if scope not in dict(scopes) or status not in dict(PhoneAssistantKnowledge.STATE) or not 1<=len(question)<=220 or len(answer)>2400 or (pk and not pk.isdecimal()) or (not answer and status=='approved'):
+            if scope not in valid_knowledge_scopes or status not in dict(PhoneAssistantKnowledge.STATE) or not 1<=len(question)<=220 or len(answer)>2400 or (pk and not pk.isdecimal()) or (not answer and status=='approved'):
                 error='پرسش، پاسخ یا وضعیت معتبر نیست؛ برای تأیید پاسخ لازم است.'
             else:
                 with transaction.atomic():
@@ -203,7 +207,7 @@ def assistant_knowledge_read(request):
     if os.environ.get('VOICE_KNOWLEDGE_ENABLED')!='1' or not digest or not auth.startswith('Bearer ') or not hmac.compare_digest(hashlib.sha256(auth[7:].encode()).hexdigest(),digest):return JsonResponse({'ok':False},status=403)
     scope=request.GET.get('assistant','')
     if scope not in {a['id'] for a in _roster()}:return JsonResponse({'ok':False},status=400)
-    return JsonResponse({'ok':True,'items':list(PhoneAssistantKnowledge.objects.filter(status='approved',assistant__in=['all',scope]).exclude(answer='').values('question','answer','assistant','updated_at')[:300])},json_dumps_params={'ensure_ascii':False})
+    return JsonResponse({'ok':True,'items':list(PhoneAssistantKnowledge.objects.filter(status='approved',assistant__in=applicable_knowledge_scopes(scope)).exclude(answer='').values('question','answer','assistant','updated_at')[:300])},json_dumps_params={'ensure_ascii':False})
 
 
 @csrf_exempt
@@ -228,16 +232,24 @@ def assistant_unanswered_capture(request):
         canonical=safe_question(body['question'])
     except (ValueError,TypeError,UnicodeError,RequestDataTooBig):
         return JsonResponse({'ok':False,'error':'invalid_generalized_question'},status=400)
-    key=capture_key(scope,canonical)
+    shared_scope=knowledge_scope(scope)
+    key=capture_key(shared_scope,canonical)
     with transaction.atomic():
         # Do not create an unseen-question draft if the same normalized question
         # is already in the applicable reviewed/draft bank.
-        known=PhoneAssistantKnowledge.objects.filter(assistant__in=['all',scope],captured_key__isnull=True).exclude(status='archived').values_list('question',flat=True)
+        known=PhoneAssistantKnowledge.objects.filter(assistant__in=applicable_knowledge_scopes(scope),captured_key__isnull=True).exclude(status='archived').values_list('question',flat=True)
         if any(normalize(q)==normalize(canonical) for q in known.iterator(chunk_size=200)):
             return JsonResponse({'ok':True,'known':True,'created':False})
-        obj,created=PhoneAssistantKnowledge.objects.get_or_create(captured_key=key,defaults={
-            'assistant':scope,'question':canonical,'answer':'','status':'draft','received_count':1,
-        })
+        # Preserve any legacy captured row and its original digest/answer. For new
+        # Rose/Davoodi questions, one group digest deduplicates both assistants.
+        legacy_keys=[capture_key(member,canonical) for member in ROSE_DAVOODI_MEMBERS] if shared_scope==ROSE_DAVOODI_KNOWLEDGE else []
+        obj=PhoneAssistantKnowledge.objects.filter(captured_key__in=legacy_keys).order_by('pk').first()
+        if obj is None:
+            obj,created=PhoneAssistantKnowledge.objects.get_or_create(captured_key=key,defaults={
+                'assistant':shared_scope,'question':canonical,'answer':'','status':'draft','received_count':1,
+            })
+        else:
+            created=False
         if not created:
             # Only count; never reset a human-written answer or approval/archive.
             PhoneAssistantKnowledge.objects.filter(pk=obj.pk,received_count__lt=2147483647).update(received_count=F('received_count')+1)

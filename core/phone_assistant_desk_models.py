@@ -4,9 +4,24 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator
 
 
+ROSE_DAVOODI_KNOWLEDGE = 'rose-davoodi'
+ROSE_DAVOODI_MEMBERS = ('rose', 'davoodi')
+
+
+def knowledge_scope(slug):
+    return ROSE_DAVOODI_KNOWLEDGE if slug in ROSE_DAVOODI_MEMBERS else slug
+
+
+def applicable_knowledge_scopes(slug):
+    if knowledge_scope(slug) == ROSE_DAVOODI_KNOWLEDGE:
+        # Keep existing records usable without rewriting historical capture keys.
+        return ('all', ROSE_DAVOODI_KNOWLEDGE, *ROSE_DAVOODI_MEMBERS)
+    return ('all', slug)
+
+
 class PhoneAssistantKnowledge(models.Model):
     """Private, reviewed knowledge. Approved records only may be used by an assistant."""
-    SCOPES=[('all','مشترک'),('rose','رز'),('yasaman','یاسمن'),('camellia','کاملیا'),('davoodi','داوودی')]
+    SCOPES=[('all','مشترک'),(ROSE_DAVOODI_KNOWLEDGE,'رز و داوودی'),('yasaman','یاسمن'),('camellia','کاملیا')]
     STATE=[('draft','پیش‌نویس'),('approved','تأییدشده'),('archived','بایگانی')]
     assistant=models.SlugField(max_length=12,default='all')
     question=models.CharField(max_length=220)
@@ -20,7 +35,10 @@ class PhoneAssistantKnowledge(models.Model):
     def clean(self):
         if self.status=='approved' and not self.answer.strip():
             raise ValidationError({'answer':'برای تأیید، پاسخ لازم است.'})
-    def get_assistant_display(self):return assistant_label(self.assistant)
+    def get_knowledge_scope(self):return knowledge_scope(self.assistant)
+    def get_assistant_display(self):
+        if self.get_knowledge_scope()==ROSE_DAVOODI_KNOWLEDGE:return 'رز و داوودی'
+        return assistant_label(self.assistant)
     class Meta:
         ordering=['-updated_at','-pk']
 

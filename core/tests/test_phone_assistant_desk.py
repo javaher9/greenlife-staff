@@ -51,6 +51,31 @@ class AssistantDeskTests(TestCase):
         self.assertEqual(self.post(action='knowledge_save',assistant='davoodi',question='پرسش آزمون',answer='پاسخ آزمون',status='draft').status_code,302)
         self.assertEqual(PhoneAssistantKnowledge.objects.get().assistant,'davoodi')
 
+    def test_shared_rose_davoodi_knowledge_scope(self):
+        page=self.client.get(self.url)
+        self.assertIn(('rose-davoodi','رز و داوودی'),page.context['scopes'])
+        self.assertNotIn(('rose','رز'),page.context['scopes'])
+        self.assertNotIn(('davoodi','داوودی'),page.context['scopes'])
+        self.assertIn('rose',{a['id'] for a in page.context['roster']})
+        self.assertIn('davoodi',{a['id'] for a in page.context['roster']})
+        self.assertEqual(self.post(action='profile_add',slug='rose-davoodi',name='آزمون',role='آزمون').status_code,200)
+        self.assertEqual(self.post(action='knowledge_save',assistant='rose-davoodi',question='سؤال گروه',answer='جواب گروه',status='approved').status_code,302)
+        PhoneAssistantKnowledge.objects.create(assistant='rose',question='سؤال قدیمی رز',answer='جواب رز',status='approved')
+        PhoneAssistantKnowledge.objects.create(assistant='davoodi',question='سؤال قدیمی داوودی',answer='جواب داوودی',status='approved')
+        PhoneAssistantKnowledge.objects.create(assistant='rose-davoodi',question='پیش نویس',answer='منتظر',status='draft')
+        PhoneAssistantKnowledge.objects.create(assistant='yasaman',question='خصوصی یاسمن',answer='جواب یاسمن',status='approved')
+        token='test-shared'
+        with patch.dict(os.environ,{'VOICE_KNOWLEDGE_ENABLED':'1','VOICE_KNOWLEDGE_TOKEN_SHA256':hashlib.sha256(token.encode()).hexdigest()}):
+            read=lambda scope:self.client.get(reverse('phone_assistant_knowledge'),{'assistant':scope},HTTP_AUTHORIZATION='Bearer '+token)
+            rose=read('rose').json()['items'];davoodi=read('davoodi').json()['items']
+            self.assertEqual(rose,davoodi)
+            self.assertEqual({i['question'] for i in rose},{'سؤال گروه','سؤال قدیمی رز','سؤال قدیمی داوودی'})
+            self.assertEqual({i['question'] for i in read('yasaman').json()['items']},{'خصوصی یاسمن'})
+            self.assertEqual(read('rose-davoodi').status_code,400)
+        page=self.client.get(self.url)
+        self.assertContains(page,'رز و داوودی')
+        self.assertEqual(PhoneAssistantKnowledge.objects.get(question='سؤال قدیمی داوودی').get_knowledge_scope(),'rose-davoodi')
+
     def test_knowledge_draft_approve_archive(self):
         q={'action':'knowledge_save','assistant':'rose','question':'پرسش ساختگی','answer':'پاسخ ساختگی','status':'draft'}
         self.assertEqual(self.post(**q).status_code,302)
