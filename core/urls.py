@@ -46,7 +46,7 @@ from . import scan_station_views
 from . import patient_360_views, patient_360_search
 from . import phone_center_views, server_health_views, phone_assistant_desk_views
 from . import assistant_queue_views, phone_call_metrics, phone_control_views, phone_ratings
-from . import phone_voice_samples
+from . import phone_voice_samples, voice_dispatch_views
 from . import live_status_views
 from . import quality_command_views
 from . import lead_freshness_views
@@ -71,6 +71,10 @@ urlpatterns = [
     path("management/phone-center/assistants/content/", phone_assistant_desk_views.assistant_content_library, name="phone_assistant_content_library"),
     path("api/private/phone-center/knowledge/", phone_assistant_desk_views.assistant_knowledge_read, name="phone_assistant_knowledge"),
     path("api/private/phone-center/assistant-status/", phone_assistant_desk_views.assistant_heartbeat, name="phone_assistant_heartbeat"),
+    path("api/private/phone-center/voice-pilot/claim/", voice_dispatch_views.voice_pilot_claim, name="voice_pilot_claim"),
+    path("api/private/phone-center/voice-pilot/start/", voice_dispatch_views.voice_pilot_start, name="voice_pilot_start"),
+    path("api/private/phone-center/voice-pilot/complete/", voice_dispatch_views.voice_pilot_complete, name="voice_pilot_complete"),
+    path("api/private/phone-center/voice-pilot/stop/", voice_dispatch_views.voice_pilot_stop, name="voice_pilot_stop"),
     path("management/phone-center/sample/<slug:assistant>/", phone_voice_samples.play_sample, name="phone_voice_sample"),
     path("api/private/phone-center/sample/<slug:assistant>/install/", phone_voice_samples.install_sample, name="phone_voice_sample_install"),
     path("management/phone-center/follow-ups/", phone_center_views.phone_center_follow_ups, name="phone_center_follow_ups"),
