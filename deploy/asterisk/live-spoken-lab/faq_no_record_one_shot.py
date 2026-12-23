@@ -4,9 +4,9 @@ The encrypted envelope on stdin binds one number, expiry and FAQ archive. Never 
 """
 import base64,fcntl,hashlib,json,os,re,signal,socket,subprocess as S,sys,time,uuid,wave
 from pathlib import Path as P
-from rose_advanced import BASE,DRAFT,SpeechBank,LocalIntent,VoskInput,AudioRehearsal,Rehearsal,norm
-from rose_media_bridge import BotFrame
-from synthetic_spoken_socket_pump import Pump,play_complete
+from rose_advanced import BASE,DRAFT,SpeechBank,LocalIntent,VoskInput,AudioRehearsal,Rehearsal,norm,gate
+from rose_media_bridge import BotFrame,upsample,_frames
+from synthetic_spoken_socket_pump import Pump,play_complete,voiced
 from test_local_asterisk_lab import free_port,wait_for
 
 ARCHIVE_SHA="648521f1213cef8a84a39e3a4ce9cb9e67532a5788a38a1e7ccb3264d98258db"
@@ -45,6 +45,14 @@ def personal_intro_pcm():
         if (f.getnchannels(),f.getsampwidth(),f.getframerate())!=(1,2,8000):raise RuntimeError("unexpected prompt format")
         return f.readframes(f.getnframes())
 
+def repeat_intro_pcm():
+    p=base/"one-shot-faq-repeat-permission-20261223.wav"
+    if not p.is_file() or p.is_symlink() or p.stat().st_mode&0o077 or hashlib.sha256(p.read_bytes()).hexdigest()!="af8a06b2c421c9f4541f4eed8653a3d4f38b2b463c370a877c555d5216d58195":
+        raise RuntimeError("verified repeat permission prompt unavailable")
+    with wave.open(str(p),"rb") as f:
+        if (f.getnchannels(),f.getsampwidth(),f.getframerate())!=(1,2,8000):raise RuntimeError("unexpected repeat prompt format")
+        return f.readframes(f.getnframes())
+
 def build_bank():
     assets=base/"faq-no-record-synthetic-assets-20261223"; mf=assets/"manifest.json"
     if not assets.is_dir() or assets.is_symlink() or assets.stat().st_mode&0o077 or mf.is_symlink():
@@ -59,18 +67,56 @@ def build_bank():
     return SpeechBank({k:assets/(k+".wav") for k in required},{k:manifest[k+".wav"] for k in required})
 
 class StrictIntro(Rehearsal):
-    """No commercial FAQ before unambiguous spoken agreement after complete notice."""
+    """Only an exact high-confidence affirmative after a complete invitation grants permission."""
     def __init__(self,*a,**kw):
-        super().__init__(*a,**kw);self.permission=False
+        super().__init__(*a,**kw);self.permission=False;self.repeats=0
     def respond(self,text,confidence=1.0):
+        if self.ended:return self._reply("ended",None)
         if not self.permission:
             t=norm(text)
+            if gate(t)=="optout" or re.search(r"(?:^|\s)(?:نه|خیر|نخیر|نمیخوام|نمی خوام)(?:\s|$)",t):
+                self.ended=True;return self._reply("intro_declined","decline")
             if confidence>=.90 and t in {"بله","آره","اره","بلی","آره اجازه میدم","بله اجازه میدم","بله بفرمایید"}:
                 self.permission=True
                 return super().respond(t,confidence)
+            if self.repeats==0:
+                self.repeats=1
+                return self._reply("repeat_permission",None)
             self.ended=True
             return self._reply("intro_declined","decline")
         return super().respond(text,confidence)
+
+def collect_fresh_complete(pump,started):
+    """Six-second caller-only post-prompt window; no truncated affirmative."""
+    data=bytearray();had=False;quiet=0;early=False;complete=False
+    limit=started+6
+    while time.monotonic()<limit:
+        try:stamp,frame=pump.next(min(.4,max(.01,limit-time.monotonic())))
+        except socket.timeout:continue
+        if stamp<started:continue
+        if stamp<started+.15:
+            if voiced(frame):early=True
+            continue
+        if voiced(frame):had=True;quiet=0
+        elif had:quiet+=1
+        if had:data.extend(frame)
+        if quiet>=20:complete=True;break
+        if len(data)>=320*300:break
+    return bytes(data) if had and complete and not early else b""
+
+def introduction(pump,brain,asr,primary,repeat):
+    started,overlap=play_complete(pump,primary)
+    for _ in range(2):
+        pcm=collect_fresh_complete(pump,started)
+        text,confidence=asr.transcribe(upsample(pcm)) if pcm else ("",0.0)
+        decision=brain.respond(text,0.0 if overlap else confidence)
+        if decision.intent=="repeat_permission":
+            started,overlap=play_complete(pump,repeat)
+            continue
+        if not brain.permission and decision.clip=="decline":
+            play_complete(pump,brain.bank.pcm("decline"))
+        return decision
+    raise RuntimeError("intro gate state exhausted")
 
 class LocalModel:
     def __init__(self):
@@ -128,7 +174,7 @@ def main():
         original=ext.read_bytes();mode=ext.stat().st_mode&0o777
         if set(re.findall(rb"^\s*\[([^\]]+)\]",original,re.M))!={b"general",b"greenlife-sip-no-inbound"}:
             raise RuntimeError("unexpected dialplan")
-        personal_intro=personal_intro_pcm();bank=build_bank();asr=VoskInput(base/"asr-20261223/vosk-model-small-fa-0.42")
+        personal_intro=personal_intro_pcm();repeat_intro=repeat_intro_pcm();bank=build_bank();asr=VoskInput(base/"asr-20261223/vosk-model-small-fa-0.42")
         model=None;pending=None;listen=None;pump=None;bot=None;active=False;attempt=False
         call_id=uuid.uuid4()
         def replace(data):
@@ -165,9 +211,12 @@ def main():
             except BaseException:sock.close();raise
             brain=StrictIntro(bank,model.intent,training_review=True,prior_interest_verified=False,question_collection_consent=False,typed_actions=False)
             started=time.monotonic()
-            play_complete(pump,personal_intro)
-            # Playback finished; consent is evaluated only from fresh caller speech.
-            bot=BotFrame(AudioRehearsal(brain,asr));bot.out.clear()
+            decision=introduction(pump,brain,asr,personal_intro,repeat_intro)
+            if not brain.permission:
+                print("PILOT_RESULT=no_permission",flush=True)
+                print("PILOT_INTRO_REPEATED="+str(brain.repeats),flush=True)
+                return
+            bot=BotFrame(AudioRehearsal(brain,asr));bot.out=_frames(bank.pcm(decision.clip))
             while time.monotonic()-started<120 and not bot.closing_ready:
                 try:_,frame=pump.next(.5)
                 except socket.timeout:raise RuntimeError("live media timeout")

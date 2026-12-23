@@ -1,0 +1,44 @@
+name: Warm consent reprompt actual isolated Local Asterisk no call
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/test-one-shot-reprompt-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          key="$base/one-shot-reprompt-stage-key-20261223/key.pem"
+          consuming="$base/one-shot-reprompt-stage-key-20261223/consuming.pem"
+          stage="$base/one-shot-faq-repeat-permission-20261223.wav"
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp" "$consuming"' EXIT
+          if [ ! -e "$stage" ]; then
+            test -f "$key" && test ! -L "$key"
+            test "$(stat -c %a "$key")" = 600
+            mv "$key" "$consuming"
+            payload=$(printf '%s' 'QLztcW1s7agIZEYHw91sqHB3Zep7WUJycvauK0HJYKnMMqUEmnW7kfqenVhx/OkdiPnjuEjmMdzNrYEze90P50dKDvHatR3pIXz4nnRJesMww+8AF+jEUvEkRkHrCUAC9EHrOXcpliQbPmlx0OAC3QDvUmlAKr+hHwqIbiXG7UJWM1fsrCjqbYYe6I06DWVufMVFWzJCPKwOuxb3NTlpkOHhm139Uodv0vORMkJUMDB+TRzTRpsGpimAvTahLDGJZkSIbSNrev2BuUpjiXwnQ06aJyG9VyPVOIIDI7zU/dZQQTeslhG06etJZT4QlKrnrKP92CptXcRIlm92b3Dbqw==' | base64 -d | openssl pkeyutl -decrypt -inkey "$consuming" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256)
+            rm -f "$consuming"
+            secret=${payload%%:*}; digest=${payload#*:}
+            [[ "$secret" =~ ^[a-f0-9]{64}$ ]]
+            test "$digest" = af8a06b2c421c9f4541f4eed8653a3d4f38b2b463c370a877c555d5216d58195
+            test "$(sha256sum "$work/repeat-permission.enc"|cut -d' ' -f1)" = d813c0af3e713a471c23956747cfe72efd28f192aec18a6c5d8ea253ded0c84d
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass fd:3 -in "$work/repeat-permission.enc" -out "$tmp" 3<<<"$secret"
+            unset payload secret
+            test "$(sha256sum "$tmp" | cut -d' ' -f1)" = "$digest"
+            mv "$tmp" "$stage"
+            chmod 600 "$stage"
+          fi
+          cd "$work"
+          "$base/asr-20261223/venv/bin/python" -B test_one_shot_reprompt_local.py
