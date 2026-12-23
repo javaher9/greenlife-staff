@@ -1,0 +1,52 @@
+name: Exact identity replay contextual affirmative and trained FAQ actual Local no call
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/contextual-yes-identity-faq-local-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          key="$base/contextual-yes-fixture-key-20261223/key.pem"
+          consuming="$base/contextual-yes-fixture-key-20261223/consuming.pem"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"; rm -f "$consuming"' EXIT
+          test -f "$key" && test ! -L "$key"
+          test "$(stat -c %a "$key")" = 600
+          mv "$key" "$consuming"
+          payload=$(printf '%s' 'd1GBIU8TkgRtCRZFMpZifrIgIIA/G2wmX5f1S/WmjGvuAUv3Y4IzmuCdCCQl8O8NoWtfIjmJJOIlmrDThorpZl/vTEaPivYK2c/DxNs14JfLSA+JIlmR0EPBzUsMtiFcD14iOYF3pamb6iyIoS7j4GX8m1RuSIZyCl3fWB4n9kj/YSDNQzsFWwAZG9Uyp7hm03XRAwD0+zuyPeV+4mx8PH+ClOjeEatioUq7QlaO92YZZZb0V6snUhOQIc5tMzI+Vu+zZQ00koH+F8ojuluKmJN58MWW7liXxpIai+kQrV4S86v3QbkD0T6xDHw7GEcqLoVwmJQTEB/FN2oR2KrCKg==' | base64 -d | openssl pkeyutl -decrypt -inkey "$consuming" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256)
+          rm -f "$consuming"
+          secret=${payload%%:*}; digest=${payload#*:}
+          [[ "$secret" =~ ^[a-f0-9]{64}$ ]]
+          test "$digest" = e52daa6be6ccda7380e06d2bf3c4d4202c3ef2f5cd89f01c446feaa350b7d6af
+          cat "$work"/context-cipher/chunk-*.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass fd:3 -out "$tmp/fixtures.tar.gz" 3<<<"$secret"
+          unset payload secret
+          test "$(sha256sum "$tmp/fixtures.tar.gz" | cut -d' ' -f1)" = "$digest"
+          python3 - "$tmp" <<'PY'
+          import pathlib as P,tarfile,sys,hashlib
+          p=P.Path(sys.argv[1])
+          hashes={"caller_repeat_identity.wav":"9b42d137919a580b70ac82ff14bc0972a09e0da4a1c77e69ab31ca3db3edf9d0","caller_yes_available.wav":"4c99956627356bc62274d6f98ef4967d4c4c7219118e7273d53d04771caaad0d","caller_areh_available.wav":"2c393c0a7f002e0f03fa4e2bbc02d17b1fd822c913f074d0d40a4d16ea3903b5"}
+          with tarfile.open(p/"fixtures.tar.gz") as t:
+              ms=t.getmembers()
+              assert len(ms)==3 and {m.name for m in ms}==set(hashes)
+              assert all(m.isfile() and m.size<=100000 for m in ms)
+              for m in ms:
+                  data=t.extractfile(m).read()
+                  assert hashlib.sha256(data).hexdigest()==hashes[m.name]
+                  (p/m.name).write_bytes(data)
+          PY
+          export GL_CONTEXT_FIXTURES="$tmp"
+          cd "$work"
+          "$base/asr-20261223/venv/bin/python" -B contextual_yes_identity_faq_local.py
