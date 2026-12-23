@@ -1,0 +1,25 @@
+name: Locate isolated Asterisk test prerequisites
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: ['.github/workflows/voice-pilot-asterisk-discovery.yml']
+permissions: {}
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read only executable and required module locations
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pid in $(pgrep -x asterisk || true); do
+            printf 'Asterisk executable: '
+            readlink -f "/proc/$pid/exe" || true
+          done
+          base="$HOME/.local/greenlife-sip-service-20261222"
+          if [ -d "$base" ]; then
+            find "$base" -maxdepth 6 -type f \( -name asterisk -o -name app_playback.so -o -name app_agi.so -o -name format_wav.so -o -name codec_ulaw.so -o -name codec_alaw.so -o -name res_timing_timerfd.so \) -print
+          fi
+          echo "No config, SIP credentials, live channel info or caller data read."
