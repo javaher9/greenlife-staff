@@ -1,0 +1,78 @@
+name: Stage Davoodi prompt bank (no calls)
+on:
+  push:
+    branches: [ops/davoodi-voice-pilot-assets-20261223]
+    paths: ['.github/workflows/davoodi-voice-pilot-stage.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-davoodi-pilot-stage
+  cancel-in-progress: true
+jobs:
+  stage:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        if: runner.name == 'greenlife-prod-ubuntu'
+        with:
+          persist-credentials: false
+      - name: Verify synthetic audio and stage isolated prompt bank
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v python3
+          command -v ffmpeg
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          base64 -d deploy/asterisk/pilot/davoodi-prompt-bank.tar.gz.b64 > "$work/pilot.tar.gz"
+          echo "1607379478918ad58e1ddf9d71d07e2c8a02ff4619e346571744c981470b94b8  $work/pilot.tar.gz" | sha256sum -c -
+          export PILOT_WORK="$work"
+          python3 - <<'PY'
+          import os, pathlib, tarfile, json, hashlib, subprocess, wave
+          root=pathlib.Path(os.environ["PILOT_WORK"])
+          source=root/"source"
+          source.mkdir()
+          prompts=["greetings","hello","intro","offer","sms_offer","ask_city","callback","decline","clarify","handoff"]
+          expected={"pilot_response_gate.py","pilot_phrases.json","SHA256.json",*("davoodi/"+p+".opus" for p in prompts)}
+          with tarfile.open(root/"pilot.tar.gz") as tar:
+              names=set()
+              for m in tar.getmembers():
+                  p=m.name.removeprefix("./")
+                  if m.isdir() and p in (".","davoodi",""): continue
+                  assert m.isfile() and p in expected and p not in names,repr(p)
+                  names.add(p)
+                  target=source/p
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(tar.extractfile(m).read())
+              assert names==expected,names
+          manifest=json.loads((source/"SHA256.json").read_text())
+          assert set(manifest)==expected-{"SHA256.json"}
+          for p,h in manifest.items(): assert hashlib.sha256((source/p).read_bytes()).hexdigest()==h,p
+          subprocess.run(["python3",str(source/"pilot_response_gate.py")],check=True)
+          final=root/"ready"
+          final.mkdir()
+          for p in prompts:
+              dest=final/(p+".wav")
+              subprocess.run(["ffmpeg","-nostdin","-loglevel","error","-i",str(source/"davoodi"/(p+".opus")),"-ar","8000","-ac","1","-c:a","pcm_s16le",str(dest)],check=True)
+              with wave.open(str(dest),"rb") as w:
+                  assert (w.getframerate(),w.getnchannels(),w.getsampwidth())==(8000,1,2)
+                  duration=w.getnframes()/8000
+                  assert 1 < duration < 30
+              print("Validated",p,round(duration,2),"sec",dest.stat().st_size,"bytes")
+          (final/"pilot_phrases.json").write_bytes((source/"pilot_phrases.json").read_bytes())
+          (final/"README.txt").write_text("Synthetic voice clips for isolated pilot only. No Asterisk service or caller routing configured. No external calls, SMS, or recordings enabled.\n")
+          print("Ten telephone-format prompt files validated.")
+          PY
+          target="$HOME/.local/share/greenlife-voice-pilot/davoodi-20261223"
+          mkdir -p "$(dirname "$target")"
+          if [ -e "$target" ]; then
+            diff -qr "$work/ready" "$target"
+            echo 'Identical pilot bank already staged.'
+          else
+            mkdir -m 700 "$target"
+            cp -a "$work/ready/." "$target/"
+            echo 'Isolated pilot bank staged successfully.'
+          fi
+          echo "No changes to Asterisk, Staff, inbound routes or external calls."
