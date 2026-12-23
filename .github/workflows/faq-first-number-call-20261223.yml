@@ -1,0 +1,24 @@
+name: One authorized selected-number no-record FAQ call
+on:
+  push:
+    branches: [ops/faq-first-number-test-20261223]
+    paths: [.github/workflows/faq-first-number-call-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  call:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dc3aa1ab7183c1aeca08cff964968b1d7bf8bc00
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          cd "$work"
+          printf '%s' 'GD5B2Kd7EBoMr2f8c5+GNjrw4n0wuZYBJ878Ia7VdTC+aYDtJb5oeAUHMFSHMqrYcztN2e3pO5D/PoYS3LHHVpUVZmBpUz0gI6zz8sJDvRuXyIi55ZNlwRDIoLfGV4lIW/i6w6r7dnCxbuc3iQeqz4YFjrCVt0otNUo5+ynLceWuGR8CbTzH8396kU8CAakp9ZrlIJ42pkPeZO5OPrNS4epvna7GQjaQbcmSIUH7B67+QsCcW7iEaHeldTZ+Sj2/q0ABE8BtS1FhCui+er1xKfYkcmv5Fn50hk0N8DWOIG6Pv44JobiGeekywi7IpQ3nNM6WgFafaojJ+SrAM5mG/Q==' | "$base/asr-20261223/venv/bin/python" -B faq_no_record_one_shot.py
