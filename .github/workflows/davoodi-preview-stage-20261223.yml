@@ -1,0 +1,54 @@
+name: Stage approved Davoodi sample for private playback
+on:
+  push:
+    branches: [ops/davoodi-preview-stage-20261223]
+    paths: [.github/workflows/davoodi-preview-stage-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          import subprocess as S, base64, wave, io
+          path=Path.home()/'.local/share/greenlife-voice-pilot/davoodi-20261223/handoff_confirm.wav'
+          data=path.read_bytes()
+          expected='0ee7164810c49aad39e6961d5c368b90ef88bdd67b485f6173bf2cc360e6d86c'
+          assert sha256(data).hexdigest()==expected and 0<len(data)<=128*1024, 'Approved sample mismatch'
+          with wave.open(io.BytesIO(data)) as f:
+              assert f.getnchannels()==1 and f.getsampwidth()==2 and f.getframerate()==8000 and f.getnframes()>8000
+          code="""import sys,base64
+          from hashlib import sha256
+          from django.db import transaction
+          from core.models import PhoneVoiceSample
+          payload=base64.b64decode(sys.stdin.buffer.readline(),validate=True)
+          expected='0ee7164810c49aad39e6961d5c368b90ef88bdd67b485f6173bf2cc360e6d86c'
+          assert sha256(payload).hexdigest()==expected
+          with transaction.atomic():
+              row,created=PhoneVoiceSample.objects.get_or_create(assistant='davoodi',defaults={'contents':payload})
+              assert sha256(bytes(row.contents)).hexdigest()==expected, 'Different existing sample; no overwrite'
+          from django.test import RequestFactory
+          from types import SimpleNamespace
+          from core.phone_voice_samples import play_sample
+          r=RequestFactory().get('/management/phone-center/sample/davoodi/')
+          r.user=SimpleNamespace(is_authenticated=True,is_active=True,is_superuser=True)
+          res=play_sample(r,'davoodi')
+          assert res.status_code==200 and res['Content-Type']=='audio/wav' and 'no-store' in res['Cache-Control']
+          assert sha256(res.content).hexdigest()==expected
+          range_req=RequestFactory().get('/management/phone-center/sample/davoodi/',HTTP_RANGE='bytes=0-3')
+          range_req.user=r.user
+          res=play_sample(range_req,'davoodi')
+          assert res.status_code==206 and res.content==b'RIFF'
+          print('DAVOODI_SAMPLE_VERIFIED created='+str(created))"""
+          res=S.run(['docker','exec','-i','greenlife-staff-runtime-web-1','python','manage.py','shell','-c',code],input=base64.b64encode(data),stdout=S.PIPE,stderr=S.PIPE,timeout=40)
+          if res.returncode: raise RuntimeError('Private sample staging failed; no overwrites permitted')
+          print(next(l for l in res.stdout.decode().splitlines() if l.startswith('DAVOODI_SAMPLE_VERIFIED')))
+          print('Private sample playback only; telephony unchanged.')
+          PY
