@@ -34,7 +34,8 @@ REQUIRED = {
 
 
 def require_pilot(request):
-    if os.environ.get("VOICE_LIVE_PILOT_ENABLED") != "1":
+    if (os.environ.get("VOICE_LIVE_PILOT_ENABLED") != "1"
+            or os.environ.get("VOICE_LIVE_RUNTIME_VERIFIED") != "1"):
         raise Http404
     if not request.is_secure() or not _owner(request.user):
         raise PermissionDenied

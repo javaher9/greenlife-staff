@@ -40,7 +40,7 @@ class RelayTests(unittest.TestCase):
         with self.assertRaises(Denied):self.r.consent(self.id,"bad","listen",True,"listen-v1")
     def test_listen_only_one_way(self):
         key=self.listen()
-        self.assertEqual(self.r.worker_exchange(self.id,self.worker,[FRAME]),{"joined":False,"frames":[]})
+        self.assertEqual(self.r.worker_exchange(self.id,self.worker,[FRAME]),{"joined":False,"generation":0,"frames":[]})
         self.assertEqual(self.exchange(key),{"frames":[FRAME],"mode":"listen"})
         with self.assertRaises(Denied):self.exchange(key,[MIC])
     def test_no_preconnection_audio(self):
@@ -56,7 +56,7 @@ class RelayTests(unittest.TestCase):
     def test_join_two_way_pcm(self):
         key=self.joining()
         self.exchange(key,[MIC])
-        self.assertEqual(self.r.worker_exchange(self.id,self.worker,[FRAME]),{"joined":True,"frames":[MIC]})
+        self.assertEqual(self.r.worker_exchange(self.id,self.worker,[FRAME]),{"joined":True,"generation":1,"frames":[MIC]})
         self.assertEqual(self.exchange(key),{"frames":[FRAME],"mode":"join"})
     def test_only_one_manager_per_call(self):
         self.listen()
@@ -74,7 +74,7 @@ class RelayTests(unittest.TestCase):
         self.r.worker_exchange(self.id,self.worker,[FRAME])
         self.exchange(key,[MIC])
         self.r.consent(self.id,self.worker,"join",False,"join-v1")
-        self.assertEqual(self.r.worker_exchange(self.id,self.worker,[FRAME]),{"joined":False,"frames":[]})
+        self.assertEqual(self.r.worker_exchange(self.id,self.worker,[FRAME]),{"joined":False,"generation":0,"frames":[]})
         with self.assertRaises(Denied):self.exchange(key)
     def test_listen_revoke_removes_call(self):
         key=self.listen()
@@ -89,9 +89,17 @@ class RelayTests(unittest.TestCase):
     def test_lease_expires_and_flushes(self):
         key=self.joining()
         self.exchange(key,[MIC])
+        for second in range(1,5):
+            self.clock=second
+            self.r.worker_exchange(self.id,self.worker,[FRAME])
         self.clock=5
-        self.assertEqual(self.r.worker_exchange(self.id,self.worker,[FRAME]),{"joined":False,"frames":[]})
+        self.assertEqual(self.r.worker_exchange(self.id,self.worker,[FRAME]),{"joined":False,"generation":0,"frames":[]})
         with self.assertRaises(Denied):self.exchange(key)
+    def test_worker_expiry_closes_even_if_manager_is_present(self):
+        key=self.listen()
+        self.clock=2
+        with self.assertRaises(Denied):self.exchange(key)
+
     def test_call_expiration(self):
         key=self.listen()
         self.clock=180

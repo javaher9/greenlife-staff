@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 FRAME_BYTES = 320  # mono signed little-endian PCM, 8 kHz, 20 ms
 FRAME_LIMIT = 12   # at most 240 ms; stale frames are dropped
 LEASE_SECONDS = 5
+WORKER_LEASE_SECONDS = 2
 CALL_LIMIT_SECONDS = 180
 MAX_CALLS = 8
 MODES = frozenset({"listen", "join"})
@@ -38,6 +39,8 @@ class Call:
     manager_key: str = ""
     mode: str = ""
     heartbeat: float = 0
+    worker_heartbeat: float = 0
+    media_generation: int = 0
     rx: deque = field(default_factory=lambda: deque(maxlen=FRAME_LIMIT))
     tx: deque = field(default_factory=lambda: deque(maxlen=FRAME_LIMIT))
 
@@ -63,7 +66,7 @@ class Relay:
             self._calls.clear()
             raise Denied("disabled")
         for key, call in list(self._calls.items()):
-            if self.now() >= call.expires:
+            if self.now() >= call.expires or self.now() - call.worker_heartbeat >= WORKER_LEASE_SECONDS:
                 call.rx.clear()
                 call.tx.clear()
                 del self._calls[key]
@@ -81,6 +84,7 @@ class Relay:
         call = self._call(call_id)
         if not isinstance(lease, str) or not hmac.compare_digest(call.lease, lease):
             raise Denied("unavailable")
+        call.worker_heartbeat = self.now()
         return call
 
     def _manager(self, call_id, manager, key):
@@ -102,7 +106,7 @@ class Relay:
             if len(self._calls) >= MAX_CALLS:
                 raise Denied("capacity")
             call_id = secrets.token_urlsafe(24)
-            call = Call(secrets.token_urlsafe(32), self.now() + CALL_LIMIT_SECONDS, assistant)
+            call = Call(secrets.token_urlsafe(32), self.now() + CALL_LIMIT_SECONDS, assistant, worker_heartbeat=self.now())
             self._calls[call_id] = call
             return {"call_id": call_id, "worker_lease": call.lease}
 
@@ -148,6 +152,7 @@ class Relay:
             call.manager = manager
             call.manager_key = secrets.token_urlsafe(32)
             call.mode = mode
+            call.media_generation += 1
             call.heartbeat = self.now()
             call.rx.clear()
             call.tx.clear()
@@ -191,7 +196,7 @@ class Relay:
             frames = self._drain(call.tx) if joining else []
             if not joining:
                 call.tx.clear()
-            return {"joined": joining, "frames": frames}
+            return {"joined": joining, "generation": call.media_generation if joining else 0, "frames": frames}
 
     def manager_exchange(self, call_id, manager, key, mic=None):
         clean = [] if mic is None else self._frames(mic)
@@ -217,4 +222,5 @@ class Relay:
 
 def from_environment():
     # Explicitly disabled unless a controlled pilot enables the service.
-    return Relay(enabled=os.environ.get("VOICE_LIVE_PILOT_ENABLED") == "1")
+    return Relay(enabled=(os.environ.get("VOICE_LIVE_PILOT_ENABLED") == "1"
+                          and os.environ.get("VOICE_LIVE_RUNTIME_VERIFIED") == "1"))

@@ -32,7 +32,7 @@ yet verified.
   private random secrets. Manager key is one-call and bound to authenticated
   account; no phone number is returned. Only one manager can connect, direct
   join must be freshly announced, and access expires within 5 seconds without
-  manager heartbeat. Audio is capped to 240 ms and stays in memory only.
+  manager heartbeat; a stale runtime lease after 2 seconds also closes access. Audio is capped to 240 ms and stays in memory only.
   Calls expire after 3 minutes; use in a bounded, explicitly authorized pilot.
 
 ## Transport to be integrated and verified before enabling
@@ -41,22 +41,40 @@ a live bidirectional mixer. Asterisk AudioSocket (official documentation:
 https://docs.asterisk.org/Configuration/Channel-Drivers/AudioSocket/ ) can carry
 8 kHz PCM and DTMF on a separate local pilot path, if the necessary modules are
 actually available on the isolated installation. Alternatively ARI external
-media may be considered after validating local module support. The next adapter
-must bind its socket to a particular answered, permitted call, handle media in
-both directions, mix the exact two sides for the listener, and stop mic
-injection immediately on revocation, timeout or loss of relay. It must also
-provide the real consent prompts and confirmation; this draft does not contain
-such an adapter or dialplan. No call initiation, main PBX or internal-extension
-changes are included.
+media may be considered after validating local module support. Read-only server check on 2026-12-23 confirms isolated Asterisk 22.2.0,
+app_audiosocket and res_audiosocket already loaded and Application AudioSocket
+available. No service modification was made. **Important:** the exact
+[22.2.0 application source](https://raw.githubusercontent.com/asterisk/asterisk/22.2.0/apps/app_audiosocket.c)
+forwards voice only. Unlike newer branch documentation, DTMF cannot be assumed
+to arrive via this application. Collect explicit DTMF with two separate private
+pilot prompts before entering AudioSocket; bind both results to the same
+answered call's single-use UUID. Mid-call withdrawal requires a separately
+verified control channel (e.g. an isolated and scoped DTMF-event stream) or a
+tested fail-closed stop signal. Do not silently substitute ASR guesses for
+explicit affirmative consent; if the stop mechanism is unavailable, do not
+open the media relay.
+
+The draft now contains a framed AudioSocket worker adapter and tests using a
+socketpair. It only accepts an already-connected socket, a matching UUID and
+single-use runtime receipt attesting the actual disclosed affirmative DTMF,
+and a continuous permission callback. It mixes caller + prior actually sent
+audio for listening, sends manager mic frames only during a permitted join,
+suppresses bot audio while joined, and drops/clears frames on revoke, lease
+change, hangup and timeout. Synthetic tests verify audio reaches the simulated
+AudioSocket peer and opt-out immediately stops further exchange. The adapter
+does not listen on a port, start calls or include a dialplan; the trusted
+controller still needs to produce the consent receipt from real prompts and
+implement/verify the continuous permission callback. No call initiation,
+main PBX or internal-extension changes are included.
 
 The relay has no public TCP listener. It binds a 0600 Unix socket in a private
 0700 directory; connecting Staff would require a deliberate private socket
 mount and appropriately scoped separate tokens. Both the relay and the HTTPS
 Staff gateway default to disabled unless VOICE_LIVE_PILOT_ENABLED is explicitly
-set. Missing, unavailable or invalid configuration is an error; never imply
+set **and** VOICE_LIVE_RUNTIME_VERIFIED is set. Missing, unavailable or invalid configuration is an error; never imply
 that a call can be joined merely because a button is visible.
 
-Before production: isolated synthetic local Asterisk channel test (no external
+Before production: keep both flags off until the actual control channel and receipt wiring are verified; run isolated synthetic local Asterisk channel test (no external
 dial), then an explicitly authorized, consented test call with known recipient.
 Check audible both directions, latency, independent revocation, hangup cleanup,
 absence of persisted raw audio, permissions from non-manager, audit entries,
