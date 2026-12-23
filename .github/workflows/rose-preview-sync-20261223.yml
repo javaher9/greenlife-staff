@@ -1,0 +1,78 @@
+name: Sync approved Rose preview only
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/rose-preview-sync-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          import subprocess as S, base64, wave, io, os
+          sample=Path.home()/'.local/share/greenlife-voice-pilot/rose-20261223/handoff_confirm.wav'
+          expected='2ac4d01806c998e34150dd40f02df80b43653f96a64a2075145657e674ffc480'
+          old_expected='6b713055202773ca56ea54ed1fad24331cd11ad0212a569bfe74e6074c0ddd8e'
+          data=sample.read_bytes()
+          assert sha256(data).hexdigest()==expected and 0<len(data)<=128*1024, 'Approved pilot sample mismatch'
+          with wave.open(io.BytesIO(data)) as f:
+              assert f.getnchannels()==1 and f.getsampwidth()==2 and f.getframerate()==8000 and f.getnframes()>8000
+          container='greenlife-staff-runtime-web-1'
+          base=['docker','exec','-i',container,'python','manage.py','shell','-c']
+          def action(code,payload=None):
+              r=S.run(base+[code],input=payload,stdout=S.PIPE,stderr=S.PIPE,timeout=35)
+              if r.returncode: raise RuntimeError('Staff sample operation failed; review privately')
+              return r.stdout.decode()
+          result=action("from core.models import PhoneVoiceSample; import base64; x=PhoneVoiceSample.objects.get(pk='rose'); print('VOICE_BACKUP:'+base64.b64encode(bytes(x.contents)).decode())")
+          lines=[v for v in result.splitlines() if v.startswith('VOICE_BACKUP:')]
+          assert len(lines)==1
+          old=base64.b64decode(lines[0].split(':',1)[1],validate=True)
+          old_sha=sha256(old).hexdigest()
+          if old_sha not in {old_expected,expected}: raise RuntimeError('Unexpected existing voice sample; no overwrite')
+          if old_sha!=expected:
+              backup=Path.home()/'.local/share/greenlife-voice-pilot/staff-rose-preview-backup-20261223'
+              backup.mkdir(mode=0o700,exist_ok=True)
+              assert not backup.is_symlink() and not backup.stat().st_mode & 0o077
+              target=backup/(old_sha+'.wav')
+              if target.exists(): assert not target.is_symlink() and sha256(target.read_bytes()).hexdigest()==old_sha
+              else:
+                  with target.open('xb') as f: f.write(old);f.flush();os.fsync(f.fileno())
+              assert sha256(target.read_bytes()).hexdigest()==old_sha
+              script="""import sys,base64
+          from hashlib import sha256
+          from django.db import transaction
+          from core.models import PhoneVoiceSample
+          payload=base64.b64decode(sys.stdin.buffer.readline(),validate=True)
+          assert sha256(payload).hexdigest()=='2ac4d01806c998e34150dd40f02df80b43653f96a64a2075145657e674ffc480'
+          with transaction.atomic():
+              row=PhoneVoiceSample.objects.select_for_update().get(pk='rose')
+              assert sha256(bytes(row.contents)).hexdigest()=='6b713055202773ca56ea54ed1fad24331cd11ad0212a569bfe74e6074c0ddd8e'
+              row.contents=payload
+              row.save(update_fields=['contents'])
+          print('SAMPLE_UPDATED')"""
+              assert 'SAMPLE_UPDATED' in action(script,base64.b64encode(data))
+          check="""from hashlib import sha256
+          from django.test import RequestFactory
+          from types import SimpleNamespace
+          from core.phone_voice_samples import play_sample
+          r=RequestFactory().get('/management/phone-center/sample/rose/')
+          r.user=SimpleNamespace(is_authenticated=True,is_active=True,is_superuser=True)
+          res=play_sample(r,'rose')
+          assert res.status_code==200 and res['Content-Type']=='audio/wav' and 'no-store' in res['Cache-Control']
+          assert sha256(res.content).hexdigest()=='2ac4d01806c998e34150dd40f02df80b43653f96a64a2075145657e674ffc480'
+          range_req=RequestFactory().get('/management/phone-center/sample/rose/',HTTP_RANGE='bytes=0-3')
+          range_req.user=r.user
+          res=play_sample(range_req,'rose')
+          assert res.status_code==206 and res.content==b'RIFF'
+          print('LIVE_PLAYBACK_VERIFIED')"""
+          assert 'LIVE_PLAYBACK_VERIFIED' in action(check)
+          print('Rose preview verified against approved local voice; no other sample or call settings changed.')
+          PY
