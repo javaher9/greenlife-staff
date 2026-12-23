@@ -70,6 +70,7 @@ urlpatterns = [
     path("management/phone-center/assistants/call/<int:pk>/", phone_assistant_desk_views.assistant_call_detail, name="phone_assistant_call_detail"),
     path("management/phone-center/assistants/content/", phone_assistant_desk_views.assistant_content_library, name="phone_assistant_content_library"),
     path("api/private/phone-center/knowledge/", phone_assistant_desk_views.assistant_knowledge_read, name="phone_assistant_knowledge"),
+    path("api/private/phone-center/unanswered/", phone_assistant_desk_views.assistant_unanswered_capture, name="phone_assistant_unanswered_capture"),
     path("api/private/phone-center/assistant-status/", phone_assistant_desk_views.assistant_heartbeat, name="phone_assistant_heartbeat"),
     path("management/phone-center/sample/<slug:assistant>/", phone_voice_samples.play_sample, name="phone_voice_sample"),
     path("api/private/phone-center/sample/<slug:assistant>/install/", phone_voice_samples.install_sample, name="phone_voice_sample_install"),
