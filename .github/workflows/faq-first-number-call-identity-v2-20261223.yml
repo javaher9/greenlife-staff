@@ -1,0 +1,24 @@
+name: Explicitly authorized FAQ call with identity clarification
+on:
+  push:
+    branches: [ops/faq-first-number-test-20261223]
+    paths: [.github/workflows/faq-first-number-call-identity-v2-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  call:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6c60e142df587666d841ef261cf331ae6eaaac81
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          cd "$work"
+          printf '%s' 'eZyPUY95+ydwaG8RBs+Hutwma46kbDKUNnjmxcjzQ/SNvFSkO1rMCgnD80hHA2OrQa52tT0jSPEBOGSb6+oyBG1lcm1dFY3o2DtM8vjbrlDCCYhmB0M/pNgr6msvH/cbkGd9sXIFpJe4/ZL3kCsYNdJvlOOixHZLlwv3ZUWEOFrYhKTj5670fFnZDPmYGbz5vJYF4Pp+pKl00l+fsU9/8jWIiGbYyuopugEO4v8cVGD1R8nIod3bCPFdjdYJGPrdNsNwPZ+cESTuYtR2+/tW69cty0rE8t6L0uO2mLkxePHKcL+7oedxeltAuhjBAOZXxrBUKDfUlUltjg8PaG5QRA==' | "$base/asr-20261223/venv/bin/python" -B faq_no_record_one_shot.py
