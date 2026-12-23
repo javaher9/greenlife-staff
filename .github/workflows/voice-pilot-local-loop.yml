@@ -108,7 +108,8 @@ jobs:
           [modules]
           autoload=no
           load=pbx_config.so
-          load=res_agi.so
+          preload=res_speech.so
+          require=res_agi.so
           load=format_wav.so
           load=res_clioriginate.so
           load=res_timing_timerfd.so
@@ -152,6 +153,8 @@ jobs:
           printf '%s\n' "$tech"
           grep -qi 'Local' <<< "$tech"
           if grep -Eiq '^([[:space:]]*)(PJSIP|SIP|IAX2|DAHDI|H323|MGCP|OOH323|Jingle|Motif|Skinny|Unistim)[[:space:]]' <<< "$tech"; then echo "Unexpected external channel type; refusing test"; exit 1; fi
+          touch "$PILOT_AGI_RESULT"
+          cli 'core show application AGI' | grep -q 'AGI'
           for ext in 101 102 201 202; do
             before="$(wc -l < "$PILOT_AGI_RESULT" 2>/dev/null || echo 0)"
             cli "channel originate Local/$ext@voice-lab/n application Wait 20"
