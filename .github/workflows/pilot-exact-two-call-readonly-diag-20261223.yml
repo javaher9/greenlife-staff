@@ -1,0 +1,97 @@
+name: Exact two authorized pilot windows sanitized read-only diagnostics
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/pilot-exact-two-call-readonly-diag-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess as S,re,json,pathlib as P,datetime,csv
+          START="2026-12-23 19:43:53 UTC"; END="2026-12-23 19:44:24 UTC"
+          unit="greenlife-sip.service"
+          p=S.run(["journalctl","--user","-u",unit,"--since",START,"--until",END,"--utc","--no-pager","-o","cat"],capture_output=True,text=True,timeout=10)
+          # Only aggregate known pilot context/endpoint markers, never output log lines or identities.
+          lines=[line for line in p.stdout.splitlines() if ("endpoint-2149" in line or "greenlife-voice-outbound-pilot" in line or "AudioSocket" in line or "audiosocket" in line.lower())]
+          patterns={"ringing":r"\bis ringing\b|\bRinging\b","answered":r"\banswered\b","audio_socket_app_execution":r"Executing.*AudioSocket","audio_socket_error":r"(?:audiosocket.*(?:fail|error|unable|refus|connect))|(?:unable|failed).*audiosocket","no_answer":r"no answer|not answer|NOANSWER","busy":r"\bbusy\b","congestion":r"congestion|all circuits","hangup":r"hangup|hung up|hang up","route_execution":r"Executing.*greenlife-voice-outbound-pilot"}
+          out={k:sum(bool(re.search(v,line,re.I)) for line in lines) for k,v in patterns.items()}
+          print("FIRST_PILOT_JOURNAL_READ_OK="+str(p.returncode==0))
+          print("FIRST_PILOT_MATCHED_EVENT_LINES="+str(len(lines)))
+          print("FIRST_PILOT_SANITIZED_MARKERS="+json.dumps(out,sort_keys=True))
+          s=S.run(["systemctl","--user","show",unit,"-p","PrivateNetwork","-p","MainPID","--value"],capture_output=True,text=True,timeout=5)
+          v=s.stdout.splitlines()
+          # Compare namespaces without printing actual IDs or process metadata.
+          try:
+           pid=next(int(x.strip()) for x in v if x.strip().isdigit() and int(x.strip())>0)
+           same=P.Path(f"/proc/{pid}/ns/net").readlink()==P.Path("/proc/self/ns/net").readlink()
+           print("ISOLATED_SERVICE_LOOPBACK_NAMESPACE_MATCH="+str(same))
+          except (OSError,StopIteration):print("ISOLATED_SERVICE_LOOPBACK_NAMESPACE_MATCH=unknown")
+          # Check isolated service's CDR CSV only in the exact call-time window if present.
+          root=P.Path.home()/".local/greenlife-sip-service-20261222"
+          paths=[root/"var/log/asterisk/cdr-csv/Master.csv",root/"log/cdr-csv/Master.csv",root/"var/log/cdr-csv/Master.csv"]
+          known=set()
+          for path in paths:
+           if not path.is_file() or path.is_symlink() or path.stat().st_size>20*1024*1024:continue
+           # Default CDR timestamps may be local; use timezone conversion from UTC bounds on server.
+           lo=datetime.datetime.fromisoformat("2026-12-23T19:43:53+00:00");hi=datetime.datetime.fromisoformat("2026-12-23T19:44:24+00:00")
+           with path.open("rb") as f:
+            f.seek(max(0,path.stat().st_size-65536)); raw=f.read().decode(errors="replace").splitlines()
+            for row in csv.reader(raw[1:] if path.stat().st_size>65536 else raw):
+             if len(row)<15 or not any("PJSIP/endpoint-2149-" in x for x in row[5:7]):continue
+             ts=None
+             for field in row[9:12]:
+              try:ts=datetime.datetime.fromisoformat(field).astimezone(datetime.timezone.utc);break
+              except ValueError:pass
+             if ts is not None and lo<=ts<=hi:
+              disp=row[14].upper()
+              if disp in {"ANSWERED","NO ANSWER","BUSY","FAILED","CONGESTION"}:known.add(disp)
+          print("FIRST_PILOT_CDR_DISPOSITION="+(",".join(sorted(known)) if known else "unavailable_or_no_exact_match"))
+          
+          import subprocess as S,re,json,pathlib as P,datetime,csv
+          START="2026-12-23 19:48:00 UTC"; END="2026-12-23 19:48:30 UTC"
+          unit="greenlife-sip.service"
+          p=S.run(["journalctl","--user","-u",unit,"--since",START,"--until",END,"--utc","--no-pager","-o","cat"],capture_output=True,text=True,timeout=10)
+          # Only aggregate known pilot context/endpoint markers, never output log lines or identities.
+          lines=[line for line in p.stdout.splitlines() if ("endpoint-2149" in line or "greenlife-voice-outbound-pilot" in line or "AudioSocket" in line or "audiosocket" in line.lower())]
+          patterns={"ringing":r"\bis ringing\b|\bRinging\b","answered":r"\banswered\b","audio_socket_app_execution":r"Executing.*AudioSocket","audio_socket_error":r"(?:audiosocket.*(?:fail|error|unable|refus|connect))|(?:unable|failed).*audiosocket","no_answer":r"no answer|not answer|NOANSWER","busy":r"\bbusy\b","congestion":r"congestion|all circuits","hangup":r"hangup|hung up|hang up","route_execution":r"Executing.*greenlife-voice-outbound-pilot"}
+          out={k:sum(bool(re.search(v,line,re.I)) for line in lines) for k,v in patterns.items()}
+          print("RETRY_PILOT_JOURNAL_READ_OK="+str(p.returncode==0))
+          print("RETRY_PILOT_MATCHED_EVENT_LINES="+str(len(lines)))
+          print("RETRY_PILOT_SANITIZED_MARKERS="+json.dumps(out,sort_keys=True))
+          s=S.run(["systemctl","--user","show",unit,"-p","PrivateNetwork","-p","MainPID","--value"],capture_output=True,text=True,timeout=5)
+          v=s.stdout.splitlines()
+          # Compare namespaces without printing actual IDs or process metadata.
+          try:
+           pid=next(int(x.strip()) for x in v if x.strip().isdigit() and int(x.strip())>0)
+           same=P.Path(f"/proc/{pid}/ns/net").readlink()==P.Path("/proc/self/ns/net").readlink()
+           print("ISOLATED_SERVICE_LOOPBACK_NAMESPACE_MATCH="+str(same))
+          except (OSError,StopIteration):print("ISOLATED_SERVICE_LOOPBACK_NAMESPACE_MATCH=unknown")
+          # Check isolated service's CDR CSV only in the exact call-time window if present.
+          root=P.Path.home()/".local/greenlife-sip-service-20261222"
+          paths=[root/"var/log/asterisk/cdr-csv/Master.csv",root/"log/cdr-csv/Master.csv",root/"var/log/cdr-csv/Master.csv"]
+          known=set()
+          for path in paths:
+           if not path.is_file() or path.is_symlink() or path.stat().st_size>20*1024*1024:continue
+           # Default CDR timestamps may be local; use timezone conversion from UTC bounds on server.
+           lo=datetime.datetime.fromisoformat("2026-12-23T19:48:00+00:00");hi=datetime.datetime.fromisoformat("2026-12-23T19:48:30+00:00")
+           with path.open("rb") as f:
+            f.seek(max(0,path.stat().st_size-65536)); raw=f.read().decode(errors="replace").splitlines()
+            for row in csv.reader(raw[1:] if path.stat().st_size>65536 else raw):
+             if len(row)<15 or not any("PJSIP/endpoint-2149-" in x for x in row[5:7]):continue
+             ts=None
+             for field in row[9:12]:
+              try:ts=datetime.datetime.fromisoformat(field).astimezone(datetime.timezone.utc);break
+              except ValueError:pass
+             if ts is not None and lo<=ts<=hi:
+              disp=row[14].upper()
+              if disp in {"ANSWERED","NO ANSWER","BUSY","FAILED","CONGESTION"}:known.add(disp)
+          print("RETRY_PILOT_CDR_DISPOSITION="+(",".join(sorted(known)) if known else "unavailable_or_no_exact_match"))
+          
+          PY
