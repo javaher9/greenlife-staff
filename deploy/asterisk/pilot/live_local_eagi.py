@@ -1,5 +1,5 @@
 """Local-channel media test only. No telephone numbers, calls, transfers, or SMS."""
-import sys,os,json,time,select,audioop,pathlib
+import sys,os,json,time,select,struct,math,pathlib
 from vosk import Model,KaldiRecognizer,SetLogLevel
 sys.path.insert(0,os.environ["GL_LAB"])
 from pilot_response_gate_v2 import PilotGate
@@ -15,7 +15,7 @@ assert case in ("caller_hello","caller_handoff") and assistant in ("rose","davoo
 # Reading solely fd 3 (actual received PCM from other Local leg), not fixture files.
 m=Model(os.environ["VOSK_MODEL_PATH"])
 rec=KaldiRecognizer(m,16000)
-state=None
+previous=None
 parts=[]
 start=time.monotonic()
 last_speech=None
@@ -31,11 +31,17 @@ while time.monotonic()-start<10:
     if len(audio)%2: audio=audio[:-1]
     if not audio: continue
     pcm_bytes+=len(audio)
-    if audioop.rms(audio,2)>100:
+    samples=struct.unpack('<%dh'%(len(audio)//2),audio)
+    if math.sqrt(sum(v*v for v in samples)/len(samples))>100:
         t=time.monotonic()
         if first_speech is None:first_speech=t
         last_speech=t
-    converted,state=audioop.ratecv(audio,2,1,8000,16000,state)
+    upsampled=[]
+    for v in samples:
+        if previous is None: previous=v
+        upsampled.extend(((previous+v)//2,v))
+        previous=v
+    converted=struct.pack('<%dh'%len(upsampled),*upsampled)
     if rec.AcceptWaveform(converted):parts.append(json.loads(rec.Result()).get("text",""))
     if last_speech is not None and time.monotonic()-last_speech>0.8:break
 parts.append(json.loads(rec.FinalResult()).get("text",""))
