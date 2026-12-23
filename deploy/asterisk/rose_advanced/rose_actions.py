@@ -87,7 +87,7 @@ class BmiResult:
                 f"تقریباً {self.approx_range_low_kg} تا کمتر از {self.approx_range_upper_exclusive_kg} کیلوگرم است. "
                 "این فقط ابزار غربالگری است؛ تشخیص، وزن هدف یا توصیه درمانی نیست.")
 def calculate_bmi(session_id:uuid.UUID,measurements:Measurements,confirmation:MeasurementConfirmation)->BmiResult:
-    if (not isinstance(session_id,uuid.UUID) or not isinstance(confirmation,MeasurementConfirmation)
+    if (not isinstance(session_id,uuid.UUID) or not isinstance(measurements,Measurements) or not isinstance(confirmation,MeasurementConfirmation)
         or confirmation.session_id!=session_id or confirmation.confirmed is not True
         or confirmation.mode!="synthetic_text" or confirmation.exact_digest!=measurements.digest()):
         raise ValueError("exact measurement confirmation required")
@@ -145,6 +145,10 @@ class DryRunReceipt:
     appointment_id:None=None
     @property
     def countable(self):return False
+    @property
+    def typed_text(self):
+        if self.state=="dry_run_available":return "این زمان در بررسی آزمایشی Staff آزاد بود، اما نوبت ثبت یا نگه داشته نشده و ممکن است تغییر کند."
+        return "این زمان دیگر آزاد نیست؛ نوبتی ثبت نشده است."
 
 class CalendarReadOnly(Protocol):
     # The Staff implementation returns real calendar availability; no write method exists.
@@ -203,3 +207,34 @@ class ActionSession:
         if p.action is Action.SLOTS:return p.spoken,self.lookup(center,day)
         if p.action is Action.BOOK:return p.spoken,self.confirm_dry_run(slot_confirmation)
         raise ValueError("unrecognized action")
+
+class ConversationActions:
+    """Glue for the isolated brain. Does not turn ASR/model intent into a write."""
+    def __init__(self,brain,actions:ActionSession):
+        from rose_advanced import Rehearsal
+        if type(brain)is not Rehearsal or brain.typed_actions is not True or type(actions)is not ActionSession:
+            raise ValueError("typed isolated conversation required")
+        self.brain=brain;self.actions=actions;self.waiting=None
+    def turn(self,text,confidence=1.0):
+        decision=self.brain.respond(text,confidence)
+        if decision.ended:
+            self.actions.stop();self.waiting=None
+        else:
+            self.waiting=decision.requested_action
+            if decision.intent in {"privacy","medical","unknown"}:
+                # Invalidate a stale offer on diversion to unsupported/private matters.
+                self.actions.current_offer=None;self.actions._disclosed_options=()
+        return decision
+    def answer(self,reply:ApprovedReply,**fields):
+        p=parse_approved_reply(reply,self.actions.assistant)
+        if p.action is Action.BOOK:
+            raise ValueError("booking requires independently confirmed offer")
+        waiting=self.waiting
+        result=self.actions.dispatch(reply,requested_action=waiting,**fields)
+        self.waiting=None
+        return result
+    def select_slot(self,slot:Slot)->Offer:
+        return self.actions.offer(slot)
+    def confirm_slot(self,reply:ApprovedReply,confirmation:SlotConfirmation):
+        # A bare spoken yes cannot reach this typed same-offer confirmation path.
+        return self.actions.dispatch(reply,requested_action=Action.BOOK,slot_confirmation=confirmation)

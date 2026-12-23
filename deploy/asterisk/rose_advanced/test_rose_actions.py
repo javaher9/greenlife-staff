@@ -78,6 +78,21 @@ class ActionTests(unittest.TestCase):
   with self.assertRaises(ValueError):ActionSession("rose",self.cal,mode="production")
   d=ActionSession("davoodi",self.cal,mode="isolated_rehearsal")
   offer=d.offer(d.lookup(1,"2027-01-01")[0]);self.assertEqual(d.confirm_dry_run(self.confirm(offer)).assistant,"davoodi")
+ def test_conversation_action_glue_invalidates_on_optout(self):
+  b=Rehearsal(Bank(),lambda _:"unknown",typed_actions=True)
+  g=ConversationActions(b,self.s)
+  g.turn("نوبت میخوام")
+  _,slots=g.answer(self.reply(Action.SLOTS),center=1,day="2027-01-01")
+  offer=g.select_slot(slots[0]);c=self.confirm(offer)
+  g.turn("دیگه تماس نگیرین")
+  with self.assertRaises(ValueError):g.confirm_slot(self.reply(Action.BOOK),c)
+ def test_conversation_bare_yes_cannot_book(self):
+  b=Rehearsal(Bank(),lambda _:"unknown",typed_actions=True)
+  g=ConversationActions(b,self.s);g.turn("نوبت میخوام")
+  _,slots=g.answer(self.reply(Action.SLOTS),center=1,day="2027-01-01")
+  g.select_slot(slots[0]);g.turn("بله")
+  self.assertEqual(self.cal.calls,0)
+  with self.assertRaises(ValueError):g.answer(self.reply(Action.BOOK))
  def test_action_requires_controller_intent(self):
   with self.assertRaises(ValueError):self.s.dispatch(self.reply(Action.SLOTS),center=1,day="2027-01-01")
  def test_brain_requests_only_typed_nonwriting_actions(self):
