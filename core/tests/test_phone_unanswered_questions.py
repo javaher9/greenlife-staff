@@ -68,17 +68,17 @@ class UnansweredQuestionTests(TestCase):
         with patch.dict(os.environ,self.FLAGS):
             self.assertEqual(self.capture().status_code,201)
             self.assertEqual(self.capture(' هزينه   مشاوره چقدر است ? ').status_code,200)
-            self.assertEqual(self.capture(assistant='davoodi').status_code,201)
+            self.assertEqual(self.capture(assistant='davoodi').status_code,200)
             self.assertEqual(self.capture('آیا بیمه قبول می‌کنید؟').status_code,201)
-            row=K.objects.get(assistant='rose',question='هزینه مشاوره چقدر است؟')
-            self.assertEqual(row.received_count,2)
+            row=K.objects.get(assistant='rose-davoodi',question='هزینه مشاوره چقدر است؟')
+            self.assertEqual(row.received_count,3)
             self.assertEqual(row.status,'draft')
             self.assertEqual(row.answer,'')
             self.assertEqual(self.approved(),[])
             page=self.client.get(self.desk)
-            self.assertEqual(page.context['unanswered_count'],3)
+            self.assertEqual(page.context['unanswered_count'],2)
             self.assertContains(page,'سؤال‌های بی‌پاسخ')
-            self.assertContains(page,'2 بار دریافت')
+            self.assertContains(page,'3 بار دریافت')
             self.assertNotContains(page,'<p>private</p>')
             self.client.force_login(self.staff)
             self.assertNotContains(self.client.get(self.desk),'سؤال‌های بی‌پاسخ')
@@ -98,11 +98,25 @@ class UnansweredQuestionTests(TestCase):
             val=self.approved()
             self.assertEqual(len(val),1)
             self.assertEqual(val[0]['answer'],'پاسخ مدیر')
+            self.assertEqual(self.approved('davoodi'),val)
             self.assertEqual(self.capture().status_code,200)
             row.refresh_from_db()
             self.assertEqual(row.answer,'پاسخ مدیر')
             self.assertEqual(row.status,'approved')
             self.assertEqual(row.received_count,2)
+
+    def test_legacy_davoodi_capture_remains_shared_without_rewrite(self):
+        from core.phone_unanswered_questions import capture_key
+        question='هزینه مشاوره چقدر است؟'
+        key=capture_key('davoodi',question)
+        row=K.objects.create(assistant='davoodi',question=question,captured_key=key,received_count=1,answer='پاسخ',status='approved')
+        with patch.dict(os.environ,self.FLAGS):
+            self.assertEqual(self.capture(question,assistant='rose').status_code,200)
+            self.assertEqual(K.objects.count(),1)
+            row.refresh_from_db()
+            self.assertEqual((row.captured_key,row.received_count,row.answer,row.assistant),(key,2,'پاسخ','davoodi'))
+            self.assertEqual(self.approved('rose'),self.approved('davoodi'))
+            self.assertEqual(self.capture(question,assistant='yasaman').status_code,201)
 
     def test_archive_unanswered_and_shared_known_question(self):
         with patch.dict(os.environ,self.FLAGS):
@@ -114,7 +128,7 @@ class UnansweredQuestionTests(TestCase):
             self.assertEqual(self.capture('چه آدرس شخصی دارید؟').status_code,400)
             # A valid, general different question can be archived while blank.
             self.assertEqual(self.capture('آیا بیمه قبول می کنید؟').status_code,201)
-            row=K.objects.get(assistant='rose')
+            row=K.objects.get(assistant='rose-davoodi')
             self.assertEqual(self.edit(row,status='archived').status_code,302)
             self.assertEqual(self.client.get(self.desk).context['unanswered_count'],0)
             self.assertEqual(self.capture('آیا بیمه قبول می کنید؟').status_code,200)
