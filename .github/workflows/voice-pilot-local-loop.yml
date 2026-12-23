@@ -75,6 +75,13 @@ jobs:
           test -f "$mods/res_agi.so"
           export LD_LIBRARY_PATH="$native/usr/lib/x86_64-linux-gnu:$native/usr/lib:$native/lib/x86_64-linux-gnu:$native/lib"
           mkdir -p "$work"/{etc,run,log,spool,varlib,agi,db,keys,cache,data}
+          docfile="$(find "$native" -name core-en_US.xml -print -quit)"
+          if [ -z "$docfile" ]; then docfile="$(find /usr/share/asterisk/documentation -name core-en_US.xml -print -quit 2>/dev/null || true)"; fi
+          test -n "$docfile"
+          docdir="$(dirname "$docfile")"
+          ln -s "$docdir" "$work/data/documentation"
+          ln -s "$docdir" "$work/varlib/documentation"
+          echo "Read-only documentation linked into isolated lab."
           cat > "$work/etc/asterisk.conf" <<EOF
           [directories]
           astetcdir => $work/etc
