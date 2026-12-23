@@ -234,6 +234,30 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .franchise-motor{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#102833;color:#79ebca;border:1px solid #285364;border-radius:13px;padding:9px 14px;text-decoration:none;font-size:13px;margin-top:14px}
 .franchise-motor .seo-motor{width:42px}
 .franchise-counts{margin-inline-end:auto;color:#d0e2ee}
+.vt{display:flex;gap:10px;align-items:center;margin:12px 0 16px;direction:rtl}
+.vt a{text-decoration:none;color:#edf5f7}
+.vt-link{font-weight:700;padding:6px;white-space:nowrap}
+.vt-link small{display:block;color:#68dfc2;font-weight:400}
+.vt-list{flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,214px),1fr));gap:8px}
+.vt .vt-person{--tone:#7ce1cc;--hair:#362737;display:flex;align-items:center;gap:9px;background:linear-gradient(105deg,#101e2b,#172e3a);border:1px solid #304954;border-radius:14px;padding:7px 10px;min-width:0}
+.vt-person[data-id=rose]{--tone:#ff91ab;--hair:#642e42}
+.vt-person[data-id=yasaman]{--tone:#c6aeff;--hair:#30233e}
+.vt-person[data-id=camellia]{--tone:#ffbe78;--hair:#713e29}
+.vt .vt-person:is(:hover,:focus-visible){border-color:var(--tone)}
+.vt-person svg{color:var(--tone);flex:none}
+.vt-copy{min-width:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 5px}
+.vt-copy b{color:var(--tone);overflow-wrap:anywhere}
+.vt-copy small{grid-row:2;grid-column:1/-1;color:#bfced7;overflow-wrap:anywhere;font-size:11px}
+.vt-copy em{grid-column:2;grid-row:1;font:inherit;font-size:10px;color:#afbfcb}
+.vt-copy em:before{content:"";display:inline-block;background:currentColor;width:6px;height:6px;border-radius:50%;margin-left:4px}
+.vt-person:is([data-state=ready],[data-state=calling]) em{color:#59e5b8}
+.vt-person[data-state=error] em{color:#ffa0a0}
+.vt-person[data-state=analyzing] em{color:#85caff}
+@media(prefers-reduced-motion:no-preference){.vt-person[data-state=calling] em:before{animation:vtPulse 1s infinite alternate}}
+@keyframes vtPulse{to{box-shadow:0 0 0 4px #59e5b833}}
+@container(max-width:900px){.vt{display:block}.vt-link{display:flex;justify-content:space-between}.vt-list{grid-template-columns:repeat(3,minmax(0,1fr))}.vt-copy{display:flex;flex-direction:column;align-items:start}}
+@container(max-width:630px){.vt-list{grid-template-columns:1fr}.vt-copy{display:grid}}
+.vt[hidden]{display:none}
 </style>
 <section class="room">
 {% include "core/agent_office.html" %}
@@ -540,7 +564,34 @@ function renderAgentExtensions(data){
 
 }
 
+let voiceExpiry;
+function paintVoice(team){
+ const list=root.querySelector('.vt-list');
+ if(!list)return;
+ clearTimeout(voiceExpiry);
+ const cards=new Map(Array.from(list.children,node=>[node.dataset.id,node]));
+ for(const person of team||[]){
+  const card=cards.get(person.id)||root.querySelector('.vt-template').content.firstElementChild.cloneNode(true);
+  cards.delete(person.id);
+  card.dataset.id=person.id;
+  card.dataset.state=person.state;
+  card.querySelector('b').textContent=person.name;
+  card.querySelector('small').textContent=person.role;
+  card.querySelector('em').textContent=person.state_label;
+  if(!card.parentNode)list.append(card);
+ }
+ for(const old of cards.values())old.remove();
+ list.parentElement.hidden=!team?.length;
+ voiceExpiry=setTimeout(expireVoice,45000);
+}
+function expireVoice(){
+ for(const card of root.querySelectorAll('.vt-person')){
+  card.dataset.state='unverified';
+  card.querySelector('em').textContent='وضعیت نامشخص';
+ }
+}
 function paint(data){
+ paintVoice(data.voiceTeam);
  office.flowers(data.flowers);
  renderAgentExtensions(data);
  const franchise=root.querySelector('.franchise-motor');
@@ -588,7 +639,7 @@ if(location.hash==='#clinic-journey'){
  else window.addEventListener('load',jumpToClinic,{once:true});
 }
 let roomRequest=0;
-async function refreshRoom(){if(!document.hidden){const seq=++roomRequest;try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(seq===roomRequest)update(data)}catch{if(seq!==roomRequest)return;let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);office.flowers([]);if(machine.clientWidth && machine._hydroFrame)renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}}
+async function refreshRoom(){if(!document.hidden){const seq=++roomRequest;try{const r=await fetch('?format=json',{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(seq===roomRequest)update(data)}catch{if(seq!==roomRequest)return;expireVoice();let expired=false;for(const group of current.groups)for(const item of group.items){if(item.health==='healthy'&&Date.now()-Date.parse(item.checked_at)>2100000){item.health='stale';item.on=false;item.status_label='بررسی اتصال قدیمی شده';expired=true}}if(expired){renderSources(current.groups);draw()};stamp.textContent='دریافت تازه انجام نشد · '+current.stamp;stamp.classList.add('stale');agentArea.setAttribute('data-stale','');renderCentres(clinicFloor,current.centres.map(c=>({...c,receptionPresent:null})),current.clinic);office.flowers([]);if(machine.clientWidth && machine._hydroFrame)renderHydro(machine,{...current,pumpPresent:null},machine._hydroFrame.actions)}}}
 async function refresh(){await refreshRoom();setTimeout(refresh,25000)}
 setTimeout(refresh,25000);
 document.addEventListener('visibilitychange',paintSEO);
