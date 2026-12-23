@@ -1,0 +1,69 @@
+name: Voice pilot internal readiness
+on:
+  push:
+    branches: [ops/davoodi-voice-pilot-assets-20261223]
+    paths: ['.github/workflows/voice-pilot-internal-readiness.yml']
+permissions:
+  contents: read
+concurrency:
+  group: voice-pilot-internal-readiness
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Check local audio banks and speech runtime without starting calls
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -eu
+          echo "vCPU: $(nproc)"
+          awk '/^MemTotal:|^MemAvailable:/{print}' /proc/meminfo
+          root="$HOME/.local/share/greenlife-voice-pilot"
+          export PILOT_ROOT="$root"
+          python3 - <<'PY'
+          import os, pathlib, wave, time
+          root=pathlib.Path(os.environ["PILOT_ROOT"])
+          for name in ("rose","davoodi"):
+              folder=root/(name+"-20261223")
+              prompts=("greetings","hello","intro","offer","sms_offer","ask_city","callback","decline","clarify","handoff")
+              times=[]
+              for p in prompts:
+                  t=time.perf_counter()
+                  with wave.open(str(folder/(p+".wav")),"rb") as w:
+                      assert (w.getframerate(),w.getnchannels(),w.getsampwidth())==(8000,1,2)
+                      frames=w.readframes(w.getnframes())
+                      assert len(frames)>16000
+                  times.append((time.perf_counter()-t)*1000)
+              print(name,"cached response files:",len(times),"max read ms:",round(max(times),3))
+          PY
+          echo "Local tool availability:"
+          for cmd in asterisk whisper whisper-cli ffmpeg; do
+            if command -v "$cmd" >/dev/null 2>&1; then echo "$cmd present"; else echo "$cmd absent from PATH"; fi
+          done
+          echo "Asterisk process count:"
+          ps -C asterisk -o comm= 2>/dev/null | wc -l
+          if [ -S "/run/user/$(id -u)/bus" ]; then
+            XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user is-active greenlife-sip.service || true
+          else echo "User service bus unavailable to runner"; fi
+          python3 - <<'PY'
+          import importlib.util, pathlib, os
+          for m in ("whisper","faster_whisper","torch"):
+              print(m,"importable" if importlib.util.find_spec(m) else "not installed in system python")
+          candidates=[pathlib.Path.home()/".cache/whisper",pathlib.Path.home()/".cache/huggingface/hub"]
+          for d in candidates:
+              if d.is_dir():
+                  n=sum(1 for p in d.iterdir() if "whisper" in p.name.lower() or p.suffix==".pt")
+                  print("Whisper-related cached entries:",n)
+          # only inspect filenames and installed-package indicators within the known voice project; no credentials/files read
+          for folder in (pathlib.Path.home()/"greenlife-voip",pathlib.Path("/home/ubuntu/greenlife-voip")):
+              if folder.is_dir():
+                  print("VoIP project present")
+                  matches=[]
+                  for p in folder.glob("*"):
+                      if p.is_dir() and ("voice" in p.name.lower() or "whisper" in p.name.lower() or "pilot" in p.name.lower()): matches.append(p.name)
+                  print("Voice pilot directories:",", ".join(matches[:12]) if matches else "none at top level")
+                  break
+          PY
+          echo "Internal file-read test complete. No external calls, no SMS, no service restarts."
