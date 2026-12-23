@@ -1,0 +1,34 @@
+name: Voice runtime capacity (read only)
+on:
+  push:
+    branches: [ops/voice-runtime-capacity-20261223]
+    paths: ['.github/workflows/voice-runtime-capacity.yml']
+permissions:
+  contents: read
+concurrency:
+  group: voice-runtime-capacity-read-only
+  cancel-in-progress: true
+jobs:
+  capacity:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read CPU memory and accelerator capabilities only
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -eu
+          echo "CPU cores: $(nproc)"
+          awk -F: '/^model name/{gsub(/^ +/,"",$2); print "CPU model: "$2; exit}' /proc/cpuinfo
+          awk '/^MemTotal:|^MemAvailable:/{print}' /proc/meminfo
+          echo "CPU acceleration flags:"
+          awk '/^flags/{for(i=1;i<=NF;i++) if($i ~ /^(avx2|avx512f|avx512_bf16|amx_bf16|amx_int8)$/) printf "%s ",$i; print ""; exit}' /proc/cpuinfo
+          df -h --output=size,avail /home | tail -1
+          if command -v nvidia-smi >/dev/null; then
+            timeout 8s nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader || echo 'GPU probe not available'
+          else
+            echo 'NVIDIA tools not installed'
+          fi
+          echo "SIP service state:"
+          systemctl --user is-active greenlife-sip.service || true
+          echo 'No files changed, no services restarted, no calls.'
