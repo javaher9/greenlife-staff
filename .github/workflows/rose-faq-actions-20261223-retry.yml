@@ -1,0 +1,49 @@
+name: Format Rose draft FAQ action instructions
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/rose-faq-actions-20261223-retry.yml]
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import subprocess as S,json
+          rows=json.loads("[{\"chars\":198,\"addition\":\"[فقط با سابقهٔ درخواست و اجازهٔ تماس ثبت‌شده؛ اگر سابقه نامعلوم است، مسیر معرفی جدید.]\",\"question_sha\":\"d727e661133bdae3f39c1a7e742a9df706db729ab6bbe8074f7be35f33ac4685\",\"answer_sha\":\"1fecd319e4b9b92e69c3d794d47dd0437f0758aaa37fd6997222619c1e885de5\"},{\"chars\":103,\"addition\":\"[فقط تماس‌ با اجازهٔ مستند؛ سابقهٔ درخواست ادعا نشود.]\",\"question_sha\":\"ce6a23feb0c3b3c70b2d554df73f1b7e8bc09aae8f4b38d98dcab94a15b57feb\",\"answer_sha\":\"4f759f872fbbc40d2c12b6f9202afc7cd98977520b92e2c488d77b4088df6e7b\"},{\"chars\":114,\"addition\":\"[اگر تمایل ندارد، مکالمه را پایان بده؛ در صورت اختلاف، منبع درخواست برای بررسی علامت بخورد.]\",\"question_sha\":\"99b386996639ef75a3cf033dfaa44bc20812fb999c2980a43dbcbfb43f8c5393\",\"answer_sha\":\"35b3f4d4e05e17864371d0dd93f0a4f670b5a5b8a91cfcea88c0ab17e8597ad6\"},{\"chars\":111,\"addition\":\"[زمان جایگزین را با تأیید مخاطب ثبت کن؛ ارسال اطلاعات فقط پس از رضایت جداگانه.]\",\"question_sha\":\"cc14c3ca9914d47ce64da97b40b6172bcb0373526d46a4e5a47d35ad2479b490\",\"answer_sha\":\"004e7ae1449d1b27e6d41baa6cd398160dea5162c8fce6698f997b80e8c973b2\"},{\"chars\":78,\"addition\":\"[مکالمه را پایان بده؛ اصرار نکن و تماس مجدد خودکار نداشته باش.]\",\"question_sha\":\"a82fb96d08cf3d09af13919da9634378ec732768dd16594dec593895967a6fd2\",\"answer_sha\":\"f57f5ac65cc9eee4e882f48da24497d17facea164ae009b4a16b5f2b5fc013a9\"},{\"chars\":94,\"addition\":\"[درخواست عدم تماس را ثبت و پیگیری تبلیغاتی را متوقف کن.]\",\"question_sha\":\"ab1795989d32647b25da0da11e35486d06c0cc2fa5150eadb220d23de01bad84\",\"answer_sha\":\"fda82a81005f6d785fea8451c3de75d78fefaafc0af4e2719f5bc811591378a8\"},{\"chars\":105,\"addition\":\"[فقط پس از رضایت جداگانه، محتوای تأییدشده را برای همان مخاطب ارسال کن.]\",\"question_sha\":\"48108c4630b206e4148d370f623abe0ac88f52075ddeb302d82bdce399193e0d\",\"answer_sha\":\"606e28465490021769f883e1363f4ee669674ec791e5d2e52cf89ad3bf7e479a\"},{\"chars\":51,\"addition\":\"[فقط با موافقت مخاطب، لینک تأییدشده ارسال بشه.]\",\"question_sha\":\"84e40a50882d77e92576a63e71bcbb5ee7b5c2165233843fc4b68c79f608b65a\",\"answer_sha\":\"6a0f2127d10fcdefe3fcde81e59573501f76a06e296364d9473cc8f0c697a568\"},{\"chars\":213,\"addition\":\"[نتیجه یا میزان کاهش وزن تضمین نشود؛ انتخاب روش به ارزیابی پزشک واگذار شود.]\",\"question_sha\":\"d49eabe3edf491649e2a19deeb35111e339b8afdcfff35492588a31e17b7ab80\",\"answer_sha\":\"bedea593786943117fc8dcc76f80e701072b96a89be0e492a5ea569ef096d400\"},{\"chars\":122,\"addition\":\"[ادعای انحصاری‌بودن بدون مدرک تأیید نشود.]\",\"question_sha\":\"11e01fe5c8051f5f23c8997a76e62ca51cc1754f574ac870caf19875f2e2b017\",\"answer_sha\":\"3b4637c38b90728358da90b0e6a8742e7499c851d6454bde705e220c3907c6af\"},{\"chars\":58,\"addition\":\"[سن 20 سال یا بیشتر، قد و وزن معتبر را دریافت کن؛ BMI = وزن (kg) ÷ قد (m)². به یک رقم اعشار گرد کن. محدودهٔ وزن تقریبی بزرگسال = 18.5 تا 24.9 × قد (m)². در شرایط خاص مانند بارداری و زیر 20 سال نتیجهٔ استاندارد اعلام نکن؛ ارجاع به پزشک.]\\n«بی‌ام‌آی شما حدود {BMI} هست. محدودهٔ تقریبی وزن مناسب برای قد شما {وزن_کمینه} تا {وزن_بیشینه} کیلوئه؛ این تخمینه و جای ارزیابی پزشک رو نمی‌گیره.»\",\"question_sha\":\"102c3572b35d46e25f3c54eda06cba2b1f178b8cb02ce162adc267f4c0cb4ed1\",\"answer_sha\":\"c78f09adb4ddd1511ea0b02b7f7aa978819db6bfe2e01e2af6480953951aa065\"},{\"chars\":132,\"addition\":\"[سن 20 سال یا بیشتر و قد معتبر را به متر تبدیل کن؛ محدودهٔ تقریبی وزن را حساب کن. در شرایط ویژه فقط ارجاع به پزشک.]\",\"question_sha\":\"a6dcb07927446c1baf35304b827cc02549325ac237db48d030fc5728eaa00d6f\",\"answer_sha\":\"09efde41e283bcb06e1ba4d4e349bb0a918784bb7b6b2dca62f3bd9dcca2b9de\"},{\"chars\":103,\"addition\":\"[قبل از استفاده در تماس، تعرفهٔ جاری را بررسی کن؛ مبلغ دقیق را تضمین نکن.]\",\"question_sha\":\"3bf5a48018fb0f3d8e90aad0b1d6a11d88b01ea56e1a5b4d0706f7039a477880\",\"answer_sha\":\"fdbfa5b183ab109c3937c91757a54364e2cf64bc75bafe330cf08b7f23c84ee8\"},{\"chars\":103,\"addition\":\"[تعرفه و شرط فعلی مجموعه پیش از استفاده تأیید شود.]\",\"question_sha\":\"bce487499124164ada3ed2cd586f3a364597ed4b161e13eaab2139c7f46b3f06\",\"answer_sha\":\"19f4702504a2ba9cd5920b649152910c6df3e877c71a69f10180aa4bd5dd5404\"},{\"chars\":70,\"addition\":\"[سیاست تسهیلات نامعلوم است؛ مبلغ و شرایط حدس نزن و در صورت موافقت، درخواست راهنمایی همکار ثبت کن.]\",\"question_sha\":\"4613c91362b7e5823c8ad18afd68714fe0965c81aafb261c73ea9aa4613e6d71\",\"answer_sha\":\"0c42661a69dd8952173ecfc34ab1ea4729e5bb2fd5cb75408486d8649aa923dd\"},{\"chars\":84,\"addition\":\"[با توجه به شهر و محدوده، نزدیک‌ترین مجموعه و آدرس تأییدشده را پیدا کن؛ از واژهٔ مجموعه استفاده کن.]\",\"question_sha\":\"7faef09060cc369c676c3a906d48acb85a70a3c474b2111107f8a0231553a4da\",\"answer_sha\":\"54c097792afcb6d5942e2af4ac1abe85d0de6c2892e015285cdcaf443bcc0a6e\"},{\"chars\":131,\"addition\":\"[تقویم واقعی مجموعه را بررسی کن؛ فقط زمان آزاد پیشنهاد بده و بعد از تأیید مخاطب ثبت کن؛ از نوبت تکراری جلوگیری کن.]\",\"question_sha\":\"07eff1822f9ddd911576cdfd2e0c1d1133fc33f65097c9a5875eff1f814ce991\",\"answer_sha\":\"523b8f7a1de5e6c45ba6bbe9cbfe8bbcc69dce651b9e641601d52804127eff17\"},{\"chars\":67,\"addition\":\"[ظرفیت واقعی تقویم را بررسی کن؛ تنها اگر پر است، نزدیک‌ترین وقت خالی بعدی را پیشنهاد بده.]\",\"question_sha\":\"562323f53dc26194d986c9c5c64d45a80c08a7b1ebeb84590c9825c5cd154a33\",\"answer_sha\":\"9b07a1843d00f0df7ba9c9b0b87df58001b695c6a0b97a9ce8711038e68e6203\"},{\"chars\":39,\"addition\":\"[فقط با موافقت مخاطب و در دسترس بودن همکار، انتقال انجام شود.]\",\"question_sha\":\"36aef6b129f49020b20bf137ae79d57b2ca8a6be335af23cfb3b256a754b8301\",\"answer_sha\":\"66c279f3973a772c8be6376f37a6d82c9e14cab25f24651d66e4466c89732a80\"},{\"chars\":91,\"addition\":\"[برای ابهام یک سؤال روشن‌کننده بپرس؛ اگر پاسخ تأییدشده نداری، موضوع عمومی بی‌نام را برای صندوق سؤال بی‌پاسخ پیشنهاد کن.]\",\"question_sha\":\"27bb20b49e7c88c3ede7225be70912fe9822106c3f43b60b690cd7481ba3a129\",\"answer_sha\":\"e8faa21f7c4ea24a2c090458e0bca4ac931232b938b9b57629f60dcece49e02d\"},{\"chars\":67,\"addition\":\"[اطلاعات شخصی/محرمانه ارائه نکن.]\",\"question_sha\":\"92707ca1763f54c73e3fd245da948a0b5a1fd31e90ef66aa8df30d1ef9e7eb31\",\"answer_sha\":\"33c2f66c40de5ee9e0e3c07310b82b114237740f88da67d0de46413238edc889\"},{\"chars\":30,\"addition\":\"[اگر منظور دقیق مشخص نیست، یک سؤال روشن‌کننده بپرس.]\",\"question_sha\":\"5f7d9a3ada04e214fe0763c6216425ef92496ab36fbfd90bb67502fd8a6b2774\",\"answer_sha\":\"aa3d5ac9b99a00d378e9c30cd6300583acd710eb051598f54a53c023cfb1001f\"}]")
+          assert len(rows)==22
+          code="""import json,sys
+          from hashlib import sha256
+          from django.db import transaction
+          from core.models import PhoneAssistantKnowledge as K
+          patches=json.load(sys.stdin)
+          by_question={p['question_sha']:p for p in patches}
+          updated=0; skipped=0; seen=set()
+          with transaction.atomic():
+              for row in K.objects.select_for_update().filter(assistant='rose',status='draft'):
+                  qsha=sha256(row.question.encode()).hexdigest()
+                  p=by_question.get(qsha)
+                  if p is None: continue
+                  seen.add(qsha)
+                  if sha256(row.answer.encode()).hexdigest()!=p['answer_sha']:
+                      skipped+=1
+                      continue
+                  row.answer=row.answer[:p['chars']].rstrip(' ؛،')+chr(10)+p['addition']
+                  assert '[' in row.answer and ']' in row.answer and len(row.answer)<=2400
+                  row.full_clean();row.save(update_fields=['answer','updated_at']);updated+=1
+          print('BRACKET_UPDATED='+str(updated)+' CONFLICT_SKIPPED='+str(skipped)+' MISSING='+str(len(patches)-len(seen)))"""
+          p=S.run(['docker','exec','-i','greenlife-staff-runtime-web-1','python','manage.py','shell','-c',code],input=json.dumps(rows,ensure_ascii=False).encode(),capture_output=True,timeout=45)
+          if p.returncode:
+              import re
+              errors=re.findall(r'(?m)^([A-Za-z]+(?:Error|Exception)):',p.stderr.decode(errors='replace'))
+              print('PRIVATE_FAILURE_CLASS='+str(errors[-1] if errors else 'Unknown'))
+              raise RuntimeError('Formatting failed; no unverified changes claimed')
+          print(next(l for l in p.stdout.decode().splitlines() if l.startswith('BRACKET_UPDATED=')))
+          print('Draft text only; execution not enabled.')
+          PY
