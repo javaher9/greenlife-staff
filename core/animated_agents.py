@@ -160,6 +160,13 @@ def room(request):
                                 waiting=sum(f["returnCount"] for f in flowers if not f["online"])))
     if _is_executive_user(request.user):
         data['franchise'] = franchise_summary(now)
+    from .phone_center_views import can_access_phone_center
+    if can_access_phone_center(request.user):
+        from .phone_assistant_desk_views import _roster
+        data['voiceTeam'] = [
+            {key: item[key] for key in ('id', 'name', 'role', 'state', 'state_label')}
+            for item in _roster()
+        ]
     if request.GET.get('format') == 'json':
         return JsonResponse(data)
     return render(request,'core/animated_agents.html',{'room_data':data})
