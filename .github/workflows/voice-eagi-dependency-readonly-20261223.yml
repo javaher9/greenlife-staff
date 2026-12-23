@@ -1,0 +1,27 @@
+name: Diagnose EAGI module dependency read-only
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/voice-eagi-dependency-readonly-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Inspect dependency metadata and relevant module errors only
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$HOME/.local/greenlife-voip-native-20261222"; w="$HOME/.local/greenlife-sip-service-20261222"
+          arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          export LD_LIBRARY_PATH="$root/usr/lib/$arch:$root/lib/$arch:$root/usr/lib"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          mod="$(find "$root" -name res_agi.so -type f -print -quit)"
+          test -n "$mod"
+          ldd "$mod" | grep 'not found' || true
+          journalctl --user -u greenlife-sip.service --since '10 minutes ago' --no-pager | grep -Ei 'res_agi|module.*dependency|undefined symbol|Error loading module' | tail -30 || true
+          "$root/usr/sbin/asterisk" -C "$w/etc/asterisk.conf" -rx 'module show like res_speech.so'
+          "$root/usr/sbin/asterisk" -C "$w/etc/asterisk.conf" -rx 'module show like res_audiosocket.so'
+          echo 'No call or change.'
