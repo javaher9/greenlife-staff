@@ -21,9 +21,11 @@ class PhoneAssistantKnowledge(models.Model):
 class PhoneAssistantProspect(models.Model):
     """Outbound list preparation; storage alone never initiates a call or an SMS."""
     STATUS=[('review','نیاز به بررسی رضایت'),('ready','آمادهٔ بررسی تماس'),('calling','در حال تماس'),('unanswered','بی‌پاسخ'),('declined','عدم تمایل'),('interested','علاقه‌مند'),('transferred','ارجاع به همکار'),('booked','نوبت ثبت شد'),('failed','ناموفق'),('cancelled','متوقف')]
+    LEAD_CATEGORY=[('unknown','منبع نامشخص — نیاز به بررسی'),('prior_interest','دارای سابقهٔ درخواست'),('new_intro','معرفی به مخاطب جدید')]
     SMS=[('not_asked','پرسیده نشده'),('declined','رد شد'),('consented','رضایت ثبت شد'),('sent','ارسال شد'),('failed','ناموفق')]
     assistant=models.SlugField(max_length=12,default='rose',db_index=True)
     phone=models.CharField(max_length=30,unique=True)
+    lead_category=models.CharField(max_length=16,choices=LEAD_CATEGORY,default='unknown',db_index=True)
     consent_source=models.CharField(max_length=220,blank=True)
     contact_permission=models.BooleanField(default=False)
     status=models.CharField(max_length=12,choices=STATUS,default='review',db_index=True)

@@ -136,18 +136,32 @@ def assistant_desk(request):
                     obj.assistant=scope;obj.question=question;obj.answer=answer;obj.status=status;obj.updated_by=request.user;obj.full_clean();obj.save();_audit(request,'knowledge',obj)
                 return redirect('phone_assistant_desk')
         elif action=='prospect_import':
-            raw=request.POST.get('numbers',''); evidence=request.POST.get('consent_source','').strip(); consent=request.POST.get('contact_permission')=='yes'; assistant=request.POST.get('assistant','rose')
+            raw=request.POST.get('numbers',''); evidence=request.POST.get('consent_source','').strip(); consent=request.POST.get('contact_permission')=='yes'; assistant=request.POST.get('assistant','rose'); category=request.POST.get('lead_category','unknown')
             lines=[line.strip() for line in raw.splitlines() if line.strip()]
             nums=[_normalize_valid_lead_phone(line) for line in lines]
-            if not 1<=len(lines)<=100 or any(not num for num in nums) or len(evidence)>220 or (consent and not evidence) or assistant not in ids:
+            if not 1<=len(lines)<=100 or any(not num for num in nums) or len(evidence)>220 or (consent and not evidence) or assistant not in ids or category not in dict(PhoneAssistantProspect.LEAD_CATEGORY):
                 error='حداکثر 100 شماره معتبر، هر خط یک شماره؛ برای اجازه تماس، منبع رضایت را بنویسید.'
             else:
                 with transaction.atomic():
                     for phone in dict.fromkeys(nums):
-                        obj,created=PhoneAssistantProspect.objects.get_or_create(phone=phone,defaults={'assistant':assistant,'consent_source':evidence,'contact_permission':consent,'status':'ready' if consent else 'review','created_by':request.user})
+                        obj,created=PhoneAssistantProspect.objects.get_or_create(phone=phone,defaults={'assistant':assistant,'lead_category':category,'consent_source':evidence,'contact_permission':consent,'status':'ready' if consent and category!='unknown' else 'review','created_by':request.user})
                         # Never revive a duplicate opt-out or retry a prior job on import.
                         if created:_audit(request,'prospect',obj)
                 return redirect('phone_assistant_desk')
+        elif action=='prospect_classify':
+            pk=request.POST.get('id',''); category=request.POST.get('lead_category','unknown')
+            if not pk.isdecimal() or category not in dict(PhoneAssistantProspect.LEAD_CATEGORY):
+                error='نوع مخاطب معتبر نیست.'
+            else:
+                with transaction.atomic():
+                    obj=get_object_or_404(PhoneAssistantProspect.objects.select_for_update(),pk=int(pk))
+                    if obj.do_not_contact or obj.attempts or obj.status not in ('review','ready') or obj.dispatches.filter(state__in=['claimed','started']).exists():
+                        error='این شماره در حال پیگیری، قبلاً تماس گرفته‌شده یا متوقف است.'
+                    else:
+                        obj.lead_category=category
+                        obj.status='ready' if category!='unknown' and obj.contact_permission and obj.consent_source.strip() else 'review'
+                        obj.save(update_fields=['lead_category','status','updated_at']);_audit(request,'classify',obj)
+                if not error:return redirect('phone_assistant_desk')
         elif action=='prospect_stop':
             pk=request.POST.get('id','')
             if not pk.isdecimal(): error='شناسه معتبر نیست.'
@@ -170,7 +184,7 @@ def assistant_desk(request):
     for a in roster:
         t=today_by[a['id']];call_target=a.get('daily_call_target',0);appointment_target=a.get('daily_appointment_target',0)
         assistants.append({**a,'sample_available':a['id'] in installed,'today':t,'answer_rate':round(t['answered']/t['called']*100) if t['called'] else None,'booking_rate':round(t['appointments']/t['answered']*100) if t['answered'] else None,'call_progress':min(100,round(t['called']/call_target*100)) if call_target else None,'appointment_progress':min(100,round(t['appointments']/appointment_target*100)) if appointment_target else None})
-    return render(request,'core/phone_assistant_desk.html',{'knowledge':Paginator(knowledge,25).get_page(request.GET.get('kpage')),'prospects':Paginator(prospects,50).get_page(request.GET.get('page')),'manager':manager,'error':error,'scopes':scopes,'roster':roster,'states':PhoneAssistantKnowledge.STATE,'auto_dispatch':False,'stats':stats,'daily_rows':daily_rows,'recent_calls':recent_calls,'today_stats':today_stats,'days':days,'assistants':assistants,'approved_count':PhoneAssistantKnowledge.objects.filter(status='approved').count()})
+    return render(request,'core/phone_assistant_desk.html',{'knowledge':Paginator(knowledge,25).get_page(request.GET.get('kpage')),'prospects':Paginator(prospects,50).get_page(request.GET.get('page')),'manager':manager,'error':error,'scopes':scopes,'roster':roster,'lead_categories':PhoneAssistantProspect.LEAD_CATEGORY,'states':PhoneAssistantKnowledge.STATE,'auto_dispatch':False,'stats':stats,'daily_rows':daily_rows,'recent_calls':recent_calls,'today_stats':today_stats,'days':days,'assistants':assistants,'approved_count':PhoneAssistantKnowledge.objects.filter(status='approved').count()})
 
 
 @login_required
