@@ -1,0 +1,18 @@
+name: Rose advanced rehearsal checks
+on:
+  pull_request:
+    paths:
+      - 'deploy/asterisk/rose_advanced/**'
+      - '.github/workflows/rose-advanced-rehearsal.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Isolated policy, media socketpair and consent tests
+        run: |
+          cd deploy/asterisk/rose_advanced
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -p 'test_*.py' -v
