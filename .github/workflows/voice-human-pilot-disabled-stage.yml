@@ -1,0 +1,56 @@
+name: Stage disabled human voice pilot
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: ['.github/workflows/voice-human-pilot-disabled-stage.yml']
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        if: runner.name == 'greenlife-prod-ubuntu'
+        with:
+          persist-credentials: false
+      - name: Verify default denial and stage isolated code only
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          wk="$(mktemp -d)"; trap 'rm -rf -- "$wk"' EXIT
+          export WORK="$wk"
+          base64 -d deploy/asterisk/pilot/voice-pilot-v2-fixtures.tar.gz.b64 > "$wk/v2.tgz"
+          echo "8907f8d01a26bd78f797c15c7125f245f4ad0ce74bbf7c49c9cddc2d1f85f114  $wk/v2.tgz"|sha256sum -c -
+          python3 - <<'PY'
+          import os,tarfile,pathlib
+          p=pathlib.Path(os.environ["WORK"])
+          with tarfile.open(p/"v2.tgz") as t:
+              members=[m for m in t.getmembers() if m.isfile() and m.name.removeprefix("./")=="pilot_response_gate_v2.py"]
+              assert len(members)==1
+              (p/"pilot_response_gate_v2.py").write_bytes(t.extractfile(members[0]).read())
+          PY
+          cp deploy/asterisk/pilot/disabled_human_eagi.py "$wk/"
+          root="$HOME/.local/share/greenlife-voice-pilot"
+          py="$root/asr-20261223/venv/bin/python"
+          "$py" -m py_compile "$wk/disabled_human_eagi.py" "$wk/pilot_response_gate_v2.py"
+          "$py" "$wk/pilot_response_gate_v2.py"
+          verify_denied() {
+            set +e
+            printf '%s\n\n' "$1" | GL_VOICE_HUMAN_PILOT_ENABLED="$2" "$py" "$wk/disabled_human_eagi.py" rose > "$wk/output"
+            result=$?
+            set -e
+            test "$result" = 3
+            test ! -s "$wk/output"
+          }
+          verify_denied $'agi_context: greenlife-voice-outbound-pilot\nagi_channel: PJSIP/TEST' 0
+          verify_denied $'agi_context: inbound\nagi_channel: PJSIP/TEST' 1
+          verify_denied $'agi_context: greenlife-voice-outbound-pilot\nagi_channel: Local/TEST' 1
+          target="$root/human-pilot-20261223"
+          mkdir -p "$target"
+          chmod 700 "$target"
+          for f in disabled_human_eagi.py pilot_response_gate_v2.py; do
+            if [ -e "$target/$f" ]; then cmp "$wk/$f" "$target/$f"; else cp "$wk/$f" "$target/$f"; fi
+          done
+          echo "Default-off, inbound and Local-channel denial tests passed. Code staged but NO live context installed or enabled."
