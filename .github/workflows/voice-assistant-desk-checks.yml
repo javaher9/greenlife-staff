@@ -50,4 +50,4 @@ jobs:
       - name: Django system check
         run: python manage.py check
       - name: Private voice desk and assistant roster regressions
-        run: python manage.py test core.tests.test_phone_assistant_desk core.tests.test_phone_center core.tests.test_phone_voice_samples --verbosity 2
+        run: python manage.py test core.tests.test_phone_assistant_desk core.tests.test_phone_center core.tests.test_phone_voice_samples core.tests.test_phone_unanswered_questions --verbosity 2

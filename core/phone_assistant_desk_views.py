@@ -6,14 +6,15 @@ import os
 import re
 from datetime import timedelta
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError, RequestDataTooBig
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Case, When, Value, BooleanField, Count, Q
+from django.db.models import Case, When, Value, BooleanField, Count, Q, F
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.views.decorators.csrf import csrf_exempt
@@ -22,6 +23,7 @@ from .models import AuditLog, PhoneAssistantKnowledge, PhoneAssistantProspect, P
 from .phone_center_views import can_access_phone_center, PHONE_ASSISTANTS
 from .jalali import format_jalali
 from .phone_assistant_analysis import analyze_call
+from .phone_unanswered_questions import normalize, safe_question, capture_key
 from .views import _is_executive_user
 
 
@@ -128,13 +130,20 @@ def assistant_desk(request):
                 return redirect('phone_assistant_desk')
         elif action=='knowledge_save':
             scope=request.POST.get('assistant','all'); question=request.POST.get('question','').strip(); answer=request.POST.get('answer','').strip(); status=request.POST.get('status','draft'); pk=request.POST.get('id','')
-            if scope not in dict(scopes) or status not in dict(PhoneAssistantKnowledge.STATE) or not 1<=len(question)<=220 or not 1<=len(answer)<=2400 or (pk and not pk.isdecimal()):
-                error='پرسش، پاسخ یا وضعیت معتبر نیست.'
+            if scope not in dict(scopes) or status not in dict(PhoneAssistantKnowledge.STATE) or not 1<=len(question)<=220 or len(answer)>2400 or (pk and not pk.isdecimal()) or (not answer and status=='approved'):
+                error='پرسش، پاسخ یا وضعیت معتبر نیست؛ برای تأیید پاسخ لازم است.'
             else:
                 with transaction.atomic():
                     obj=get_object_or_404(PhoneAssistantKnowledge.objects.select_for_update(),pk=int(pk)) if pk else PhoneAssistantKnowledge()
-                    obj.assistant=scope;obj.question=question;obj.answer=answer;obj.status=status;obj.updated_by=request.user;obj.full_clean();obj.save();_audit(request,'knowledge',obj)
-                return redirect('phone_assistant_desk')
+                    # Captured wording/scope are fixed so its dedupe key remains valid.
+                    if obj.captured_key and (obj.assistant!=scope or obj.question!=question):
+                        error='سؤال جمع‌آوری‌شده و دستیار آن قابل تغییر نیست؛ فقط پاسخ و وضعیت را ویرایش کنید.'
+                    elif not answer and not obj.captured_key:
+                        error='پاسخ لازم است.'
+                    else:
+                        obj.assistant=scope;obj.question=question;obj.answer=answer;obj.status=status;obj.updated_by=request.user
+                        obj.full_clean();obj.save();_audit(request,'knowledge',obj)
+                if not error:return redirect(reverse('phone_assistant_desk')+'#knowledge')
         elif action=='prospect_import':
             raw=request.POST.get('numbers',''); evidence=request.POST.get('consent_source','').strip(); consent=request.POST.get('contact_permission')=='yes'; assistant=request.POST.get('assistant','rose')
             lines=[line.strip() for line in raw.splitlines() if line.strip()]
@@ -157,7 +166,8 @@ def assistant_desk(request):
                     obj.do_not_contact=True;obj.status='cancelled';obj.save(update_fields=['do_not_contact','status','updated_at']);_audit(request,'stop',obj)
                 return redirect('phone_assistant_desk')
         else:error='درخواست معتبر نیست.'
-    knowledge=PhoneAssistantKnowledge.objects.all()
+    unanswered=PhoneAssistantKnowledge.objects.filter(status='draft',answer='',captured_key__isnull=False).order_by('-received_count','-updated_at','-pk')
+    knowledge=PhoneAssistantKnowledge.objects.exclude(status='draft',answer='',captured_key__isnull=False)
     # Do not load recording bytes in the table or expose them to non-owners.
     prospects=PhoneAssistantProspect.objects.defer('recording_data').annotate(has_recording=Case(When(recording_consent=True,recording_data__isnull=False,then=Value(True)),default=Value(False),output_field=BooleanField()))
     counts={row['status']:row['total'] for row in PhoneAssistantProspect.objects.values('status').annotate(total=Count('pk'))}
@@ -170,7 +180,7 @@ def assistant_desk(request):
     for a in roster:
         t=today_by[a['id']];call_target=a.get('daily_call_target',0);appointment_target=a.get('daily_appointment_target',0)
         assistants.append({**a,'sample_available':a['id'] in installed,'today':t,'answer_rate':round(t['answered']/t['called']*100) if t['called'] else None,'booking_rate':round(t['appointments']/t['answered']*100) if t['answered'] else None,'call_progress':min(100,round(t['called']/call_target*100)) if call_target else None,'appointment_progress':min(100,round(t['appointments']/appointment_target*100)) if appointment_target else None})
-    return render(request,'core/phone_assistant_desk.html',{'knowledge':Paginator(knowledge,25).get_page(request.GET.get('kpage')),'prospects':Paginator(prospects,50).get_page(request.GET.get('page')),'manager':manager,'error':error,'scopes':scopes,'roster':roster,'states':PhoneAssistantKnowledge.STATE,'auto_dispatch':False,'stats':stats,'daily_rows':daily_rows,'recent_calls':recent_calls,'today_stats':today_stats,'days':days,'assistants':assistants,'approved_count':PhoneAssistantKnowledge.objects.filter(status='approved').count()})
+    return render(request,'core/phone_assistant_desk.html',{'knowledge':Paginator(knowledge,25).get_page(request.GET.get('kpage')),'unanswered':Paginator(unanswered,25).get_page(request.GET.get('upage')) if manager else None,'unanswered_count':unanswered.count() if manager else 0,'capture_enabled':os.environ.get('VOICE_UNANSWERED_ENABLED')=='1' and bool(re.fullmatch(r'[a-f0-9]{64}',os.environ.get('VOICE_UNANSWERED_TOKEN_SHA256',''))),'prospects':Paginator(prospects,50).get_page(request.GET.get('page')),'manager':manager,'error':error,'scopes':scopes,'roster':roster,'states':PhoneAssistantKnowledge.STATE,'auto_dispatch':False,'stats':stats,'daily_rows':daily_rows,'recent_calls':recent_calls,'today_stats':today_stats,'days':days,'assistants':assistants,'approved_count':PhoneAssistantKnowledge.objects.filter(status='approved').exclude(answer='').count()})
 
 
 @login_required
@@ -193,7 +203,46 @@ def assistant_knowledge_read(request):
     if os.environ.get('VOICE_KNOWLEDGE_ENABLED')!='1' or not digest or not auth.startswith('Bearer ') or not hmac.compare_digest(hashlib.sha256(auth[7:].encode()).hexdigest(),digest):return JsonResponse({'ok':False},status=403)
     scope=request.GET.get('assistant','')
     if scope not in {a['id'] for a in _roster()}:return JsonResponse({'ok':False},status=400)
-    return JsonResponse({'ok':True,'items':list(PhoneAssistantKnowledge.objects.filter(status='approved',assistant__in=['all',scope]).values('question','answer','assistant','updated_at')[:300])},json_dumps_params={'ensure_ascii':False})
+    return JsonResponse({'ok':True,'items':list(PhoneAssistantKnowledge.objects.filter(status='approved',assistant__in=['all',scope]).exclude(answer='').values('question','answer','assistant','updated_at')[:300])},json_dumps_params={'ensure_ascii':False})
+
+
+@csrf_exempt
+@never_cache
+@require_POST
+def assistant_unanswered_capture(request):
+    """Capture only a consented, generalized business question (never raw speech)."""
+    auth=request.headers.get('Authorization','')
+    digest=os.environ.get('VOICE_UNANSWERED_TOKEN_SHA256','')
+    if (os.environ.get('VOICE_UNANSWERED_ENABLED')!='1' or
+        not request.is_secure() or not re.fullmatch(r'[a-f0-9]{64}',digest) or
+        not auth.startswith('Bearer ') or len(auth)>300 or
+        not hmac.compare_digest(hashlib.sha256(auth[7:].encode()).hexdigest(),digest)):
+        return JsonResponse({'ok':False},status=403)
+    try:
+        if request.content_type!='application/json' or len(request.body)>4096:raise ValueError()
+        body=json.loads(request.body)
+        if (not isinstance(body,dict) or set(body)!={'assistant','question','generalized','consent'} or
+            body['generalized'] is not True or body['consent'] is not True):raise ValueError()
+        scope=body['assistant']
+        if not isinstance(scope,str) or scope not in {a['id'] for a in _roster()}:raise ValueError()
+        canonical=safe_question(body['question'])
+    except (ValueError,TypeError,UnicodeError,RequestDataTooBig):
+        return JsonResponse({'ok':False,'error':'invalid_generalized_question'},status=400)
+    key=capture_key(scope,canonical)
+    with transaction.atomic():
+        # Do not create an unseen-question draft if the same normalized question
+        # is already in the applicable reviewed/draft bank.
+        known=PhoneAssistantKnowledge.objects.filter(assistant__in=['all',scope],captured_key__isnull=True).exclude(status='archived').values_list('question',flat=True)
+        if any(normalize(q)==normalize(canonical) for q in known.iterator(chunk_size=200)):
+            return JsonResponse({'ok':True,'known':True,'created':False})
+        obj,created=PhoneAssistantKnowledge.objects.get_or_create(captured_key=key,defaults={
+            'assistant':scope,'question':canonical,'answer':'','status':'draft','received_count':1,
+        })
+        if not created:
+            # Only count; never reset a human-written answer or approval/archive.
+            PhoneAssistantKnowledge.objects.filter(pk=obj.pk,received_count__lt=2147483647).update(received_count=F('received_count')+1)
+        return JsonResponse({'ok':True,'created':created},status=201 if created else 200)
+
 
 @login_required
 @never_cache

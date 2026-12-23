@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator
 
 
@@ -9,10 +10,16 @@ class PhoneAssistantKnowledge(models.Model):
     STATE=[('draft','پیش‌نویس'),('approved','تأییدشده'),('archived','بایگانی')]
     assistant=models.SlugField(max_length=12,default='all')
     question=models.CharField(max_length=220)
-    answer=models.TextField(validators=[MaxLengthValidator(2400)])
+    answer=models.TextField(blank=True,validators=[MaxLengthValidator(2400)])
+    # One irreversible, assistant-scoped digest of the generalized question, never a call/lead identifier.
+    captured_key=models.CharField(max_length=64,unique=True,null=True,blank=True,editable=False)
+    received_count=models.PositiveIntegerField(default=0,editable=False)
     status=models.CharField(max_length=12,choices=STATE,default='draft',db_index=True)
     updated_by=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True)
     updated_at=models.DateTimeField(auto_now=True)
+    def clean(self):
+        if self.status=='approved' and not self.answer.strip():
+            raise ValidationError({'answer':'برای تأیید، پاسخ لازم است.'})
     def get_assistant_display(self):return assistant_label(self.assistant)
     class Meta:
         ordering=['-updated_at','-pk']
