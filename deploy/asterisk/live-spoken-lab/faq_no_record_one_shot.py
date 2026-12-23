@@ -66,52 +66,132 @@ def build_bank():
             raise RuntimeError("voice file verification failed")
     return SpeechBank({k:assets/(k+".wav") for k in required},{k:manifest[k+".wav"] for k in required})
 
+_CONV_NEG=re.compile(r"(?:^|\s)(?:نه|خیر|نخیر|نمیخوام|نمی خوام|نمی تونم|نمیتونم|نمی توانم|ندارم|نداریم)(?:\s|$)")
+_CONV_IDENT=re.compile(r"دوباره|مجدد|تکرار|از اول|(?:کی|چه کسی)\s+هست(?:ی|ین|ید)|صدات(?:ون)?\s+(?:نیومد|نمیاد|نرسید)|نشنید")
+_CONV_YES={"بله","آره","اره","بلی","آره اجازه میدم","بله اجازه میدم","بله بفرمایید","بفرمایید","در خدمتم","بله فرصت دارم","آره فرصت دارم","اره فرصت دارم","بلی فرصت دارم","بله وقت دارم","آره وقت دارم","اره وقت دارم","بلی وقت دارم","فرصت دارم","وقت دارم"}
+
+def conversation_category(text,confidence):
+    t=norm(text).strip(" .،؛؟!?:")
+    if gate(t)=="optout" or _CONV_NEG.search(t):return "explicit_negative"
+    if _CONV_IDENT.search(t):return "identity"
+    if not t:return "no_speech"
+    if t in _CONV_YES:return "agreement" if confidence>=.90 else "confidence_low"
+    if confidence<.90:return "confidence_low"
+    return "unclear"
+
 class StrictIntro(Rehearsal):
-    """Only an exact high-confidence affirmative after a complete invitation grants permission."""
+    """Fresh complete ordinary conversational agreement only; unrelated to recording consent."""
     def __init__(self,*a,**kw):
         super().__init__(*a,**kw);self.permission=False;self.repeats=0
     def respond(self,text,confidence=1.0):
         if self.ended:return self._reply("ended",None)
         if not self.permission:
-            t=norm(text).strip(" .،؛؟!?:")
-            if gate(t)=="optout" or re.search(r"(?:^|\s)(?:نه|خیر|نخیر|نمیخوام|نمی خوام|نمی تونم|نمیتونم|نمی توانم|ندارم|نداریم)(?:\s|$)",t):
+            cat=conversation_category(text,confidence)
+            if cat=="explicit_negative":
                 self.ended=True;return self._reply("intro_declined","decline")
-            if confidence>=.90 and t in {"بله","آره","اره","بلی","آره اجازه میدم","بله اجازه میدم","بله بفرمایید","بفرمایید","در خدمتم","بله فرصت دارم","آره فرصت دارم","اره فرصت دارم","بلی فرصت دارم","بله وقت دارم","آره وقت دارم","اره وقت دارم","بلی وقت دارم","فرصت دارم","وقت دارم"}:
+            if cat=="agreement":
                 self.permission=True
                 return super().respond("بله",confidence)
             if self.repeats==0:
                 self.repeats=1
-                return self._reply("repeat_identity" if re.search(r"دوباره|مجدد|تکرار|از اول|(?:کی|چه کسی)\s+هست(?:ی|ین|ید)|صدات(?:ون)?\s+(?:نیومد|نمیاد|نرسید)|نشنید",t) else "repeat_permission",None)
+                return self._reply("repeat_identity" if cat=="identity" else "repeat_permission",None)
             self.ended=True
             return self._reply("intro_declined","decline")
         return super().respond(text,confidence)
 
-def collect_fresh_complete(pump,started):
-    """Six-second caller-only post-prompt window; no truncated affirmative."""
-    data=bytearray();had=False;quiet=0;early=False;complete=False
-    limit=started+6
+def play_prompt_capture(pump,pcm):
+    """Intro-only bounded in-memory early audio; never a recording or consent receipt."""
+    pump.begin();pump.end()
+    early=bytearray();heard=False
+    padded=pcm.ljust((len(pcm)+319)//320*320,b"\0")
+    start=time.monotonic()
+    def drain():
+        nonlocal heard
+        for _ in range(8):
+            try:_,frame=pump.next(.001)
+            except socket.timeout:break
+            if voiced(frame):heard=True
+            if len(early)<192000:early.extend(frame)
+    for off in range(0,len(padded),320):
+        goal=start+off/16000
+        if time.monotonic()<goal:time.sleep(goal-time.monotonic())
+        drain();pump.send(padded[off:off+320])
+    goal=start+len(padded)/16000
+    if time.monotonic()<goal:time.sleep(goal-time.monotonic())
+    drain();completed,_=pump.end()
+    return completed,bytes(early) if heard else b""
+
+def collect_fresh_complete(pump,started,window=7):
+    """Require a quiet boundary after complete prompt and a complete fresh caller utterance.
+    Early tail cannot grant; silence packet suppression is handled by bounded inactivity.
+    """
+    data=bytearray();tail=bytearray();had=False;quiet=0;complete=False;last_voice=started;boundary=False
+    limit=started+window
     while time.monotonic()<limit:
-        try:stamp,frame=pump.next(min(.4,max(.01,limit-time.monotonic())))
-        except socket.timeout:continue
-        if stamp<started:continue
-        if stamp<started+.15:
-            if voiced(frame):early=True
+        try:stamp,frame=pump.next(min(.25,max(.01,limit-time.monotonic())))
+        except socket.timeout:
+            if had and time.monotonic()-last_voice>=.45 and not pump.failed and not pump.closed:
+                complete=True;break
             continue
-        if voiced(frame):had=True;quiet=0
+        if stamp<started:continue
+        loud=voiced(frame)
+        if not had and not boundary:
+            if stamp-last_voice>=.18:
+                boundary=True
+            elif loud:
+                last_voice=stamp
+                if len(tail)<48000:tail.extend(frame)
+                continue
+            else:
+                if tail and len(tail)<48000:tail.extend(frame)
+                continue
+        if loud:had=True;quiet=0;last_voice=stamp
         elif had:quiet+=1
         if had:data.extend(frame)
         if quiet>=20:complete=True;break
         if len(data)>=320*300:break
-    return bytes(data) if had and complete and not early else b""
+    return (bytes(data) if had and complete else b"",
+            "fresh" if had and complete else "incomplete" if had else "overlap" if tail else "no_speech",
+            bytes(tail))
 
 def introduction(pump,brain,asr,primary,repeat):
-    started,overlap=play_complete(pump,primary)
-    for _ in range(2):
-        pcm=collect_fresh_complete(pump,started)
-        text,confidence=asr.transcribe(upsample(pcm)) if pcm else ("",0.0)
-        decision=brain.respond(text,0.0 if overlap else confidence)
+    next_prompt=primary
+    for i in range(2):
+        started,early_pcm=play_prompt_capture(pump,next_prompt)
+        et,ec=asr.transcribe(upsample(early_pcm)) if early_pcm else ("",0.0)
+        first_early=conversation_category(et,ec)
+        # A definite early refusal needs no further question at all.
+        if first_early=="explicit_negative":
+            decision=brain.respond(et,0.0)
+            print("PILOT_INTRO_TURN="+str(i+1)+" early=explicit_negative fresh=not_requested result="+decision.intent,flush=True)
+            early_pcm=b"";et=""
+            play_complete(pump,brain.bank.pcm("decline"));return decision
+        # When we heard an early question or answer, reduce dead air before confirmation.
+        fresh_pcm,fresh_state,tail=collect_fresh_complete(pump,started,3 if first_early in {"identity","agreement"} else 7)
+        tt,tc=asr.transcribe(upsample(tail)) if tail else ("",0.0)
+        primary_cat=conversation_category(et,ec);tail_cat=conversation_category(tt,tc)
+        rank={"explicit_negative":5,"identity":4,"agreement":3,"confidence_low":2,"unclear":1,"no_speech":0}
+        if rank[tail_cat]>rank[primary_cat]:et,ec=tt,tc
+        ft,fc=asr.transcribe(upsample(fresh_pcm)) if fresh_pcm else ("",0.0)
+        early_cat=conversation_category(et,ec)
+        fresh_cat=conversation_category(ft,fc) if fresh_state=="fresh" else fresh_state
+        # Early agreement may only trigger a new prompt; a separate fresh agreement can grant.
+        # Never ignore an explicit negative; early identity needs a full replay.
+        if fresh_cat=="explicit_negative":
+            decision=brain.respond(ft,fc)
+        elif early_cat=="explicit_negative":
+            decision=brain.respond(et,0.0)
+        elif early_cat=="identity" and fresh_cat!="identity":
+            decision=brain.respond(et,0.0)
+        elif fresh_state=="fresh":
+            decision=brain.respond(ft,fc)
+        else:
+            decision=brain.respond(et,0.0)
+        # Never serialize speech, confidence number, phone or media. Bounded fixed labels only.
+        print("PILOT_INTRO_TURN="+str(i+1)+" early="+early_cat+" fresh="+fresh_cat+" result="+decision.intent,flush=True)
+        early_pcm=fresh_pcm=tail=b"";et=ft=tt=""
         if decision.intent in {"repeat_permission","repeat_identity"}:
-            started,overlap=play_complete(pump,primary if decision.intent=="repeat_identity" else repeat)
+            next_prompt=primary if decision.intent=="repeat_identity" else repeat
             continue
         if not brain.permission and decision.clip=="decline":
             play_complete(pump,brain.bank.pcm("decline"))
