@@ -1,0 +1,29 @@
+name: Inspect live SIP audio entrypoint read-only
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/voice-eagi-readonly-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read application and module presence; no call or changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$HOME/.local/greenlife-voip-native-20261222"
+          w="$HOME/.local/greenlife-sip-service-20261222"
+          arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          export LD_LIBRARY_PATH="$root/usr/lib/$arch:$root/lib/$arch:$root/usr/lib"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          cli() { "$root/usr/sbin/asterisk" -C "$w/etc/asterisk.conf" -rx "$1"; }
+          cli 'module show like res_agi.so'
+          cli 'core show application EAGI'
+          cli 'core show application AGI'
+          find "$root" -name 'res_agi.so' -printf 'local module file present\n'
+          printf 'Module configuration relevant directives:\n'
+          if [ -f "$w/etc/modules.conf" ]; then grep -Ei '(^[[:space:]]*autoload[[:space:]]*=|^[[:space:]]*(no)?load[[:space:]]*=>?[[:space:]]*res_agi\.so)' "$w/etc/modules.conf" || true; fi
+          printf 'No call, config change, or reload performed.\n'
