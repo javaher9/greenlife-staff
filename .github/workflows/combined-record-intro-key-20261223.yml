@@ -1,0 +1,21 @@
+name: Private synthetic recording notice transfer key
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/combined-record-intro-key-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$HOME/.local/share/greenlife-voice-pilot/combined-record-intro-key-20261223"
+          mkdir -m 700 "$d"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/key.pem" 2>/dev/null
+          chmod 600 "$d/key.pem"
+          openssl pkey -in "$d/key.pem" -pubout
