@@ -44,7 +44,7 @@ from . import consultant_expense_views
 from . import body_progress_views
 from . import scan_station_views
 from . import patient_360_views, patient_360_search
-from . import phone_center_views, server_health_views, phone_assistant_desk_views
+from . import phone_center_views, server_health_views, phone_assistant_desk_views, phone_live_monitor_views
 from . import assistant_queue_views, phone_call_metrics, phone_control_views, phone_ratings
 from . import phone_voice_samples
 from . import live_status_views
@@ -65,6 +65,8 @@ urlpatterns = [
     path('management/animated-agents/franchise/', franchise_views.board, name='franchise_board'),
     path("management/phone-center/", phone_center_views.phone_center, name="phone_center"),
     path("management/phone-center/assistants/", phone_assistant_desk_views.assistant_desk, name="phone_assistant_desk"),
+    path("management/phone-center/assistants/live-pilot/", phone_live_monitor_views.live_pilot_page, name="phone_live_pilot"),
+    path("management/phone-center/assistants/live-pilot/exchange/", phone_live_monitor_views.live_pilot_exchange, name="phone_live_pilot_exchange"),
     path("management/phone-center/assistants/recording/<int:pk>/", phone_assistant_desk_views.assistant_recording, name="phone_assistant_recording"),
     path("management/phone-center/assistants/call-recording/<int:pk>/", phone_assistant_desk_views.assistant_event_recording, name="phone_assistant_call_recording"),
     path("management/phone-center/assistants/call/<int:pk>/", phone_assistant_desk_views.assistant_call_detail, name="phone_assistant_call_detail"),

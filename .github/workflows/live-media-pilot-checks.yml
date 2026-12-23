@@ -1,0 +1,35 @@
+name: Isolated live media pilot checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'deploy/asterisk/pilot/live_media_relay*.py'
+      - 'deploy/asterisk/pilot/test_live_media_relay.py'
+      - 'core/phone_live_monitor_views.py'
+      - 'core/tests/test_phone_live_monitor.py'
+      - 'core/static/core/phone-live-pilot.js'
+      - 'core/templates/core/phone_live_pilot.html'
+      - 'core/urls.py'
+      - '.github/workflows/live-media-pilot-checks.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      DEBUG: "1"
+      SECRET_KEY: "test-only-greenlife-live-pilot"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -B deploy/asterisk/pilot/test_live_media_relay.py
+      - run: node --check core/static/core/phone-live-pilot.js
+      - run: pip install -r requirements.txt
+      - run: python manage.py test core.tests.test_phone_live_monitor --verbosity 2
