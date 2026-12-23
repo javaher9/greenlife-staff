@@ -1,0 +1,22 @@
+name: Prepare private FAQ one-shot key
+on:
+  push:
+    branches: [ops/faq-one-shot-20261223]
+    paths: [.github/workflows/faq-one-shot-key-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$HOME/.local/share/greenlife-voice-pilot/one-shot-faq-key-20261223"
+          mkdir -m 700 "$d"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/private.pem" 2>/dev/null
+          chmod 600 "$d/private.pem"
+          openssl pkey -in "$d/private.pem" -pubout
+          echo "KEY_PREPARED_NO_CALL"
