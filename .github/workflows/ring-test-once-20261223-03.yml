@@ -1,0 +1,66 @@
+name: One authorized ring test
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/ring-test-once-20261223-03.yml]
+permissions:
+  contents: read
+jobs:
+  ring:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64,fcntl,json,os,pathlib as P,re,subprocess as S,time
+          h=P.Path.home()
+          w=h/'.local/greenlife-sip-service-20261222'
+          root=h/'.local/greenlife-voip-native-20261222'
+          key=h/'.local/share/greenlife-voice-pilot/ring-test-20261223-03/key.pem'
+          if not key.is_file() or key.is_symlink() or key.stat().st_mode & 0o077: raise SystemExit('Authorization unavailable')
+          used=key.with_name('used.pem'); os.replace(key,used)
+          try:
+              r=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(used),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('FsOarr7J7pavKYKSE8MqMThjLvdB43rwQduLVMgaxBKBXadPm/KqoCkywK9gaI1uQLg39fMwLoj1gbQRKGPgvjZivUn8pgHBokDnGV0JuZrVvBw3IP5XdcwXvi5mNxuBGuz4YCLXEkVl6Xq6GVs8ZBdHuVd+phh7YvYFqYRQyaPPdSnwsM1FrFtHthxxU8Q2Bzrlhvp9mNjNBNENkb6i97ZUOSAwRGKPfYXVXPSvI3TNcaai1EaVeuLS6qcvdxvkR28AFaXOIBplp8hHA75QYWE02kuW9NjOze2OYluu109eVpDdAvX7kHkNSYeHnVTt3arA2UpAW8REfSbqwAwZlA=='),capture_output=True,timeout=5)
+          finally: used.unlink(missing_ok=True)
+          if r.returncode: raise SystemExit('Authorization unavailable')
+          obj=json.loads(r.stdout); phone=obj['p']; expires=obj['e']
+          if not re.fullmatch(r'\+989\d{9}',phone) or time.time()>expires: raise SystemExit('Authorization expired or invalid; no dial')
+          arch=S.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True).strip()
+          env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib','XDG_RUNTIME_DIR':f'/run/user/{os.getuid()}'}
+          base=[str(root/'usr/sbin/asterisk'),'-C',str(w/'etc/asterisk.conf'),'-rx']
+          def cli(cmd): return S.run(base+[cmd],env=env,capture_output=True,text=True,timeout=5)
+          def channels():
+              r=cli('core show channels concise')
+              if r.returncode: raise RuntimeError('Channel inventory unavailable')
+              return [l.split('!') for l in r.stdout.splitlines() if l.startswith('PJSIP/endpoint-2149-')]
+          with (w/'single-message.lock').open('a') as lock:
+              try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              except BlockingIOError: raise SystemExit('Busy; no dial')
+              if S.run(['systemctl','--user','is-active','--quiet','greenlife-sip.service'],env=env).returncode: raise SystemExit('SIP inactive')
+              if not any('reg-2149/' in l and re.search(r'\bRegistered\b',l) for l in cli('pjsip show registrations').stdout.splitlines()): raise SystemExit('Line not registered')
+              if channels() or time.time()>expires: raise SystemExit('Line busy or authorization expired')
+              dial='0'+phone[3:]
+              print('ORIGINATE_REQUESTED',flush=True)
+              proc=S.Popen(base+[f'channel originate PJSIP/{dial}@endpoint-2149 application Wait 4'],env=env,stdout=S.DEVNULL,stderr=S.DEVNULL)
+              seen=set(); start=time.monotonic()
+              try:
+                  while time.monotonic()-start<38:
+                      cs=channels()
+                      for c in cs:
+                          if len(c)>4 and c[4] not in seen:
+                              seen.add(c[4]); print('CALL_STATE='+c[4] if c[4] in ('Down','Ring','Ringing','Up','Dialing','Busy','Rsrvd') else 'CALL_STATE=other',flush=True)
+                      if proc.poll() is not None and not cs and (seen or time.monotonic()-start>5): break
+                      time.sleep(.25)
+              finally:
+                  if proc.poll() is None:
+                      proc.terminate()
+                      try: proc.wait(timeout=3)
+                      except S.TimeoutExpired: proc.kill();proc.wait(timeout=3)
+                  for c in channels():
+                      if re.fullmatch(r'PJSIP/endpoint-2149-[0-9a-f]+',c[0]): cli('channel request hangup '+c[0])
+              print('RESULT='+('ANSWERED' if 'Up' in seen else 'RINGING_OBSERVED' if seen.intersection({'Ring','Ringing'}) else 'DIAL_ATTEMPTED' if seen else 'NO_CHANNEL_OBSERVED'),flush=True)
+              print('No recording, no redial, no dialplan change.',flush=True)
+          PY
