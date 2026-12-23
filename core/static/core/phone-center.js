@@ -16,7 +16,7 @@
   const tabs = [
     ['overview','نمای کلی'],
     ['main-line','بررسی خط‌ها'],
-    ['assistants','دستیارهای گرین‌لایف'],
+    ['assistants','نمونه‌های صدا'],
     ['history','سابقه تماس'],
     ['lines','خطوط و صف‌ها'],
     ['routing','آزمون مسیر']
@@ -193,7 +193,9 @@
   function render() {
     assistants.pause();
     const nav = '<nav aria-label="بخش‌های مرکز تلفن" class="tabs workspace-nav">'+tabs.map(([id,label]) =>
-      '<button type="button" class="tab" data-tab="'+id+'" aria-current="'+(id === activeTab)+'">'+label+'</button>'
+      id === 'assistants'
+        ? '<a class="tab assistant-desk-tab" href="'+e(screen.dataset.assistantsUrl)+'">دستیارهای گرین‌لایف</a>'
+        : '<button type="button" class="tab" data-tab="'+id+'" aria-current="'+(id === activeTab)+'">'+label+'</button>'
     ).join('')+(followUpsUrl ? '<a class="tab" href="'+e(followUpsUrl)+'">پیگیری‌های کال‌سنتر</a>' : '')+'</nav>';
     const action = activeTab === 'main-line'
       ? '<button type="button" class="btn primary" data-tab="routing">آزمون مسیر</button>'
@@ -207,7 +209,16 @@
     const view = {overview,'main-line':readiness.mainLine,history:activity.historyView,lines,routing,
       assistants:assistants.view}[activeTab];
     screen.innerHTML = hero+nav+view();
-    if (activeTab === 'assistants') assistants.restore();
+    const sampleLink = byId('sidebar').querySelector('[data-tab="assistants"]');
+    const centerLink = byId('sidebar').querySelector('a[href="'+location.pathname+'"]');
+    if (activeTab === 'assistants') {
+      assistants.restore();
+      sampleLink?.setAttribute('aria-current','page');
+      centerLink?.removeAttribute('aria-current');
+    } else {
+      sampleLink?.removeAttribute('aria-current');
+      centerLink?.setAttribute('aria-current','page');
+    }
   }
 
   function activateTab(id, updateHash=true, focusTarget='') {
@@ -226,7 +237,7 @@
     window.scrollTo(0,0);
     const target = focusTarget && byId(focusTarget);
     if (target) target.focus();
-    else screen.querySelector('.tab[aria-current="true"]').focus({preventScroll:true});
+    else (screen.querySelector('.tab[aria-current="true"]') || byId('sidebar').querySelector('[aria-current="page"]'))?.focus({preventScroll:true});
   }
 
   document.addEventListener('click',event => {

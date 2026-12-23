@@ -808,3 +808,25 @@ dialog form { margin-top: 13px; }
 @media (prefers-reduced-motion: no-preference) {
   .btn, .nav-link, .call-row, .tab, .check-row { transition: background-color .16s, border-color .16s, color .16s; }
 }
+
+/* Telephone center: one consistent alignment and hit area for every right-menu entry. */
+.sidebar .nav-group { display:grid; gap:6px; width:100%; min-width:0; }
+.sidebar .nav-link {
+  display:grid; grid-template-columns:26px minmax(0,1fr); align-items:center;
+  justify-items:start; gap:10px; width:100%; min-height:46px;
+  padding:9px 11px; text-align:start; line-height:1.55; overflow-wrap:anywhere;
+  border-color:rgba(151,189,195,.08); background:rgba(20,39,49,.24);
+}
+.sidebar .nav-link .nav-glyph { display:grid; place-items:center; width:26px; height:26px;
+  border-radius:8px; background:#1b3440; color:#b5d7dc; font-size:15px; }
+.sidebar .nav-link[aria-current=page] { border-color:#3a6858; background:#183c34; }
+.sidebar .nav-link[aria-disabled=true] { color:#90a4ad; cursor:not-allowed; }
+.tabs.workspace-nav .assistant-desk-tab { color:#a6f0d3; border-color:#3d7467; background:#193b36; }
+@media(min-width:601px) and (max-width:990px) {
+  .sidebar nav { flex:1 1 auto; min-width:0; }
+  .sidebar nav .nav-group { display:flex; flex-wrap:wrap; justify-content:flex-start; }
+  .sidebar .nav-link { width:auto; flex:0 1 auto; grid-template-columns:21px minmax(0,1fr); gap:5px; padding:6px 8px; font-size:12px; }
+  .sidebar .nav-link .nav-glyph { width:21px; height:23px; }
+}
+
+@media(max-width:600px){.tabs.workspace-nav .assistant-desk-tab{grid-column:auto}}
