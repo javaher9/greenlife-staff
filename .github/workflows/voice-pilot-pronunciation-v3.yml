@@ -1,0 +1,56 @@
+name: Apply approved voice pilot pronunciation
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: ['.github/workflows/voice-pilot-pronunciation-v3.yml']
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        if: runner.name == 'greenlife-prod-ubuntu'
+        with:
+          persist-credentials: false
+      - name: Validate and version only isolated voice clips
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          wk="$(mktemp -d)"; trap 'rm -rf -- "$wk"' EXIT
+          base64 -d deploy/asterisk/pilot/approved-pronunciation-v3.tar.gz.b64 > "$wk/pronunciation.tgz"
+          echo "fab7cadccc17fb075bd403792a95ead6431335fed159fa7ddaeb2b023e5e06fc  $wk/pronunciation.tgz"|sha256sum -c -
+          export WK="$wk"
+          python3 - <<'PY'
+          import pathlib,os,tarfile,json,hashlib,wave,shutil
+          wk=pathlib.Path(os.environ["WK"])
+          root=pathlib.Path.home()/".local/share/greenlife-voice-pilot"
+          expected={"manifest.json","rose/handoff_confirm.wav","davoodi/handoff_confirm.wav"}
+          with tarfile.open(wk/"pronunciation.tgz") as t:
+              seen=set()
+              for m in t.getmembers():
+                  n=m.name.removeprefix("./")
+                  if m.isdir() and n in ("",".","rose","davoodi"):continue
+                  assert m.isfile() and n in expected and n not in seen
+                  seen.add(n);p=wk/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(t.extractfile(m).read())
+              assert seen==expected
+          manifest=json.loads((wk/"manifest.json").read_text())
+          for a in ("rose","davoodi"):
+              rel=a+"/handoff_confirm.wav"; src=wk/rel
+              assert hashlib.sha256(src.read_bytes()).hexdigest()==manifest[rel]
+              with wave.open(str(src),"rb") as w:
+                  assert (w.getframerate(),w.getnchannels(),w.getsampwidth())==(8000,1,2)
+                  duration=w.getnframes()/8000;assert 1<duration<10
+              bank=root/(a+"-20261223")
+              target=bank/"handoff_confirm.wav"; assert target.is_file() and not target.is_symlink()
+              prev=bank/"handoff_confirm.pre-pronunciation-v3.wav"
+              if target.read_bytes()!=src.read_bytes():
+                  if not prev.exists():shutil.copyfile(target,prev)
+                  temp=bank/"handoff_confirm.v3.tmp"
+                  shutil.copyfile(src,temp);os.replace(temp,target)
+              assert target.read_bytes()==src.read_bytes()
+              print(a, "approved natural pronunciation installed in isolated bank.",round(duration,2),"seconds")
+          print("Previous clips preserved; no Asterisk config, no live route and no call changed.")
+          PY
