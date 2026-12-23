@@ -2,7 +2,7 @@ name: Isolated voice pilot incoming media
 on:
   push:
     branches: [ops/voice-pilot-asr-20261223]
-    paths: ['.github/workflows/voice-pilot-eagi-media.yml']
+    paths: ['.github/workflows/voice-pilot-eagi-media.yml', 'deploy/asterisk/pilot/live_local_eagi.py']
 permissions:
   contents: read
 concurrency:
