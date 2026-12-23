@@ -9,7 +9,7 @@ class Bot:
 class WireTests(unittest.TestCase):
     def test_wire_real_frame_round_trip_and_consent(self):
         a,b=socket.socketpair();call=uuid.uuid4();bot=Bot()
-        rec=ConsentRecorder(call,"leg", "b"*64,lambda:True)
+        rec=ConsentRecorder(call,"leg", "b"*64,lambda:True,consent_mode="dtmf_fixture")
         evt=lambda event,direction="",digit="",sha="": RecordingWitness(call,"leg",event,direction,digit,sha)
         t=threading.Thread(target=run_socketpair,args=(a,call,bot,rec));t.start()
         try:
@@ -22,7 +22,7 @@ class WireTests(unittest.TestCase):
         finally:b.close();t.join(2)
     def test_wrong_uuid_does_not_record(self):
         a,b=socket.socketpair();call=uuid.uuid4();bot=Bot()
-        rec=ConsentRecorder(call,"leg","b"*64,lambda:True)
+        rec=ConsentRecorder(call,"leg","b"*64,lambda:True,consent_mode="dtmf_fixture")
         t=threading.Thread(target=run_socketpair,args=(a,call,bot,rec));t.start()
         b.sendall(packet(1,uuid.uuid4().bytes));t.join(2);b.close()
         self.assertTrue(rec.revoked);self.assertTrue(bot.closed)

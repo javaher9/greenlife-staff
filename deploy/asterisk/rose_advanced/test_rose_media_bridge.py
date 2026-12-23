@@ -7,7 +7,7 @@ SAMPLE=struct.pack("<160h",*([1000]*160))
 class CaptureTests(unittest.TestCase):
     def setUp(self):
         self.call=uuid.uuid4();self.allowed=True
-        self.r=ConsentRecorder(self.call,"chan-1","a"*64,lambda:self.allowed,max_seconds=1)
+        self.r=ConsentRecorder(self.call,"chan-1","a"*64,lambda:self.allowed,max_seconds=1,consent_mode="dtmf_fixture")
     def evt(self,event,direction="",digit="",sha="",call=None,uid="chan-1"):
         return RecordingWitness(call or self.call,uid,event,direction,digit,sha)
     def give(self):

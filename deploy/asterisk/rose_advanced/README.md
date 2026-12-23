@@ -33,17 +33,27 @@ private knowledge entries in this branch.
   16 kHz and inference runs in a bounded background worker. There is no
   listening socket or Asterisk configuration in this PR. The synthetic
   `rose_rehearsal_protocol.py` accepts only a local Unix socketpair.
-* Recording is memory-only, **off until independently consented**. The trusted
+* Recording is memory-only, **off until independently spoken-consented**. The trusted
   controller must bind an exact call UUID and channel Uniqueid, play a separately
-  approved recording disclosure identifying the intended recipient of the recording,
-  attest completed playback with the specific approved clip hash, and receive
-  DTMF digit 1 from that exact remote channel. Record only synchronized sent
-  assistant/caller frames, no pre-consent audio. Digit 2 or stale/failed permission
-  erases the buffer, with no rearming; Hangup from the same channel is required
-  for export. Ogg Opus 12kbps is optional and remains in memory. No files are
-  written or shared by the adapter. Do not use this recording path simultaneously
-  with a live manager join until both the additional consent and actual sent
-  manager audio hooks have been validated.
+  approved natural-language affirmative recording question identifying the intended
+  recipient (clear from introduction), attest completed playback by the approved
+  prompt hash, and discard pre/during-prompt audio. `spoken_consent.py` requires one
+  fresh response in a unique stage, explicit single remote speaker/no overlap,
+  exact unambiguous yes/affirmation and every ASR confidence ≥0.90. No recognition,
+  uncertainty, extra unrelated words, background speaker, conflict or refusal grants
+  permission. Listening, joining and recording require independent prompt/stage
+  receipts. `ConsentRecorder.grant_spoken` separately consumes the record receipt;
+  no conversion to fake DTMF. A legacy DTMF mode is explicit synthetic fixture only
+  and is not the requested user experience. Record only synchronized actually sent
+  frames. Independent caller-only withdrawal detection and validated media/control/
+  ASR heartbeat must continue even during manager join; speech uncertainty or
+  stale monitoring erases the buffer. Hangup from the exact leg is required for
+  export. Ogg Opus 12kbps remains memory-only. No user files are written or shared
+  by the adapter. Do not record simultaneously with live manager join until separate
+  recording consent for the actual mixed participants and the after-send hooks are
+  tested. A synthetic controller can attest a known single injected speaker, but
+  ordinary Vosk alone cannot identify whether background/other voices overlap; real
+  grants remain disabled until that is verified externally.
 
 ## Tests
 
@@ -66,8 +76,8 @@ format and protocol contracts, not real customer performance.
 
 Leave production disabled. Independently validate local Asterisk isolated audio,
 real scheduler and response timing, voice disclosure intelligibility and
-approval, exact consent/withdrawal control event wiring (AudioSocket 22.2 does
-not carry mid-call DTMF), opt-out state, transport failure cleanup, and private
+approval, independent spoken-consent collection windows with single-speaker
+validation and reliable ASR withdrawal while manager joins, opt-out state, transport failure cleanup, and private
 authorized storage/access. A model benchmark, test clip, or passing socketpair
 does not prove a phone call works. Never enable an external customer queue using
 this rehearsal module.

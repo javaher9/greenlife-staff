@@ -110,12 +110,14 @@ class ConsentRecorder:
     Input/output blocks must be synchronized 8k PCM frames. Controller must feed
     verified events from the exact channel and separate fully played disclosure.
     """
-    def __init__(self,call_id:uuid.UUID,uniqueid:str,prompt_sha:str,continuous_permission:Callable[[],bool],max_seconds=120):
+    def __init__(self,call_id:uuid.UUID,uniqueid:str,prompt_sha:str,continuous_permission:Callable[[],bool],max_seconds=120,*,consent_mode="spoken"):
         if (not isinstance(call_id,uuid.UUID) or not uniqueid or not re.fullmatch(r"[a-f0-9]{64}",prompt_sha)
-            or not callable(continuous_permission) or not 1<=max_seconds<=180):
+            or not callable(continuous_permission) or not 1<=max_seconds<=180
+            or consent_mode not in {"spoken","dtmf_fixture"}):
             raise ValueError("invalid consent binding")
         self.call_id=call_id;self.uniqueid=uniqueid;self.prompt_sha=prompt_sha
         self.continuous=continuous_permission;self.max_bytes=8000*2*max_seconds
+        self.consent_mode=consent_mode
         self.disclosed=False;self.granted=False;self.revoked=False;self.finished=False
         self.data=bytearray(); self.lock=threading.RLock()
     def _valid(self,evt):
@@ -139,11 +141,21 @@ class ConsentRecorder:
         if evt.event=="DTMFEnd" and evt.direction=="Received":
             if evt.digit=="2":
                 self.revoke();return True
-            if evt.digit=="1" and self.disclosed:
+            if evt.digit=="1" and self.disclosed and self.consent_mode=="dtmf_fixture":
                 self.granted=True;return True
         if evt.event=="Hangup":
             self.finished=True;return True
         return False
+    def grant_spoken(self,receipt,now:float)->bool:
+        from spoken_consent import SpokenModeReceipt
+        with self.lock:
+            if (self.consent_mode!="spoken" or self.finished or self.revoked or self.granted
+                or not self.disclosed or not self._allowed() or not isinstance(receipt,SpokenModeReceipt)):
+                return False
+            if not receipt.consume(self.call_id.bytes,now,purpose="record",uniqueid=self.uniqueid,prompt_sha=self.prompt_sha):
+                return False
+            self.granted=True
+            return True
     def append(self,caller_pcm:bytes,bot_pcm:bytes):
         with self.lock:return self._append(caller_pcm,bot_pcm)
     def _append(self,caller_pcm,bot_pcm):
