@@ -1,0 +1,27 @@
+name: Compare Rose intent speed using available CPU
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/voice-brain-speed-4threads-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  speed:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - name: Isolated low-priority benchmark only, no calls
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$HOME/.local/share/greenlife-voice-pilot/brain-4b-20261223"; cd "$root"
+          mem="$(awk '/MemAvailable/{print $2}' /proc/meminfo)";test "$mem" -gt 6291456 || { echo 'Memory floor not satisfied';exit 1; }
+          awk '{exit !($1<2.5)}' /proc/loadavg || { echo 'Server busy; skip test';exit 1; }
+          R="$root/runtime/llama-b13655"
+          export LD_LIBRARY_PATH="$R"
+          if ss -ltn | grep -q ':18753 '; then echo 'Port already used';exit 1;fi
+          ionice -c3 nice -n 15 "$R/llama-server" --host 127.0.0.1 --port 18753 -m Qwen3-4B-Q4_K_M.gguf -c 2048 -t 4 -np 1 --jinja > speed-4thread-server.log 2>&1 &
+          pid=$!; trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 50);do if ! kill -0 "$pid" 2>/dev/null;then exit 1;fi; if curl -fsS http://127.0.0.1:18753/health >/dev/null 2>&1;then break;fi;sleep 2;done
+          python3 -u pilot_text_test_4b.py | tee speed-4thread-results.jsonl
+          echo 'No call, route, Staff database, or persistent service change.'
