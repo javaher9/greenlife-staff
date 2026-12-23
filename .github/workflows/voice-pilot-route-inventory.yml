@@ -1,0 +1,40 @@
+name: Read-only voice pilot route inventory
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: ['.github/workflows/voice-pilot-route-inventory.yml']
+permissions: {}
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Identify service status and dialplan section names only
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -eu
+          root="$HOME/.local/greenlife-sip-service-20261222"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user is-active greenlife-sip.service
+          test -d "$root"
+          python3 - <<'PY'
+          import pathlib,os,re
+          root=pathlib.Path.home()/".local/greenlife-sip-service-20261222"
+          for p in sorted(root.rglob("extensions*.conf")):
+              if p.is_symlink() or p.stat().st_size>100000: continue
+              print("Dialplan file:",p.relative_to(root))
+              for line in p.read_text(errors="replace").splitlines():
+                  m=re.fullmatch(r"\s*\[([a-zA-Z0-9_-]+)\]\s*(?:;.*)?",line)
+                  if m:print("  context:",m.group(1))
+                  elif "#include" in line or "#tryinclude" in line: print("  include directive exists (path omitted)")
+          for p in sorted(root.rglob("pjsip*.conf")):
+              if p.is_symlink() or p.stat().st_size>100000:continue
+              name=None
+              # Only print count; never output SIP usernames, secrets, contact URIs or numbers.
+              endpoints=registrations=0
+              for line in p.read_text(errors="replace").splitlines():
+                  if re.fullmatch(r"\s*type\s*=\s*endpoint\s*(?:;.*)?",line):endpoints+=1
+                  if re.fullmatch(r"\s*type\s*=\s*registration\s*(?:;.*)?",line):registrations+=1
+              print("Endpoint sections:",endpoints,"Registration sections:",registrations)
+          print("No service change or external calls.")
+          PY
