@@ -34,7 +34,7 @@ class BotFrame:
         self.pending=None
         self.out=_frames(audio.brain.bank.pcm(audio.brain.opening().clip))
         self.incoming=bytearray()
-        self.voiced=0;self.quiet=0
+        self.voiced=0;self.quiet=0;self.idle=0
         self.interrupted=False
         self.deferred=None
         self.closed=False
@@ -79,6 +79,13 @@ class BotFrame:
                         self.closed=True;self.out.clear(); self.deferred=None
                     else:self.deferred=captured
                 self.incoming.clear();self.voiced=0;self.quiet=0
+        # Bounded silence timeout only while neither speaking nor awaiting inference.
+        if not self.out and not self.pending and not self.voiced and not spoken:
+            self.idle+=1
+            if self.idle>=125:
+                self.idle=0
+                self.pending=self.worker.submit(self.audio.turn,b"")
+        else:self.idle=0
         return self.out.popleft() if self.out else ZERO
     @property
     def closing_ready(self):

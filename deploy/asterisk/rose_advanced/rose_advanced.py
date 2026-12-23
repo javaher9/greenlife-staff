@@ -180,6 +180,9 @@ class Rehearsal:
             # Acknowledge without promising an unsent message or completed transfer.
             return self._reply("confirmed_no_action" if yes else "declined_offer",
                 "offer" if target=="human" and yes else "clarify")
+        if no and not label and not self.pending and not self.await_intro:
+            self.ended=True
+            return self._reply("decline","decline")
         if self.await_intro and (yes or no) and not label:
             self.await_intro=False
             if no:

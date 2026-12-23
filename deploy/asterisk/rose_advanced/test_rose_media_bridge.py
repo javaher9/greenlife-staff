@@ -77,6 +77,15 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(len(audio.turns),1)
             self.assertEqual(len(audio.turns[0]),FRAME*30*2)
         finally:bot.close()
+    def test_streaming_idle_timer_uses_bounded_clarification(self):
+        audio=FakeAudio();bot=BotFrame(audio)
+        try:
+            bot(ZERO)
+            for _ in range(125):bot(ZERO)
+            bot.pending.result(timeout=2)
+            self.assertEqual(audio.turns,[b""])
+            self.assertEqual(bot(ZERO),b"\x02\x00"*160)
+        finally:bot.close()
     def test_end_flush_and_close_signal(self):
         audio=FakeAudio(end=True);bot=BotFrame(audio)
         try:

@@ -80,6 +80,9 @@ class BrainTests(unittest.TestCase):
         self.check("بله شاید نه","declined_offer","clarify")
     def test_ambiguous_asr_with_explicit_optout(self):
         self.assertTrue(self.b.respond("بس کنید و همکار دیگه تماس نگیرین").ended)
+    def test_plain_no_after_intro_ends(self):
+        self.check("بله","permission","intro")
+        self.assertTrue(self.b.respond("نه").ended)
     def test_no_persistence(self):
         self.b.respond("سؤال نامرتبط")
         self.assertNotIn("سؤال نامرتبط",str(vars(self.b)))
