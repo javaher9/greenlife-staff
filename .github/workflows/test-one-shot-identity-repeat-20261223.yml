@@ -1,0 +1,42 @@
+name: Exact caller identity question replay actual isolated Local Asterisk no call
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/test-one-shot-identity-repeat-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          key="$base/identity-fixture-key-20261223/key.pem"
+          consuming="$base/identity-fixture-key-20261223/consuming.pem"
+          stage="$base/one-shot-identity-fixture-20261223.wav"
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp" "$consuming" "$stage"' EXIT
+          test -f "$key" && test ! -L "$key"
+          test "$(stat -c %a "$key")" = 600
+          mv "$key" "$consuming"
+          payload=$(printf '%s' 'TO8zLfVyrITt4furKRT9CW98T9i9xfk+ge8iCzehGFgUDYhrQQ2cJXGbZ1OUL2Z5KX5ox/5pXiOlwLUUd5UKWlGkhnaZvaIZHUF/mbndDDaSEPsfK12Sm1JG6rmJ78lL/B+2Ggc7M1MXkp0336PEjou7QOpa+BsYKEXgEBQwVhs72fFRSZYOjrvBMZ0+UyDnRlxRafcWAplWE932wvVCnnP5GgD1ZNjpKtZFYzvaa8p+MFKBvjFwU+Lt1nE4tyXdlLIQdEkhlPDDligiJK5O6JG5B2MMUt+SOZVSD+yMo2AN+mncM0GJiNMaNEfXqwckF+LJtuMP3J0iYCkxusK6mA==' | base64 -d | openssl pkeyutl -decrypt -inkey "$consuming" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256)
+          rm -f "$consuming"
+          secret=${payload%%:*}; digest=${payload#*:}
+          [[ "$secret" =~ ^[a-f0-9]{64}$ ]]
+          test "$digest" = 9b42d137919a580b70ac82ff14bc0972a09e0da4a1c77e69ab31ca3db3edf9d0
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass fd:3 -in "$work/identity-fixture.enc" -out "$tmp" 3<<<"$secret"
+          unset payload secret
+          test "$(sha256sum "$tmp" | cut -d' ' -f1)" = "$digest"
+          test ! -e "$stage" && test ! -L "$stage"
+          mv "$tmp" "$stage"
+          chmod 600 "$stage"
+          cd "$work"
+          "$base/asr-20261223/venv/bin/python" -B test_one_shot_identity_local.py

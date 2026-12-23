@@ -81,7 +81,7 @@ class StrictIntro(Rehearsal):
                 return super().respond(t,confidence)
             if self.repeats==0:
                 self.repeats=1
-                return self._reply("repeat_permission",None)
+                return self._reply("repeat_identity" if re.search(r"دوباره|مجدد|تکرار|از اول|(?:کی|چه کسی)\s+هست(?:ی|ین|ید)|صدات(?:ون)?\s+(?:نیومد|نمیاد|نرسید)|نشنید",t) else "repeat_permission",None)
             self.ended=True
             return self._reply("intro_declined","decline")
         return super().respond(text,confidence)
@@ -110,8 +110,8 @@ def introduction(pump,brain,asr,primary,repeat):
         pcm=collect_fresh_complete(pump,started)
         text,confidence=asr.transcribe(upsample(pcm)) if pcm else ("",0.0)
         decision=brain.respond(text,0.0 if overlap else confidence)
-        if decision.intent=="repeat_permission":
-            started,overlap=play_complete(pump,repeat)
+        if decision.intent in {"repeat_permission","repeat_identity"}:
+            started,overlap=play_complete(pump,primary if decision.intent=="repeat_identity" else repeat)
             continue
         if not brain.permission and decision.clip=="decline":
             play_complete(pump,brain.bank.pcm("decline"))
