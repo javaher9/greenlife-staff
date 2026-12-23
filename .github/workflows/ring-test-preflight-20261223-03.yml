@@ -1,0 +1,30 @@
+name: One-time ring test preflight
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/ring-test-preflight-20261223-03.yml]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$HOME/.local/share/greenlife-voice-pilot/ring-test-20261223-03"
+          mkdir -m 700 "$d"
+          w="$HOME/.local/greenlife-sip-service-20261222"
+          root="$HOME/.local/greenlife-voip-native-20261222"
+          arch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+          export LD_LIBRARY_PATH="$root/usr/lib/$arch:$root/lib/$arch:$root/usr/lib"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          systemctl --user is-active --quiet greenlife-sip.service || { echo "SIP service inactive"; exit 1; }
+          test -S "$w/run/asterisk.ctl"
+          "$root/usr/sbin/asterisk" -C "$w/etc/asterisk.conf" -rx 'pjsip show registrations' | grep -qE 'reg-2149/.*\bRegistered\b' || { echo "Dedicated outbound line unavailable"; exit 1; }
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/key.pem" 2>/dev/null
+          chmod 600 "$d/key.pem"
+          echo "PREFLIGHT_OK"
+          openssl pkey -in "$d/key.pem" -pubout
