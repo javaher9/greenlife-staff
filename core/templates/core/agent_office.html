@@ -20,6 +20,30 @@
   <button type="button" data-view="clinic" class="clinic-jump" aria-pressed="false">عملیات شعب</button>
   {% if room_data.franchise %}<a href="{% url 'franchise_board' %}">جذب نمایندگی ↖</a>{% endif %}
 </nav>
+{% if room_data.voiceTeam %}
+<section class="vt" aria-label="دستیارهای صوتی">
+  <a href="{% url 'phone_assistant_desk' %}" class="vt-link">دستیارهای صوتی <small>اتاق فرمان ←</small></a>
+  <div class="vt-list"></div>
+  <template class="vt-template">
+    <a class="vt-person" href="{% url 'phone_assistant_desk' %}">
+      <svg aria-hidden="true" width="46" height="46" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="23" fill="currentColor" opacity=".13"/>
+        <path fill="var(--hair)" d="M8 34Q4 5 24 5T40 34Z"/>
+        <path fill="currentColor" d="M6 42Q24 23 42 42Q24 53 6 42"/>
+        <path fill="#f2bc9b" d="M19 29v7q5 6 10 0v-7"/>
+        <rect x="13" y="10" width="22" height="24" rx="11" fill="#ffcfad"/>
+        <path fill="var(--hair)" d="M11 22Q10 6 24 7T37 22Q28 18 25 13Q20 20 11 22"/>
+        <path d="M19 23v1m10-1v1m-8 4q3 3 6 0" stroke="#553441" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+        <path d="M8 24C8 0 40 0 40 24M39 25Q40 33 30 32" stroke="currentColor" stroke-width="2" fill="none"/>
+        <g fill="currentColor"><rect x="5" y="20" width="6" height="10" rx="3"/><rect x="37" y="20" width="6" height="10" rx="3"/><circle cx="30" cy="32" r="2"/>
+        <path d="M12 9C7 3 16 2 15 9C22 6 21 15 15 12C17 19 8 17 11 12C4 14 5 6 12 9"/></g>
+        <circle cx="13" cy="11" r="1.7" fill="#ffe396"/>
+      </svg>
+      <span class="vt-copy"><b></b><small></small><em></em></span>
+    </a>
+  </template>
+</section>
+{% endif %}
 <div id="ao-sales" data-url="{% url 'agent_office' %}" data-panel="office">
   <div class="ao-columns">
     <section class="ao-card ao-room">
