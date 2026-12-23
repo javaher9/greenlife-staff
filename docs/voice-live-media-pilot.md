@@ -50,7 +50,7 @@ to arrive via this application. Collect explicit DTMF with two separate private
 pilot prompts before entering AudioSocket; bind both results to the same
 answered call's single-use UUID. Mid-call withdrawal requires a separately
 verified control channel (e.g. an isolated and scoped DTMF-event stream) or a
-tested fail-closed stop signal. Do not silently substitute ASR guesses for
+tested fail-closed stop signal. The AMI opt-out guard in this draft binds only the exact call Uniqueid, handles received DTMF 2 and hangup irrevocably, and fails closed on disconnect or missing authenticated same-channel heartbeat within one second. The actual AMI transport/controller remains to be verified. Do not silently substitute ASR guesses for
 explicit affirmative consent; if the stop mechanism is unavailable, do not
 open the media relay.
 

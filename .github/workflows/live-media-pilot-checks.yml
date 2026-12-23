@@ -7,6 +7,8 @@ on:
       - 'deploy/asterisk/pilot/test_live_media_relay.py'
       - 'deploy/asterisk/pilot/live_audiosocket_adapter.py'
       - 'deploy/asterisk/pilot/test_live_audiosocket_adapter.py'
+      - 'deploy/asterisk/pilot/live_ami_optout.py'
+      - 'deploy/asterisk/pilot/test_live_ami_optout.py'
       - 'core/phone_live_monitor_views.py'
       - 'core/tests/test_phone_live_monitor.py'
       - 'core/static/core/phone-live-pilot.js'
@@ -33,6 +35,7 @@ jobs:
           node-version: "22"
       - run: python -B deploy/asterisk/pilot/test_live_media_relay.py
       - run: python -B deploy/asterisk/pilot/test_live_audiosocket_adapter.py
+      - run: python -B deploy/asterisk/pilot/test_live_ami_optout.py
       - run: node --check core/static/core/phone-live-pilot.js
       - run: pip install -r requirements.txt
       - run: python manage.py test core.tests.test_phone_live_monitor --verbosity 2
