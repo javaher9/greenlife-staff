@@ -31,6 +31,26 @@ class AssistantDeskTests(TestCase):
         for value in ('اتاق فرمان دستیارهای صوتی','بانک سؤال‌وجواب','میز تماس خروجی دستیارها','تماس خودکار','هپی‌کال','نمونه قبلی رز','گوش دادن زنده','جدول عملکرد روزانه'):self.assertContains(r,value)
         self.assertContains(self.client.get(reverse('phone_center')),self.url)
         self.client.force_login(self.other);self.assertEqual(self.client.get(self.url).status_code,403)
+    def test_davoodi_is_builtin_and_separately_scoped(self):
+        from core.phone_assistant_desk_models import assistant_label
+        from core.models import PhoneAssistantCallEvent
+        from django.utils import timezone
+        sample=PhoneVoiceSample.objects.create(assistant='davoodi',contents=b'fake-wave')
+        prospect=PhoneAssistantProspect.objects.create(phone='09120000089',assistant='davoodi')
+        PhoneAssistantCallEvent.objects.create(prospect=prospect,assistant='davoodi',occurred_at=timezone.now(),answered=True)
+        response=self.client.get(self.url)
+        self.assertContains(response,'class="lane assistant-davoodi"')
+        self.assertContains(response,'href="#desk-flower-davoodi"')
+        self.assertContains(response,'تماس اول خروجی، معرفی مجموعه و نوبت‌دهی')
+        self.assertContains(response,reverse('phone_voice_sample',args=[sample.pk]))
+        candidate=next(a for a in response.context['assistants'] if a['id']=='davoodi')
+        self.assertEqual(candidate['today']['called'],1)
+        self.assertEqual(candidate['state'],'unverified')
+        self.assertEqual(assistant_label('davoodi'),'داوودی')
+        self.assertEqual(self.post(action='profile_add',slug='davoodi',name='تکراری',role='آزمون').status_code,200)
+        self.assertEqual(self.post(action='knowledge_save',assistant='davoodi',question='پرسش آزمون',answer='پاسخ آزمون',status='draft').status_code,302)
+        self.assertEqual(PhoneAssistantKnowledge.objects.get().assistant,'davoodi')
+
     def test_knowledge_draft_approve_archive(self):
         q={'action':'knowledge_save','assistant':'rose','question':'پرسش ساختگی','answer':'پاسخ ساختگی','status':'draft'}
         self.assertEqual(self.post(**q).status_code,302)
@@ -78,11 +98,12 @@ class AssistantDeskTests(TestCase):
         PhoneAssistantCallEvent.objects.create(prospect=p,assistant='rose',occurred_at=timezone.now(),answered=False)
         PhoneAssistantCallEvent.objects.create(prospect=other,assistant='yasaman',occurred_at=timezone.now()-timedelta(days=1),answered=True)
         r=self.client.get(self.url,{'days':2}); rows=r.context['daily_rows']
-        self.assertEqual(len(rows),6)
-        rose,yas,cam=rows[:3]
+        self.assertEqual(len(rows),8)
+        rose,yas,cam,davoodi=rows[:4]
+        self.assertEqual((davoodi['assistant'],davoodi['name'],davoodi['called']),('davoodi','داوودی',0))
         self.assertEqual((rose['assigned'],rose['called'],rose['attempts'],rose['answered']), (1,1,2,1))
         self.assertEqual((yas['assigned'],yas['called'],cam['called']),(1,0,0))
-        self.assertEqual(rows[4]['answered'],1)
+        self.assertEqual(rows[5]['answered'],1)
         self.assertEqual(r.context['today_stats']['called'],1)
 
     def test_event_recordings_and_sms_require_consent(self):
@@ -105,10 +126,10 @@ class AssistantDeskTests(TestCase):
         from datetime import timedelta
         r=self.client.get(self.url)
         self.assertContains(r,'ورود مستقیم به مکالمه')
-        self.assertEqual([a['state'] for a in r.context['assistants']],['unverified']*3)
-        self.assertEqual(self.post(action='profile_add',slug='davoodi',name='داوودی آزمایشی',role='هماهنگی آزمون').status_code,302)
-        new=PhoneAssistantProfile.objects.get(slug='davoodi');self.assertEqual(new.runtime_state,'offline')
-        self.assertEqual(len(self.client.get(self.url,{'days':1}).context['daily_rows']),4)
+        self.assertEqual([a['state'] for a in r.context['assistants']],['unverified']*4)
+        self.assertEqual(self.post(action='profile_add',slug='newflower',name='گل آزمایشی',role='هماهنگی آزمون').status_code,302)
+        new=PhoneAssistantProfile.objects.get(slug='newflower');self.assertEqual(new.runtime_state,'offline')
+        self.assertEqual(len(self.client.get(self.url,{'days':1}).context['daily_rows']),5)
         new.runtime_state='analyzing';new.heartbeat_at=timezone.now()-timedelta(minutes=3);new.save()
         self.assertEqual(self.client.get(self.url).context['assistants'][-1]['state'],'unverified')
         new.heartbeat_at=timezone.now();new.save()

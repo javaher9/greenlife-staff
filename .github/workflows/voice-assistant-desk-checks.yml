@@ -1,0 +1,53 @@
+name: Voice assistant desk checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/voice-assistant-desk-checks.yml'
+      - 'core/phone_*'
+      - 'core/templates/core/phone_*'
+      - 'core/templates/core/partials/phone_center_assistants.html'
+      - 'core/tests/test_phone_*'
+      - 'core/migrations/**'
+permissions:
+  contents: read
+jobs:
+  private-desk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_DB: greenlife
+          POSTGRES_USER: greenlife
+          POSTGRES_PASSWORD: test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U greenlife -d greenlife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "1"
+      SECRET_KEY: "test-only-strong-secret-key-for-ci-voice-assistant-desk"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+      POSTGRES_DB: greenlife
+      POSTGRES_USER: greenlife
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Django system check
+        run: python manage.py check
+      - name: Private voice desk and assistant roster regressions
+        run: python manage.py test core.tests.test_phone_assistant_desk core.tests.test_phone_center core.tests.test_phone_voice_samples --verbosity 2

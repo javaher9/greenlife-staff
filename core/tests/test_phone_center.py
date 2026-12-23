@@ -36,7 +36,7 @@ class PhoneCenterTests(TestCase):
                 self.assertContains(response, 'phone-center-activity.js')
                 self.assertContains(response, 'phone-center-assistants.js')
                 self.assertContains(response, f'data-follow-ups="{reverse("phone_center_follow_ups")}"')
-                for assistant in ('یاسمن', 'کاملیا', 'رز'):
+                for assistant in ('یاسمن', 'کاملیا', 'رز', 'داوودی'):
                     self.assertContains(response, f'<h3>{assistant}</h3>')
                 self.assertContains(response, 'phone-center.js')
                 desk = reverse('phone_assistant_desk')
