@@ -1,7 +1,12 @@
 """Bounded homepage check for the management room. No user-provided URLs."""
 from html.parser import HTMLParser
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
+from socket import gaierror
+from ssl import SSLError
+from threading import Thread, Lock
+from datetime import datetime, timezone
+from time import monotonic
 from http.client import HTTPException
 import re
 
@@ -58,28 +63,80 @@ def inspect_home(html, robots=''):
     return issues
 
 
-def probe():
-    from django.core.cache import cache
-    from django.utils import timezone
-    key = 'agents:seo:home:v1'
-    result = cache.get(key)
-    if result is not None:
-        return result
-    if not cache.add(key + ':lock', True, 12):
-        return {'state': 'busy'}
+_running = Lock()
+_KEY = 'agents:seo:home:v2'
+
+
+def measure():
     try:
-        req = Request(HOME, headers={'User-Agent': 'GreenLifeStaffSEO/1.0'})
-        with build_opener(NoRedirect()).open(req, timeout=4) as response:
-            raw = response.read(2097153)
-            if response.status != 200 or len(raw) > 2097152 or response.headers.get_content_type() != 'text/html':
-                raise ValueError()
+        req = Request(HOME, headers={'User-Agent': 'GreenLifeStaffSEO/1.1',
+                                     'Accept': 'text/html', 'Accept-Encoding': 'identity'})
+        end = monotonic() + 40
+        with build_opener(NoRedirect()).open(req, timeout=25) as response:
+            if response.status != 200:
+                return {'state': 'error', 'code': response.status}
+            if response.headers.get_content_type() != 'text/html':
+                return {'state': 'error', 'reason': 'پاسخ غیر HTML'}
+            raw = bytearray()
+            while monotonic() < end:
+                block = response.read1(65536)
+                if not block:
+                    break
+                raw.extend(block)
+                if len(raw) > 4194304:
+                    return {'state': 'error', 'reason': 'حجم بیش از ۴ مگابایت'}
+            else:
+                raise TimeoutError()
+            if not raw or response.length:
+                return {'state': 'error', 'reason': 'پاسخ ناقص'}
             issues = inspect_home(raw.decode('utf-8', 'replace'),
                                   ','.join(response.headers.get_all('X-Robots-Tag', [])))
-            result = {'state': 'warning' if issues else 'ok', 'issues': issues}
+            return {'state': 'warning' if issues else 'ok', 'issues': issues}
     except HTTPError as exc:
-        result = {'state': 'error', 'code': exc.code}
-    except (OSError, HTTPException, ValueError):
-        result = {'state': 'error'}
-    result['checked'] = timezone.now().isoformat()
-    cache.set(key, result, 60 if result['state'] == 'error' else 300)
-    return result
+        exc.close()
+        return {'state': 'error', 'code': exc.code}
+    except (OSError, HTTPException, ValueError) as exc:
+        cause = exc.reason if isinstance(exc, URLError) else exc
+        reason = ('پایان مهلت دریافت' if isinstance(cause, TimeoutError) else
+                  'خطای DNS' if isinstance(cause, gaierror) else
+                  'خطای TLS' if isinstance(cause, SSLError) else 'خطای ارتباط با سایت')
+        return {'state': 'error', 'reason': reason}
+
+
+def _refresh(cache):
+    try:
+        result = measure()
+        result['checked'] = datetime.now(timezone.utc).isoformat()
+        cache.set(_KEY, result, 60 if result['state'] == 'error' else 300)
+    finally:
+        cache.delete(_KEY + ':lock')
+
+
+def _worker(cache):
+    try:
+        _refresh(cache)
+    finally:
+        _running.release()
+
+
+def probe():
+    from django.core.cache import cache
+    return _start(cache)
+
+
+def _start(cache):
+    result = cache.get(_KEY)
+    if result is not None:
+        return result
+    busy = {'state': 'busy'}
+    if not _running.acquire(False):
+        return busy
+    try:
+        if not cache.add(_KEY + ':lock', True, 90):
+            _running.release()
+            return busy
+        Thread(target=_worker, args=(cache,), daemon=True).start()
+    except Exception:
+        _running.release()
+        raise
+    return busy
