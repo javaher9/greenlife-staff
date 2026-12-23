@@ -1,0 +1,32 @@
+name: Prepare one authorized new-number FAQ test
+on:
+  push:
+    branches: [ops/faq-first-number-test-20261223]
+    paths: [.github/workflows/faq-first-number-key-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$HOME/.local/share/greenlife-voice-pilot/one-shot-faq-key-20261223"
+          test -d "$d" && test ! -L "$d"
+          test "$(stat -c %a "$d")" = 700
+          test ! -e "$d/private.pem" && test ! -L "$d/private.pem"
+          test ! -e "$d/consuming.pem"
+          w="$HOME/.local/greenlife-sip-service-20261222"
+          root="$HOME/.local/greenlife-voip-native-20261222"
+          arch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+          export LD_LIBRARY_PATH="$root/usr/lib/$arch:$root/lib/$arch:$root/usr/lib"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          systemctl --user is-active --quiet greenlife-sip.service
+          "$root/usr/sbin/asterisk" -C "$w/etc/asterisk.conf" -rx 'pjsip show registrations' | grep -qE 'reg-2149/.*\bRegistered\b'
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/private.pem" 2>/dev/null
+          chmod 600 "$d/private.pem"
+          openssl pkey -in "$d/private.pem" -pubout
+          echo "FIRST_NUMBER_PREFLIGHT_OK_NO_CALL"
