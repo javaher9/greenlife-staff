@@ -12,6 +12,22 @@ from rose_media_bridge import BotFrame,ConsentRecorder,RecordingWitness,upsample
 from spoken_consent import SpokenConsentStage,SpokenUtterance,SpokenPermissionGuard,transcribe_spoken
 from test_local_asterisk_lab import wait_for
 
+def clean_synthetic_turn(pcm):
+    """Fixture cleanup only, not a production ASR/consent relaxation.
+    The generated affirmative contains a residual non-speech tail after its
+    complete first utterance; keep the complete first turn, replace tail with silence.
+    """
+    data=pcm.ljust((len(pcm)+FRAME-1)//FRAME*FRAME,b"\0")
+    had=False;quiet=0
+    for off in range(0,len(data),FRAME):
+        f=data[off:off+FRAME]
+        if voiced(f):had=True;quiet=0
+        elif had:
+            quiet+=1
+            if quiet>=20:return data[:off+FRAME]
+    if not had:raise RuntimeError("No first synthetic utterance")
+    return data
+
 def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
     call=lab.ids[case]
     guard=SpokenPermissionGuard(call,uid)
@@ -77,7 +93,7 @@ def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
                     t1=min(last or now,now)
                     pending=(executor.submit(transcribe_spoken,upsample(bytes(utterance)),asr.model),first,t1)
                 utterance.clear();first=last=None;quiet=0
-    received=bytearray();stop_reader=threading.Event();errors=[]
+    received=bytearray();stop_reader=threading.Event();stop_peer=threading.Event();errors=[]
     def listen_peer():
         try:
             while not stop_reader.is_set():
@@ -92,11 +108,18 @@ def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
     def synthetic_peer():
         try:
             # A clear known utterance invokes actual Vosk→Rose intro policy.
-            sample=ZERO*60+pcm8(assets/"caller_areh.wav")
-            if case=="withdrawal":sample+=ZERO*120+pcm8(assets/"caller_no.wav")+ZERO*70
+            sample=ZERO*60+clean_synthetic_turn(pcm8(assets/"caller_areh.wav"))
+            if case=="withdrawal":sample+=ZERO*120+clean_synthetic_turn(pcm8(assets/"caller_no.wav"))+ZERO*70
             else:sample+=ZERO*450
-            send_pcm(peer,sample)
-            if case=="record":peer.sendall(packet(0))
+            sample=sample.ljust((len(sample)+FRAME-1)//FRAME*FRAME,b"\0")
+            started=time.monotonic()
+            for off in range(0,len(sample),FRAME):
+                if stop_peer.is_set():return
+                goal=started+off/16000
+                if time.monotonic()<goal:time.sleep(goal-time.monotonic())
+                if stop_peer.is_set():return
+                peer.sendall(packet(16,sample[off:off+FRAME]))
+            if case=="record" and not stop_peer.is_set():peer.sendall(packet(0))
         except OSError:pass
     # No earlier consent prompt or response samples may enter the recorder.
     with pump.cv:pump.queue.clear()
@@ -126,10 +149,11 @@ def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
             wait_for(lambda:any(e.get("Event")=="Hangup" and e.get("Uniqueid")==uid for e in lab.ami.snapshot()),2)
             permission()
         else:
+            stop_peer.set()
             if case=="withdrawal" and not revoked:recorder.revoke()
             pump.close()
     finally:
-        stop_reader.set();tx.join(3);rx.join(1);bot.close();executor.shutdown(wait=False,cancel_futures=True)
+        stop_peer.set();stop_reader.set();tx.join(1);rx.join(1);bot.close();executor.shutdown(wait=False,cancel_futures=True)
     if errors:raise RuntimeError("Synthetic peer capture failed")
     if case=="record":
         if revoked or not hangup or sent<=0 or not any(clip=="intro" for _,clip in decisions):

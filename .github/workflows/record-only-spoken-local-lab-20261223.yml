@@ -1,4 +1,4 @@
-name: Natural spoken record-only isolated Local Asterisk diagnostic retry
+name: Natural spoken record-only isolated Local Asterisk clean fixture
 on:
   push:
     branches: [ops/live-media-preflight-20261223]
