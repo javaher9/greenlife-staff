@@ -7,7 +7,7 @@ not proof of a booking, transfer, SMS or actual attempt.
 """
 import json, math, os, pathlib, select, struct, sys, time
 from vosk import Model, KaldiRecognizer, SetLogLevel
-from pilot_response_gate_v2 import PilotGate
+from pilot_response_gate_v2 import PilotGate, normalize, contains
 SetLogLevel(-1)
 
 def read_environment():
@@ -97,7 +97,7 @@ def main():
             break
         if not prompt(bank,reply):break
         if gate.state=="ended":
-            if reply=="decline" and text.strip():outcome="declined"
+            if reply=="decline" and (gate.do_not_call or "نه" in normalize(text).split() or contains(normalize(text),("علاقه ندارم","نمی خوام","نمیخوام","نمی خواهم"))):outcome="declined"
             break
         drain()
     agi("SET VARIABLE GL_VOICE_OUTCOME "+outcome)
