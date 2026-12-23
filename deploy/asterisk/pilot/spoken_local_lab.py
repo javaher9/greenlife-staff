@@ -4,7 +4,7 @@ Single synthetic peer is the only known speaker; never assert that for real call
 import base64, hashlib, json, math, os, re, shutil, socket, struct, subprocess as S
 import tempfile, threading, time, uuid
 from pathlib import Path
-from integrated_local_lab import Ami,Manager,clean_pcm,actual_fragment,secrets_token
+from spoken_lab_support import Ami,Manager,clean_pcm,actual_fragment,secrets_token
 from test_local_asterisk_lab import ROOT,BIN,ENV,MODULE_DIR,wait_for,put,free_port
 from live_media_relay import Relay,Denied
 from live_media_relay_server import server_factory
