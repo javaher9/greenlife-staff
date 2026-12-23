@@ -27,9 +27,9 @@ def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
     executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
     pending=None;utterance=bytearray();first=None;last=None;quiet=0
     cursor=len(lab.ami.snapshot());last_ping=time.monotonic()
-    hangup=False;revoked=False;sent=0
+    hangup=False;revoked=False;sent=0;failure_reason="";max_queue=0
     def permission():
-        nonlocal cursor,last_ping,pending,hangup,revoked
+        nonlocal cursor,last_ping,pending,hangup,revoked,failure_reason
         now=time.monotonic();events=lab.ami.snapshot()
         for event in events[cursor:]:
             if event.get("Uniqueid")!=uid:continue
@@ -43,16 +43,22 @@ def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
                 try:
                     text,conf=future.result()
                     if not guard.observe(SpokenUtterance(call,uid,"withdrawal",text,conf,t0,t1,True,None,single_remote_turn_verified=True),now):
+                        failure_reason="withdrawal_or_uncertain_asr:"+str(len(conf))+":"+str(round(min(conf),3) if conf else -1)
                         revoked=True;recorder.revoke()
                 except Exception:
+                    failure_reason="withdrawal_asr_exception"
                     revoked=True;guard.stop();recorder.revoke()
                 pending=None
             elif now-t1>1.6:
+                failure_reason="withdrawal_asr_deadline"
                 revoked=True;guard.stop();recorder.revoke()
         if not lab.ami.alive or pump.failed:
+            failure_reason="control_or_media_failed"
             revoked=True;guard.stop();recorder.revoke()
         if now-last_ping>=.25 and not hangup:
-            guard.heartbeat(call,uid,time.monotonic(),control_ok=lab.ami.ping(),media_ok=not pump.failed,asr_monitor_ok=not revoked)
+            pong=lab.ami.ping()
+            if not guard.heartbeat(call,uid,time.monotonic(),control_ok=pong,media_ok=not pump.failed,asr_monitor_ok=not revoked):
+                failure_reason=failure_reason or "heartbeat_failed:"+str(pong)
             last_ping=time.monotonic()
         return guard.current(time.monotonic())
     def process_withdrawal(frame,stamp):
@@ -99,10 +105,12 @@ def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
     deadline=time.monotonic()+25
     try:
         while time.monotonic()<deadline and permission():
+            with pump.cv:max_queue=max(max_queue,len(pump.queue))
             try:stamp,incoming=pump.next(.4)
             except EOFError:break
             except socket.timeout:
                 # No current media, cannot silently continue a recording.
+                failure_reason="audio_timeout"
                 revoked=True;guard.stop();recorder.revoke();break
             process_withdrawal(incoming,stamp)
             if not permission():break
@@ -111,6 +119,7 @@ def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
             pump.send(outgoing)
             if not permission():break
             if not recorder.append(incoming,outgoing):
+                failure_reason=failure_reason or "append_denied"
                 revoked=True;guard.stop();recorder.revoke();break
             sent+=1
         if case=="record" and not revoked:
@@ -124,6 +133,7 @@ def conversation(lab,case,pump,peer,uid,receipt,assets,manifest,asr,bank):
     if errors:raise RuntimeError("Synthetic peer capture failed")
     if case=="record":
         if revoked or not hangup or sent<=0 or not any(clip=="intro" for _,clip in decisions):
+            print("RECORD_CASE_DIAG",case,"revoked",revoked,"hangup",hangup,"sent_frames",sent,"decisions",[d[0] for d in decisions],"reason",failure_reason,"max_queue",max_queue,"guard_current",guard.current(time.monotonic()),"record_len",len(recorder.data),flush=True)
             raise RuntimeError("Actual synthetic Rose intro and normal Hangup not verified")
         if not actual_fragment(bytes(received),bank.pcm("intro")):
             raise RuntimeError("Actual Local peer did not receive expected Rose intro")

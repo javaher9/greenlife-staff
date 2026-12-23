@@ -1,4 +1,4 @@
-name: Natural spoken record-only isolated Local Asterisk lab
+name: Natural spoken record-only isolated Local Asterisk diagnostic retry
 on:
   push:
     branches: [ops/live-media-preflight-20261223]
