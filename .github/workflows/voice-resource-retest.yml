@@ -1,0 +1,58 @@
+name: Retest current voice server capacity and speed
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: ['.github/workflows/voice-resource-retest.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-voice-resource-retest
+  cancel-in-progress: true
+jobs:
+  retest:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        if: runner.name == 'greenlife-prod-ubuntu'
+        with:
+          persist-credentials: false
+      - name: Check current VM resources and synthetic ASR only
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "vCPU: $(nproc)"
+          awk -F: '/^model name/{gsub(/^ +/,"",$2); print "CPU model: "$2; exit}' /proc/cpuinfo
+          awk '/^MemTotal:|^MemAvailable:/{print}' /proc/meminfo
+          echo "Load average:"; cat /proc/loadavg
+          echo "Home disk:"; df -h --output=size,avail /home | tail -1
+          if command -v nvidia-smi >/dev/null; then timeout 5s nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader || true; else echo 'NVIDIA tools not installed'; fi
+          wk="$(mktemp -d)"
+          trap 'rm -rf -- "$wk"' EXIT
+          base64 -d deploy/asterisk/pilot/voice-pilot-v2-fixtures.tar.gz.b64 > "$wk/fixtures.tgz"
+          echo "8907f8d01a26bd78f797c15c7125f244f4ad0ce74bbf7c49c9cddc2d1f85f114  $wk/fixtures.tgz" >/dev/null
+          echo "8907f8d01a26bd78f797c15c7125f245f4ad0ce74bbf7c49c9cddc2d1f85f114  $wk/fixtures.tgz"|sha256sum -c -
+          export WDIR="$wk"
+          python3 - <<'PY'
+          import os,pathlib,tarfile
+          root=pathlib.Path(os.environ["WDIR"])
+          expected={"pilot_response_gate_v2.py","voice_fixture_test.py","local_agi_fixture.py","prompts/rose/handoff_confirm.wav","prompts/davoodi/handoff_confirm.wav",*("synthetic-caller-cache/"+p+".wav" for p in ("caller_hello","caller_allow","caller_decline","caller_handoff","silence"))}
+          with tarfile.open(root/"fixtures.tgz") as t:
+              seen=set()
+              for m in t.getmembers():
+                  n=m.name.removeprefix("./")
+                  if m.isdir() and n in ("",".","prompts","prompts/rose","prompts/davoodi","synthetic-caller-cache"):continue
+                  assert m.isfile() and n in expected and n not in seen
+                  seen.add(n)
+                  p=root/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(t.extractfile(m).read())
+              assert seen==expected
+          PY
+          export PILOT_BANK_ROOT="$HOME/.local/share/greenlife-voice-pilot"
+          export VOSK_MODEL_PATH="$PILOT_BANK_ROOT/asr-20261223/vosk-model-small-fa-0.42"
+          export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+          py="$PILOT_BANK_ROOT/asr-20261223/venv/bin/python"
+          test -x "$py"
+          echo "Benchmark: synthetic speech, one CPU thread, 5 cases."
+          nice -n 15 "$py" -u "$wk/voice_fixture_test.py"
+          echo "No external calls or service changes."
