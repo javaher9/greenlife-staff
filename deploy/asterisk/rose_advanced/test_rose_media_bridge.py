@@ -1,4 +1,5 @@
-import unittest,uuid,struct,time
+import unittest,uuid,struct,time,shutil,subprocess
+from unittest.mock import patch
 from types import SimpleNamespace
 from rose_advanced import Decision
 from rose_media_bridge import BotFrame,ConsentRecorder,RecordingWitness,FRAME,ZERO,upsample
@@ -38,11 +39,17 @@ class CaptureTests(unittest.TestCase):
     def test_no_export_before_trusted_hangup(self):
         self.give();self.r.append(SAMPLE,SAMPLE)
         self.assertEqual(self.r.export_wav(),b"")
+    @unittest.skipUnless(shutil.which('ffmpeg') and 'libopus' in subprocess.run(['ffmpeg','-hide_banner','-encoders'],capture_output=True,text=True).stdout, 'local ffmpeg/libopus not installed')
     def test_opus_memory_export_only_after_consent(self):
         self.give()
         for i in range(40):self.assertTrue(self.r.append(SAMPLE,ZERO))
         self.finish();out=self.r.export_ogg_opus()
         self.assertTrue(out.startswith(b"OggS"));self.assertLess(len(out),3000)
+    def test_opus_encoder_unavailable_fails_closed(self):
+        self.give();self.assertTrue(self.r.append(SAMPLE,ZERO));self.finish()
+        with patch('rose_media_bridge.subprocess.run',side_effect=OSError('missing encoder')):
+            self.assertEqual(self.r.export_ogg_opus(),b'')
+        self.assertEqual(self.r.export_wav(),b'')
     def test_bound_fails_closed(self):
         self.give()
         for i in range(50):self.assertTrue(self.r.append(SAMPLE,SAMPLE))
