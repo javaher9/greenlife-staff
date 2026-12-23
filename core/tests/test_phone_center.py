@@ -39,6 +39,13 @@ class PhoneCenterTests(TestCase):
                 for assistant in ('یاسمن', 'کاملیا', 'رز'):
                     self.assertContains(response, f'<h3>{assistant}</h3>')
                 self.assertContains(response, 'phone-center.js')
+                desk = reverse('phone_assistant_desk')
+                self.assertContains(response, f'data-assistants-url="{desk}"')
+                self.assertContains(response, f'href="{desk}"')
+                self.assertContains(response, 'href="#assistants" data-tab="assistants"')
+                self.assertContains(response, 'نمونه‌های صدای دستیارها')
+                self.assertEqual(self.client.get(desk).status_code, 200)
+
                 self.assertIn('no-store', response.headers['Cache-Control'])
                 self.assertEqual(self.client.post(url).status_code, 405)
 

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>کنترل تماس گرین‌لایف | استاف</title>
-  <link rel="stylesheet" href="{% static 'core/phone-center.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'core/phone-center.css' %}?v=3">
   <link rel="stylesheet" href="{% static 'core/phone-control.css' %}?v=1">
   <script defer src="{% static 'core/phone-control.js' %}?v=1"></script>
 </head>
@@ -18,9 +18,9 @@
         <div class="wordmark">GreenLife<small>استاف</small></div>
       </div>
       <nav class="nav-group" aria-label="مرکز تلفن">
-        <a class="nav-link back-link" href="{% url 'phone_center' %}">بازگشت به مرکز تلفن</a>
-        <a class="nav-link" href="{% url 'phone_center_control' %}" aria-current="page">کنترل تماس</a>
-        <a class="nav-link" href="{% url 'phone_center' %}#assistants">دستیارهای گرین‌لایف</a>
+        <a class="nav-link back-link" href="{% url 'phone_center' %}"><span class="nav-glyph" aria-hidden="true">⌂</span> بازگشت به مرکز تلفن</a>
+        <a class="nav-link" href="{% url 'phone_center_control' %}" aria-current="page"><span class="nav-glyph" aria-hidden="true">◎</span> کنترل تماس</a>
+        <a class="nav-link" href="{% url 'phone_assistant_desk' %}"><span class="nav-glyph" aria-hidden="true">◉</span> دستیارهای گرین‌لایف</a>
       </nav>
     </aside>
 

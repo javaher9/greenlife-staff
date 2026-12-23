@@ -23,6 +23,9 @@ class AssistantDeskTests(TestCase):
         self.assertNotContains(r,'<header class="bar">')
         self.assertNotContains(r,'<nav class="nav">')
         self.assertContains(r,'class="va-kpi"')
+        self.assertContains(r,'background:#20384e!important')
+        self.assertContains(r,'-webkit-text-fill-color:#d1e5f6!important')
+
         self.assertContains(r,'color:#a9d9ff!important')
 
         for value in ('اتاق فرمان دستیارهای صوتی','بانک سؤال‌وجواب','میز تماس خروجی دستیارها','تماس خودکار','هپی‌کال','نمونه قبلی رز','گوش دادن زنده','جدول عملکرد روزانه'):self.assertContains(r,value)
