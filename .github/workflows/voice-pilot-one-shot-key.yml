@@ -1,0 +1,24 @@
+name: Prepare one-shot voice pilot key (no call)
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: ['.github/workflows/voice-pilot-one-shot-key.yml']
+permissions: {}
+jobs:
+  key:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Create one-time encryption key only
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$HOME/.local/share/greenlife-voice-pilot/one-shot-key-20261223-01"
+          mkdir -m 700 "$d"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/private.pem" 2>/dev/null
+          openssl pkey -in "$d/private.pem" -pubout -out "$d/public.pem"
+          chmod 600 "$d/private.pem"
+          cat "$d/public.pem"
+          echo "Only public key printed. No call or live route changed."
