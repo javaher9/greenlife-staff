@@ -2,7 +2,7 @@
 No recorder, manager, monitor, external model, transcript, messages or booking.
 The encrypted envelope on stdin binds one number, expiry and FAQ archive. Never retry.
 """
-import base64,fcntl,hashlib,json,os,re,signal,socket,subprocess as S,sys,time,uuid
+import base64,fcntl,hashlib,json,os,re,signal,socket,subprocess as S,sys,time,uuid,wave
 from pathlib import Path as P
 from rose_advanced import BASE,DRAFT,SpeechBank,LocalIntent,VoskInput,AudioRehearsal,Rehearsal,norm
 from rose_media_bridge import BotFrame
@@ -36,6 +36,14 @@ def authorization():
         or obj["d"]!=ARCHIVE_SHA or obj["m"]!="faq-no-record-once"):
         raise RuntimeError("expired or invalid authorization")
     return obj
+
+def personal_intro_pcm():
+    path=base/"one-shot-faq-personal-intro-20261223.wav"
+    if not path.is_file() or path.is_symlink() or path.stat().st_mode&0o077 or hashlib.sha256(path.read_bytes()).hexdigest()!="2c5d0a487ce20a80acea20e18854f03ab731629ddbc339b70682072e9abfb8a2":
+        raise RuntimeError("approved personal test introduction unavailable")
+    with wave.open(str(path),"rb") as f:
+        if (f.getnchannels(),f.getsampwidth(),f.getframerate())!=(1,2,8000):raise RuntimeError("unexpected prompt format")
+        return f.readframes(f.getnframes())
 
 def build_bank():
     assets=base/"faq-no-record-synthetic-assets-20261223"; mf=assets/"manifest.json"
@@ -120,7 +128,7 @@ def main():
         original=ext.read_bytes();mode=ext.stat().st_mode&0o777
         if set(re.findall(rb"^\s*\[([^\]]+)\]",original,re.M))!={b"general",b"greenlife-sip-no-inbound"}:
             raise RuntimeError("unexpected dialplan")
-        bank=build_bank();asr=VoskInput(base/"asr-20261223/vosk-model-small-fa-0.42")
+        personal_intro=personal_intro_pcm();bank=build_bank();asr=VoskInput(base/"asr-20261223/vosk-model-small-fa-0.42")
         model=None;pending=None;listen=None;pump=None;bot=None;active=False;attempt=False
         call_id=uuid.uuid4()
         def replace(data):
@@ -157,7 +165,7 @@ def main():
             except BaseException:sock.close();raise
             brain=StrictIntro(bank,model.intent,training_review=True,prior_interest_verified=False,question_collection_consent=False,typed_actions=False)
             started=time.monotonic()
-            play_complete(pump,bank.pcm("greetings"))
+            play_complete(pump,personal_intro)
             # Playback finished; consent is evaluated only from fresh caller speech.
             bot=BotFrame(AudioRehearsal(brain,asr));bot.out.clear()
             while time.monotonic()-started<62 and not bot.closing_ready:

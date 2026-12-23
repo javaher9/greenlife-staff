@@ -1,0 +1,60 @@
+name: Stage previously approved personal synthetic test introduction, no call
+on:
+  push:
+    branches: [ops/live-media-preflight-20261223]
+    paths: [.github/workflows/stage-one-shot-intro-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base="$HOME/.local/share/greenlife-voice-pilot"
+          work="$GITHUB_WORKSPACE/deploy/asterisk/live-spoken-lab"
+          key="$base/one-shot-intro-stage-key-20261223/key.pem"
+          consuming="$base/one-shot-intro-stage-key-20261223/consuming.pem"
+          stage="$base/one-shot-faq-personal-intro-20261223.wav"
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp" "$consuming"' EXIT
+          test -f "$key" && test ! -L "$key"
+          test "$(stat -c %a "$key")" = 600
+          mv "$key" "$consuming"
+          payload=$(printf '%s' 'U0iVSzDPhOI9nCrsXfDV5DJl7u9D6IfUFTaB4xt86aAdnmuQ4eddpL/EfL5SWzSisE/6nlINq0LZVpG+pf1WjaKtNkHi5n3D2YyPFZMRnw/cAH9fUWy0XdbAzb/D1oUXt/V00wpNYRunpoRF0UnDYSf4m7WfRRlfOAZJ9hpzLe4JW82ki2SKK8HRgtMIy4sjDcNHSWQDzCgCG5ba/pfx9riZMxPgS2cFxRXQZa3mAPOAbrDfTRr9A977MBJAEfEf6Uf5LSKr10W6iZMR4+1EZWhg4NCerV8bzQJ50W4fHFShHq9eKDlJB45NtfsY1C1g9+brpnBlQokk8cpE276mGQ==' | base64 -d | openssl pkeyutl -decrypt -inkey "$consuming" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256)
+          rm -f "$consuming"
+          secret=${payload%%:*}; digest=${payload#*:}
+          [[ "$secret" =~ ^[a-f0-9]{64}$ ]]
+          test "$digest" = 2c5d0a487ce20a80acea20e18854f03ab731629ddbc339b70682072e9abfb8a2
+          cat "$work"/intro-cipher/chunk-*.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass fd:3 -out "$tmp" 3<<<"$secret"
+          unset payload secret
+          test "$(sha256sum "$tmp" | cut -d' ' -f1)" = "$digest"
+          test ! -e "$stage" && test ! -L "$stage"
+          mv "$tmp" "$stage"
+          chmod 600 "$stage"
+          cd "$work"
+          "$base/asr-20261223/venv/bin/python" -B - <<'PY'
+          import io,wave
+          from faq_no_record_one_shot import personal_intro_pcm,build_bank,StrictIntro,base
+          from rose_advanced import VoskInput
+          from rose_media_bridge import upsample
+          assert len(personal_intro_pcm())>8000
+          bank=build_bank()
+          asr=VoskInput(base/"asr-20261223/vosk-model-small-fa-0.42")
+          for name,allowed in (("caller_yes",True),("caller_no",False),("caller_ambiguous",False)):
+              p=base/"faq-no-record-synthetic-assets-20261223"/(name+".wav")
+              with wave.open(str(p),"rb") as f: data=f.readframes(f.getnframes())
+              text,conf=asr.transcribe(upsample(data))
+              brain=StrictIntro(bank,lambda _: "unknown",training_review=True,prior_interest_verified=False,question_collection_consent=False,typed_actions=False)
+              decision=brain.respond(text,conf)
+              assert brain.permission is allowed
+              assert decision.clip==("intro" if allowed else "decline")
+              assert brain.ended is (not allowed)
+          print("PERSONAL_TEST_INTRO_VERIFIED_STRICT_SPOKEN_GATE_3_CASES_NO_CALL")
+          PY
