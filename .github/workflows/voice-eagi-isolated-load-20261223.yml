@@ -1,0 +1,41 @@
+name: Enable audio handler on isolated SIP service without calling
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/voice-eagi-isolated-load-20261223.yml]
+permissions:
+  contents: read
+jobs:
+  load-module:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Verify quiet service and load existing Asterisk module only
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$HOME/.local/greenlife-voip-native-20261222"
+          w="$HOME/.local/greenlife-sip-service-20261222"
+          arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          export LD_LIBRARY_PATH="$root/usr/lib/$arch:$root/lib/$arch:$root/usr/lib"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          cli() { "$root/usr/sbin/asterisk" -C "$w/etc/asterisk.conf" -rx "$1"; }
+          systemctl --user is-active --quiet greenlife-sip.service
+          exec 9>"$w/single-message.lock"
+          flock -n 9 || { echo "Busy; no change"; exit 1; }
+          ch="$(cli 'core show channels concise')"
+          if printf '%s' "$ch" | grep -Eq '^(PJSIP|Local|SIP)/'; then echo 'Active channel; no change'; exit 1; fi
+          before="$(cli 'pjsip show registrations' | grep -c 'Registered' || true)"
+          test "$before" = 3 || { echo "Registration count not 3; no change"; exit 1; }
+          if cli 'module show like res_agi.so' | grep -q 'res_agi.so .*Running'; then echo 'Module already running'; else
+            test "$(find "$root" -name 'res_agi.so' -type f | wc -l)" -eq 1
+            cli 'module load res_agi.so'
+          fi
+          cli 'module show like res_agi.so'
+          a="$(cli 'core show application EAGI')"
+          printf '%s\n' "$a" | grep -E 'EAGI|SYNTAX|Syntax' | head -8
+          if ! printf '%s' "$a" | grep -qi 'syntax'; then echo 'EAGI not registered; no call'; exit 1; fi
+          after="$(cli 'pjsip show registrations' | grep -c 'Registered' || true)"
+          test "$after" = "$before"
+          systemctl --user is-active --quiet greenlife-sip.service
+          echo 'EAGI registered; all 3 registrations preserved. No dialplan edit, reload, call or restart.'
