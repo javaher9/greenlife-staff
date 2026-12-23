@@ -5,7 +5,9 @@ import os
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 from django.urls import reverse
 
 from core.models import EmployeeProfile, PhoneAssistantKnowledge as K
@@ -117,3 +119,31 @@ class UnansweredQuestionTests(TestCase):
             self.assertEqual(self.client.get(self.desk).context['unanswered_count'],0)
             self.assertEqual(self.capture('آیا بیمه قبول می کنید؟').status_code,200)
             row.refresh_from_db();self.assertEqual(row.status,'archived')
+
+
+class UnansweredQuestionMigrationTests(TransactionTestCase):
+    """Exercise reversible schema changes against the isolated CI database."""
+
+    def test_existing_answers_survive_forward_and_rollback(self):
+        previous=('core','0168_phone_assistant_desk')
+        current=('core','0169_voice_unanswered_knowledge')
+        executor=MigrationExecutor(connection)
+        try:
+            executor.migrate([previous])
+            old=executor.loader.project_state([previous]).apps.get_model('core','PhoneAssistantKnowledge')
+            existing=old.objects.create(assistant='rose',question='سؤال قبلی',answer='پاسخ قبلی',status='approved')
+            executor=MigrationExecutor(connection)
+            executor.migrate([current])
+            new=executor.loader.project_state([current]).apps.get_model('core','PhoneAssistantKnowledge')
+            row=new.objects.get(pk=existing.pk)
+            self.assertEqual((row.answer,row.status,row.received_count,row.captured_key),('پاسخ قبلی','approved',0,None))
+            draft=new.objects.create(assistant='rose',question='سؤال عمومی',answer='',status='draft',captured_key='a'*64,received_count=2)
+            executor=MigrationExecutor(connection)
+            executor.migrate([previous])
+            old=executor.loader.project_state([previous]).apps.get_model('core','PhoneAssistantKnowledge')
+            row=old.objects.get(pk=existing.pk)
+            self.assertEqual((row.answer,row.status),('پاسخ قبلی','approved'))
+            self.assertEqual(old.objects.get(pk=draft.pk).status,'draft')
+            self.assertEqual(old.objects.get(pk=draft.pk).answer,'')
+        finally:
+            MigrationExecutor(connection).migrate([current])
