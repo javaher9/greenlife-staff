@@ -142,7 +142,7 @@ def main():
             listen.bind(("127.0.0.1",0));listen.listen(1);listen.settimeout(.75)
             port=listen.getsockname()[1]
             ctx="greenlife-voice-outbound-pilot"
-            route=(original.rstrip()+f"\n\n[{ctx}]\nexten => s,1,Set(TIMEOUT(absolute)=65)\n same => n,AudioSocket({call_id},127.0.0.1:{port})\n same => n,Hangup()\n".encode())
+            route=(original.rstrip()+f"\n\n[{ctx}]\nexten => s,1,Set(TIMEOUT(absolute)=125)\n same => n,AudioSocket({call_id},127.0.0.1:{port})\n same => n,Hangup()\n".encode())
             verify_available()
             replace(route);active=True
             reload=cli("dialplan reload");check=cli("dialplan show "+ctx)
@@ -168,7 +168,7 @@ def main():
             play_complete(pump,personal_intro)
             # Playback finished; consent is evaluated only from fresh caller speech.
             bot=BotFrame(AudioRehearsal(brain,asr));bot.out.clear()
-            while time.monotonic()-started<62 and not bot.closing_ready:
+            while time.monotonic()-started<120 and not bot.closing_ready:
                 try:_,frame=pump.next(.5)
                 except socket.timeout:raise RuntimeError("live media timeout")
                 except EOFError:break
