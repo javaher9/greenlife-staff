@@ -1,0 +1,75 @@
+name: Isolated Persian ASR pilot
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: ['.github/workflows/voice-pilot-asr-stage.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-pilot-asr-only
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        if: runner.name == 'greenlife-prod-ubuntu'
+        with:
+          persist-credentials: false
+      - name: Install only into isolated user virtual environment and test synthetic fixtures
+        if: runner.name == 'greenlife-prod-ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          available="$(df -Pk "$HOME" | awk 'NR==2{print $4}')"
+          test "$available" -gt 2097152
+          mem="$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)"
+          test "$mem" -gt 2097152
+          root="$HOME/.local/share/greenlife-voice-pilot/asr-20261223"
+          mkdir -p "$root"
+          chmod 700 "$root"
+          wk="$(mktemp -d)"
+          trap 'rm -rf -- "$wk"' EXIT
+          base64 -d deploy/asterisk/pilot/synthetic-asr-fixtures.tar.gz.b64 > "$wk/fixtures.tgz"
+          echo "bc40cb0d8e7157ff6dc7ffbf85eeec690581dbd9fd999fc344d8dd0839388285  $wk/fixtures.tgz"|sha256sum -c -
+          export WDIR="$wk"
+          python3 - <<'PY'
+          import os,pathlib,tarfile
+          root=pathlib.Path(os.environ["WDIR"])
+          expected={"vosk-pilot-test.py","pilot_response_gate.py",*("synthetic-caller-cache/"+n+".wav" for n in ("caller_hello","caller_allow","caller_decline","caller_handoff","silence"))}
+          with tarfile.open(root/"fixtures.tgz") as tar:
+              seen=set()
+              for m in tar.getmembers():
+                  name=m.name.removeprefix("./")
+                  if m.isdir() and name in ("",".","synthetic-caller-cache"): continue
+                  assert m.isfile() and name in expected and name not in seen
+                  seen.add(name)
+                  dst=root/name
+                  dst.parent.mkdir(parents=True,exist_ok=True)
+                  dst.write_bytes(tar.extractfile(m).read())
+              assert seen==expected
+          PY
+          if [ ! -x "$root/venv/bin/python" ]; then
+            nice -n 15 python3 -m venv "$root/venv"
+          fi
+          if ! "$root/venv/bin/python" -c 'import vosk' 2>/dev/null; then
+            timeout 180s nice -n 15 "$root/venv/bin/python" -m pip --disable-pip-version-check --no-cache-dir install --index-url https://pypi.org/simple --timeout 15 --retries 1 'vosk==0.3.45'
+          fi
+          # Official model, fixed version and content checksum; model license Apache-2.0.
+          if [ ! -d "$root/vosk-model-small-fa-0.42" ]; then
+            curl -fLsS --connect-timeout 15 --max-time 150 --retry 1 https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip -o "$wk/model.zip"
+            echo "977cb5faa538f3a835ccfd35f5f6d8284b5c450b89c700b9bd4736b66536ad46  $wk/model.zip"|sha256sum -c -
+            python3 - "$wk/model.zip" "$root" <<'PY'
+          import pathlib,sys,zipfile,stat
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for m in z.infolist():
+                  p=pathlib.PurePosixPath(m.filename)
+                  assert p.parts[0]=="vosk-model-small-fa-0.42" and not p.is_absolute() and ".." not in p.parts and not stat.S_ISLNK(m.external_attr>>16)
+              z.extractall(sys.argv[2])
+          PY
+          fi
+          cd "$wk"
+          VOSK_MODEL_PATH="$root/vosk-model-small-fa-0.42" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 timeout 60s nice -n 15 "$root/venv/bin/python" -u vosk-pilot-test.py
+          cp vosk-pilot-results.json "$root/results-synthetic.json"
+          echo 'Only synthetic ASR fixture processing; no patient data, phone calls, SMS, outbound queues, service changes or live routes.'
