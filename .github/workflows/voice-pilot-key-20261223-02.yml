@@ -1,0 +1,24 @@
+name: Prepare one-time public key for possible approved voice test
+on:
+  push:
+    branches: [ops/voice-pilot-asr-20261223]
+    paths: [.github/workflows/voice-pilot-key-20261223-02.yml]
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Create one-time encryption key only; no number or call
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$HOME/.local/share/greenlife-voice-pilot/one-shot-key-20261223-02"
+          test ! -e "$root"; mkdir -m 700 "$root"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$root/private.pem" >/dev/null 2>&1
+          openssl pkey -in "$root/private.pem" -pubout -out "$root/public.pem"
+          chmod 600 "$root/private.pem" "$root/public.pem"
+          cat "$root/public.pem"
+          echo 'Only public key printed; no call or settings change.'
