@@ -4,6 +4,8 @@ on:
     paths:
       - 'deploy/asterisk/rose_advanced/**'
       - '.github/workflows/rose-advanced-rehearsal.yml'
+      - 'core/voice_booking_rehearsal.py'
+      - 'core/tests/test_voice_booking_rehearsal.py'
 permissions:
   contents: read
 jobs:
@@ -16,3 +18,38 @@ jobs:
         run: |
           cd deploy/asterisk/rose_advanced
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -p 'test_*.py' -v
+  staff-calendar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_DB: greenlife
+          POSTGRES_USER: greenlife
+          POSTGRES_PASSWORD: test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U greenlife -d greenlife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "1"
+      SECRET_KEY: "isolated-staff-voice-booking-fixture"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+      POSTGRES_DB: greenlife
+      POSTGRES_USER: greenlife
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Isolated Staff calendar and receipt tests
+        run: python manage.py test core.tests.test_voice_booking_rehearsal --verbosity 2

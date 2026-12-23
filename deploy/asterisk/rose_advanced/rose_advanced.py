@@ -4,6 +4,7 @@ import hashlib, io, json, re, statistics, urllib.request, wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
+from rose_actions import Action
 
 LABELS = ("greeting", "services", "bmi", "cost", "appointment", "handoff",
           "optout", "privacy", "medical", "unknown")
@@ -93,6 +94,7 @@ class Decision:
     clip: str | None
     ended: bool=False
     signal: str | None=None
+    requested_action: Action | None=None
 
 class SpeechBank:
     """Immutable 8k mono PCM. Caller supplies a trusted private manifest; no TTS or fallback voice."""
@@ -122,12 +124,13 @@ class Rehearsal:
     """One isolated session. Cannot dial, reserve, send, record, or set production state."""
     def __init__(self, bank:SpeechBank, classify:Callable[[str],str],
                  *, training_review:bool=False, prior_interest_verified:bool=False,
-                 question_collection_consent:bool=False):
+                 question_collection_consent:bool=False,typed_actions:bool=False):
         self.bank=bank
         self.classify=classify
         self.review=training_review
         self.prior=prior_interest_verified
         self.collect=question_collection_consent
+        self.typed_actions=typed_actions is True
         self.ended=False
         self.await_intro=True
         self.pending=None
@@ -142,7 +145,11 @@ class Rehearsal:
         if intent in {"privacy","private_input","medical","optout","unknown"}:
             self.pending=None
             self.last_topic=None
-        return Decision(intent,clip,self.ended,signal)
+        action=None
+        if self.typed_actions and not self.ended:
+            if intent=="bmi":action=Action.BMI
+            elif intent in {"appointment","location"}:action=Action.SLOTS
+        return Decision(intent,clip,self.ended,signal,action)
     def opening(self):
         if self.ended: return Decision("ended",None,True)
         return self._reply("opening","prior_opening" if self.prior and self.review else "greetings")
@@ -189,6 +196,8 @@ class Rehearsal:
                 self.ended=True
                 return self._reply("decline","decline")
             return self._reply("permission","intro")
+        if yes and not label:
+            return self._reply("clarify","clarify")
         if label=="verify_booking":
             self.pending=None
             return self._reply(label,"offer")
@@ -238,6 +247,7 @@ class Rehearsal:
         if label=="handoff":
             self.pending="human";return self._reply(label,"handoff_confirm")
         if label=="bmi":
+            if self.typed_actions:return self._reply(label,"clarify")
             self.pending="human"
             return self._reply(label,"handoff_confirm")
         signal=unknown_signal(t) if self.collect and label in {"unknown","installment"} else None
