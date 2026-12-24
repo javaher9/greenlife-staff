@@ -1,0 +1,17 @@
+name: Rose colloquial intro policy rehearsal
+on:
+  push:
+    branches: ['lab/rose-intro-colloquial-20261224']
+permissions:
+  contents: read
+jobs:
+  text-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Test actual intro policy with synthetic text only
+        working-directory: deploy/asterisk/live-spoken-lab
+        run: |
+          python3 -m py_compile faq_no_record_one_shot.py intro_policy.py
+          python3 -m unittest -v test_intro_policy

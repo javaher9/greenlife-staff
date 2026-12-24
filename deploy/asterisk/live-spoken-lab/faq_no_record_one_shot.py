@@ -66,38 +66,7 @@ def build_bank():
             raise RuntimeError("voice file verification failed")
     return SpeechBank({k:assets/(k+".wav") for k in required},{k:manifest[k+".wav"] for k in required})
 
-_CONV_NEG=re.compile(r"(?:^|\s)(?:نه|خیر|نخیر|نمیخوام|نمی خوام|نمی تونم|نمیتونم|نمی توانم|ندارم|نداریم)(?:\s|$)")
-_CONV_IDENT=re.compile(r"دوباره|مجدد|تکرار|از اول|(?:کی|چه کسی)\s+هست(?:ی|ین|ید)|صدات(?:ون)?\s+(?:نیومد|نمیاد|نرسید)|نشنید")
-_CONV_YES={"بله","آره","اره","بلی","آره اجازه میدم","بله اجازه میدم","بله بفرمایید","بفرمایید","در خدمتم","بله فرصت دارم","آره فرصت دارم","اره فرصت دارم","بلی فرصت دارم","بله وقت دارم","آره وقت دارم","اره وقت دارم","بلی وقت دارم","فرصت دارم","وقت دارم"}
-
-def conversation_category(text,confidence):
-    t=norm(text).strip(" .،؛؟!?:")
-    if gate(t)=="optout" or _CONV_NEG.search(t):return "explicit_negative"
-    if _CONV_IDENT.search(t):return "identity"
-    if not t:return "no_speech"
-    if t in _CONV_YES:return "agreement" if confidence>=.90 else "confidence_low"
-    if confidence<.90:return "confidence_low"
-    return "unclear"
-
-class StrictIntro(Rehearsal):
-    """Fresh complete ordinary conversational agreement only; unrelated to recording consent."""
-    def __init__(self,*a,**kw):
-        super().__init__(*a,**kw);self.permission=False;self.repeats=0
-    def respond(self,text,confidence=1.0):
-        if self.ended:return self._reply("ended",None)
-        if not self.permission:
-            cat=conversation_category(text,confidence)
-            if cat=="explicit_negative":
-                self.ended=True;return self._reply("intro_declined","decline")
-            if cat=="agreement":
-                self.permission=True
-                return super().respond("بله",confidence)
-            if self.repeats==0:
-                self.repeats=1
-                return self._reply("repeat_identity" if cat=="identity" else "repeat_permission",None)
-            self.ended=True
-            return self._reply("intro_declined","decline")
-        return super().respond(text,confidence)
+from intro_policy import conversation_category, StrictIntro, MAX_INTRO_TURNS
 
 def play_prompt_capture(pump,pcm):
     """Intro-only bounded in-memory early audio; never a recording or consent receipt."""
@@ -156,7 +125,7 @@ def collect_fresh_complete(pump,started,window=7):
 
 def introduction(pump,brain,asr,primary,repeat):
     next_prompt=primary
-    for i in range(2):
+    for i in range(MAX_INTRO_TURNS):
         started,early_pcm=play_prompt_capture(pump,next_prompt)
         et,ec=asr.transcribe(upsample(early_pcm)) if early_pcm else ("",0.0)
         first_early=conversation_category(et,ec)
