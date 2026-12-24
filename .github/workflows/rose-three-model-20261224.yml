@@ -1,0 +1,44 @@
+name: Three parallel shared model text benchmark
+on:
+  push:
+    branches: [lab/rose-three-local-20261224]
+    paths: ['.github/workflows/rose-three-model-20261224.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rose-three-model-synthetic-20261224
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read-only preflight, no SIP or number
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,os,subprocess,re
+          home=pathlib.Path.home();root=home/'.local/greenlife-voip-native-20261222';w=home/'.local/greenlife-sip-service-20261222'
+          arch=subprocess.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True).strip()
+          env={**os.environ,'LD_LIBRARY_PATH':f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib'}
+          def query(c):
+              r=subprocess.run([str(root/'usr/sbin/asterisk'),'-C',str(w/'etc/asterisk.conf'),'-rx',c],env=env,capture_output=True,text=True,timeout=5)
+              if r.returncode:raise SystemExit('PREFLIGHT_CLI_UNAVAILABLE')
+              return r.stdout
+          s=query('pjsip show registrations')
+          n=sum(bool(re.search(r'\bRegistered\b',l)) for l in s.splitlines() if re.search(r'\breg-(2149|2175|2184)/',l))
+          ch=sum(x.startswith('PJSIP/endpoint-') for x in query('core show channels concise').splitlines())
+          mem=int(re.search(r'MemAvailable:\s+(\d+)',pathlib.Path('/proc/meminfo').read_text()).group(1))/1024/1024
+          print(f'READ_ONLY_REGISTERED_COUNT={n}/3 ACTIVE_DEDICATED_CHANNELS={ch} AVAILABLE_GIB={mem:.1f} LOAD_1MIN={os.getloadavg()[0]:.2f}')
+          if mem<5 or os.getloadavg()[0]>6 or ch>0:raise SystemExit('BUSY_PRE_FLIGHT_NO_TEST')
+          PY
+      - name: One shared 4B model three text sessions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd deploy/asterisk/live-spoken-lab
+          nice -n 15 timeout --signal=INT --kill-after=8s 100s "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B test_three_shared_model.py
