@@ -38,8 +38,9 @@ def main():
                         for i,(clip,name) in enumerate(zip(sequence,answers)):
                             receive_notice(peer,prompts[clip]);time.sleep(.35)
                             if name:send_pcm(peer,telephone_pcm(assets/name,"mulaw" if i%2==0 else "alaw")+ZERO*30)
+                            else:time.sleep(5.5) # receive_notice allows 3s idle; actual capture window is 7s
                         if not allowed:receive_notice(peer,bank.pcm("decline"))
-                    except Exception:errors.append("synthetic_peer")
+                    except Exception as exc:errors.append(type(exc).__name__);print("SYNTHETIC_PEER_ERROR",case,type(exc).__name__,str(exc),flush=True)
                 t=threading.Thread(target=caller,daemon=True);t.start()
                 brain=StrictIntro(bank,lambda _:"unknown",training_review=True,typed_actions=False)
                 try:
