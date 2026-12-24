@@ -6,11 +6,11 @@ from core.models import Branch, EmployeeProfile, AuditLog
 from core.sales_target_models import SalesTargetBand, TargetPercentPolicy
 from django.core.exceptions import ValidationError
 from collections import Counter
-import time
+import time,traceback,inspect
 
 def check(condition):
     if not condition:
-        raise RuntimeError("TARGET_PRECONDITION_FAILED")
+        raise RuntimeError("TARGET_PRECONDITION_FAILED_LINE_"+str(inspect.currentframe().f_back.f_lineno))
 
 def rollover(a):
     check(set(a)=={"y","s","t","n","p","i0","i","d","e"})
@@ -73,3 +73,17 @@ def rollover(a):
         check({r.employee_id:r.sales_floor for r in fresh if r.scope=="flower"}=={r.employee_id:r.sales_floor for r in flowers})
         AuditLog.objects.create(actor=None,action="authorized_target_rollover",method="SYSTEM",path="/sales-targets/",object_type="SalesTargetBand",object_id=f"{y}-{t:02d}",summary="Owner-directed monthly target setup; previous month preserved.",metadata={"source_month":s,"new_month":t,"year":y,"rows":len(fresh),"team_derived":True})
     print("TARGET_ROLLOVER_COMMITTED_VERIFIED",len(desired),flush=True)
+
+def checked_rollover(a):
+    try:
+        rollover(a)
+    except Exception as exc:
+        # Do not publish exception contents, SQL, or employee/financial values.
+        frames=traceback.extract_tb(exc.__traceback__)
+        here=[f.lineno for f in frames if f.filename=="<string>"]
+        print("TARGET_FAILURE_CLASS",type(exc).__name__,"SCRIPT_LINES",here,flush=True)
+        if isinstance(exc,ValidationError) and hasattr(exc,"message_dict"):
+            print("TARGET_VALIDATION_FIELDS",sorted(exc.message_dict),flush=True)
+        if isinstance(exc,RuntimeError) and str(exc).startswith("TARGET_PRECONDITION_FAILED_LINE_"):
+            print(str(exc),flush=True)
+        raise SystemExit(1)

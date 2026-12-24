@@ -15,7 +15,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          keydir="$HOME/.local/share/greenlife-target-rollover-140510-v2"
+          keydir="$HOME/.local/share/greenlife-target-rollover-140510-v3"
           docker exec greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'from core.sales_target_models import SalesTargetBand,TargetPercentPolicy; print("CURRENT_TARGET_ROWS",SalesTargetBand.objects.filter(period_year=1405,period_month=10).count(),"POLICY_ROWS",TargetPercentPolicy.objects.filter(period_year=1405,period_month=10).count()); assert not SalesTargetBand.objects.filter(period_year=1405,period_month=10).exists() and not TargetPercentPolicy.objects.filter(period_year=1405,period_month=10).exists()'
           mkdir "$keydir"
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$keydir/private.pem" 2>/dev/null
