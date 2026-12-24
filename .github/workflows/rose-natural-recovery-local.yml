@@ -20,3 +20,5 @@ jobs:
           cd deploy/asterisk/live-spoken-lab
           "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B test_natural_intro.py
           "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B natural_intro_local.py
+
+# Synthetic silence fixture waits for the actual seven-second capture deadline.
