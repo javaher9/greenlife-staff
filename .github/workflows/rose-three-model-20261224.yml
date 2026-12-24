@@ -42,3 +42,5 @@ jobs:
           set -euo pipefail
           cd deploy/asterisk/live-spoken-lab
           nice -n 15 timeout --signal=INT --kill-after=8s 100s "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B test_three_shared_model.py
+
+# Rerun after explicit three-slot prewarm in synthetic benchmark.
