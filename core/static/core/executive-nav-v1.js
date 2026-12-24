@@ -1,6 +1,7 @@
 /* Executive navigation taxonomy. Edit GROUPS and ROUTES to move an entry; existing Django permissions remain authoritative. */
-(()=>{const GROUPS=[["مدیریت","◈"],["Greenlife Me","♡"],["بازاریابی","◎"],["درمان","✚"],["مالی","▧"],["پرسنل","♙"],["شعب","△"],["تنظیمات","⚙"]];
+(()=>{const GROUPS=[["مدیریت","◈"],["Greenlife Me","♡"],["بازاریابی","◎"],["درمان","✚"],["مالی","▧"],["پرسنل","♙"],["مرکز تماس گرین‌لایف","☎"],["تنظیمات","⚙"]];
 const ROUTES=[
+["مرکز تماس گرین‌لایف",/^\/management\/phone-center(?:\/|$)|^\/my-office\/telephone-(?:lines|bills)(?:\/|$)/],
 ["تنظیمات",/^\/settings\/catalog\/?$/],
 ["Greenlife Me",/^\/greenlife-me\//],
 ["مدیریت",/\/(schools|live|action-center|meeting-minutes|reports|my-office|kpi|server-health|quality|management|targets|notifications)\b/],
@@ -8,11 +9,11 @@ const ROUTES=[
 ["درمان",/\/(doctor|consultant|appointments|patient|scan|device-issues|device-booking|diet|treatment|reception|service-requests|customer-requests)\b/],
 ["مالی",/\/(finance|payments|payroll)\b/],
 ["پرسنل",/\/(employees|attendance|shift|tasks|my-tasks|blackboard|guidelines|sop|requests|messages|profile)\b/],
-["شعب",/\/(camp|branch)\b/],
+["مدیریت",/\/(camp|branch)\b/],
 ["تنظیمات",/\/(credentials|credential|api-server|staff-security|security|device-capacity|treatment-catalog|treatment-content|call-center-group)\b/]
 ];
 const SPECIAL=[["تنظیمات",/credential_settings|panel-preview|تنظیمات برنامه غذایی|تنظیمات خدمات|تنظیمات پیامک|صفحات پرسنل|گروه‌های کال/],["مدیریت",/وضعیت سرور|کنترل کیفیت|تارگت|صورت.جلس|مرکز اقدام/],["مالی",/درخواست پرداخت|هزینه‌ها|درآمد/],["پرسنل",/حقوق/],["بازاریابی",/اتصال اینستاگرام|لیدهای سایت|پیامک/]];
-function classify(a){const label=(a.textContent||"").trim();for(const [g,re] of SPECIAL)if(re.test(label))return g;const u=new URL(a.href,location.href);for(const [g,re] of ROUTES)if(re.test(u.pathname))return g;return "مدیریت"}
+function classify(a){const label=(a.textContent||"").trim();const phonePath=new URL(a.href,location.href).pathname;if(ROUTES[0][1].test(phonePath))return ROUTES[0][0];for(const [g,re] of SPECIAL)if(re.test(label))return g;const u=new URL(a.href,location.href);for(const [g,re] of ROUTES)if(re.test(u.pathname))return g;return "مدیریت"}
 function run(){const nav=document.querySelector(".app-sidebar .app-nav");if(!nav||nav.dataset.grouped||!document.body.classList.contains("gl-executive-nav-enabled"))return;
 const source=[...nav.children];const links=[];
 for(const el of source){if(el.matches("a[href]")&&!el.classList.contains("mobile-more-toggle")&&el.getAttribute("href")!=="#")links.push(el);
@@ -23,7 +24,7 @@ const footer=document.querySelector(".app-sidebar .sidebar-footer");
 const footerFinance=footer?[...footer.querySelectorAll('a[href]')].filter(a=>/\/payments\//.test(a.getAttribute("href")||"")):[];
 links.push(...footerFinance);
 const seen=new Set(),byGroup=new Map(GROUPS.map(([name])=>[name,[]]));
-for(const a of links){if(a.closest(".mobile-more-menu"))continue;const href=a.getAttribute("href");if(!href||href==="#")continue;const norm=href.replace(/#.*$/,"");if(seen.has(norm)){if(footerFinance.includes(a))a.remove();continue;}seen.add(norm);byGroup.get(classify(a)).push(a)}
+for(const a of links){if(a.closest(".mobile-more-menu"))continue;const href=a.getAttribute("href");if(!href||href==="#")continue;const norm=classify(a)==="مرکز تماس گرین‌لایف"?href:href.replace(/#.*$/,"");if(seen.has(norm)){if(footerFinance.includes(a))a.remove();continue;}seen.add(norm);byGroup.get(classify(a)).push(a)}
 /* Finance display order is configured centrally; original links and permissions are preserved. */
 const financeRules=[
   [/^\/finance\/?$/,0,"درآمد"],
