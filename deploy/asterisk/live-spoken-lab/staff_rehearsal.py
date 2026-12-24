@@ -7,7 +7,7 @@ from natural_intro import natural_introduction
 from rose_advanced import Decision,gate,norm
 
 CLIPS={}
-KEYDIR=pilot.base/"one-shot-faq-staff-key-20261224"
+KEYDIR=pilot.base/"one-shot-faq-staff-callback-key-20261224"
 def authorize():
     key=KEYDIR/"private.pem"
     if not key.is_file() or key.is_symlink() or key.stat().st_mode&0o077:
