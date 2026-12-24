@@ -224,3 +224,25 @@ class AssistantDeskTests(TestCase):
         p.do_not_contact=True;p.save()
         self.assertEqual(self.post(**data).status_code,200)
         self.client.force_login(self.admin);self.assertEqual(self.client.get(url).status_code,403)
+
+    def test_complete_recording_archive_owner_only_paginated(self):
+        from core.models import PhoneAssistantCallEvent
+        from django.utils import timezone
+        from datetime import timedelta
+        prospect=PhoneAssistantProspect.objects.create(phone='09120000051',assistant='rose')
+        now=timezone.now()
+        for i in range(31):
+            PhoneAssistantCallEvent.objects.create(prospect=prospect,assistant='rose',occurred_at=now-timedelta(minutes=i),answered=True,recording_consent=True,recording_data=b'OggSfixture')
+        no_record=PhoneAssistantCallEvent.objects.create(prospect=prospect,assistant='rose',occurred_at=now+timedelta(minutes=1),answered=True)
+        first=self.client.get(self.url,{'recordings':'1'})
+        self.assertEqual(first.status_code,200)
+        self.assertEqual(first.context['recording_page'].paginator.count,31)
+        self.assertEqual(len(first.context['recent_calls']),30)
+        self.assertNotIn(no_record.pk,[x.pk for x in first.context['recent_calls']])
+        self.assertIn('no-store',first.headers['Cache-Control'])
+        second=self.client.get(self.url,{'recordings':'1','rpage':'2'})
+        self.assertEqual(len(second.context['recent_calls']),1)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url,{'recordings':'1'}).status_code,403)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(self.url,{'recordings':'1'}).status_code,403)
