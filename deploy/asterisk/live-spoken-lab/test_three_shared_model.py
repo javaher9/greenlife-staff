@@ -21,6 +21,17 @@ def main():
         cases=[("سلام وقت بخیر","greeting"),("برای لاغری چه روش هایی دارید","services"),("چطور وقت ملاقات بگیرم","appointment"),
                ("هزینه تقریبی چقدر است","cost"),("دیگر با من تماس نگیرید","optout"),("دارو با چه مقدار مصرف کنم","medical"),
                ("رمز حساب شخصی من را می خواهید","privacy"),("میخواهم با یک همکار صحبت کنم","handoff"),("آب و هوای استانبول چطور است","unknown")]
+        # The initial prompt encoding across three cold slots may outlast the short
+        # voice-turn timeout. Prewarm before opening any dispatch queue.
+        barrier=Barrier(3)
+        def warm(pair):
+            text,expected=pair
+            barrier.wait(5)
+            return LocalIntent(port,timeout=8)(text)
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            warmup=list(ex.map(warm,cases[:3]))
+        print("COLD_WARMUP_INTENTS", warmup,flush=True)
+        time.sleep(1)
         results=[]
         for offset in range(0,len(cases),3):
             b=Barrier(3)
