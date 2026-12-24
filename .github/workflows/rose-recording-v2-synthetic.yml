@@ -6,6 +6,11 @@ on:
       - deploy/asterisk/rose_advanced/recording_v2.py
       - deploy/asterisk/rose_advanced/recording_vault_v2.py
       - deploy/asterisk/rose_advanced/test_recording_v2.py
+      - deploy/asterisk/rose_advanced/test_vault_capacity.py
+      - deploy/asterisk/rose_advanced/combined_media_observer.py
+      - deploy/asterisk/rose_advanced/test_combined_observer.py
+      - deploy/asterisk/pilot/live_media_relay.py
+      - deploy/asterisk/pilot/live_audiosocket_adapter.py
       - .github/workflows/rose-recording-v2-synthetic.yml
   pull_request:
     branches: [pilot/rose-advanced-guarded-20261223]
@@ -13,6 +18,11 @@ on:
       - deploy/asterisk/rose_advanced/recording_v2.py
       - deploy/asterisk/rose_advanced/recording_vault_v2.py
       - deploy/asterisk/rose_advanced/test_recording_v2.py
+      - deploy/asterisk/rose_advanced/test_vault_capacity.py
+      - deploy/asterisk/rose_advanced/combined_media_observer.py
+      - deploy/asterisk/rose_advanced/test_combined_observer.py
+      - deploy/asterisk/pilot/live_media_relay.py
+      - deploy/asterisk/pilot/live_audiosocket_adapter.py
 permissions:
   contents: read
 jobs:
@@ -30,4 +40,5 @@ jobs:
       - run: |
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
           cd deploy/asterisk/rose_advanced
-          python -B -m unittest -v test_recording_v2
+          mkdir -p .test-tmp
+          TMPDIR="$PWD/.test-tmp" PYTHONPATH=../pilot:. python -B -m unittest -v test_recording_v2 test_combined_observer test_vault_capacity
