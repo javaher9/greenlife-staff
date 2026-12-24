@@ -6,10 +6,12 @@ permissions:
   contents: read
 jobs:
   local-only:
-    runs-on: [self-hosted, linux, x64, greenlife-prod-ubuntu]
+    runs-on: [self-hosted, linux, greenlife-prod]
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Exercise existing synthetic prompts through isolated local channels
         shell: bash
         run: |
