@@ -1,0 +1,39 @@
+name: Diagnose monthly target conditions read only
+on:
+  push:
+    branches: [ops/target-rollover-140510]
+    paths: [.github/workflows/targets-conditions-check.yml]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read target counts and precondition only
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'import sys; exec(sys.stdin.read())' 2>/dev/null <<'PY'
+          from django.db import connection,transaction
+          from django.db.models import Q
+          from core.models import Branch, EmployeeProfile, AuditLog
+          from core.sales_target_models import SalesTargetBand,TargetPercentPolicy
+          from collections import Counter
+          with transaction.atomic():
+              with connection.cursor() as c:c.execute("SET TRANSACTION READ ONLY")
+              q=SalesTargetBand.objects.filter(period_year=1405,period_month=9)
+              old=list(q.select_related("branch"))
+              b={r.branch_id for r in old if r.scope=="branch"}
+              a=set(Branch.objects.filter(is_active=True).filter(Q(country__code="IR")|Q(country__isnull=True)).exclude(name__icontains="ارومیه").exclude(name__icontains="افسریه").values_list("pk",flat=True))
+              f={r.employee_id for r in old if r.scope=="flower"}
+              d={r.employee_id for r in old if r.scope=="flower_deposit"}
+              active=set(EmployeeProfile.objects.filter(role="call_center",is_active=True,user__is_active=True).values_list("user_id",flat=True))
+              print("TARGET_ROWS",SalesTargetBand.objects.filter(period_year=1405,period_month=10).count(),"POLICY_ROWS",TargetPercentPolicy.objects.filter(period_year=1405,period_month=10).count())
+              print("BRANCH_MATCH", b==a, "ACTIVE_COUNT",len(a),"OLD_COUNT",len(b))
+              print("FLOWER_MATCH",f==active==d,"ACTIVE_COUNT",len(active),"OLD_FLOWER_COUNT",len(f),"OLD_DEPOSIT_COUNT",len(d))
+              print("SOURCE_SCOPE_COUNTS", dict(Counter(r.scope for r in old)))
+              print("SOURCE_KEYS_VALID",all(r.key.startswith("1405-09:") for r in old))
+              print("TABLES_EXIST",SalesTargetBand._meta.db_table in connection.introspection.table_names(),TargetPercentPolicy._meta.db_table in connection.introspection.table_names())
+              print("AUDIT_TARGET_ROLLOVER_COUNT",AuditLog.objects.filter(action="authorized_target_rollover",object_id="1405-10").count())
+          PY
