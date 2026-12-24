@@ -1,0 +1,45 @@
+name: Apply one authorized monthly target configuration
+on:
+  push:
+    branches: [ops/target-rollover-140510]
+    paths: [.github/workflows/targets-rollover-execute-verified.yml]
+permissions:
+  contents: read
+jobs:
+  apply:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: "e78147dadba3b1cd678bb6745db37a0ffe4be4f7"
+          persist-credentials: false
+      - name: Verify existing service then perform one authorized target configuration transaction
+        shell: bash
+        env:
+          TARGET_AUTH: "RSqRC1YoVgOFgY0qRjS8HaXIwN+OkMnUTcCS6eg6dsnSkLg30HBaRZVmhQyNh12f7HJmgtE+4YKrIfpXw4QzJcCg/f1Crm5v+dx63E//JXnCCYHXgeCg/eTQBV7ogFSTJQRZUZLTG/ZNgy9GnDMNDPtP2LoVn8C7/JvPIzhrdBze2ZWYxvxpqciBowMYlQ2b/PBcH+dDnBsc9EZWweN3Ss+TBVyAJIz7jGrXX5tmZtFB/jItVvB4npDwpj28LGsKitIq3clFHX93VEmoq849dJ502r05zg3doPNp61KGfZlv4Me8jpGoIA+wkaLYFiBu54jH9F+nVoz73Q0WIydycg=="
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          docker exec greenlife-staff-runtime-web-1 python -c 'import urllib.request as u; q=u.Request("http://127.0.0.1:8005/login/",headers={"Host":"staff.greenlifeclinics.com","X-Forwarded-Proto":"https"}); assert u.urlopen(q,timeout=8).status==200'
+          test "$(docker inspect -f '{{.State.Running}}' greenlife-staff-runtime-web-1)" = true
+          echo "LIVE_EXISTING_SERVICE_HEALTHY"
+          python3 - <<'PY'
+          import base64,json,os,pathlib,re,subprocess as S,sys
+          p=pathlib.Path.home()/'.local/share/greenlife-target-rollover-140510/private.pem'
+          used=p.with_name('consuming.pem')
+          if not p.is_file() or p.is_symlink() or p.stat().st_mode&0o077 or used.exists(): raise SystemExit('TARGET_AUTH_UNAVAILABLE')
+          os.replace(p,used)
+          try:
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(used),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode(os.environ['TARGET_AUTH'],validate=True),capture_output=True,timeout=5)
+          finally: used.unlink(missing_ok=True)
+          if dec.returncode:raise SystemExit('TARGET_AUTH_INVALID')
+          payload=json.loads(dec.stdout)
+          script=pathlib.Path('ops/target_rollover_once.py').read_text()
+          try:
+              job=S.run(['docker','exec','-i','greenlife-staff-runtime-web-1','python','manage.py','shell','-v','0','-c','import sys; exec(sys.stdin.read())'],input=(script+'\nrollover('+repr(payload)+')\n').encode(),capture_output=True,timeout=60)
+          except S.TimeoutExpired:raise SystemExit('TARGET_OUTCOME_UNCERTAIN_VERIFY_READ_ONLY')
+          marks=[x for x in job.stdout.decode(errors='replace').splitlines() if re.fullmatch(r'TARGET_ROLLOVER_COMMITTED_VERIFIED \d+',x)]
+          if job.returncode or len(marks)!=1:raise SystemExit('TARGET_NOT_CONFIRMED_CHECK_READ_ONLY')
+          print(marks[0])
+          PY
