@@ -37,3 +37,25 @@ jobs:
               print("TABLES_EXIST",SalesTargetBand._meta.db_table in connection.introspection.table_names(),TargetPercentPolicy._meta.db_table in connection.introspection.table_names())
               print("AUDIT_TARGET_ROLLOVER_COUNT",AuditLog.objects.filter(action="authorized_target_rollover",object_id="1405-10").count())
           PY
+
+          # Validate prospective fields without writing, using source values only.
+          docker exec -i greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'import sys; exec(sys.stdin.read())' <<'PY'
+          from django.db import connection,transaction
+          from core.sales_target_models import SalesTargetBand,TargetPercentPolicy
+          from django.core.exceptions import ValidationError
+          from decimal import Decimal
+          with transaction.atomic():
+              with connection.cursor() as cur:cur.execute("SET TRANSACTION READ ONLY")
+              old=TargetPercentPolicy.objects.get(period_year=1405,period_month=9)
+              p=TargetPercentPolicy(period_year=1405,period_month=10,heavy_percent=old.heavy_percent,target_one_percent=old.target_one_percent,target_two_percent=old.target_two_percent)
+              try:
+                  p.full_clean(exclude=["updated_by"])
+                  print("POLICY_VALIDATE_OK")
+              except ValidationError as e: print("POLICY_INVALID_FIELDS",sorted(e.message_dict))
+              for row in SalesTargetBand.objects.filter(period_year=1405,period_month=9).exclude(scope="call_center"):
+                  v=p.bands(row.sales_floor)
+                  t=SalesTargetBand(key="1405-10:"+row.key[len("1405-09:"):],scope=row.scope,branch_id=row.branch_id,employee_id=row.employee_id,period_year=1405,period_month=10,heavy_limit=v[0],sales_floor=v[1],target_one=v[2],target_two=v[3])
+                  try:t.full_clean(exclude=["updated_by"])
+                  except ValidationError as e:print("BAND_INVALID_FIELDS",row.scope,sorted(e.message_dict))
+              print("BAND_VALIDATION_CHECK_FINISHED")
+          PY
