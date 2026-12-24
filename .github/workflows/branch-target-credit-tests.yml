@@ -1,0 +1,29 @@
+name: Target-only branch credit tests
+on:
+  push:
+    branches: [pilot/branch-target-credit]
+  pull_request:
+    paths:
+      - core/sales_target_views.py
+      - core/sales_target_models.py
+      - core/tests/test_sales_targets_dashboard.py
+      - core/migrations/0170_branch_target_credit.py
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DJANGO_SETTINGS_MODULE: greenlife.test_settings
+      SECRET_KEY: ci-target-credit-test-key-not-production
+      DEBUG: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python manage.py test core.tests.test_sales_targets_dashboard --noinput --verbosity 2

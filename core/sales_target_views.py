@@ -1,6 +1,6 @@
 """Executive-only sales target dashboard (approved/manual receipts, no fabricated targets)."""
 from collections import defaultdict
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from types import SimpleNamespace
 
@@ -19,8 +19,8 @@ from django.utils import timezone
 from .call_center_deposit_views import DEPOSIT_MARKER
 from .call_center_identity import call_center_display_name
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
-from .models import Branch, ConsultationPlan, EmployeeProfile, FinancialTransaction
-from .sales_target_models import SalesTargetBand, TargetPercentPolicy
+from .models import AuditLog, Branch, ConsultationPlan, EmployeeProfile, FinancialTransaction
+from .sales_target_models import BranchTargetCredit, SalesTargetBand, TargetPercentPolicy
 
 MILLION_TOMAN_RIAL = Decimal("10000000")
 ZERO = Decimal("0")
@@ -91,6 +91,26 @@ def _period_receipts(start_date, end_date):
         occurred_at__gte=timezone.make_aware(datetime.combine(start_date, time.min)),
         occurred_at__lt=timezone.make_aware(datetime.combine(end_date, time.min)),
     )
+
+
+def _branch_credit_deltas(start_date, end_date, *, recipient_id=None):
+    """Only monthly target credit, never mutate the source receipt or totals."""
+    year, month, _ = gregorian_to_jalali(end_date.year, end_date.month, end_date.day)
+    ny, nm = (year+1, 1) if month==12 else (year, month+1)
+    next_end = date(*jalali_to_gregorian(ny,nm,1))
+    credits = BranchTargetCredit.objects.filter(source_date__gte=start_date, source_date__lt=next_end)
+    if recipient_id is not None:
+        credits=credits.filter(recipient_id=recipient_id)
+    branches=defaultdict(lambda: ZERO); recipients=defaultdict(lambda: ZERO)
+    for credit in credits:
+        direction=-1 if credit.source_date<end_date else 1
+        actual=_period_receipts(credit.source_date,credit.source_date+timedelta(days=1)).filter(review_status="approved",branch_id=credit.branch_id)
+        branches[credit.branch_id]+=direction*_millions(actual.aggregate(value=Sum("amount"))["value"])
+        # Only credit receipts actually attributed to this consultant. If a
+        # later receipt has another seller, their personal target is untouched.
+        own=actual.annotate(seller=Coalesce("appointment__consultation_plan__consultant_id","recorded_by_id")).filter(seller=credit.recipient_id)
+        recipients[credit.recipient_id]+=direction*_millions(own.aggregate(value=Sum("amount"))["value"])
+    return branches,recipients
 
 
 def _deposit_filter():
@@ -348,8 +368,41 @@ def sales_targets_dashboard(request):
     policy = TargetPercentPolicy.objects.filter(period_year=jy, period_month=jm).first()
     if policy is None:
         policy = TargetPercentPolicy(period_year=jy, period_month=jm)
+    from .views import _is_executive_user
+    can_credit = user.is_superuser or _is_executive_user(user)
     if request.method == "POST":
         action = (request.POST.get("action") or "set_floor").strip()
+        if action=="branch_target_credit":
+            if not can_credit:raise PermissionDenied
+            try:
+                source=date.fromisoformat(request.POST.get("source_date",""))
+                branch_id=int(request.POST.get("credit_branch",""))
+                recipient_id=int(request.POST.get("credit_recipient",""))
+                if source>today or source<today-timedelta(days=31):
+                    raise ValidationError("تاریخ فروش باید حداکثر ۳۱ روز گذشته باشد.")
+                if branch_id not in {b.pk for b in branches}:
+                    raise ValidationError("مرکز نامعتبر است.")
+                if not any(p.branch_id==branch_id and p.user_id==recipient_id for p in consultants):
+                    raise ValidationError("مشاور باید عضو فعال همان مرکز باشد.")
+                sy,sm,_=gregorian_to_jalali(source.year,source.month,source.day)
+                dy,dm=(sy-1,12) if sm==1 else (sy,sm-1)
+                related=SalesTargetBand.objects.filter(scope="branch",branch_id=branch_id)
+                if not related.filter(period_year=sy,period_month=sm).exists() or not related.filter(period_year=dy,period_month=dm).exists():
+                    raise ValidationError("هر دو ماه باید تارگت معتبر داشته باشند.")
+                with transaction.atomic():
+                    Branch.objects.select_for_update().get(pk=branch_id)
+                    if BranchTargetCredit.objects.filter(branch_id=branch_id,source_date=source).exists():
+                        raise ValidationError("این روز قبلاً منتقل شده و قابل ثبت دوباره نیست.")
+                    actual=_period_receipts(source,source+timedelta(days=1)).filter(review_status="approved",branch_id=branch_id)
+                    attributed=actual.annotate(seller=Coalesce("appointment__consultation_plan__consultant_id","recorded_by_id"))
+                    if not actual.exists() or attributed.exclude(seller=recipient_id).exists():
+                        raise ValidationError("همه دریافت‌های تأییدشده باید به مشاور انتخابی منتسب باشند.")
+                    obj=BranchTargetCredit.objects.create(branch_id=branch_id,recipient_id=recipient_id,source_date=source,created_by=user,reason="ارفاق تارگت به ماه قبل")
+                    AuditLog.objects.create(actor=user,action="target_credit_transfer",path=request.path,method="POST",object_type="BranchTargetCredit",object_id=str(obj.pk),summary="انتقال اعتبار تارگت ماهانه بدون تغییر مالی")
+                messages.success(request,"اعتبار تارگت روز به ماه قبل منتقل شد؛ تاریخ مالی تغییر نکرد.")
+            except (ValueError,TypeError,ValidationError) as e:
+                messages.error(request,"اعتبار تارگت ثبت نشد: "+"؛ ".join(e.messages) if isinstance(e,ValidationError) else "ورودی نامعتبر است.")
+            return HttpResponseRedirect(f"{reverse('sales_targets_dashboard')}?year={jy}&month={jm}&edit=1")
         try:
             def amount(name):
                 result = Decimal((request.POST.get(name) or "").replace(",", "").strip())
@@ -482,6 +535,9 @@ def sales_targets_dashboard(request):
         income.annotate(seller_id=Coalesce(
             "appointment__consultation_plan__consultant_id", "recorded_by_id",
         )).values("seller_id").annotate(amount=Sum("amount"))}
+    credit_branches, credit_recipients = _branch_credit_deltas(start_date,end_date)
+    for key,delta in credit_branches.items(): by_branch[key]=by_branch.get(key,ZERO)+delta
+    for key,delta in credit_recipients.items(): by_consultant[key]=by_consultant.get(key,ZERO)+delta
     deposits = _attributed_flower_receipts(income.filter(_deposit_filter())).filter(flower_id__in=flower_ids)
     by_flower = {}
     deposit_count = 0
@@ -509,6 +565,7 @@ def sales_targets_dashboard(request):
         row = _gauge_row(
             f"branch:{b.pk}", b.name, by_branch.get(b.pk, ZERO),
             plans, people=consultants_by_branch[b.pk], group="مرکز",
+            note="ارفاق تارگت: "+format(credit_branches[b.pk],"+.2f")+" میلیون تومان؛ گزارش مالی بدون تغییر" if credit_branches.get(b.pk) else "",
         )
         branch_cards.append(row)
 
@@ -578,7 +635,7 @@ def sales_targets_dashboard(request):
         "deposit_count":deposit_count, "edit_rows":edit_rows,
         "edit_mode":request.GET.get("edit") == "1",
         "configured_count":sum(row["band"] is not None for row in edit_rows), "person_count":len(all_people),
-        "target_policy":policy,
+        "target_policy":policy,"can_credit":can_credit,"credit_branches":branches,"credit_consultants":consultants,"credit_today":today.isoformat(),
     })
 
 
@@ -639,6 +696,9 @@ def my_sales_targets(request):
     monthly = _millions(mine.aggregate(value=Sum("amount"))["value"])
     daily = _money(mine.filter(occurred_at__gte=today_start, occurred_at__lt=tomorrow_start).aggregate(value=Sum("amount"))["value"])
     days = (end_date - start_date).days
+    _, personal_credit = _branch_credit_deltas(start_date,end_date,recipient_id=request.user.pk)
+    delta=personal_credit.get(request.user.pk,ZERO)
+    monthly+=delta
     daily_target = plan.target_one / Decimal(days) if plan else None
     upper_percent = policy.target_two_percent * Decimal("1.20")
     segments = [
@@ -654,5 +714,5 @@ def my_sales_targets(request):
         "daily":daily, "daily_target":daily_target, "days":days,
         "is_flower":False, "plan":plan,
         "policy":policy, "segments":segments, "avatar":profile.avatar.url if profile.avatar else "",
-        "source_note":"فقط دریافت‌های دستی تأییدشده منتسب به حساب شما در این گزارش نمایش داده شده‌اند.",
+        "source_note":"فقط دریافت‌های دستی تأییدشده منتسب به حساب شما در این گزارش نمایش داده شده‌اند." + (" اصلاح تارگت ماهانه: "+format(delta,"+.2f")+" میلیون تومان؛ تاریخ مالی بدون تغییر." if delta else ""),
     })

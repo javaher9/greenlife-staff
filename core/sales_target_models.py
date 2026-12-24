@@ -69,3 +69,17 @@ class TargetPercentPolicy(models.Model):
             (floor * self.target_one_percent / Decimal("100")).quantize(Decimal("0.01")),
             (floor * self.target_two_percent / Decimal("100")).quantize(Decimal("0.01")),
         )
+
+
+class BranchTargetCredit(models.Model):
+    """Audited, target-only allocation of one branch's actual receipt day to prior month."""
+    branch = models.ForeignKey("core.Branch", on_delete=models.PROTECT)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    source_date = models.DateField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reason = models.CharField(max_length=160)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["branch", "source_date"], name="unique_branch_target_credit_date")]
+        indexes = [models.Index(fields=["source_date"], name="branch_target_credit_date_idx")]
