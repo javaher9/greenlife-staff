@@ -1,0 +1,22 @@
+name: Rose natural recovery rehearsal no SIP
+on:
+  push:
+    branches: [lab/rose-natural-recovery-20261224]
+    paths: [.github/workflows/rose-natural-recovery-local.yml]
+permissions:
+  contents: read
+jobs:
+  local-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify text and disposable synthetic Local audio dialogues
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd deploy/asterisk/live-spoken-lab
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B test_natural_intro.py
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B natural_intro_local.py
