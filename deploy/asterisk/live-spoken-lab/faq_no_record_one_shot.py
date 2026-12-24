@@ -92,10 +92,14 @@ def play_prompt_capture(pump,pcm):
 
 def collect_fresh_complete(pump,started,window=7):
     """Require a quiet boundary after complete prompt and a complete fresh caller utterance.
-    Early tail cannot grant; silence packet suppression is handled by bounded inactivity.
+    Preserve a bounded 240 ms pre-roll for weak onset consonants, but never carry an
+    overlapping/early spoken tail into the new utterance. No audio is persisted.
     """
-    data=bytearray();tail=bytearray();had=False;quiet=0;complete=False;last_voice=started;boundary=False
+    data=bytearray();tail=bytearray();pre=bytearray();had=False;quiet=0;complete=False;last_voice=started;boundary=False
     limit=started+window
+    def remember_quiet(frame):
+        pre.extend(frame)
+        if len(pre)>320*12:del pre[:-320*12]
     while time.monotonic()<limit:
         try:stamp,frame=pump.next(min(.25,max(.01,limit-time.monotonic())))
         except socket.timeout:
@@ -108,14 +112,23 @@ def collect_fresh_complete(pump,started,window=7):
             if stamp-last_voice>=.18:
                 boundary=True
             elif loud:
-                last_voice=stamp
+                last_voice=stamp;pre.clear()
                 if len(tail)<48000:tail.extend(frame)
                 continue
             else:
-                if tail and len(tail)<48000:tail.extend(frame)
+                if tail:
+                    if len(tail)<48000:tail.extend(frame)
+                    pre.clear()
+                else:
+                    # Only quiet frames after the completed prompt and no early tail.
+                    remember_quiet(frame)
                 continue
-        if loud:had=True;quiet=0;last_voice=stamp
+        if loud:
+            if not had:
+                data.extend(pre);pre.clear()
+            had=True;quiet=0;last_voice=stamp
         elif had:quiet+=1
+        else:remember_quiet(frame)
         if had:data.extend(frame)
         if quiet>=20:complete=True;break
         if len(data)>=320*300:break
