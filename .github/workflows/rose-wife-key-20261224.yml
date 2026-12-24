@@ -1,0 +1,22 @@
+name: Initialize single authorized Rose rehearsal key
+on:
+  push:
+    branches: [lab/rose-wife-pilot-20261224]
+    paths: [.github/workflows/rose-wife-key-20261224.yml]
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Create single-use key and print public key only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keydir="$HOME/.local/share/greenlife-voice-pilot/one-shot-faq-wife-key-20261224"
+          mkdir "$keydir"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$keydir/private.pem" 2>/dev/null
+          chmod 600 "$keydir/private.pem"
+          openssl pkey -in "$keydir/private.pem" -pubout
