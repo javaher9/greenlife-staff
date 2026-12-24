@@ -12,12 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: "81f683076656e77646aec3a99b21db54f473414f"
+          ref: "7558d376242c679e4d0dcfa592565602fab8ee32"
           persist-credentials: false
       - name: Verify existing service then perform one authorized target configuration transaction
         shell: bash
         env:
-          TARGET_AUTH: "bd0jucsxAzA+Z7RB6cH9aWrMxGgX+sALXv6MKAzgp8pJay7AjXEsdYpRwDVcKi0W9uKKsNVWU/32jYCFjBxwWtTMRrxNa5lLbvEBYBehRM2Lx4Nc6bM6Rd+pK5PJyVg1PX3wmFV65Vt3pZRlGR+oPisGKhAl4fxWP5qSpSZ/IDgQ7gXvKd4IUa8d8uIe6ZBgAfU7pu/UNMuvYFaJCvtjAVmhYrluecdSB9zs1xD60+1aH+XrKpnGw/rvARyXaNCIrI+lcFEzAYksL0h2NfUwfTj7Z4csBlfrfGDgBwN4/ah7wvBV34T2J9RigSlYXPC8VOIMwro7jMJDkX5CS4JEcg=="
+          TARGET_AUTH: "i6aLs9OM0QxGqDmtpqS6wvwFv+biDmMgwq9QZ5Lan1FaqNimH2t3dxhMpMoukZyFpWpQwLkyG8C8xqSM47dzBqYYW6I3ndLUcXJO9/apQouSL4GrUKcpThZ3IBXWqe5j0oZuFBrQmF7zctLjWUODLanUeA4x6JePs1nykYnYglfLeenX+lBNJprclZRBJ+/ppgxret2gkvH/tamT71LN3S0g8uoZFcFPRorlcWA3ywPRZKzGAPh33D5qQZWA/mLYc2K4nE9KNQ4ACDLcIAd3iaJGM/gPdZMGFNPBFyXyaPAN3l0ZfjaWwAz/LO72ASQyYIAr7h4GcT27TrL0ec2hgg=="
         run: |
           set -Eeuo pipefail
           umask 077
@@ -26,7 +26,7 @@ jobs:
           echo "LIVE_EXISTING_SERVICE_HEALTHY"
           python3 - <<'PY'
           import base64,json,os,pathlib,re,subprocess as S,sys
-          p=pathlib.Path.home()/'.local/share/greenlife-target-rollover-140510-v2/private.pem'
+          p=pathlib.Path.home()/'.local/share/greenlife-target-rollover-140510-v3/private.pem'
           used=p.with_name('consuming.pem')
           if not p.is_file() or p.is_symlink() or p.stat().st_mode&0o077 or used.exists(): raise SystemExit('TARGET_AUTH_UNAVAILABLE')
           os.replace(p,used)
@@ -37,9 +37,12 @@ jobs:
           payload=json.loads(dec.stdout)
           script=pathlib.Path('ops/target_rollover_once.py').read_text()
           try:
-              job=S.run(['docker','exec','-i','greenlife-staff-runtime-web-1','python','manage.py','shell','-v','0','-c','import sys; exec(sys.stdin.read())'],input=(script+'\nrollover('+repr(payload)+')\n').encode(),capture_output=True,timeout=60)
+              job=S.run(['docker','exec','-i','greenlife-staff-runtime-web-1','python','manage.py','shell','-v','0','-c','import sys; exec(sys.stdin.read())'],input=(script+'\nchecked_rollover('+repr(payload)+')\n').encode(),capture_output=True,timeout=60)
           except S.TimeoutExpired:raise SystemExit('TARGET_OUTCOME_UNCERTAIN_VERIFY_READ_ONLY')
           marks=[x for x in job.stdout.decode(errors='replace').splitlines() if re.fullmatch(r'TARGET_ROLLOVER_COMMITTED_VERIFIED \d+',x)]
-          if job.returncode or len(marks)!=1:raise SystemExit('TARGET_NOT_CONFIRMED_CHECK_READ_ONLY')
+          if job.returncode or len(marks)!=1:
+              for line in job.stdout.decode(errors='replace').splitlines():
+                  if re.fullmatch(r"TARGET_(FAILURE_CLASS [A-Za-z0-9_]+ SCRIPT_LINES \[[0-9, ]*\]|VALIDATION_FIELDS \[[A-Za-z0-9_', ]*\]|PRECONDITION_FAILED_LINE_[0-9]+)",line):print(line)
+              raise SystemExit('TARGET_NOT_CONFIRMED_CHECK_READ_ONLY')
           print(marks[0])
           PY
