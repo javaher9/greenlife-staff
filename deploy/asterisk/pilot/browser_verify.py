@@ -27,7 +27,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path!="/exchange" or self.headers.get("X-CSRFToken")!="local-test":
             self.send_error(403);return
         a,p=obj["action"],obj["params"]
-        p["manager"]="42"
+        if a != "available":
+            p["manager"]="42"
         stats["dispatches"]+=1
         if p.get("mic"): stats["mic_posts"]+=1
         try:
@@ -55,7 +56,7 @@ try:
             if(navigator.mediaDevices){const gum=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=(...a)=>{window.__micRequests++;return gum(...a)}}""")
         page.goto(f"http://127.0.0.1:{srv.server_port}")
         page.locator("#voice-list").click()
-        page.wait_for_function("document.querySelector('#voice-state').textContent.includes('موجود نیست')")
+        page.wait_for_function("document.querySelector('#voice-state').textContent.includes('موجود نیست')",timeout=6000)
         assert page.get_by_role("button",name="گوش دادن زنده").count()==0
         relay.consent(cid,lease,"listen",True,"listen-v1")
         page.locator("#voice-list").click()
