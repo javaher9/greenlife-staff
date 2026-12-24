@@ -1,0 +1,22 @@
+name: Prepare staff pilot one-use key
+on:
+  push:
+    branches: [lab/rose-intro-colloquial-20261224]
+    paths: [.github/workflows/rose-staff-test-key-20261224.yml]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Generate one-use recipient encryption key; no phone dial
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$HOME/.local/share/greenlife-voice-pilot/one-shot-faq-staff-key-20261224"
+          mkdir -m 700 "$d"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/private.pem" 2>/dev/null
+          openssl pkey -in "$d/private.pem" -pubout
+          echo STAFF_PILOT_KEY_READY_NO_CALL
