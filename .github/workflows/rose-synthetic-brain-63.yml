@@ -1,0 +1,36 @@
+name: Rose 63 synthetic brain cases (no call)
+on:
+  push:
+    branches: [lab/rose-natural-recovery-20261224]
+    paths: [.github/workflows/rose-synthetic-brain-63.yml]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Evaluate synthetic text only; no SIP, no recording, no production reads or writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd deploy/asterisk/live-spoken-lab
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B - <<'PY'
+          import subprocess,sys,json
+          from faq_no_record_one_shot import LocalModel
+          model=LocalModel()
+          try:
+              r=subprocess.run([sys.executable,"-B","test_synthetic_brain_63.py",str(model.port)],capture_output=True,text=True,timeout=135)
+              print(r.stdout,flush=True)
+              if r.returncode:raise RuntimeError("synthetic suite failed")
+              rows=[json.loads(l) for l in r.stdout.splitlines() if l.startswith("{")]
+              summary=rows[-1]
+              assert summary.get("total")==63 and summary.get("passed")==63
+              assert "MULTITURN_NO_SIDE_EFFECTS_PASS" in r.stdout
+              print("SERVER_63_TEXT_PASS_NO_CALL_NO_BOOKING",flush=True)
+          finally:
+              model.close()
+          PY
