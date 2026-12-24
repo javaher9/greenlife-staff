@@ -1,0 +1,18 @@
+name: Rose colloquial local Asterisk rehearsal
+on:
+  push:
+    branches: ['lab/rose-intro-colloquial-20261224']
+permissions:
+  contents: read
+jobs:
+  local-only:
+    runs-on: [self-hosted, linux, x64, greenlife-prod-ubuntu]
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Exercise existing synthetic prompts through isolated local channels
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd deploy/asterisk/live-spoken-lab
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B intro_colloquial_local.py
