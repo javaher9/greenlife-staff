@@ -12,12 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: "e78147dadba3b1cd678bb6745db37a0ffe4be4f7"
+          ref: "81f683076656e77646aec3a99b21db54f473414f"
           persist-credentials: false
       - name: Verify existing service then perform one authorized target configuration transaction
         shell: bash
         env:
-          TARGET_AUTH: "RSqRC1YoVgOFgY0qRjS8HaXIwN+OkMnUTcCS6eg6dsnSkLg30HBaRZVmhQyNh12f7HJmgtE+4YKrIfpXw4QzJcCg/f1Crm5v+dx63E//JXnCCYHXgeCg/eTQBV7ogFSTJQRZUZLTG/ZNgy9GnDMNDPtP2LoVn8C7/JvPIzhrdBze2ZWYxvxpqciBowMYlQ2b/PBcH+dDnBsc9EZWweN3Ss+TBVyAJIz7jGrXX5tmZtFB/jItVvB4npDwpj28LGsKitIq3clFHX93VEmoq849dJ502r05zg3doPNp61KGfZlv4Me8jpGoIA+wkaLYFiBu54jH9F+nVoz73Q0WIydycg=="
+          TARGET_AUTH: "bd0jucsxAzA+Z7RB6cH9aWrMxGgX+sALXv6MKAzgp8pJay7AjXEsdYpRwDVcKi0W9uKKsNVWU/32jYCFjBxwWtTMRrxNa5lLbvEBYBehRM2Lx4Nc6bM6Rd+pK5PJyVg1PX3wmFV65Vt3pZRlGR+oPisGKhAl4fxWP5qSpSZ/IDgQ7gXvKd4IUa8d8uIe6ZBgAfU7pu/UNMuvYFaJCvtjAVmhYrluecdSB9zs1xD60+1aH+XrKpnGw/rvARyXaNCIrI+lcFEzAYksL0h2NfUwfTj7Z4csBlfrfGDgBwN4/ah7wvBV34T2J9RigSlYXPC8VOIMwro7jMJDkX5CS4JEcg=="
         run: |
           set -Eeuo pipefail
           umask 077
@@ -26,7 +26,7 @@ jobs:
           echo "LIVE_EXISTING_SERVICE_HEALTHY"
           python3 - <<'PY'
           import base64,json,os,pathlib,re,subprocess as S,sys
-          p=pathlib.Path.home()/'.local/share/greenlife-target-rollover-140510/private.pem'
+          p=pathlib.Path.home()/'.local/share/greenlife-target-rollover-140510-v2/private.pem'
           used=p.with_name('consuming.pem')
           if not p.is_file() or p.is_symlink() or p.stat().st_mode&0o077 or used.exists(): raise SystemExit('TARGET_AUTH_UNAVAILABLE')
           os.replace(p,used)
