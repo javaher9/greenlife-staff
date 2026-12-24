@@ -1,0 +1,40 @@
+name: Actual Local-only combined recording fixture
+on:
+  push:
+    branches: [pilot/rose-recording-v2-guarded-20261223]
+    paths:
+      - 'deploy/asterisk/pilot/combined_asterisk_local_lab.py'
+      - 'deploy/asterisk/pilot/synthetic_spoken_socket_pump.py'
+      - 'deploy/asterisk/pilot/live_media_relay_server.py'
+      - '.github/workflows/local-combined-recording-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  local-isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build disposable Asterisk 22 test container
+        run: |
+          set -eu
+          base="$(mktemp -d)"
+          cat > "$base/Dockerfile" <<'DOCKER'
+          FROM ubuntu:26.04
+          RUN printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d && chmod 0755 /usr/sbin/policy-rc.d && apt-get update -qq && apt-get install -y --no-install-recommends asterisk asterisk-modules python3 python3-cryptography ffmpeg && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          docker build -q -t greenlife-local-fixture "$base"
+          rm -rf "$base"
+      - name: Isolated synthetic control/media/vault test
+        run: |
+          set -eu
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --tmpfs /run:rw,nosuid,nodev \
+            -e GL_SYNTHETIC_LOCAL_ONLY=1 -e TMPDIR=/scratch \
+            -e PYTHONPATH=/repo/deploy/asterisk/pilot:/repo/deploy/asterisk/rose_advanced \
+            -v "$GITHUB_WORKSPACE:/repo:ro" -v "$scratch:/scratch" \
+            greenlife-local-fixture sh -eu -c 'asterisk -V | grep -E "^Asterisk 22\."; python3 -B /repo/deploy/asterisk/pilot/combined_asterisk_local_lab.py'
