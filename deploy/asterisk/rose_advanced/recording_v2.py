@@ -18,6 +18,10 @@ _RECORD_ONLY=re.compile(r"ضبط|رکورد|رکوردینگ|صدا.{0,10}(?:ذ�
 def stop_conversation(text:str)->bool:
     """Explicit scope to the call, not plain no to a record-only offer."""
     t=normalize(text)
+    # Exact non-stop phrases: no grant to record and no premature hangup.
+    # Mixed utterances with explicit opt-out must still stop.
+    if re.fullmatch(r"(?:لطفا )?(?:(?:تماس|مکالمه)(?: رو| را)? قطع نکن(?:ید)?|(?:تماس|مکالمه) قطع (?:شد|شده|نشده)|قطع نکن(?:ید)?)(?: لطفا)?",t):
+        return False
     if _STOP_CALL.search(t):return True
     # Bare command to end conversation, unless explicitly scoped to recording.
     return not _RECORD_ONLY.search(t) and bool(re.search(r"^(?:قطع کن(?:ید)?|بس کن(?:ید)?|ادامه نده(?:ید)?)$",t))

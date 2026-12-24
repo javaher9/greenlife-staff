@@ -60,6 +60,16 @@ class Tests(unittest.TestCase):
         self.assertTrue(stop_conversation("تماس رو قطع کنید"))
         s=self.offer();d=self.response(s,"تماس رو قطع کنید",(1.,1.,1.,1.))
         self.assertFalse(d.continue_conversation);self.assertIsNone(s.recorder)
+    def test_negated_hangup_and_connection_check_do_not_end_call(self):
+        for text in ("تماس رو قطع نکنید","لطفا مکالمه را قطع نکنید","تماس قطع شد؟","قطع نکن"):
+            with self.subTest(text=text):
+                self.assertFalse(stop_conversation(text))
+                s=self.offer();d=self.response(s,text,tuple(1. for _ in text.split()))
+                self.assertTrue(d.continue_conversation)
+                self.assertNotEqual(d.recording,"granted")
+                self.assertIsNone(s.recorder)
+        for text in ("تماس رو قطع کنید","دیگه تماس نگیر","تماس رو قطع نکنید دیگه تماس نگیر"):
+            self.assertTrue(stop_conversation(text))
     def test_no_early_or_unverified_remote_grant(self):
         s=self.session()
         d=s.accept_response(self.utter(s),2.1,control_ok=True,media_ok=True,independent_asr_ok=True)
