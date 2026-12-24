@@ -1,0 +1,22 @@
+name: Inspect live Staff health safely
+on:
+  push:
+    branches: [ops/target-rollover-140510]
+    paths: [.github/workflows/targets-health-check.yml]
+permissions:
+  contents: read
+jobs:
+  health:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read-only route and runtime health
+        shell: bash
+        run: |
+          set -eu
+          for url in http://127.0.0.1:8085/login/ https://127.0.0.1:8085/login/ http://127.0.0.1:8086/login/ https://127.0.0.1:8086/login/ https://staff.greenlifeclinics.com/login/; do
+            c="$(curl -k -sS -o /dev/null -w '%{http_code}' --max-time 6 -H 'Host: staff.greenlifeclinics.com' -H 'X-Forwarded-Proto: https' "$url" 2>/dev/null || true)"
+            printf 'ROUTE %s %s\n' "$url" "$c"
+          done
+          docker inspect -f '{{.Name}} running={{.State.Running}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}not_configured{{end}}' greenlife-staff-runtime-web-1 greenlife-staff-runtime-nginx-1
+          docker exec greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'from django.db import connection; from core.sales_target_models import TargetPercentPolicy,SalesTargetBand; print("DB_READ_OK", connection.vendor, "CURRENT_TARGET_ROWS", SalesTargetBand.objects.filter(period_year=1405,period_month=10).count(), "POLICY_ROWS", TargetPercentPolicy.objects.filter(period_year=1405,period_month=10).count())'
