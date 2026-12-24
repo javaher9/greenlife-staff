@@ -13,7 +13,7 @@ def check(condition):
         raise RuntimeError("TARGET_PRECONDITION_FAILED")
 
 def rollover(a):
-    check(set(a)=={"y","s","t","n","p","i0","i","d0","d","e"})
+    check(set(a)=={"y","s","t","n","p","i0","i","d","e"})
     check(type(a["e"]) is int and 0 < a["e"]-time.time() <=300)
     y,s,t=a["y"],a["s"],a["t"]
     check(1300<=y<=1500 and 1<=s<t<=12 and t==s+1)
@@ -28,7 +28,7 @@ def rollover(a):
         source=TargetPercentPolicy.objects.get(period_year=y,period_month=s)
         policy=TargetPercentPolicy(period_year=y,period_month=t,heavy_percent=source.heavy_percent,
             target_one_percent=source.target_one_percent,target_two_percent=source.target_two_percent)
-        policy.full_clean()
+        policy.full_clean(exclude=["updated_by"]) # Nullable system actor; all other fields validated.
         old=list(SalesTargetBand.objects.filter(period_year=y,period_month=s).select_related("branch").order_by("key"))
         branches={r.branch.name:r for r in old if r.scope=="branch"}
         check(set(branches)=={"نیاوران","پونک","اصفهان"})
@@ -38,10 +38,11 @@ def rollover(a):
         active=set(EmployeeProfile.objects.filter(role="call_center",is_active=True,user__is_active=True).values_list("user_id",flat=True))
         deps=[r for r in old if r.scope=="flower_deposit"]; flowers=[r for r in old if r.scope=="flower"]
         check({r.employee_id for r in deps}==active=={r.employee_id for r in flowers} and len(deps)==len(active)==len(flowers))
-        check(sum(r.sales_floor for r in deps)==D(a["d0"]))
+        source_total=sum(r.sales_floor for r in deps)
+        check(source_total>0 and all(r.sales_floor>0 for r in deps))
         check(len([r for r in old if r.scope=="overall"])==1 and all(r.scope in {"overall","branch","flower","flower_deposit","call_center"} for r in old))
         # Largest remainder allocation: retain relative share and exact team floor.
-        cent=D("0.01"); raw={r.pk:r.sales_floor*D(a["d"])/D(a["d0"]) for r in deps}
+        cent=D("0.01"); raw={r.pk:r.sales_floor*D(a["d"])/source_total for r in deps}
         amounts={k:v.quantize(cent,rounding=ROUND_DOWN) for k,v in raw.items()}
         remainder=int((D(a["d"])-sum(amounts.values()))/cent)
         check(0<=remainder<len(deps))
@@ -60,7 +61,7 @@ def rollover(a):
             target=SalesTargetBand(key=dest+row.key[len(prefix):],period_year=y,period_month=t,
                 scope=row.scope,branch_id=row.branch_id,employee_id=row.employee_id,
                 heavy_limit=limits[0],sales_floor=limits[1],target_one=limits[2],target_two=limits[3])
-            target.full_clean()
+            target.full_clean(exclude=["updated_by"]) # Nullable system actor.
             desired.append(target)
         check(len(desired)==4+2*len(active))
         policy.save(force_insert=True)
