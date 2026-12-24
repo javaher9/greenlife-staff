@@ -13,12 +13,12 @@ jobs:
       - name: Check source attribution and existing month plans; no DB writes
         shell: bash
         env:
-          CREDIT_AUTH: "boylVBy4bMVXsoXXb+O5vqLO/lJPJFHuONkUmzC9F7fZRLs5PXVDl3A9D9p4HtedpJMh2VnMIG7h8sh/6EqGUp22hjIMgAffHAsdRD+9UtRRelD+L4YVoID4GW+2CrBrQpPJ/czG4Al2srQ6T3/uF03ijcL9KDauJJU2nvlGAcQkgyor5i72ozWBMIKt058yy5rgU7N0+h+tc5OFMkEMgHIIQ0tHFS6XH5FFv2ZWZOmU5nBRDWjI/DS/lKCMlQWd+Zv2+3Zcepr5e33PWMj6FOi3/fiNTzdaD+aC0S6J7FK+QsBzP3jM2a+tosoN62xTzf1H8FcVSOfFLbkFaq7kqw=="
+          CREDIT_AUTH: "YmJXe8kuwb42bvwMe3AeSWtGzGSebX4JmJfezD0inri0ClEBsgq0DCkA2l3lNJDRuTeqQjl2n889p/ThfsHaOuU+nnGRHEUbAVvgxXKpOIWJodpfpbcuB6AthpNvaIlVjMllgXZgBQaAqph5HJzGJ13NegaPkDlRKOfJ0H0cqspMHgCNFNJZjhdX8NJLdOEWVVKi1kxoSUcnJycLW3G6cImnuZhR1fvDONlYFZtYGuYX/6wwvYTaqnGSV5FLW2TLZaLi1ynXt6FGzsYhrbGr9vjh1sKbWFSbclHlknYZcPzlGyBICBaUZTVKGT4UaaiwSbE0sQH5J5j1WhHnbz5/Pw=="
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import base64,json,os,pathlib,subprocess as S,sys
-          p=pathlib.Path.home()/'.local/share/greenlife-branch-credit-once-20261224/private.pem'
+          p=pathlib.Path.home()/'.local/share/greenlife-branch-credit-once-20261224-v2/private.pem'
           used=p.with_name('consuming.pem')
           if not p.is_file() or p.is_symlink() or p.stat().st_mode&0o077 or used.exists():raise SystemExit("CREDIT_AUTH_UNAVAILABLE")
           os.replace(p,used)
@@ -47,7 +47,7 @@ jobs:
                   with connection.cursor() as c:c.execute("SET TRANSACTION READ ONLY")
                   bs=list(Branch.objects.filter(is_active=True,name=a["branch"]))
                   if len(bs)!=1:return "BRANCH_NOT_UNIQUE"
-                  b=bs[0];people=[p for p in EmployeeProfile.objects.filter(branch=b,is_active=True,user__is_active=True,role="consultant").select_related("user") if norm(p.user.get_full_name())==norm(a["recipient"])]
+                  b=bs[0];people=[p for p in EmployeeProfile.objects.filter(branch=b,is_active=True,user__is_active=True,role="consultant").select_related("user") if (norm(p.user.last_name)==norm(a["recipient"]) or norm(p.user.get_full_name()).split()[-1:]==[norm(a["recipient"])])]
                   if len(people)!=1:return "RECIPIENT_NOT_UNIQUE"
                   p=people[0]
                   actual=_period_receipts(day,day+timedelta(days=1)).filter(review_status="approved",branch=b).annotate(seller=Coalesce("appointment__consultation_plan__consultant_id","recorded_by_id"))
