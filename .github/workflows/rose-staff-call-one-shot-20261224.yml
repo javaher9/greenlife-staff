@@ -1,0 +1,29 @@
+name: Authorized staff voice rehearsal once
+on:
+  push:
+    branches: [lab/staff-rose-call-20261224]
+    paths: [.github/workflows/rose-staff-call-one-shot-20261224.yml]
+permissions:
+  contents: read
+jobs:
+  one:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: "1d9ab84bd05dc36c2e1147ecbc0b8f0cce6341c4"
+          persist-credentials: false
+      - name: One consent-first staff conversation; hypothetical appointment only, no recording
+        shell: bash
+        env:
+          STAFF_AUTH: "OTNmueqCcYC4pqRDbLWVdoB5BTkBgEBcS74JG4Sx9E8IBMypP/4L6Hp9KGOZoAXS07EmsVlwrAj9csmkdi54hmkvuRveIRcr/uk9UM+55gCWtNpNU+g6cMQpWExHWm88QEX0d3MklZaQmHny7vnuYY639GRVqbiDfeImfWx3H+8T8hO8Fdylarm+sIQogMTaCJQaLkB4zhh8hH5wiBkjtDqiw3cb9Ql1wO+5/JYZjCAii92q5fXB1NutCBI+nvOGv0coVo46WCAaL8rBQ0aQOtfuzPm7HJNSZdk5a2KhK5QSm4GnaGrJY+ZwkyzIQJUJxMasiSoBGrgGpOwLAvsViw=="
+        run: |
+          set -euo pipefail
+          umask 077
+          cd deploy/asterisk/live-spoken-lab
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp"' EXIT
+          for part in staff-test-encrypted/part-*.b64; do base64 -d "$part" >> "$tmp"; done
+          export STAFF_CLIPS="$tmp"
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B staff_rehearsal.py
