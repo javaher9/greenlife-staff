@@ -1,0 +1,22 @@
+name: Initialize target credit authorization
+on:
+  push:
+    branches: [ops/branch-target-credit-once]
+    paths: [.github/workflows/branch-credit-key.yml]
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Generate one-time key without disclosure
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keydir="$HOME/.local/share/greenlife-branch-credit-once-20261224"
+          mkdir "$keydir"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$keydir/private.pem" 2>/dev/null
+          chmod 600 "$keydir/private.pem"
+          openssl pkey -in "$keydir/private.pem" -pubout
