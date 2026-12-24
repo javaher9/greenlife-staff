@@ -1,0 +1,29 @@
+name: Authorized Rose staff callback once
+on:
+  push:
+    branches: [lab/staff-rose-callback-20261224]
+    paths: [.github/workflows/rose-staff-callback-one-shot-20261224.yml]
+permissions:
+  contents: read
+jobs:
+  one:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: "ca211ee8baa6d7dc440f35996097ab8cbdf1ee61"
+          persist-credentials: false
+      - name: One consent-first follow-up conversation, hypothetical appointment only, no recording
+        shell: bash
+        env:
+          STAFF_AUTH: "DQW47ks5dViRfIGerw3MYl160FCO+INe21WifVlEpGTJpnDl0qFETWrd1zPb35XqHjT74Wuzf3Npdyrs8IZjeqtIpi+PbwyzgAQnpdqgOGQLqiQ9DZt1zx7WxxgToChWPxf2cBA4FGV2WBZsZxWOAnHSFqBQ67JS0veQ6/opMBKWDLVFiSCuvetvlbWRu3WYLOeNpvChY1cTHLiXETk5fDsTZIcBxLt6vSh450oZSVMPf2lGD38WTSzrx9GoYELzqFKD/MzsIV1VXU1eEFNgPkghPd2lihknf3eh3pwRWXKiW8dNaGRguCKJk3RLp9diOhY9Y1lm5mXPQb+RuNZe0A=="
+        run: |
+          set -euo pipefail
+          umask 077
+          cd deploy/asterisk/live-spoken-lab
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp"' EXIT
+          for part in staff-test-encrypted/part-*.b64; do base64 -d "$part" >> "$tmp"; done
+          export STAFF_CLIPS="$tmp"
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B staff_rehearsal.py
