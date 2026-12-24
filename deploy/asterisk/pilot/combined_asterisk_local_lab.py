@@ -43,7 +43,7 @@ class Ami:
     def __init__(self,port,secret):
         self.conn=socket.create_connection(("127.0.0.1",port),timeout=2)
         self.conn.settimeout(.12)
-        self.events=[];self.pongs=set();self.lock=threading.RLock();self.alive=True;self.login=False;self.buf=b""
+        self.events=[];self.pongs=set();self.lock=threading.RLock();self.ping_lock=threading.Lock();self.alive=True;self.login=False;self.buf=b""
         self.conn.sendall(("Action: Login\r\nUsername: synthetic\r\nSecret: "+secret+"\r\nEvents: on\r\n\r\n").encode())
         self.thread=threading.Thread(target=self.read,daemon=True);self.thread.start()
         wait_for(lambda:self.login,3)
@@ -73,6 +73,8 @@ class Ami:
         except OSError:pass
         finally:self.alive=False
     def ping(self):
+        with self.ping_lock:return self._ping()
+    def _ping(self):
         if not self.alive or not self.login:return False
         action=secrets_token()
         try:self.conn.sendall(("Action: Ping\r\nActionID: "+action+"\r\n\r\n").encode())
@@ -217,25 +219,25 @@ def ask(pump,peer,stage,notice,fixture,complete=None):
     known="بله" if fixture==ACK else "نه" if fixture==NACK else ""
     return SpokenUtterance(stage.call_uuid,stage.uniqueid,stage.purpose,known,(1.,),first,last,True,stage.stage_id,True)
 
-def pair_media(pump,peer,ob,lab,*,record_ok,listen_ok,manager=None,call=None,key=None):
+def pair_media(pump,peer,ob,lab,*,record_ok,listen_ok,manager=None,call=None,key=None,caller=CALLER,bot=BOT):
     # Retrieve real caller frames from Asterisk and return the distinct bot
     # frame to the actual peer, observing only a successfully sent frame.
     pump.begin();pump.end()
-    send_pcm(peer,CALLER*5)
+    send_pcm(peer,caller*5)
     matched=None;deadline=time.monotonic()+2
     while time.monotonic()<deadline:
         _,frame=pump.next()
-        if frame==CALLER:matched=frame;break
+        if frame==caller:matched=frame;break
     if matched is None:raise RuntimeError("actual Local caller PCM missing")
     if not lab.ami.ping():raise RuntimeError("exact Local control no longer healthy")
     stamp=time.monotonic();ob.heartbeat(stamp,control_ok=True,media_ok=not pump.failed,asr_ok=True)
-    pump.send(BOT)
-    result=ob.after_send(matched,BOT,time.monotonic())
+    pump.send(bot)
+    result=ob.after_send(matched,bot,time.monotonic())
     if result!=(record_ok,listen_ok):raise RuntimeError("unexpected recording/listening consent state")
-    receive_notice(peer,BOT)
+    receive_notice(peer,bot)
     if listen_ok:
         frames=manager.exchange("exchange",{"call_id":call,"manager":"42","key":key})["frames"]
-        if [base64.b64decode(f) for f in frames]!=[mix(CALLER,BOT)]:
+        if [base64.b64decode(f) for f in frames]!=[mix(caller,bot)]:
             raise RuntimeError("the actual two-way Local media did not reach listener")
     return result
 
@@ -244,14 +246,17 @@ def denied(fn):
     except (Denied,AccessDenied):return
     raise RuntimeError("unauthorized access succeeded")
 
-def run_case(lab,case,worker,manager,vault,owner):
-    pump,peer,uid=lab.pair(case);au=lab.ids[case]
+def run_case(lab,case,worker,manager,vault,owner,*,paired=None,assistant="rose",barrier=None,peer_credentials=None):
+    pump,peer,uid=paired if paired else lab.pair(case);au=lab.ids[case]
+    def own_available():return [c for c in manager.exchange("available",{}) if c["assistant"]==assistant]
+    # Different media bytes per Local call; matching another call cannot pass.
+    caller,bot={"rose":(CALLER,BOT),"yasaman":(bytes([4,4])*160,bytes([6,6])*160),"camellia":(bytes([8,8])*160,bytes([10,10])*160)}[assistant]
     ob=None
     try:
         record=RecordingSessionV2(au,uid,True,mode="synthetic")
-        ob=CombinedObserver(record,worker,"rose",mode="synthetic",listen_prompt_sha=LISTEN_SHA)
+        ob=CombinedObserver(record,worker,assistant,mode="synthetic",listen_prompt_sha=LISTEN_SHA)
         assert ob.after_send(CALLER,BOT,time.monotonic())==(False,False)
-        assert manager.exchange("available",{})==[]
+        assert own_available()==[]
         assert record.begin_offer().recording=="pending"
         deliver(pump,peer,WITHDRAWAL_NOTICE)
         assert record.withdrawal_notice_complete(WITHDRAWAL_SHA)
@@ -276,14 +281,31 @@ def run_case(lab,case,worker,manager,vault,owner):
         if granted:
             assert listen.receipt is not None
             assert ob.listen(listen.receipt,time.monotonic(),control_ok=lab.ami.ping(),media_ok=not pump.failed,asr_ok=True)
-            item=manager.exchange("available",{})[0];assert item["can_listen"] and not item["can_join"]
+            item=own_available()[0];assert item["can_listen"] and not item["can_join"]
             call=item["call_id"];key=manager.exchange("connect",{"call_id":call,"manager":"42","mode":"listen"})["manager_key"]
             denied(lambda:manager.exchange("exchange",{"call_id":call,"manager":"43","key":key}))
         else:
             assert listen.receipt is None
             call=key=None
-            assert manager.exchange("available",{})==[]
-        for _ in range(8):pair_media(pump,peer,ob,lab,record_ok=granted,listen_ok=granted,manager=manager,call=call,key=key)
+            assert own_available()==[]
+        if barrier:
+            if granted:peer_credentials[assistant]=(call,key)
+            ready=threading.Event()
+            def keep_alive():
+                while not ready.is_set():
+                    ob.heartbeat(time.monotonic(),control_ok=lab.ami.ping(),media_ok=not pump.failed,asr_ok=True)
+                    ready.wait(.1)
+            stage_t=threading.Thread(target=keep_alive,daemon=True);stage_t.start()
+            try:barrier.wait(timeout=7)
+            finally:ready.set();stage_t.join(1)
+            if stage_t.is_alive():raise RuntimeError("parallel permission monitor did not stop")
+            if granted:
+                for other,(other_id,other_key) in peer_credentials.items():
+                    if other!=assistant:
+                        assert call!=other_id and key!=other_key
+                        denied(lambda:manager.exchange("exchange",{"call_id":other_id,"manager":"42","key":key}))
+            else:assert not own_available()
+        for _ in range(8):pair_media(pump,peer,ob,lab,record_ok=granted,listen_ok=granted,manager=manager,call=call,key=key,caller=caller,bot=bot)
         if case=="withdraw":
             # Actual same-leg marker delivered to the media socket, mapped to
             # explicit withdrawal fixture; continuing media must not end call.
@@ -298,9 +320,9 @@ def run_case(lab,case,worker,manager,vault,owner):
             u=SpokenUtterance(au,uid,"withdrawal","ضبط نکنید",(1.,1.),start,min(now,max(end,start+.001)),True,None,True)
             assert ob.observe(u,now)
             assert record.recorder.data==bytearray()
-            assert manager.exchange("available",{})==[]
+            assert own_available()==[]
             denied(lambda:manager.exchange("exchange",{"call_id":call,"manager":"42","key":key}))
-            pair_media(pump,peer,ob,lab,record_ok=False,listen_ok=False)
+            pair_media(pump,peer,ob,lab,record_ok=False,listen_ok=False,caller=caller,bot=bot)
             print("LOCAL_WITHDRAWAL_REVOKED_AND_CONVERSATION_CONTINUED",flush=True)
         if case=="decline":
             assert record.recorder is None
@@ -311,7 +333,7 @@ def run_case(lab,case,worker,manager,vault,owner):
         peer.sendall(packet(0))
         wait_for(lambda:any(e.get("Event")=="Hangup" and e.get("Uniqueid")==uid for e in lab.ami.snapshot()),1)
         result=ob.finish(RecordingWitness(au,uid,"Hangup"),time.monotonic(),normal_end=True,pending_asr=False,vault=vault,owner_id="42")
-        assert manager.exchange("available",{})==[]
+        assert own_available()==[]
         if case=="record":
             assert result.recording=="sealed"
             data=vault.read(owner,au)
@@ -349,7 +371,27 @@ def main():
             # These exact markers are fixture notices, *not* real spoken
             # prompts or production ASR. The production digests stay unchanged.
             with patch("recording_v2.NOTICE_SHA",RECORD_SHA),patch("recording_v2.WITHDRAWAL_SHA",WITHDRAWAL_SHA):
-                for case in lab.CASES:run_case(lab,case,worker,manager,vault,owner)
+                if os.environ.get("GL_SYNTHETIC_THREE_LINE")=="1":
+                    pairs={case:lab.pair(case) for case in lab.CASES}
+                    assert len({p[2] for p in pairs.values()})==3
+                    assert all(not pump.closed for pump,_,_ in pairs.values())
+                    barrier=threading.Barrier(3);credentials={};errors=[]
+                    voices=dict(zip(lab.CASES,("rose","yasaman","camellia")))
+                    def run_one(case):
+                        try:run_case(lab,case,worker,manager,vault,owner,paired=pairs[case],assistant=voices[case],barrier=barrier,peer_credentials=credentials)
+                        except Exception as e:
+                            errors.append((case,type(e).__name__,str(e)))
+                            barrier.abort()
+                    threads=[threading.Thread(target=run_one,args=(case,),daemon=True) for case in lab.CASES]
+                    for worker_thread in threads:worker_thread.start()
+                    for worker_thread in threads:worker_thread.join(20)
+                    if errors or any(worker_thread.is_alive() for worker_thread in threads):
+                        raise RuntimeError("parallel local fixture failed: "+str(errors))
+                    assert len(credentials)==2
+                    assert manager.exchange("available",{})==[]
+                    print("THREE_PARALLEL_LOCAL_ASSISTANTS_ISOLATED_MEDIA_AND_CROSS_CALL_KEYS_DENIED",flush=True)
+                else:
+                    for case in lab.CASES:run_case(lab,case,worker,manager,vault,owner)
             print("SYNTHETIC_ASTERISK_LOCAL_ONLY_NO_REAL_CALLS_OR_PATIENT_DATA",flush=True)
         finally:
             lab.close();service.shutdown();service.server_close();t.join(2)
