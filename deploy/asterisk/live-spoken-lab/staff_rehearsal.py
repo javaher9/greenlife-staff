@@ -3,6 +3,7 @@ import base64,contextlib,gzip,hashlib,io,json,os,re,signal,subprocess as S,sys,t
 from pathlib import Path
 import faq_no_record_one_shot as pilot
 from intro_policy import StrictIntro as OriginalStrictIntro,conversation_category
+from natural_intro import natural_introduction
 from rose_advanced import Decision,gate,norm
 
 CLIPS={}
@@ -100,8 +101,8 @@ def main():
     pilot.personal_intro_pcm=lambda:CLIPS["greeting"]
     pilot.build_bank=lambda:Overlay(orig_bank())
     pilot.StrictIntro=StaffTest
-    # Repeat uses same correctly identified non-recording staff introduction.
-    pilot.repeat_intro_pcm=lambda:CLIPS["greeting"]
+    # Keep the previously verified, short generic invitation; never replay the custom greeting for ordinary ambiguity.
+    pilot.introduction=natural_introduction
     # The normal main retains line/route isolation, expiry checks and restoration.
     if hasattr(pilot,"interrupted"):signal.signal(signal.SIGTERM,pilot.interrupted)
     try:pilot.main()
