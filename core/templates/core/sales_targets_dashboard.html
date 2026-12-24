@@ -253,6 +253,7 @@ body.gl-page-sales_targets_dashboard .app-main{
      <div><small>تارگت ۱</small><strong>{% if b.plan %}{{ b.plan.target_one|floatformat:"-2" }}{% else %}—{% endif %}</strong></div>
      <div><small>تارگت ۲</small><strong>{% if b.plan %}{{ b.plan.target_two|floatformat:"-2" }}{% else %}—{% endif %}</strong></div>
     </div>
+    {% if b.note and b.key != "call_center" %}<div class="st-hint">{{ b.note }}</div>{% endif %}
     {% if b.people %}
      <div class="st-avatars">
       {% for p in b.people|slice:":8" %}
@@ -333,6 +334,17 @@ body.gl-page-sales_targets_dashboard .app-main{
  {% endfor %}
  <div class="st-save-bar"><span id="st-save-status">تغییرات را تنظیم کن و سپس همه را با هم ذخیره کن.</span><button class="st-button primary" type="submit">✓ ذخیره همه تغییرات</button></div>
  </form>
+ {% if can_credit %}
+ <form method="post" action="{% url 'sales_targets_dashboard' %}" class="st-panel">
+ {% csrf_token %}
+ <input type="hidden" name="year" value="{{ period_year }}"><input type="hidden" name="month" value="{{ period_month }}"><input type="hidden" name="action" value="branch_target_credit">
+ <h3>ارفاق تارگت یک روز به ماه قبل</h3><p>فقط تارگت شعبه و مشاور؛ درآمد و تاریخ مالی تغییر نمی‌کند. ثبت دوباره مجاز نیست.</p>
+ <label>تاریخ فروش (میلادی) <input type="date" name="source_date" value="{{ credit_today }}" required></label>
+ <label>مرکز <select name="credit_branch" required>{% for b in credit_branches %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></label>
+ <label>مشاور <select name="credit_recipient" required>{% for p in credit_consultants %}<option value="{{ p.user_id }}">{{ p.user.get_full_name|default:p.user.username }} - {{ p.branch.name }}</option>{% endfor %}</select></label>
+ <button type="submit" class="st-button">ثبت ارفاق تارگت</button>
+ </form>
+ {% endif %}
  {% endif %}
  </section>
  <div class="st-hint">مبنای نمایش: دریافت‌های دستی با وضعیت تأییدشده؛ برای جلوگیری از دوباره‌شماری، مبالغ ورودی CRM به این نسخه اضافه نشده‌اند. تارگت‌های خالی، «—» نمایش داده می‌شوند. آمار صرفاً گزارش فروش است و با KPI عملکرد پرسنل ترکیب نشده است.</div>

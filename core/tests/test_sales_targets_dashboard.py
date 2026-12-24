@@ -44,6 +44,38 @@ class SalesTargetsDashboardTests(TestCase):
             call_center_owner=owner, recorded_by=recorded,
         )
 
+    def test_branch_credit_affects_only_target_and_never_financial_receipts(self):
+        from core.sales_target_models import BranchTargetCredit
+        from datetime import date
+        # Use the previous real month boundary to keep fixture deterministic.
+        source=date(*jalali_to_gregorian(self.year,self.month,1))
+        dy,dm=(self.year-1,12) if self.month==1 else (self.year,self.month-1)
+        for y,m in [(self.year,self.month),(dy,dm)]:
+            self.client.post(self.url,dict(year=y,month=m,action="set_floor",subject=f"branch:{self.branch.pk}",sales_floor="200"))
+        p=self._transaction("100000000",recorded=self.consultant)
+        ts=timezone.make_aware(datetime.combine(source,time(12)))
+        FinancialTransaction.objects.filter(pk=p.pk).update(occurred_at=ts)
+        original=(ts,p.amount)
+        payload=dict(year=self.year,month=self.month,action="branch_target_credit",source_date=source.isoformat(),credit_branch=self.branch.pk,credit_recipient=self.consultant.pk)
+        self.assertEqual(self.client.post(self.url,payload).status_code,302)
+        self.assertEqual(BranchTargetCredit.objects.count(),1)
+        self.client.post(self.url,payload)
+        self.assertEqual(BranchTargetCredit.objects.count(),1)
+        old=self.client.get(self.url,{"year":dy,"month":dm})
+        new=self.client.get(self.url,{"year":self.year,"month":self.month})
+        self.assertEqual(next(b["value"] for b in old.context["branches"] if b["key"]==f"branch:{self.branch.pk}"),Decimal("10"))
+        self.assertEqual(next(b["value"] for b in new.context["branches"] if b["key"]==f"branch:{self.branch.pk}"),Decimal("0"))
+        self.assertEqual(old.context["total"],Decimal("0"))
+        self.assertEqual(new.context["total"],Decimal("10"))
+        p.refresh_from_db()
+        self.assertEqual((p.occurred_at,p.amount),original)
+        self.client.force_login(self.consultant)
+        personal=self.client.get(reverse("my_sales_targets"),{"year":dy,"month":dm})
+        self.assertEqual(personal.context["monthly"],Decimal("10"))
+        personal=self.client.get(reverse("my_sales_targets"),{"year":self.year,"month":self.month})
+        self.assertEqual(personal.context["monthly"],Decimal("0"))
+        self.assertEqual(self.client.post(self.url,payload).status_code,403)
+
     def test_renders_without_any_configured_targets_and_excludes_closed_branch(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
