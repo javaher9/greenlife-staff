@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, RequestFactory
 from django.urls import reverse
 
 from core.models import EmployeeProfile
@@ -76,6 +76,7 @@ class PhoneCenterTests(TestCase):
         self.assertContains(response, f'href="{reverse("phone_center")}#assistants"')
         self.assertContains(response, f'href="{reverse("branch_live_dashboard")}"')
         self.assertNotContains(response, f'href="{reverse("telephone_inventory")}"')
-        self.client.force_login(self.branch_manager)
-        response = self.client.get(reverse('branch_live_dashboard'))
-        self.assertNotContains(response, 'gl-phone-center-menu')
+        from core.context_processors import executive_access
+        request = RequestFactory().get('/')
+        request.user = self.branch_manager
+        self.assertFalse(executive_access(request)['phone_center_access'])
