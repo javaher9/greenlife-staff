@@ -1,5 +1,5 @@
 """One consent-first staff-only rehearsal; no recording, real booking or patient write."""
-import base64,gzip,hashlib,io,json,os,re,signal,subprocess as S,sys,time,wave
+import base64,contextlib,gzip,hashlib,io,json,os,re,signal,subprocess as S,sys,time,wave
 from pathlib import Path
 import faq_no_record_one_shot as pilot
 from intro_policy import StrictIntro as OriginalStrictIntro,conversation_category
@@ -93,7 +93,8 @@ def self_test():
     assert b.respond("نه",.99).ended and not b.test_confirmed
     print("STAFF_MOCK_FLOW_TESTS_PASS",flush=True)
 def main():
-    self_test()
+    with contextlib.redirect_stdout(io.StringIO()):self_test()
+    print("STAFF_MOCK_FLOW_TESTS_PASS",flush=True)
     orig_bank=pilot.build_bank
     pilot.authorization=authorize
     pilot.personal_intro_pcm=lambda:CLIPS["greeting"]
