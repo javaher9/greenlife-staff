@@ -1,0 +1,39 @@
+name: Read monthly sales targets only
+on:
+  push:
+    branches: [ops/target-readonly-140510]
+    paths: [.github/workflows/read-targets-140510.yml]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Encrypted read-only target summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i greenlife-staff-runtime-web-1 python manage.py shell -v 0 -c 'import sys; exec(sys.stdin.read())' 2>/dev/null <<'PY'
+          import base64,json,os
+          from django.db import transaction,connection
+          from django.db.models import Sum,Count
+          from core.sales_target_models import SalesTargetBand,TargetPercentPolicy
+          from core.models import EmployeeProfile
+          from cryptography.hazmat.primitives import serialization,hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          data={}
+          with transaction.atomic():
+              with connection.cursor() as cursor: cursor.execute('SET TRANSACTION READ ONLY')
+              active=set(EmployeeProfile.objects.filter(role='call_center',is_active=True,user__is_active=True).values_list('user_id',flat=True))
+              for month in (9,10):
+                  q=SalesTargetBand.objects.filter(period_year=1405,period_month=month)
+                  p=TargetPercentPolicy.objects.filter(period_year=1405,period_month=month).values('heavy_percent','target_one_percent','target_two_percent').first()
+                  data[str(month)]={'policy':p,'branches':list(q.filter(scope='branch').values('branch__name','sales_floor','target_one','target_two')),'overall':list(q.filter(scope='overall').values('sales_floor','target_one','target_two')),'deposits_active':q.filter(scope='flower_deposit',employee_id__in=active).aggregate(floor=Sum('sales_floor'),one=Sum('target_one'),two=Sum('target_two'),count=Count('pk')),'all_counts':list(q.values('scope').annotate(n=Count('pk')))}
+          public=serialization.load_pem_public_key(base64.b64decode('LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUFyT3pueGZDZWFhN2s4TllTMlh0UgpYaHM1KzhzZ0hMTmdLVnBnNXJRdTlDWHNoUEptMmNRdnhodlQ0OWt6NGtzM21UaTBBWEk4ZmNyRklUMHVpQ1dyCmdvU0lJR0dqTElIeEVvby9Mc1QwUW53K2FjbWQrMWkveWhCYXcwZS9LSURCSTRoV3FiRzV6REtkYmRJOEwrNnYKMklydmw5b0Zyem9HTnhlVDEzSEpqSU1TcG5udDZSOXo4MmF0dDlmRktaOGZiTWd6bG1JK0lHSFplRXdZSDFaKwpab05RWGw3NDlnOCtVb2N0ZG41eHk1Y2ZRTnZyd2hUYW1XVDhMWS9KejNiaUJEY1ovekZncmVaZElqM1RCcWdqCkYrY1F6anJFdHhMQVpSdUJqZ3AvQUxydHR4TzhpVGY3Skd6THNQK25XZEV4T0xJQmdZbll2ODRSMVhITldwUVkKS1FJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg=='))
+          key=os.urandom(32);nonce=os.urandom(12)
+          envelope=public.encrypt(key,padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+          ct=AESGCM(key).encrypt(nonce,json.dumps(data,default=str).encode(),None)
+          print('TARGETS_SEALED.'+base64.b64encode(envelope+nonce+ct).decode())
+          PY
