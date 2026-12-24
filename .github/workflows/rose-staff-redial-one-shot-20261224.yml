@@ -1,0 +1,29 @@
+name: Authorized Rose staff redial once
+on:
+  push:
+    branches: [lab/staff-rose-redial-20261224]
+    paths: [.github/workflows/rose-staff-redial-one-shot-20261224.yml]
+permissions:
+  contents: read
+jobs:
+  one:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: "d6e7093dc598a3fb4648f1563337e3253b39c1d9"
+          persist-credentials: false
+      - name: One authorized redial; hypothetical appointment only, no recording
+        shell: bash
+        env:
+          STAFF_AUTH: "Mz7q5LhGVpJp8j0n/R8PghnewcDrA8UEocqgXfgrZURQyTWIRSaWsqZxY4oeHSTZUq4OUWeDWlfrjmttK5/echDFc47qO4AeQagcyurZC0Zl8TOkVVgX9p6qwnLGjDEK+S8kISm6eGNZqFoKwWPrDT57pxiZxBRcSOZH9JP9l3Nx8U7OpcMX6O5Ly14pXXC4ojUgzYLkiPNCRAtgXqG6lgsbBjap4sPkWdohmqUv10y4v4LL3V7ROVVncCURcGEmehLrSRuiQrKFnd17FfsHwq2sufHwb/6tOCw4B8+ntXe9xUWMkqfmDUiH1PWtOHqfNH5E0+zPKMzYy/2f2tUQ9Q=="
+        run: |
+          set -euo pipefail
+          umask 077
+          cd deploy/asterisk/live-spoken-lab
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp"' EXIT
+          for part in staff-test-encrypted/part-*.b64; do base64 -d "$part" >> "$tmp"; done
+          export STAFF_CLIPS="$tmp"
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B staff_rehearsal.py
