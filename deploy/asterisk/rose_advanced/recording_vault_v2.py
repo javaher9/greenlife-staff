@@ -53,24 +53,52 @@ class PrivateRecordingVault:
             yield
         finally:
             os.close(fd)
-    def _capacity_check(self,size):
-        # Count existing encrypted files, stale temp files and any unexpected
-        # entries, conservatively accounting for filesystem allocation.
-        fs=os.statvfs(self.dir)
-        block=max(fs.f_frsize,4096)
+    def _capacity_snapshot(self,size):
+        # Count all entries, including stale temp files. Only authenticated
+        # recordings in this owner's private vault are eligible for rotation.
+        fs=os.statvfs(self.dir);block=max(fs.f_frsize,4096)
         additional=((size+block-1)//block)*block+WRITE_HEADROOM
         free=fs.f_bavail*fs.f_frsize
         reserve=max(self.min_free_bytes,(fs.f_blocks*fs.f_frsize*self.min_free_percent+99)//100)
-        if free-additional<reserve or fs.f_favail==0:
-            raise AccessDenied("recording storage reserve")
-        used=0
+        entries=[]
         for path in self.dir.iterdir():
             try:st=path.lstat()
             except FileNotFoundError:continue
             if not stat.S_ISREG(st.st_mode):raise AccessDenied("unexpected vault entry")
-            used+=max(st.st_size,st.st_blocks*512,block)
-            if used+additional>self.max_archive_bytes:raise AccessDenied("recording archive limit")
+            entries.append((path,st,max(st.st_size,st.st_blocks*512,block)))
+        return additional,free,reserve,fs.f_favail,entries
+    def _capacity_check(self,size,owner_id):
+        additional,free,reserve,inodes,entries=self._capacity_snapshot(size)
+        used=sum(row[2] for row in entries)
+        if additional>self.max_archive_bytes:raise AccessDenied("recording archive limit")
+        if used+additional<=self.max_archive_bytes and free-additional>=reserve and inodes!=0:return
+        # First construct a feasible deletion plan. Do not delete any recording
+        # if the current write cannot fit even after rotating eligible history.
+        plan=[]
+        for path,st,allocated in sorted(entries,key=lambda row:(row[1].st_mtime_ns,row[0].name)):
+            if not re.fullmatch(r"[0-9a-f]{32}\.sealed",path.name) or st.st_nlink!=1 or st.st_uid!=os.getuid() or st.st_mode&0o077:continue
+            call_id=uuid.UUID(hex=path.stem)
+            try:obj,_=self._read_encrypted(call_id)
+            except AccessDenied:continue
+            if obj["owner"]!=owner_id:continue
+            plan.append((call_id,path,st))
+            used-=allocated;free+=st.st_blocks*512;inodes+=1
+            if used+additional<=self.max_archive_bytes and free-additional>=reserve and inodes!=0:break
         if used+additional>self.max_archive_bytes:raise AccessDenied("recording archive limit")
+        if free-additional<reserve or inodes==0:raise AccessDenied("recording storage reserve")
+        for call_id,path,old in plan:
+            # A path must still refer to the original eligible file.
+            try:current=path.lstat()
+            except FileNotFoundError:continue
+            if (current.st_dev,current.st_ino,current.st_mtime_ns,current.st_size,current.st_nlink)!=(old.st_dev,old.st_ino,old.st_mtime_ns,old.st_size,old.st_nlink):
+                raise AccessDenied("vault entry changed")
+            self.revoke_internal(call_id)
+            self.audit("rotated",call_id)
+        # Other applications may consume disk space concurrently; retain the
+        # reserve even when rolling archive cleanup is not enough.
+        additional,free,reserve,inodes,entries=self._capacity_snapshot(size)
+        if sum(row[2] for row in entries)+additional>self.max_archive_bytes:raise AccessDenied("recording archive limit")
+        if free-additional<reserve or inodes==0:raise AccessDenied("recording storage reserve")
     def _path(self,call_uuid):
         if not isinstance(call_uuid,uuid.UUID):raise AccessDenied("invalid recording")
         return self.dir/(call_uuid.hex+".sealed")
@@ -111,7 +139,7 @@ class PrivateRecordingVault:
             if path.exists() or path.is_symlink():raise AccessDenied("duplicate recording")
             meta=json.dumps({"owner":owner_id,"expires":self.clock()+self.retention,"mode":"synthetic"},separators=(",",":")).encode()
             nonce=os.urandom(12);enc=nonce+AESGCM(self.key).encrypt(nonce,meta+b"\n"+opus,self._aad(call_uuid))
-            self._capacity_check(len(enc))
+            self._capacity_check(len(enc),owner_id)
             tmp=self.dir/("."+uuid.uuid4().hex+".tmp")
             fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
             linked=False
