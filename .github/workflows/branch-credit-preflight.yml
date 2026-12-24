@@ -1,0 +1,65 @@
+name: Verify target-credit source without modification
+on:
+  push:
+    branches: [ops/branch-target-credit-once]
+    paths: [.github/workflows/branch-credit-preflight.yml]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Check source attribution and existing month plans; no DB writes
+        shell: bash
+        env:
+          CREDIT_AUTH: "boylVBy4bMVXsoXXb+O5vqLO/lJPJFHuONkUmzC9F7fZRLs5PXVDl3A9D9p4HtedpJMh2VnMIG7h8sh/6EqGUp22hjIMgAffHAsdRD+9UtRRelD+L4YVoID4GW+2CrBrQpPJ/czG4Al2srQ6T3/uF03ijcL9KDauJJU2nvlGAcQkgyor5i72ozWBMIKt058yy5rgU7N0+h+tc5OFMkEMgHIIQ0tHFS6XH5FFv2ZWZOmU5nBRDWjI/DS/lKCMlQWd+Zv2+3Zcepr5e33PWMj6FOi3/fiNTzdaD+aC0S6J7FK+QsBzP3jM2a+tosoN62xTzf1H8FcVSOfFLbkFaq7kqw=="
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64,json,os,pathlib,subprocess as S,sys
+          p=pathlib.Path.home()/'.local/share/greenlife-branch-credit-once-20261224/private.pem'
+          used=p.with_name('consuming.pem')
+          if not p.is_file() or p.is_symlink() or p.stat().st_mode&0o077 or used.exists():raise SystemExit("CREDIT_AUTH_UNAVAILABLE")
+          os.replace(p,used)
+          try:
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(used),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode(os.environ['CREDIT_AUTH'],validate=True),capture_output=True,timeout=5)
+          finally:used.unlink(missing_ok=True)
+          if dec.returncode:raise SystemExit("CREDIT_AUTH_INVALID")
+          a=json.loads(dec.stdout)
+          program="""
+          from datetime import date,timedelta
+          import time
+          from django.db import connection,transaction
+          from django.db.models.functions import Coalesce
+          from core.models import Branch,EmployeeProfile
+          from core.sales_target_models import SalesTargetBand
+          from core.sales_target_views import _period_receipts
+          from core.jalali import gregorian_to_jalali
+          def norm(s):return " ".join(s.replace("ي","ی").replace("ك","ک").split())
+          def run(a):
+              if not 0<a["expiry"]-time.time()<=300:return "STALE_AUTH"
+              day=date.fromisoformat(a["source"])
+              sy,sm,_=gregorian_to_jalali(day.year,day.month,day.day)
+              dy,dm=(sy-1,12) if sm==1 else (sy,sm-1)
+              if a["dest"]!=[dy,dm]:return "BAD_DEST"
+              with transaction.atomic():
+                  with connection.cursor() as c:c.execute("SET TRANSACTION READ ONLY")
+                  bs=list(Branch.objects.filter(is_active=True,name=a["branch"]))
+                  if len(bs)!=1:return "BRANCH_NOT_UNIQUE"
+                  b=bs[0];people=[p for p in EmployeeProfile.objects.filter(branch=b,is_active=True,user__is_active=True,role="consultant").select_related("user") if norm(p.user.get_full_name())==norm(a["recipient"])]
+                  if len(people)!=1:return "RECIPIENT_NOT_UNIQUE"
+                  p=people[0]
+                  actual=_period_receipts(day,day+timedelta(days=1)).filter(review_status="approved",branch=b).annotate(seller=Coalesce("appointment__consultation_plan__consultant_id","recorded_by_id"))
+                  sellers=list(actual.values_list("seller",flat=True))
+                  if not sellers:return "NO_APPROVED_RECEIPTS"
+                  if any(s!=p.user_id for s in sellers):return "SELLER_ATTRIBUTION_MISMATCH"
+                  bands=SalesTargetBand.objects.filter(scope="branch",branch=b)
+                  if not(bands.filter(period_year=sy,period_month=sm).exists() and bands.filter(period_year=dy,period_month=dm).exists()):return "TARGETS_MISSING"
+                  return "SOURCE_VERIFIED"
+          """
+          job=S.run(['docker','exec','-i','greenlife-staff-runtime-web-1','python','manage.py','shell','-v','0','-c','import sys;exec(sys.stdin.read())'],input=(program+'\nprint("TARGET_CREDIT_PREFLIGHT",run('+repr(a)+'))\n').encode(),capture_output=True,timeout=30)
+          lines=[x for x in job.stdout.decode(errors="replace").splitlines() if x.startswith("TARGET_CREDIT_PREFLIGHT ")]
+          if job.returncode or len(lines)!=1:raise SystemExit("PREFLIGHT_UNCONFIRMED")
+          print(lines[0])
+          PY
