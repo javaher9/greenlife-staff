@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, RequestFactory
 from django.urls import reverse
 
 from core.models import EmployeeProfile
@@ -68,8 +68,15 @@ class PhoneCenterTests(TestCase):
         response = self.client.get(reverse('branch_live_dashboard'))
         url = reverse('phone_center')
         self.assertContains(response, f'class="cmd-module" href="{url}"')
-        # Executive navigation only groups direct links or links in a settings details element.
-        self.assertRegex(
-            response.content.decode(),
-            rf'<a href="{reverse("branch_live_dashboard")}">[^\n]+</a>\s*<a href="{url}">',
-        )
+        self.assertContains(response, 'مرکز تماس گرین‌لایف')
+        self.assertContains(response, 'gl-phone-center-menu')
+        for name in ('phone_center', 'phone_center_control', 'phone_assistant_desk', 'phone_center_follow_ups'):
+            self.assertContains(response, f'href="{reverse(name)}"')
+        self.assertContains(response, f'href="{reverse("phone_assistant_desk")}#history"')
+        self.assertContains(response, f'href="{reverse("phone_center")}#assistants"')
+        self.assertContains(response, f'href="{reverse("branch_live_dashboard")}"')
+        self.assertNotContains(response, f'href="{reverse("telephone_inventory")}"')
+        from core.context_processors import executive_access
+        request = RequestFactory().get('/')
+        request.user = self.branch_manager
+        self.assertFalse(executive_access(request)['phone_center_access'])

@@ -1,6 +1,8 @@
 from django.conf import settings
 from .call_center_identity import FlowerUserProxy
 from .phone_center_views import can_access_phone_center
+from .phone_lock.gate import eligible as phone_inventory_eligible
+from .follow_up_views import can_access_management_follow_ups
 
 
 def recruitment_access(request):
@@ -11,6 +13,9 @@ def executive_access(request):
     user=getattr(request,'user',None)
     allowed=bool(user and getattr(user,'is_authenticated',False) and (user.username or '').lower() in settings.EXECUTIVE_USERNAMES)
     data={'executive_access':allowed,'phone_center_access':can_access_phone_center(user)}
+    if data['phone_center_access']:
+        data['phone_inventory_access']=phone_inventory_eligible(user)
+        data['phone_follow_up_access']=can_access_management_follow_ups(user)
     if allowed and request.path.startswith('/executive/'):
         try:
             from .executive_dashboard_context import build_executive_summary
