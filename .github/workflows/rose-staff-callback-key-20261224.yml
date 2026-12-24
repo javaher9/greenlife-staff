@@ -1,0 +1,22 @@
+name: Prepare Rose follow-up key only
+on:
+  push:
+    branches: [lab/staff-rose-callback-20261224]
+    paths: [.github/workflows/rose-staff-callback-key-20261224.yml]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Prepare unique one-use encryption key, no call
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$HOME/.local/share/greenlife-voice-pilot/one-shot-faq-staff-callback-key-20261224"
+          mkdir -m 700 "$d"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/private.pem" 2>/dev/null
+          openssl pkey -in "$d/private.pem" -pubout
+          echo STAFF_CALLBACK_KEY_READY_NO_CALL
