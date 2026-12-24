@@ -29,6 +29,13 @@ def main():
         for codec in ("mulaw","alaw"):
             phrase,conf=asr.transcribe(upsample(telephone_pcm(p,codec)))
             print("SYNTHETIC_ASR_FIXTURE",name,codec,"category",conversation_category(phrase,conf),"confidence",round(conf,3),"text",repr(phrase),flush=True)
+    class SyntheticOnlyASR:
+        def transcribe(self,pcm):
+            phrase,confidence=asr.transcribe(pcm)
+            print("LOCAL_SYNTHETIC_CAPTURE", "samples",len(pcm)//2,
+                  "confidence",round(confidence,3),"text",repr(phrase),flush=True)
+            return phrase,confidence
+    traced_asr=SyntheticOnlyASR()
     SpokenLab.CASES=("repeat_twice_yes","repeat_then_no")
     with tempfile.TemporaryDirectory(prefix="gl-intro-colloquial-local-") as td:
         lab=SpokenLab(Path(td))
@@ -49,7 +56,7 @@ def main():
                 t=threading.Thread(target=caller,daemon=True);t.start()
                 brain=StrictIntro(bank,lambda _: "unknown",training_review=True)
                 try:
-                    decision=introduction(pump,brain,asr,primary,repeat);t.join(4)
+                    decision=introduction(pump,brain,traced_asr,primary,repeat);t.join(4)
                     print(f"LOCAL_INTRO_CASE={case};repeat_count={brain.repeats};permission={brain.permission};decision={decision.intent};errors={len(errors)}",flush=True)
                     assert not errors and not t.is_alive()
                     assert brain.permission is allowed and brain.repeats==len(answers)-1
