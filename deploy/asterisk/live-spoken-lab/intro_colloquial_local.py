@@ -19,6 +19,16 @@ def main():
         assert p.is_file() and not p.is_symlink() and hashlib.sha256(p.read_bytes()).hexdigest()==manifest[name]
     primary=personal_intro_pcm();repeat=repeat_intro_pcm();bank=build_bank()
     asr=VoskInput(base/"asr-20261223/vosk-model-small-fa-0.42")
+    # Synthetic fixtures only: report confidence/category/recognized phrase to calibrate
+    # the ordinary permission gate, never log speech from real calls.
+    from rose_media_bridge import upsample
+    from intro_policy import conversation_category
+    for name in ("caller_yes.wav","caller_areh.wav","caller_no.wav","caller_ambiguous.wav"):
+        p=assets/name
+        if not p.is_file() or p.is_symlink() or hashlib.sha256(p.read_bytes()).hexdigest()!=manifest.get(name):continue
+        for codec in ("mulaw","alaw"):
+            phrase,conf=asr.transcribe(upsample(telephone_pcm(p,codec)))
+            print("SYNTHETIC_ASR_FIXTURE",name,codec,"category",conversation_category(phrase,conf),"confidence",round(conf,3),"text",repr(phrase),flush=True)
     SpokenLab.CASES=("repeat_twice_yes","repeat_then_no")
     with tempfile.TemporaryDirectory(prefix="gl-intro-colloquial-local-") as td:
         lab=SpokenLab(Path(td))
