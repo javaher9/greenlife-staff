@@ -1,0 +1,29 @@
+name: Authorized single Rose rehearsal
+on:
+  push:
+    branches: [lab/rose-wife-pilot-20261224]
+    paths: [.github/workflows/rose-wife-one-shot-20261224.yml]
+permissions:
+  contents: read
+jobs:
+  one:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: "eefcf32f9ffd4ad6ca35c1a65605a317b7c75639"
+          persist-credentials: false
+      - name: One approved rehearsal, no recording or real booking
+        shell: bash
+        env:
+          STAFF_AUTH: "WQSc4yeDmb395fvKz04gMatrs5s00+/lS6ZcsvZ7oXHwvzAPLqz9KEsUe2kvrXszXreLUuWPX8EC2Fb5VDORfGlAxSawZ1XhNScD+nOl98hJwzuuaps82tDnihQ0OtZICHSAkygT2DVHAqFdeJX6Yb2y2KFNg/QhvgvPrnZbz9IBUTunw31yf7V0Zf+ZDDD2un7pIs5kviI0K1bT32sLd9OcFT3OSg+yZMWIuqrsIS7nq3zmh/0fW9jfobPJhQ5t4/4R3ywQ5VgiwX5KpYUMQzB2lUTCQnDLOQ1Fwzewlkmla5CbY/WQHCyYLorr3+M0n4BW/psEGLTWtUEgR3PeNw=="
+        run: |
+          set -euo pipefail
+          umask 077
+          cd deploy/asterisk/live-spoken-lab
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp"' EXIT
+          for part in wife-test-encrypted/part-*.b64; do base64 -d "$part" >> "$tmp"; done
+          export STAFF_CLIPS="$tmp"
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B wife_rehearsal.py
