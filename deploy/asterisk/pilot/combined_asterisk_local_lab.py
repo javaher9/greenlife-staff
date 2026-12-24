@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 from live_media_relay import Relay,Denied
 from live_media_relay_server import server_factory
-from live_audiosocket_adapter import UnixWorker,packet,read_packet,mix
+from live_audiosocket_adapter import UnixWorker,UnixWorkerConnection,packet,read_packet,mix
 from synthetic_spoken_socket_pump import Pump,play_complete,collect_single,send_pcm,receive_notice,ZERO,FRAME
 from combined_media_observer import CombinedObserver
 from recording_v2 import RecordingSessionV2
