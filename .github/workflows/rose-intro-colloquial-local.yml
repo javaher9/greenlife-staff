@@ -18,3 +18,4 @@ jobs:
           set -euo pipefail
           cd deploy/asterisk/live-spoken-lab
           "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B intro_colloquial_local.py
+          "$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python" -B colloquial_overlap_local.py
