@@ -30,7 +30,7 @@ def apply(a):
         branches=list(Branch.objects.select_for_update().filter(is_active=True,name=a["branch"]))
         check(len(branches)==1,"BRANCH_NOT_UNIQUE")
         branch=branches[0]
-        people=[p for p in EmployeeProfile.objects.filter(branch=branch,is_active=True,user__is_active=True,role="consultant").select_related("user") if norm(p.user.get_full_name())==norm(a["recipient"])]
+        people=[p for p in EmployeeProfile.objects.filter(branch=branch,is_active=True,user__is_active=True,role="consultant").select_related("user") if (norm(p.user.last_name)==norm(a["recipient"]) or norm(p.user.get_full_name()).split()[-1:]==[norm(a["recipient"])])]
         check(len(people)==1,"RECIPIENT_NOT_UNIQUE")
         recipient=people[0].user
         check(not BranchTargetCredit.objects.filter(branch=branch,source_date=day).exists(),"ALREADY_EXISTS_VERIFY_READ_ONLY")
