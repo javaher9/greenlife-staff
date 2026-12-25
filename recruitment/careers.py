@@ -96,3 +96,22 @@ def save_application(pk, actor, source, phone, data):
             job=job, actor=actor, application=app, kind='note',
             text=f"فرم عمومی با رضایت تماس، شماره تأیید نشده | {source}\n"
                  f"{data['city']} | {data['start']}\n{data['experience']}")
+
+
+def channel_report(applications):
+    """Aggregate public intake only, preserving the caller's country scope."""
+    from django.db.models import Case, CharField, Count, Value, When
+    labels = ('سایت', 'دیوار', 'اینستاگرام', 'لینکدین', 'جابینجا',
+              'جاب‌ویژن', 'ایران‌تلنت', 'تلگرام')
+    channel = Case(*[
+        When(source_detail__startswith=key + ' / ad-', then=Value(key))
+        for key in CHANNELS
+    ], output_field=CharField())
+    groups = applications.filter(created_by__username='careers-intake').order_by().values(
+        channel=channel).annotate(
+            total=Count('pk'),
+            pending=Count('pk', filter=Q(stage='new')),
+            hired=Count('pk', filter=Q(stage='hired')))
+    by_channel = {group['channel']: group for group in groups}
+    return [dict(key=key, label=label, stats=by_channel.get(key))
+            for key, label in zip(CHANNELS, labels)]

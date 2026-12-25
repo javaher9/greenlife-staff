@@ -191,9 +191,10 @@ def form_error(form):
 
 @login_required
 def dashboard(request):
+    from .careers import channel_report
     if not can_manage(request.user):
         raise PermissionDenied
-    response = render(request,'recruitment/dashboard.html',{'api_root':reverse('recruitment:data'),'can_approve':can_approve(request.user)})
+    response = render(request,'recruitment/dashboard.html',{'channels': channel_report(apps_for(request)), 'api_root':reverse('recruitment:data'),'can_approve':can_approve(request.user)})
     response['Cache-Control'] = 'private, no-store'
     return response
 

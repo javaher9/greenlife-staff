@@ -43,3 +43,13 @@ class CareersTests(TestCase):
         self.job.save()
         self.assertEqual(self.client.post(self.path, self.data).status_code, 404)
         self.assertFalse(Application.objects.exists())
+
+
+    def test_channel_report(self):
+        from .careers import channel_report
+        self.client.post(self.path, self.data)
+        rows = channel_report(Application.objects.all())
+        self.assertEqual(len(rows), 8)
+        row = next(r for r in rows if r['key'] == 'jobvision')
+        self.assertEqual(row['stats']['pending'], 1)
+        self.assertFalse(any(r['stats'] for r in channel_report(Application.objects.none())))
