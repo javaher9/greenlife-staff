@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch,MagicMock
-from assistant_voice_profiles import DIRECTIONS,opening_for,load_private_assistant_bank,BASE
+from assistant_voice_profiles import DIRECTIONS,opening_for,load_private_assistant_bank,BASE,estimated_opening_seconds
 
 class Tests(unittest.TestCase):
     def test_distinct_voice_and_role_text(self):
@@ -42,4 +42,20 @@ class Tests(unittest.TestCase):
                 self.assertEqual(set(args[0]),BASE);self.assertEqual(args[1],hashes)
                 self.assertTrue(all(c.args[0].endswith(".wav") for c in path.__truediv__.call_args_list))
 
+    def test_short_draft_openings_keep_ai_disclosure_source_and_permission(self):
+        for assistant,direction in DIRECTIONS.items():
+            spoken=" ".join(c.spoken for c in direction.opening)
+            self.assertIn(direction.name,spoken)
+            self.assertIn("هوش مصنوعی",spoken)
+            self.assertIn("گرین‌لایف",spoken)
+            self.assertIn("فرصت دارید",spoken)
+            self.assertTrue(spoken.endswith("؟"))
+            lo,hi=estimated_opening_seconds(direction)
+            self.assertGreater(lo,5.0)
+            self.assertLess(hi,9.9)
+            self.assertLessEqual(lo,hi)
+            # Actual audio approval and separate consent are not inferred
+            # from this text-only estimated speaking budget.
+            self.assertIn("ضبط",direction.record_question)
+            self.assertIn("هم‌زمان",direction.listen_question)
 if __name__=="__main__":unittest.main()

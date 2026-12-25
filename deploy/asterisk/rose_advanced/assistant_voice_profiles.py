@@ -27,22 +27,29 @@ DIRECTIONS={
   "yasaman":VoiceDirection(
     "yasaman","یاسمن",(140,150),"گرم، محاوره‌ای و واضح، بی‌عجله؛ تهرانی",
     "previous_request",
-    (Cue("سلام، وقت‌تون بخیر.",210),
-     Cue("من یاسمنم، دستیار صوتیِ گرین‌لایف.",260),
-     Cue("برای پیگیریِ درخواست‌تون تماس گرفتم.",250),
-     Cue("الان فرصت دارید خیلی کوتاه با هم صحبت کنیم؟")),
+    (Cue("سلام، وقت‌تون بخیر.",190),
+     Cue("من یاسمنم، دستیار هوش مصنوعی گرین‌لایف.",240),
+     Cue("برای پیگیری درخواست‌تون تماس گرفتم.",230),
+     Cue("الان فرصت دارید صحبت کنیم؟")),
     "اجازه می‌دین گفت‌وگومون ضبط بشه تا آقای دکتر بعداً گوش بدن؟",
     "اجازه می‌دین آقای دکتر هم‌زمان گفت‌وگومون رو بشنون؟"),
   "camellia":VoiceDirection(
     "camellia","کاملیا",(130,140),"آرام، صمیمی و شنونده؛ تهرانی، بدون لحن تبلیغاتی",
     "completed_visit",
-    (Cue("سلام، وقت‌تون بخیر.",230),
-     Cue("من کاملیام، دستیار صوتیِ گرین‌لایف.",260),
-     Cue("برای پیگیریِ مراجعه‌تون تماس گرفتم.",300),
-     Cue("فرصت دارید نظرتون رو با من درمیون بذارید؟")),
+    (Cue("سلام، وقت‌تون بخیر.",210),
+     Cue("من کاملیام، دستیار هوش مصنوعی گرین‌لایف.",250),
+     Cue("برای پیگیری مراجعه‌تون تماس گرفتم.",280),
+     Cue("فرصت دارید نظرتون رو بگید؟")),
     "اجازه می‌دین گفت‌وگومون ضبط بشه تا آقای دکتر بعداً گوش بدن؟",
     "اجازه می‌دین آقای دکتر هم‌زمان گفت‌وگومون رو بشنون؟"),
 }
+def estimated_opening_seconds(direction:VoiceDirection)->tuple[float,float]:
+    """A text-review duration budget, never actual audio speed/approval."""
+    words=sum(len(c.spoken.split()) for c in direction.opening)
+    pause_s=sum(c.pause_ms for c in direction.opening)/1000
+    slow,fast=direction.pace_words_per_minute
+    return (round(words*60/fast+pause_s,2),round(words*60/slow+pause_s,2))
+
 def opening_for(assistant,*,contact_allowed,verified_event):
     """A prior request/completed visit is not inferred or reused."""
     if type(assistant)is not str or assistant not in DIRECTIONS:
