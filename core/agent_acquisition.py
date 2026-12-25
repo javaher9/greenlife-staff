@@ -30,6 +30,8 @@ AGENTS = {
               ('روند مشاوره', 'معرفی خدمات', 'مدت جلسات')),
     'friend': ('معرفی دوستان', 'ورود از لینک معرفی پس از ثبت درخواست', 'خوش آمدید',
                ('آشنایی با خدمات', 'هزینه‌ها', 'هماهنگی مراجعه')),
+    'hypnosis': ('هیپنوتیزم حضوری', 'درخواست هماهنگی جلسه حضوری', 'درخواست جلسه حضوری هیپنوتیزم',
+                 ('نیاوران', 'پونک', 'اصفهان', 'برای انتخاب شعبه راهنمایی می‌خواهم')),
     'event': ('رویداد ۲۷ آذر', 'درخواست تماس از کد رویداد', 'بعد از رویداد با شما تماس بگیریم؟',
               ('گفت‌وگو با کارشناس', 'هزینه‌ها', 'هماهنگی مراجعه')),
 }
@@ -51,6 +53,9 @@ class CallbackForm(forms.Form):
     def __init__(self, key, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['topic'].choices = [(str(i), option) for i, option in enumerate(AGENTS[key][3])]
+        if key == 'hypnosis':
+            self.fields.pop('interested_service')
+            self.fields['contact_consent'] = forms.BooleanField(required=True, label='موافقم گرین‌لایف فقط برای هماهنگی همین درخواست با من تماس بگیرد.')
 
     def clean_phone(self):
         value = valid_phone(self.cleaned_data['phone'])
@@ -84,14 +89,14 @@ def landing(request, key):
         elif not request.POST.get('company_url'):
             data = form.cleaned_data
             topic = topics[int(data['topic'])] if data['topic'] else ''
-            data['interested_service'] = ' · '.join(filter(None, (label, topic, data['interested_service'])))
+            data['interested_service'] = ' · '.join(filter(None, (label, topic, data.get('interested_service', ''))))
             capture(data, key, label, source_url=EVENT_SOURCE if key == 'event' else '')
             completed = True
         else:
             completed = True
     return render(request, 'core/website_lead.html', {
         'form': form, 'website_form': True, 'completed': completed,
-        'agent_key': key, 'agent_title': title, 'friend_url': public_url('friend'),
+        'agent_key': key, 'agent_title': title, 'friend_url': None if key == 'hypnosis' else public_url('friend'),
     })
 
 

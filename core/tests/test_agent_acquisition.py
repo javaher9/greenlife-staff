@@ -117,3 +117,28 @@ class AcquisitionTests(TestCase):
                         {'acquired':'price','channel':'website'}, {'view':'acquisition','days':'100'},
                         {'acquired':'price','view':'results'}, {'acquired':['price','guide']}):
             self.assertEqual(self.client.get(self.office,invalid).status_code,400)
+
+
+class HypnosisCallbackTests(TestCase):
+    def test_explicit_consent_and_branch_preference(self):
+        url = reverse('agent_landing', args=['hypnosis'])
+        data = {'full_name':'نمونه آزمایشی','phone':'۰۹۱۲۰۰۰۰۱۸۸','topic':'1','interested_service':'UNTRUSTED HEALTH TEXT'}
+        response = self.client.get(url)
+        self.assertContains(response, 'درخواست جلسه حضوری هیپنوتیزم')
+        self.assertContains(response, 'contact_consent')
+        self.assertNotContains(response, 'name="interested_service"')
+        self.assertFalse(ReferralLead.objects.exists())
+        self.assertEqual(Client(enforce_csrf_checks=True).post(url, data).status_code,403)
+        self.client.post(url, data)
+        self.assertFalse(ReferralLead.objects.exists())
+        with patch('core.agent_intake.assign_external_lead', return_value=None) as route:
+            response = self.client.post(url, dict(data,contact_consent='on'))
+            self.assertContains(response, 'تأیید نوبت نیست')
+            lead = ReferralLead.objects.get()
+            self.assertEqual(lead.agent_intake.agent, 'hypnosis')
+            self.assertEqual(lead.interested_service, 'هیپنوتیزم حضوری · پونک')
+            self.assertNotIn('UNTRUSTED HEALTH TEXT', lead.notes)
+            route.assert_called_once_with(lead,'website')
+            self.client.post(url, dict(data,contact_consent='on'))
+            self.assertEqual(ReferralLead.objects.count(),1)
+            self.assertEqual(VisitAppointment.objects.count(),0)
