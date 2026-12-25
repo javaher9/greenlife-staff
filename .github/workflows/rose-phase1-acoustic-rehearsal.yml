@@ -1,0 +1,38 @@
+name: Phase one Persian real acoustic rehearsal
+on:
+  push:
+    branches: [pilot/rose-recording-v2-guarded-20261223]
+    paths:
+      - 'deploy/asterisk/rose_advanced/phase1_acoustic_rehearsal.py'
+      - 'deploy/asterisk/rose_advanced/rose_advanced.py'
+      - 'deploy/asterisk/rose_advanced/rose_media_bridge.py'
+      - 'deploy/asterisk/rose_advanced/recording_v2.py'
+      - '.github/workflows/rose-phase1-acoustic-rehearsal.yml'
+permissions:
+  contents: read
+jobs:
+  actual-acoustic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install local synthetic caller and offline ASR dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng ffmpeg
+          python -m pip install vosk==0.3.45
+          espeak-ng --voices | grep -E 'fa|Persian'
+      - name: Download official small Persian ASR model
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --location --retry 2 --connect-timeout 20 --max-time 180 https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip -o "$RUNNER_TEMP/vosk-fa.zip"
+          unzip -q "$RUNNER_TEMP/vosk-fa.zip" -d "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/vosk-model-small-fa-0.42/am/final.mdl"
+      - name: Actual synthetic acoustic pipeline; no patient or real calls
+        working-directory: deploy/asterisk/rose_advanced
+        run: python -B phase1_acoustic_rehearsal.py --model "$RUNNER_TEMP/vosk-model-small-fa-0.42"
