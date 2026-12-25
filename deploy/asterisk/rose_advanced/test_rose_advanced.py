@@ -150,4 +150,24 @@ class BrainTests(unittest.TestCase):
                     u=SpokenUtterance(call,"synthetic-only",purpose,text,tuple(.99 for _ in text.split()),1.5,2.0,True,stage.stage_id,True)
                     self.assertIsNone(stage.decide(u,2.1).receipt)
         # Explicit recording refusal is tested independently by RecordingSessionV2.
+    def test_unknown_first_audio_preserves_need_for_introduction(self):
+        brain=Rehearsal(Bank(),lambda _: "unknown")
+        self.assertEqual(brain.respond("سؤال نامفهوم",.84).intent,"unknown")
+        self.assertTrue(brain.await_intro)
+        d=brain.respond("بله بفرمایید",.94)
+        self.assertEqual((d.intent,d.clip,d.ended),("permission","intro",False))
+    def test_exact_do_not_hang_up_is_not_semantic_optout(self):
+        for phrase in ("تماس رو قطع نکنید","لطفا تماس رو قطع نکنین","تماس قطع شد؟","قطع نکنید"):
+            with self.subTest(phrase=phrase):
+                brain=Rehearsal(Bank(),lambda _: "optout")
+                d=brain.respond(phrase,.89)
+                self.assertEqual((d.intent,d.clip,d.ended),("clarify","clarify",False))
+        self.assertTrue(Rehearsal(Bank(),lambda _: "unknown").respond("تماس رو قطع کنید",.75).ended)
+        self.assertTrue(Rehearsal(Bank(),lambda _: "unknown").respond("تماس رو قطع نکنید، ولی دیگه تماس نگیرین",.95).ended)
+    def test_more_natural_hello_and_hearing_questions(self):
+        for phrase in ("الو؟","سلام الو","صدامو می شنوید","صدامو دارین","صدای منو می شنوید"):
+            with self.subTest(phrase=phrase):
+                brain=Rehearsal(Bank(),lambda _: "optout")
+                self.assertEqual(brain.respond(phrase,.92).clip,"hello")
+                self.assertTrue(brain.await_intro)
 if __name__=="__main__": unittest.main()

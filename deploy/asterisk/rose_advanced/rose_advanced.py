@@ -30,7 +30,7 @@ _PATTERNS = (
  ("verify_booking", r"ثبت\s*شد|رزرو\s*شد|قطعی\s*شد|نوبت.{0,12}ثبت کردی"),
  ("callback", r"(الان|فعلا).{0,18}(وقت|فرصت)\s*ندار|بعدا.{0,12}تماس|زمان دیگر"),
  ("private_input", r"(?<!\d)(?:\+?\d[\s-]*){7,}(?!\d)|[\w.+-]+@[\w.-]+\.[a-z]{2,}|https?://"),
- ("hello", r"^الو|صدای.{0,18}(می\s*شنو|دار[ی])"),
+ ("hello", r"(?:^|\s)الو(?:\s|$|[،؟?!,.])|(?:صدای.{0,18}|صدام(?:و| رو)?)\s*(می\s*شنو|دار[ی])"),
  ("handoff", r"(به|با).{0,20}(همکار|اپراتور|آدم|انسان).{0,15}(صحبت|وصل|حرف)|(?:وصل|ارتباط).{0,18}(همکار|اپراتور)"),
  ("source_dispute", r"(یادم|یاد من).{0,15}(نمیاد|نمی\s*آید|نیست)|درخواست.{0,15}(ندادم|نکردم)"),
  ("media", r"(واتساپ|واتس اپ|پیامک|اس ام اس|فیلم|عکس|لینک).{0,20}(بفرست|ارسال|بد[هید])|(?:بفرست|ارسال).{0,20}(فیلم|عکس|لینک|واتساپ|پیامک)"),
@@ -161,6 +161,11 @@ class Rehearsal:
             self.ended=True
             return self._reply("limit","decline")
         t=norm(text)[:1000]
+        words=norm(re.sub(r"[،,؛;.!…؟?]+", " ", t))
+        # Clear questions about a dropped call and an exact request NOT to
+        # hang up are not opt-outs. Mixed text still uses the explicit gate.
+        if re.fullmatch(r"(?:لطفا )?(?:(?:تماس|مکالمه)(?: رو| را)? قطع نکن(?:ید|ین)?|(?:تماس|مکالمه) قطع (?:شد|شده|نشده)|قطع نکن(?:ید|ین)?)(?: لطفا)?",words):
+            return self._reply("clarify","clarify")
         label=gate(t)
         # Even low-confidence explicit optout must stop; all other uncertain audio is clarified.
         if label=="optout":
@@ -183,7 +188,6 @@ class Rehearsal:
         # ASR punctuation and conversational pronunciations must not send a clear
         # affirmative to a model that could incorrectly terminate the call.
         # This is ordinary dialogue only, never recording/listening consent.
-        words=norm(re.sub(r"[،,؛;.!…؟?]+", " ", t))
         yes=bool(re.fullmatch(r"(?:(?:خب|بله|بلی|آره|اره|باشه|چشم|حتما|لطفا)\s+)*(?:بله|بلی|آره|اره|باشه|چشم|حتما|بفرما(?:یید|یین|ید|ین)?|بگ(?:و|ید|ین)|(?:من )?(?:وقت|فرصت) دارم|در خدمتم|جانم|می شنوم|میشنوم)(?:\s+(?:لطفا|خواهش می کنم))?",words))
         no=bool(re.match(r"^(نه|خیر)(?:\s|$)",words))
         if self.pending and re.search(r"(?:^|\s)(نه|خیر|شاید)(?:\s|$)",words): yes=False;no=True
@@ -241,7 +245,9 @@ class Rehearsal:
             try: label=self.classify(t[:320])
             except Exception: label="unknown"
             if label not in LABELS: label="unknown"
-        self.await_intro=False
+        # Unknown/noisy first-turn ASR is not conversational permission.
+        # Keep waiting for the explicit yes and approved introduction.
+        if label not in {"unknown","greeting"}:self.await_intro=False
         if label=="optout":
             self.ended=True;self.collect=False
             return self._reply(label,"decline")
