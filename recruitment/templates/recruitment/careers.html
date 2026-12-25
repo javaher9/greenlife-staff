@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فرصت‌های شغلی گرین‌لایف</title>
+<style>
+body{font:16px/2 Tahoma,sans-serif;background:#f2f7f6;color:#143642;margin:0}
+main{max-width:640px;margin:auto;padding:5vh 5vw;overflow-wrap:anywhere}
+article,form{background:white;padding:5%;margin:18px 0;border-radius:20px}
+h1{font-size:1.65rem}h2{font-size:1.2rem}b,a{color:#076550}
+input:not([type=checkbox]),textarea{display:block;width:100%;padding:10px;font:inherit;box-sizing:border-box;border:1px solid #87aca7;border-radius:10px}
+button,.apply{display:inline-block;background:#076550;color:white;border:none;border-radius:12px;font:inherit;padding:8px 24px;text-decoration:none;cursor:pointer}
+.errorlist{color:#a4212c}
+</style>
+<main><b>گرین‌لایف</b>
+{% if done %}
+<h1>درخواست شما دریافت شد</h1><p>درخواست‌های تکراری برای یک موقعیت فقط یک بار بررسی می‌شوند.</p>
+{% elif ad %}
+<h1>{{ ad.title }}</h1>{{ ad.body|linebreaks }}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>ارسال درخواست همکاری</button></form>
+{% else %}
+<h1>فرصت‌های شغلی گرین‌لایف</h1>
+{% for item in ads %}
+<article><h2>{{ item.title }}</h2>{{ item.body|linebreaks }}
+<a class="apply" href="{% url 'career_apply' item.pk %}?utm_source={{ source }}">درخواست همکاری</a></article>
+{% empty %}<p>در حال حاضر آگهی فعالی برای نمایش نداریم.</p>{% endfor %}
+{% endif %}</main></html>

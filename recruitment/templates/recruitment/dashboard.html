@@ -5,8 +5,20 @@
 <section class="rh" id="recruitment-workspace" data-api-root="{{ api_root }}" aria-labelledby="rh-title" dir="rtl">
   <header class="rh-header">
     <div class="rh-heading"><div class="rh-eyebrow"><span class="rh-live-dot"></span> مدیریت منابع انسانی <span>/</span> گرین‌لایف</div><h1 id="rh-title">استخدام</h1><p>از شناخت نیاز تا انتخاب نیروی مناسب؛ هر تصمیم، روشن و قابل پیگیری.</p></div>
-    <div class="rh-actions"><button class="rh-btn rh-primary" type="button" data-action="create-job"><span aria-hidden="true">＋</span> درخواست جذب نیرو</button><button class="rh-btn" type="button" data-action="create-application">افزودن متقاضی</button><button class="rh-btn rh-subtle" type="button" data-action="create-ad">ثبت آگهی</button></div>
+    <div class="rh-actions"><a class="rh-btn" href="{% url 'careers' %}" target="_blank" rel="noopener">فرصت‌های عمومی</a><button class="rh-btn rh-primary" type="button" data-action="create-job"><span aria-hidden="true">＋</span> درخواست جذب نیرو</button><button class="rh-btn" type="button" data-action="create-application">افزودن متقاضی</button><button class="rh-btn rh-subtle" type="button" data-action="create-ad">ثبت آگهی</button></div>
   </header>
+  <details>
+    <summary>لینک‌های جذب و گزارش فرم عمومی ایران</summary>
+    <p>آمار کل درخواست‌ها در محدوده دسترسی شما تا زمان باز کردن صفحه. برای کپی لینک، روی نام کانال راست‌کلیک کنید یا آن را نگه دارید.</p>
+    <div class="rh-alerts">
+      {% for row in channels %}
+      <a class="rh-alert" href="{% url 'careers' %}?utm_source={{ row.key }}" target="_blank" rel="noopener">
+        <span>{{ row.label }}<strong>{{ row.stats.total|default:"0" }} درخواست</strong>
+        {{ row.stats.pending|default:"0" }} جدید · {{ row.stats.hired|default:"0" }} استخدام</span>
+      </a>
+      {% endfor %}
+    </div>
+  </details>
   <div class="rh-notice" id="rh-notice" role="status" aria-live="polite" hidden></div>
   <div class="rh-alerts" id="rh-alerts" aria-label="اقدام‌های استخدام"><button type="button" class="rh-alert" data-quick="today"><span class="rh-alert-icon rh-blue">◷</span><span>مصاحبه‌های امروز<strong data-stat="interviews_today">—</strong></span></button><button type="button" class="rh-alert" data-quick="overdue"><span class="rh-alert-icon rh-amber">!</span><span>پیگیری عقب‌افتاده<strong data-stat="overdue">—</strong></span></button><button type="button" class="rh-alert" data-quick="review"><span class="rh-alert-icon rh-purple">◇</span><span>نیازمند تصمیم<strong data-stat="pending_review">—</strong></span></button><button type="button" class="rh-alert" data-quick="new"><span class="rh-alert-icon rh-green">＋</span><span>متقاضی جدید<strong data-stat="new">—</strong></span></button></div>
   <nav class="rh-tabs" aria-label="بخش‌های استخدام"><button type="button" class="is-active" data-tab="jobs" aria-current="page">موقعیت‌های شغلی <span data-count="jobs"></span></button><button type="button" data-tab="applications">متقاضیان <span data-count="applications"></span></button><button type="button" data-tab="followups">مصاحبه و پیگیری</button><button type="button" data-tab="ads">آگهی‌ها و منابع</button><button type="button" data-tab="onboarding">شروع همکاری</button><button type="button" data-tab="talent">بانک استعدادها</button></nav>
@@ -19,3 +31,4 @@
 </section>
 <script src="{% static 'recruitment/workspace.js' %}" defer></script>
 {% endblock %}
+

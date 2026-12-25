@@ -5,7 +5,11 @@ from django.conf import settings
 from django.conf.urls.static import static
 from core import call_center_views, consultant_sales_views, instagram_views, instagram_api_views, lead_ingest_views, lead_action_views, lead_admin_views, lead_management_fixed_views, website_integration_views, website_public_lead_views, whatsapp_views
 
+from recruitment.careers import careers
+
 urlpatterns=[
+    path('careers/', careers, name='careers'),
+    path('careers/<int:pk>/', careers, name='career_apply'),
     path('admin/',admin.site.urls),
     path('payments/',include('payments.urls')),
     path('management/recruitment/',include('recruitment.urls')),
