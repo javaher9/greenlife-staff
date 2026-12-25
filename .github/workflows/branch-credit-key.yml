@@ -15,7 +15,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          keydir="$HOME/.local/share/greenlife-branch-credit-once-20261224-v2"
+          keydir="$HOME/.local/share/greenlife-branch-credit-once-20261224-v3"
           mkdir "$keydir"
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$keydir/private.pem" 2>/dev/null
           chmod 600 "$keydir/private.pem"
