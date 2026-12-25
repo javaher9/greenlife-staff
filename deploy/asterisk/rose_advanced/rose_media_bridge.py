@@ -2,7 +2,7 @@
 No socket listener, no call originator, no files, no recording by default.
 """
 from __future__ import annotations
-import concurrent.futures, io, struct, wave, uuid, re, threading, subprocess, sys
+import concurrent.futures, io, struct, wave, uuid, re, threading, subprocess, sys, time, math
 from array import array
 from collections import deque
 from dataclasses import dataclass
@@ -14,6 +14,7 @@ ZERO=b"\0"*FRAME
 MAX_UTTERANCE=192000  # 12 seconds, caller-only 8 kHz PCM
 PRE_ROLL_FRAMES=5  # recover quiet onset before the VAD threshold
 DEFERRED_GAP=ZERO*10  # short separator between already separated turns
+INFERENCE_DEADLINE_SECONDS=10.0  # includes ASR, classifier and reply selection
 def _frames(pcm):
     return deque(pcm[i:i+FRAME].ljust(FRAME,b"\0") for i in range(0,len(pcm),FRAME))
 def _voiced(pcm):
@@ -37,8 +38,15 @@ class BotFrame:
     An interrupted pending answer is discarded, rather than stacking speech.
     A separate call controller must stop on closing_ready, including explicit optout.
     """
-    def __init__(self, audio:AudioRehearsal):
+    def __init__(self, audio:AudioRehearsal, *, inference_timeout=INFERENCE_DEADLINE_SECONDS, clock=time.monotonic):
+        if (type(inference_timeout) not in {int,float} or not math.isfinite(inference_timeout)
+            or not 0.1<=inference_timeout<=12 or not callable(clock)):
+            raise ValueError("invalid bounded inference deadline")
         self.audio=audio
+        self.inference_timeout=float(inference_timeout)
+        self.clock=clock
+        self.pending_deadline=None
+        self.close_reason=None
         self.worker=concurrent.futures.ThreadPoolExecutor(max_workers=1)
         self.pending=None
         self.out=_frames(audio.brain.bank.pcm(audio.brain.opening().clip))
@@ -52,7 +60,27 @@ class BotFrame:
         # Avoid even CPU-bound resampling on the real-time 20 ms callback.
         # Ordered per-call worker still receives exactly the same samples.
         return self.audio.turn(upsample(pcm))
+    def _submit(self,func,pcm):
+        self.pending_deadline=self.clock()+self.inference_timeout
+        try:self.pending=self.worker.submit(func,pcm)
+        except Exception:self._abort("inference_error")
+    def _abort(self,reason):
+        # This is a transport-safe closure, not an inferred opt-out, recording
+        # grant, or automatically authorized human transfer. A late future may
+        # still run; it is detached and can never emit PCM or drive a next turn.
+        if self.close_reason is None:self.close_reason=reason
+        self.closed=True
+        self.out.clear();self.incoming.clear();self.pre_roll.clear();self.deferred=None
+        self.voiced=0;self.quiet=0;self.idle=0;self.interrupted=False
+        pending=self.pending
+        self.pending=None;self.pending_deadline=None
+        if pending is not None:pending.cancel()
+    def _expire_pending(self):
+        if (not self.closed and self.pending is not None and self.pending_deadline is not None
+            and self.clock()>=self.pending_deadline):
+            self._abort("inference_timeout")
     def __call__(self,frame:bytes)->bytes:
+        self._expire_pending()
         if self.closed or len(frame)!=FRAME: return ZERO
         if self.pending and self.pending.done():
             try:
@@ -62,12 +90,13 @@ class BotFrame:
                 if decision.ended: self.deferred=None
             except Exception:
                 # Unexpected inference errors cannot generate arbitrary replies.
-                self.out.clear();self.closed=True
+                self._abort("inference_error")
             finally:
-                self.pending=None;self.interrupted=False
+                self.pending=None;self.pending_deadline=None;self.interrupted=False
             if self.deferred is not None and not self.closed and not self.audio.brain.ended:
                 self.out.clear()
-                self.pending=self.worker.submit(self._turn_caller8k,self.deferred); self.deferred=None
+                captured=self.deferred;self.deferred=None
+                self._submit(self._turn_caller8k,captured)
         if self.closed: return ZERO
         if self.audio.brain.ended:
             return self.out.popleft() if self.out else ZERO
@@ -89,7 +118,7 @@ class BotFrame:
             if len(self.incoming)>=MAX_UTTERANCE or self.quiet>=20: # <=12 seconds, 400ms endpoint
                 captured=bytes(self.incoming[:MAX_UTTERANCE])
                 if len(captured)>=FRAME*6 and self.voiced>=3 and self.pending is None:
-                    self.pending=self.worker.submit(self._turn_caller8k,captured)
+                    self._submit(self._turn_caller8k,captured)
                 # Keep the interrupted speech, including a second safety request,
                 # inside a single bounded caller-only buffer instead of ending a
                 # normal call merely because two quick turns arrived during ASR.
@@ -102,22 +131,22 @@ class BotFrame:
                     else:
                         # A genuine bounded-buffer overrun must not silently lose
                         # a possible opt-out. Terminate safely, never keep selling.
-                        self.closed=True;self.out.clear();self.deferred=None
+                        self._abort("buffer_overflow")
                 self.incoming.clear();self.pre_roll.clear();self.voiced=0;self.quiet=0
         # Bounded silence timeout only while neither speaking nor awaiting inference.
         if not self.out and not self.pending and not self.voiced and not spoken:
             self.idle+=1
             if self.idle>=125:
                 self.idle=0
-                self.pending=self.worker.submit(self.audio.turn,b"")
+                self._submit(self.audio.turn,b"")
         else:self.idle=0
         return self.out.popleft() if self.out else ZERO
     @property
     def closing_ready(self):
+        self._expire_pending()
         return self.closed or (self.audio.brain.ended and self.pending is None and not self.out)
     def close(self):
-        self.closed=True;self.out.clear();self.incoming.clear();self.pre_roll.clear();self.deferred=None
-        if self.pending: self.pending.cancel()
+        self._abort("controller_closed")
         self.worker.shutdown(wait=False,cancel_futures=True)
 
 @dataclass(frozen=True)
