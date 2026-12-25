@@ -100,7 +100,7 @@ async function assertFoldExecutiveNavigation(browser) {
       await context.addCookies([fixture.cookie]);
       const p = await context.newPage();
       await p.goto(origin+'/shifts/today/',{waitUntil:'domcontentloaded'});
-      await p.locator('.app-sidebar .gl-grouped-nav').waitFor();
+      await p.locator('.app-sidebar .gl-grouped-nav').waitFor({state:'attached'});
       assert.equal(await p.evaluate(q=>matchMedia(q).matches,compactQuery),compact,label+': media guard');
       const groups = p.locator('.gl-grouped-nav .gl-nav-group');
       assert(await groups.count()>0,label+': navigation groups missing');
@@ -147,7 +147,7 @@ async function assertFoldExecutiveNavigation(browser) {
           const before=JSON.stringify(snapshot());
           const sheet=[...document.styleSheets].find(s=>s.href?.includes('executive-nav-v1.css'));
           if(!sheet) throw Error('navigation stylesheet missing');
-          const rule=[...sheet.cssRules].findIndex(r=>r.conditionText?.includes('min-aspect-ratio: 4/5'));
+          const rule=[...sheet.cssRules].findIndex(r=>r.conditionText?.replace(/\s/g,'').includes('min-aspect-ratio:4/5'));
           if(rule<0) throw Error('Fold media rule missing');
           sheet.deleteRule(rule);
           return before===JSON.stringify(snapshot());
