@@ -116,10 +116,16 @@ def play_fixture(pcm, asr, classifier=lambda _: "unknown"):
         bot(ZERO)  # opening
         for off in range(0, len(pcm), FRAME):
             sent.extend(bot(pcm[off:off+FRAME].ljust(FRAME, b"\0")))
+            time.sleep(.02)  # the live callback is paced, not burst-delivered
+            if bot.closed:
+                break
         for _ in range(22):
+            if bot.closed:
+                break
             sent.extend(bot(ZERO))
+            time.sleep(.02)
         deadline = time.monotonic() + 12
-        while bot.pending is not None or bot.deferred is not None or bot.out:
+        while not bot.closed and (bot.pending is not None or bot.deferred is not None or bot.out):
             if time.monotonic() > deadline:
                 raise RuntimeError("bounded ASR test timed out")
             if bot.pending is not None:
