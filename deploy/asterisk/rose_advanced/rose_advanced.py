@@ -133,6 +133,7 @@ class Rehearsal:
         self.typed_actions=typed_actions is True
         self.ended=False
         self.await_intro=True
+        self.continuation_offered=False
         self.pending=None
         self.last_topic=None
         self.clarifies=0
@@ -179,9 +180,13 @@ class Rehearsal:
                 return self._reply("silence_limit","decline")
             return self._reply("clarify","clarify")
         self.clarifies=0
-        yes=bool(re.match(r"^(بله|آره|اره|بلی|بفرمایید|بفرما|باشه)(?:\s|$)",t))
-        no=bool(re.match(r"^(نه|خیر)(?:\s|$)",t))
-        if self.pending and re.search(r"(?:^|\s)(نه|خیر|شاید)(?:\s|$)",t): yes=False;no=True
+        # ASR punctuation and conversational pronunciations must not send a clear
+        # affirmative to a model that could incorrectly terminate the call.
+        # This is ordinary dialogue only, never recording/listening consent.
+        words=norm(re.sub(r"[،,؛;.!…؟?]+", " ", t))
+        yes=bool(re.fullmatch(r"(?:(?:خب|بله|بلی|آره|اره|باشه|چشم|حتما|لطفا)\s+)*(?:بله|بلی|آره|اره|باشه|چشم|حتما|بفرما(?:یید|یین|ید|ین)?|بگ(?:و|ید|ین)|(?:من )?(?:وقت|فرصت) دارم|در خدمتم|جانم|می شنوم|میشنوم)(?:\s+(?:لطفا|خواهش می کنم))?",words))
+        no=bool(re.match(r"^(نه|خیر)(?:\s|$)",words))
+        if self.pending and re.search(r"(?:^|\s)(نه|خیر|شاید)(?:\s|$)",words): yes=False;no=True
         if self.pending and (yes or no) and not label:
             target=self.pending; self.pending=None
             # Acknowledge without promising an unsent message or completed transfer.
@@ -197,7 +202,18 @@ class Rehearsal:
                 return self._reply("decline","decline")
             return self._reply("permission","intro")
         if yes and not label:
+            # A second positive after the introduction (or a split ASR turn)
+            # should offer the next step, not close or repeat the greeting.
+            if not self.continuation_offered:
+                self.continuation_offered=True
+                return self._reply("continue","offer")
             return self._reply("clarify","clarify")
+        # A clearly positive prefix with noisy/extra words is not an affirmative
+        # receipt; ask rather than forwarding it to semantic hangup logic.
+        # Explicit refusal words and deterministic domain/stop intents still win.
+        if not label and re.match(r"^(?:بله|بلی|آره|اره|باشه|بفرما(?:یید|یین|ید|ین)?)(?:\s|$)",words) and not re.search(r"نه|خیر|نمی\s*خوا|ندار|نمیشه|نمیشود|نمی\s*شه|نمی\s*شود|بی\s*خیال",words):
+            return self._reply("clarify","clarify")
+        self.continuation_offered=False
         if label=="verify_booking":
             self.pending=None
             return self._reply(label,"offer")

@@ -86,4 +86,68 @@ class BrainTests(unittest.TestCase):
     def test_no_persistence(self):
         self.b.respond("سؤال نامرتبط")
         self.assertNotIn("سؤال نامرتبط",str(vars(self.b)))
+    def test_affirmative_punctuation_and_asr_variants(self):
+        # An erroneous semantic result must not override a clear continuation.
+        cases=("بله، بفرمایید","بله... بفرمایین","بله بفرمایید","بفرمایین","بفرمایید",
+               "بله، لطفاً بفرمایید","آره، بگو","بله فرصت دارم","بله، وقت دارم",
+               "بله؛ در خدمتم","بلی","باشه","بله بفرمایید لطفا","بله، من فرصت دارم","بله جانم","آره میشنوم")
+        for text in cases:
+            with self.subTest(text=text):
+                seen=[]
+                brain=Rehearsal(Bank(),lambda t: seen.append(t) or "optout")
+                brain.opening()
+                self.assertEqual(brain.respond("الو").clip,"hello")
+                d=brain.respond(text,.92)
+                self.assertEqual((d.intent,d.clip,d.ended),("permission","intro",False))
+                self.assertEqual(seen,[])
+    def test_second_affirmative_after_intro_and_split_pause(self):
+        brain=Rehearsal(Bank(),lambda _: "optout")
+        self.assertEqual(brain.respond("بله").clip,"intro")
+        d=brain.respond("بفرمایین",.90)
+        self.assertEqual((d.intent,d.clip,d.ended),("continue","offer",False))
+        d=brain.respond("بله، بفرمایید",.91)
+        self.assertEqual((d.intent,d.clip,d.ended),("clarify","clarify",False))
+    def test_asr_boundary_and_reply_pcm(self):
+        from rose_advanced import AudioRehearsal
+        class ASR:
+            def __init__(self):self.responses=iter([("الو",.93),("بله، بفرمایید",.91),("بفرمایین",.92)])
+            def transcribe(self,pcm):return next(self.responses)
+        brain=Rehearsal(Bank(),lambda _: "optout")
+        audio=AudioRehearsal(brain,ASR())
+        for clip in ("hello","intro","offer"):
+            # Arbitrary fixture bytes only: this checks transcript-to-audio
+            # dispatch, not speech accuracy or an external call.
+            d,pcm=audio.turn(b"\x01\x02")
+            self.assertEqual((d.clip,d.ended,pcm),(clip,False,b"\x01\x02"))
+    def test_positive_does_not_override_explicit_stop(self):
+        for text in ("بله، ولی دیگه تماس نگیرین","بله، تماس رو قطع کنید","بله بفرمایید، خداحافظ"):
+            with self.subTest(text=text):
+                self.assertTrue(Rehearsal(Bank(),lambda _: "services").respond(text,.93).ended)
+    def test_uncertain_affirmative_prompts_clarification(self):
+        brain=Rehearsal(Bank(),lambda _: "unknown")
+        self.assertEqual(brain.respond("بله، بفرمایید",.44).clip,"clarify")
+        self.assertFalse(brain.ended)
+        self.assertEqual(brain.respond("بله بفرمایین",.91).clip,"intro")
+        for text in ("بله شاید","بله بفرمایید پسا","بله، خب..."):
+            brain=Rehearsal(Bank(),lambda _: "optout")
+            d=brain.respond(text,.90)
+            self.assertEqual((d.intent,d.ended),("clarify",False))
+        self.assertTrue(Rehearsal(Bank(),lambda _: "optout").respond("بله ولی نمیخوام",.93).ended)
+    def test_explicit_questions_take_precedence_over_affirmative(self):
+        for text,clip in (("بله، قیمت چنده؟","price_initial"),("بله، نوبت میخوام","ask_city")):
+            with self.subTest(text=text):
+                d=Rehearsal(Bank(),lambda _: "optout",training_review=True).respond(text)
+                self.assertEqual(d.clip,clip)
+                self.assertFalse(d.ended)
+    def test_conversational_affirmative_never_grants_record_or_listen(self):
+        from spoken_consent import SpokenConsentStage,SpokenUtterance
+        import uuid
+        for purpose in ("record","listen","join"):
+            for text in ("بله، بفرمایید","بله بفرمایین","بله وقت دارم"):
+                with self.subTest(purpose=purpose,text=text):
+                    call=uuid.uuid4();stage=SpokenConsentStage(call,"synthetic-only",purpose,"a"*64)
+                    self.assertTrue(stage.prompt_completed(1.0,"a"*64))
+                    u=SpokenUtterance(call,"synthetic-only",purpose,text,tuple(.99 for _ in text.split()),1.5,2.0,True,stage.stage_id,True)
+                    self.assertIsNone(stage.decide(u,2.1).receipt)
+        # Explicit recording refusal is tested independently by RecordingSessionV2.
 if __name__=="__main__": unittest.main()

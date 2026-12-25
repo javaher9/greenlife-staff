@@ -1,0 +1,24 @@
+name: Ordinary affirmative continuation regression
+on:
+  push:
+    branches: [pilot/rose-recording-v2-guarded-20261223]
+    paths:
+      - 'deploy/asterisk/rose_advanced/rose_advanced.py'
+      - 'deploy/asterisk/rose_advanced/test_rose_advanced.py'
+      - '.github/workflows/rose-affirmative-regression.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          cd deploy/asterisk/rose_advanced
+          python -B -m unittest -v test_rose_advanced
