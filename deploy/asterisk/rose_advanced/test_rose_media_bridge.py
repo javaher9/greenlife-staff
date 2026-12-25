@@ -176,6 +176,88 @@ class BridgeTests(unittest.TestCase):
                 self.assertEqual(bot(ZERO),b"\x02\x00"*160)
                 self.assertEqual(audio.turns,[upsample(ZERO+SAMPLE*10+ZERO*20)])
         finally:release.set();bot.close()
+    def test_deadline_expires_even_if_asr_never_returns_and_no_new_frames(self):
+        time_now=[100.0]
+        gate=threading.Event();started=threading.Event()
+        class Slow(FakeAudio):
+            def turn(self,pcm):
+                started.set();gate.wait(3)
+                return super().turn(pcm)
+        audio=Slow();bot=BotFrame(audio,inference_timeout=1.0,clock=lambda:time_now[0])
+        try:
+            bot(ZERO)
+            for _ in range(10):bot(SAMPLE)
+            for _ in range(20):bot(ZERO)
+            self.assertTrue(started.wait(1))
+            original=bot.pending
+            # A caller may speak a possible stop while the first inference hangs.
+            for _ in range(10):bot(SAMPLE)
+            for _ in range(20):bot(ZERO)
+            self.assertIsNotNone(bot.deferred)
+            time_now[0]=100.999;self.assertFalse(bot.closing_ready)
+            time_now[0]=101.0
+            self.assertTrue(bot.closing_ready)
+            self.assertEqual(bot.close_reason,"inference_timeout")
+            self.assertIsNone(bot.deferred);self.assertFalse(bot.incoming);self.assertFalse(bot.out)
+            self.assertIsNone(bot.pending);self.assertIsNone(bot.pending_deadline)
+            self.assertFalse(audio.brain.ended)  # no fabricated opt-out
+            gate.set();original.result(timeout=2)
+            self.assertEqual(bot(SAMPLE),ZERO)
+            self.assertEqual(bot(ZERO),ZERO)
+            self.assertEqual(len(audio.turns),1)  # deferred utterance never submitted after closure
+        finally:gate.set();bot.close()
+    def test_result_completed_late_is_not_played(self):
+        now=[50.0];bot=BotFrame(FakeAudio(),inference_timeout=1.0,clock=lambda:now[0])
+        try:
+            bot(ZERO)
+            for _ in range(10):bot(SAMPLE)
+            for _ in range(20):bot(ZERO)
+            bot.pending.result(timeout=2)
+            now[0]=51.0
+            self.assertEqual(bot(ZERO),ZERO)
+            self.assertTrue(bot.closing_ready)
+            self.assertEqual(bot.close_reason,"inference_timeout")
+        finally:bot.close()
+    def test_each_deferred_inference_gets_fresh_bounded_deadline(self):
+        now=[10.0];gate=threading.Event();second_started=threading.Event();second_gate=threading.Event()
+        class Slow(FakeAudio):
+            def turn(self,pcm):
+                if not self.turns:
+                    gate.wait(3)
+                else:
+                    second_started.set();second_gate.wait(3)
+                return super().turn(pcm)
+        bot=BotFrame(Slow(),inference_timeout=1.0,clock=lambda:now[0])
+        try:
+            bot(ZERO)
+            for _ in range(2):
+                for _ in range(10):bot(SAMPLE)
+                for _ in range(20):bot(ZERO)
+            self.assertIsNotNone(bot.deferred)
+            now[0]=10.8;gate.set();bot.pending.result(timeout=2);bot(ZERO)
+            self.assertTrue(second_started.wait(1));self.assertAlmostEqual(bot.pending_deadline,11.8)
+            now[0]=11.1;self.assertFalse(bot.closing_ready)
+            now[0]=11.8;self.assertTrue(bot.closing_ready)
+            self.assertEqual(bot.close_reason,"inference_timeout")
+        finally:gate.set();second_gate.set();bot.close()
+    def test_worker_exception_clears_buffers_and_closes(self):
+        class Broken(FakeAudio):
+            def turn(self,pcm):raise RuntimeError("synthetic inference error")
+        bot=BotFrame(Broken())
+        try:
+            bot(ZERO)
+            for _ in range(10):bot(SAMPLE)
+            for _ in range(20):bot(ZERO)
+            with self.assertRaises(RuntimeError):bot.pending.result(timeout=2)
+            self.assertEqual(bot(ZERO),ZERO)
+            self.assertTrue(bot.closing_ready)
+            self.assertEqual(bot.close_reason,"inference_error")
+            self.assertIsNone(bot.pending);self.assertFalse(bot.out)
+        finally:bot.close()
+    def test_inference_timeout_is_bounded_and_finite(self):
+        for bad in (0,True,float("nan"),float("inf"),-1,13):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                BotFrame(FakeAudio(),inference_timeout=bad)
     def test_optimized_upsampling_is_identical_to_reference(self):
         import random
         rng=random.Random(20261225)
