@@ -1,0 +1,69 @@
+name: Apply one authorized target-only credit
+on:
+  push:
+    branches: [ops/branch-target-credit-once]
+    paths: [.github/workflows/branch-credit-execute-v3.yml]
+permissions:
+  contents: read
+jobs:
+  apply:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: "d1907c9dbadf1d8c7917ac6df1df726ea9c16f83"
+          persist-credentials: false
+      - name: Verify approved revision and perform single authorized target-only transaction
+        shell: bash
+        env:
+          CREDIT_AUTH: "A+TX7u1kaQiCzUKPrjnGzNIsAaLbuba7/fJb74yPu4AYSYOmrE9IAn1GBMvabKqRW90FbbxKGuTKbyPgw7ds9xsYrueUby/2qN8i1DMR7to8fp06tmdCOyLJAMyfMJW8RlbHDLD7k9mMWO59fJ+/Mi0cZl2BMidWlcsyqF4a2xpRcg9eIMkAPvUbst5FIP1hGImazmq0e64cvyk3R4whx6dVxPVXPwqp5dajpeIteT/km84TxQX26rd6iBG/tO8dEhhut4x9a1N/Y+0UNcselR0o75Jh54u5C0gLTNn4eXH+NVsmNSFXL8y4KpIBqKCviOacUMC9UwPP7Zu+3+Fv7Q=="
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          container=greenlife-staff-runtime-web-1
+          test "$(docker inspect -f '{{.State.Running}}' "$container")" = true
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")" = d3c8b0410c8bcd889842e4fe6764cf82f4ffdb84
+          docker exec "$container" python -c 'import urllib.request as u; q=u.Request("http://127.0.0.1:8005/login/",headers={"Host":"staff.greenlifeclinics.com","X-Forwarded-Proto":"https"}); assert u.urlopen(q,timeout=8).status==200'
+          echo "APPROVED_REVISION_HEALTHY"
+          python3 - <<'PY'
+          import base64,json,os,pathlib,re,subprocess as S
+          p=pathlib.Path.home()/'.local/share/greenlife-branch-credit-once-20261224-v3/private.pem'
+          used=p.with_name('consuming.pem')
+          if not p.is_file() or p.is_symlink() or p.stat().st_mode&0o077 or used.exists(): raise SystemExit('TARGET_AUTH_UNAVAILABLE')
+          os.replace(p,used)
+          try:
+              dec=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(used),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode(os.environ['CREDIT_AUTH'],validate=True),capture_output=True,timeout=5)
+          finally: used.unlink(missing_ok=True)
+          if dec.returncode:raise SystemExit('TARGET_AUTH_INVALID')
+          payload=json.loads(dec.stdout)
+          script=pathlib.Path('ops/branch_credit_once.py').read_text()
+          cmd=['docker','exec','-i','greenlife-staff-runtime-web-1','python','manage.py','shell','-v','0','-c','import sys; exec(sys.stdin.read())']
+          try: job=S.run(cmd,input=(script+'\nchecked('+repr(payload)+')\n').encode(),capture_output=True,timeout=60)
+          except S.TimeoutExpired:raise SystemExit('TARGET_OUTCOME_UNCERTAIN_VERIFY_READ_ONLY')
+          marks=[x for x in job.stdout.decode(errors='replace').splitlines() if x=='TARGET_CREDIT_COMMITTED_VERIFIED']
+          if job.returncode or len(marks)!=1:
+              for line in job.stdout.decode(errors='replace').splitlines():
+                  if re.fullmatch(r'TARGET_CREDIT_(BLOCKED [A-Z_]+|FAILURE_CLASS [A-Za-z0-9_]+)',line):print(line)
+              raise SystemExit('TARGET_NOT_CONFIRMED_CHECK_READ_ONLY')
+          print(marks[0])
+          check_script="""
+          def readback(a):
+              day=date.fromisoformat(a['source'])
+              with transaction.atomic():
+                  with connection.cursor() as cur:cur.execute('SET TRANSACTION READ ONLY')
+                  credits=list(BranchTargetCredit.objects.filter(branch__name=a['branch'],source_date=day).select_related('recipient','branch'))
+                  check(len(credits)==1,'READBACK_NOT_UNIQUE')
+                  c=credits[0]
+                  check(norm(c.recipient.last_name)==norm(a['recipient']) or norm(c.recipient.get_full_name()).split()[-1:]==[norm(a['recipient'])],'READBACK_RECIPIENT')
+                  check(AuditLog.objects.filter(action='target_credit_transfer',object_type='BranchTargetCredit',object_id=str(c.pk)).count()==1,'READBACK_AUDIT')
+                  rows=list(_period_receipts(day,day+timedelta(days=1)).filter(review_status='approved',branch_id=c.branch_id).annotate(seller=Coalesce('appointment__consultation_plan__consultant_id','recorded_by_id')).values_list('amount','seller'))
+                  check(bool(rows) and all(r[1]==c.recipient_id for r in rows),'READBACK_SALES')
+                  check(sum((r[0] for r in rows),Decimal('0'))>0,'READBACK_TOTAL')
+              print('TARGET_CREDIT_READ_ONLY_VERIFIED',flush=True)
+          """
+          try: result=S.run(cmd,input=(script+'\n'+check_script+'\nreadback('+repr(payload)+')\n').encode(),capture_output=True,timeout=30)
+          except S.TimeoutExpired:raise SystemExit('TARGET_COMMITTED_READBACK_PENDING')
+          if result.returncode or 'TARGET_CREDIT_READ_ONLY_VERIFIED' not in result.stdout.decode(errors='replace').splitlines():raise SystemExit('TARGET_COMMITTED_READBACK_PENDING')
+          print('TARGET_CREDIT_READ_ONLY_VERIFIED')
+          PY
