@@ -215,3 +215,23 @@ body.gl-executive-nav-enabled a.gl-quick-orb:active{
     overflow-wrap: anywhere;
   }
 }
+
+/* The legacy phone breakpoint overlaps the unfolded narrow Fold (640–700).
+   Restore a visible fixed right rail and the matching content inset there only. */
+@media (min-width: 640px) and (max-width: 700px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 6/5) and (any-pointer: coarse) {
+  body.gl-executive-nav-enabled.gl-authenticated.gl-app:not(.gl-role-employee) .app-sidebar {
+    position: fixed !important;
+    inset: 0 0 0 auto !important;
+    width: 190px !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    z-index: 80 !important;
+  }
+  body.gl-executive-nav-enabled.gl-authenticated.gl-app:not(.gl-role-employee) .app-main {
+    margin: 0 190px 0 0 !important;
+    width: calc(100% - 190px) !important;
+    min-width: 0 !important;
+  }
+}
