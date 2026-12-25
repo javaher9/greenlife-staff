@@ -7,6 +7,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse,Http404
+from django.db import close_old_connections
+from concurrent.futures import ThreadPoolExecutor
 from django.test import Client,LiveServerTestCase,override_settings
 from django.urls import clear_url_caches,path
 from django.utils.html import format_html
@@ -40,6 +42,10 @@ class RealLocalVaultBrowserTests(LiveServerTestCase):
         self.owner=get_user_model().objects.create_superuser(pk=42,username="phase4-owner",password="fixture",email="none@example.invalid")
         self.other=get_user_model().objects.create_superuser(pk=43,username="phase4-other",password="fixture",email="none@example.invalid")
         self.person=get_user_model().objects.create_user(pk=44,username="phase4-visitor",password="fixture")
+        self.cookies={}
+        for user in (self.owner,self.other,self.person):
+            c=Client();c.force_login(user)
+            self.cookies[user.pk]=c.cookies[settings.SESSION_COOKIE_NAME].value
         self.vault=PrivateRecordingVault(folder/"vault",bundle_read(folder,"key.fixture",32),synthetic_owner_policy,mode="synthetic")
         playback=make_synthetic_playback(self.vault,mode="synthetic")
         @never_cache
@@ -54,9 +60,7 @@ class RealLocalVaultBrowserTests(LiveServerTestCase):
         self.addCleanup(clear_url_caches)
 
     def browser_login(self,context,user):
-        c=Client();c.force_login(user)
-        cookie=c.cookies[settings.SESSION_COOKIE_NAME]
-        context.add_cookies([{"name":settings.SESSION_COOKIE_NAME,"value":cookie.value,"url":self.live_server_url}])
+        context.add_cookies([{"name":settings.SESSION_COOKIE_NAME,"value":self.cookies[user.pk],"url":self.live_server_url}])
 
     def test_actual_recording_browser_playback_and_revocation(self):
         from playwright.sync_api import sync_playwright
@@ -93,7 +97,15 @@ class RealLocalVaultBrowserTests(LiveServerTestCase):
                 self.assertIn(denied_ctx.request.get(self.live_server_url+"/archive/").status,(403,404))
                 denied_ctx.close()
             # Same browser session, user revoked after initial playback.
-            self.owner.is_active=False;self.owner.save(update_fields=["is_active"])
+            # Playwright's sync API has a running event loop in this thread.
+            # Keep Django DB operations in a separate synchronous worker.
+            def revoke():
+                close_old_connections()
+                try:
+                    return get_user_model().objects.filter(pk=self.owner.pk).update(is_active=False)
+                finally:close_old_connections()
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                self.assertEqual(executor.submit(revoke).result(timeout=5),1)
             self.assertIn(ctx.request.get(uri("current"),headers={"Range":"bytes=0-31"}).status,(403,404))
             ctx.close();browser.close()
         print("STAFF_CHROMIUM_ACTUAL_LOCAL_OPUS_PLAYED_RANGE_OWNER_ONLY_ROTATION_WITHDRAWAL_AND_REVOKED_SESSION_DENIED",flush=True)
