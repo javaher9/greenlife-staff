@@ -79,6 +79,86 @@ async function closeDialog(page) {
   await page.waitForFunction(()=>!document.querySelector('#rh-dialog').open);
 }
 
+// Guard the shared executive sidebar on near-square touch devices without
+// changing the accepted S9, cover-screen or desktop geometry.
+async function assertFoldExecutiveNavigation(browser) {
+  const compactQuery = '(min-width:640px) and (max-width:1050px) and (min-aspect-ratio:4/5) and (max-aspect-ratio:6/5) and (any-pointer:coarse)';
+  const sizes = [
+    ['fold6', 690, 780, true, true],
+    ['fold7', 738, 740, true, true],
+    ['fold-wide', 840, 830, true, true],
+    ['s9-portrait', 800, 1280, true, false],
+    ['s9-landscape', 1280, 800, true, false],
+    ['s9-scaled-portrait', 960, 1536, true, false],
+    ['cover', 390, 844, true, false],
+    ['desktop', 1440, 1000, false, false]
+  ];
+  for (const [label,width,height,touch,compact] of sizes) {
+    const context = await browser.newContext({viewport:{width,height},
+      deviceScaleFactor:1,hasTouch:touch,isMobile:touch,locale:'fa-IR'});
+    try {
+      await context.addCookies([fixture.cookie]);
+      const p = await context.newPage();
+      await p.goto(origin+'/shifts/today/',{waitUntil:'domcontentloaded'});
+      await p.locator('.app-sidebar .gl-grouped-nav').waitFor();
+      assert.equal(await p.evaluate(q=>matchMedia(q).matches,compactQuery),compact,label+': media guard');
+      const groups = p.locator('.gl-grouped-nav .gl-nav-group');
+      assert(await groups.count()>0,label+': navigation groups missing');
+      const first=groups.first();
+      if (!(await first.evaluate(el=>el.open))) await first.evaluate(el=>{el.open=true});
+      await p.waitForFunction(()=>document.querySelector('.gl-nav-group').open);
+      if (compact) {
+        // Inspect actual rendered links, not only document overflow hidden by the sidebar.
+        for (const g of await groups.all()) {
+          await g.evaluate(el=>{el.open=true});
+          await g.locator('.gl-nav-children').waitFor({state:'visible'});
+          const problems = await g.evaluate(el=>{
+            const wrap=el.querySelector('.gl-nav-children'), bounds=wrap.getBoundingClientRect();
+            const result=[];
+            const outside=(rect,outer)=>rect.left<outer.left-1||rect.right>outer.right+1;
+            if(wrap.scrollWidth>wrap.clientWidth+1) result.push('submenu scroll overflow');
+            for(const a of wrap.querySelectorAll(':scope > a')){
+              const box=a.getBoundingClientRect();
+              if(outside(box,bounds)||a.scrollWidth>a.clientWidth+1) result.push('row: '+a.textContent.trim());
+              for(const child of a.children) {
+                const rect=child.getBoundingClientRect();
+                if(rect.width>0&&(outside(rect,box)||child.scrollWidth>child.clientWidth+1)) result.push('label: '+child.textContent.trim());
+              }
+              for(const node of a.childNodes) if(node.nodeType===Node.TEXT_NODE&&node.textContent.trim()){
+                const range=document.createRange();range.selectNodeContents(node);
+                for(const rect of range.getClientRects()) if(outside(rect,box)) result.push('text: '+node.textContent.trim());
+              }
+            }
+            return result;
+          });
+          assert.deepEqual(problems,[],label+': overflow');
+        }
+        await first.evaluate(el=>{el.open=true});
+        await first.locator('.gl-nav-children').waitFor({state:'visible'});
+        await p.locator('.app-sidebar').screenshot({path:path.join(output,'fold-sidebar-'+label+'.png')});
+      } else {
+        // Delete only the new scoped CSS rule from this disposable browser, then
+        // compare the layout: outside the intended geometry it must do nothing.
+        const unchanged = await p.evaluate(()=>{
+          const snapshot=()=>[...document.querySelectorAll('.app-sidebar,.app-main,.gl-nav-group,.gl-nav-group summary,.gl-nav-children,.gl-nav-children>a')].map(el=>{
+            const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+            return [r.x,r.y,r.width,r.height,s.display,s.fontSize,s.padding,s.whiteSpace];
+          });
+          const before=JSON.stringify(snapshot());
+          const sheet=[...document.styleSheets].find(s=>s.href?.includes('executive-nav-v1.css'));
+          if(!sheet) throw Error('navigation stylesheet missing');
+          const rule=[...sheet.cssRules].findIndex(r=>r.conditionText?.includes('min-aspect-ratio: 4/5'));
+          if(rule<0) throw Error('Fold media rule missing');
+          sheet.deleteRule(rule);
+          return before===JSON.stringify(snapshot());
+        });
+        assert(unchanged,label+': layout changed outside Fold scope');
+      }
+      console.log('Executive navigation verified:',label);
+    } finally { await context.close(); }
+  }
+}
+
 (async()=>{
   const browser=await chromium.launch({headless:true});
   const errors=[];
@@ -230,6 +310,7 @@ async function closeDialog(page) {
     }
     assert.equal(await page.evaluate(()=>window.__recruitmentQaDocument),'same-document',
       'Recruitment workflow unexpectedly reloaded the page.');
+    await assertFoldExecutiveNavigation(browser);
     assert.deepEqual(errors,[],'Uncaught frontend errors');
     assert.deepEqual(failures,[],'Server failed during browser workflow');
     fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({
