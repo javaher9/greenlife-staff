@@ -26,6 +26,35 @@ class BrainTests(unittest.TestCase):
     def test_optout_preempts_cost_and_model(self):
         d=self.check("قیمت چنده ولی دیگه تماس نگیرین","optout","decline")
         self.assertTrue(d.ended);self.assertEqual(self.b.respond("چه خدماتی دارید").clip,None);self.assertFalse(self.seen)
+    def test_scoped_recording_refusal_never_ends_ordinary_dialogue(self):
+        # This adapter never records. A controller handles active recording
+        # separately; these utterances must not end or authorize the call.
+        variants = ("نه، ضبط نکنید", "نه لطفا ضبط نکنین",
+                    "ضبط رو قطع کنید", "ضبط مکالمه را متوقف کنید",
+                    "نمیخوام ضبط بشه", "نمی خواهم ضبط شود",
+                    "ضبط صدا نکنید لطفا")
+        for phrase in variants:
+            for confidence in (.2, .95):
+                with self.subTest(phrase=phrase, confidence=confidence):
+                    b=Rehearsal(Bank(),lambda _: "optout",training_review=True)
+                    b.respond("بله بفرمایید")
+                    b.pending="media"
+                    d=b.respond(phrase,confidence)
+                    self.assertEqual(d.intent,"recording_refusal")
+                    self.assertFalse(d.ended)
+                    self.assertIsNone(d.requested_action)
+                    self.assertIsNone(b.pending)
+                    self.assertFalse(b.ended)
+    def test_mixed_recording_and_explicit_call_stop_still_ends(self):
+        for phrase in ("نه ضبط نکنید و تماس رو قطع کنید",
+                       "ضبط رو قطع کنید و دیگه تماس نگیرین"):
+            b=Rehearsal(Bank(),self.model,training_review=True)
+            self.assertTrue(b.respond(phrase,.2).ended)
+    def test_recording_refusal_preserves_initial_permission_boundary(self):
+        d=self.b.respond("نه ضبط نکنید")
+        self.assertEqual(d.intent,"recording_refusal")
+        self.assertTrue(self.b.await_intro)
+        self.check("بله بفرمایید","permission","intro")
     def test_low_confidence_optout(self):
         self.assertTrue(self.b.respond("نه ممنون",.1).ended)
     def test_privacy_preempts_model(self):

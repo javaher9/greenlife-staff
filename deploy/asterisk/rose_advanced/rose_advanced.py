@@ -165,6 +165,19 @@ class Rehearsal:
             return self._reply("limit","decline")
         t=norm(text)[:1000]
         words=norm(re.sub(r"[،,؛;.!…؟?]+", " ", t))
+        # A pure request to decline/stop recording is not a rejection of
+        # the call. Full-match only: a mixed or explicit CALL stop still wins
+        # through the existing optout gate. No permission or media action
+        # arises here; the separate trusted controller handles recording.
+        if re.fullmatch(
+            r"(?:(?:نه|خیر|لطفا|خواهشا) )*(?:"
+            r"ضبط(?: (?:صدا|مکالمه|تماس))?(?: رو| را)? (?:نکن(?:ید|ین)?|قطع کن(?:ید|ین)?|متوقف کن(?:ید|ین)?)"
+            r"|نمی\s*خوا(?:م|هم) ضبط(?: (?:صدا|مکالمه|تماس))? (?:بشه|شود|شه|بشود)"
+            r")(?: لطفا)?", words):
+            self.pending=None
+            self.last_topic=None
+            self.clarifies=0
+            return self._reply("recording_refusal","clarify")
         # Clear questions about a dropped call and an exact request NOT to
         # hang up are not opt-outs. Mixed text still uses the explicit gate.
         if re.fullmatch(r"(?:لطفا )?(?:(?:تماس|مکالمه)(?: رو| را)? قطع نکن(?:ید|ین)?|(?:تماس|مکالمه) قطع (?:شد|شده|نشده)|قطع نکن(?:ید|ین)?)(?: لطفا)?",words):
