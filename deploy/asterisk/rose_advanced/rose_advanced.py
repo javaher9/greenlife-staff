@@ -4,7 +4,10 @@ import hashlib, io, json, re, statistics, urllib.request, wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
-from rose_actions import Action
+if __package__:
+    from .rose_actions import Action
+else:
+    from rose_actions import Action
 
 LABELS = ("greeting", "services", "bmi", "cost", "appointment", "handoff",
           "optout", "privacy", "medical", "unknown")
@@ -149,7 +152,7 @@ class Rehearsal:
         action=None
         if self.typed_actions and not self.ended:
             if intent=="bmi":action=Action.BMI
-            elif intent in {"appointment","location"}:action=Action.SLOTS
+            elif intent=="appointment":action=Action.SLOTS
         return Decision(intent,clip,self.ended,signal,action)
     def opening(self):
         if self.ended: return Decision("ended",None,True)
