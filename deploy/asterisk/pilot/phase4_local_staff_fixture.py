@@ -4,11 +4,11 @@ Run inside the same isolated Asterisk container as the existing synthetic lab.
 The exported bundle is temporary, encrypted synthetic-only media and a random
 test key, never a GitHub artifact, production credential, or patient recording.
 """
-import json,os,stat,tempfile,threading,uuid
+import json,os,tempfile,threading,time,uuid
 from pathlib import Path
 from unittest.mock import patch
 from combined_asterisk_local_lab import (
-    SpokenLab,Manager,UnixWorker,Relay,server_factory,run_case,denied,
+    SpokenLab,Ami,Manager,UnixWorker,Relay,server_factory,run_case,denied,
     RECORD_SHA,WITHDRAWAL_SHA,
 )
 from recording_vault_v2 import PrivateRecordingVault,AuthenticatedOwner,WRITE_HEADROOM
@@ -24,7 +24,18 @@ def local_pass(root,vault,owner,assistant,withdraw=False):
     service=Server(sock,Handler);os.chmod(sock,0o600)
     thread=threading.Thread(target=service.serve_forever,daemon=True);thread.start()
     try:
-        lab.launch()
+        # The private CLI socket may exist just before loopback AMI has bound.
+        # Retry the same disposable instance's connection, never originate or
+        # relaunch a second Asterisk process.
+        def ready_ami(port,secret):
+            deadline=time.monotonic()+4
+            while True:
+                try:return Ami(port,secret)
+                except ConnectionRefusedError:
+                    if time.monotonic()>=deadline:raise
+                    time.sleep(.05)
+        with patch("combined_asterisk_local_lab.Ami",ready_ami):
+            lab.launch()
         manager=Manager(sock,mt);worker=UnixWorker(sock,wt)
         with patch("recording_v2.NOTICE_SHA",RECORD_SHA),patch("recording_v2.WITHDRAWAL_SHA",WITHDRAWAL_SHA):
             run_case(lab,"record",worker,manager,vault,owner,assistant=assistant)
