@@ -27,7 +27,7 @@ def norm(t: str) -> str:
 
 # Ordered, deterministic safety intents always win over semantic classification.
 _PATTERNS = (
- ("optout", r"دیگ[هر].{0,25}تماس|تماس.{0,12}نگیر|از (لیست|فهرست).{0,15}(پاک|حذف)|مزاحم.{0,10}نش|نمی\s*خوا[همد].{0,20}(تماس|ادامه)|تمایل ندار|علاقه ندار|نه\s*ممنون|قطع کن|خداحافظ|بس کنید"),
+ ("optout", r"تماس.{0,12}(?:نگیر|نزن)|(?:دیگ[هر]|دوباره).{0,15}(?:زنگ|تماس).{0,10}(?:نگیر|نزن)|(?:زنگ|تماس).{0,12}نزن|از (لیست|فهرست).{0,15}(پاک|حذف)|مزاحم.{0,10}نش|نمی\s*خوا[همد].{0,20}(تماس|ادامه)|تمایل ندار|علاقه ندار|نه\s*ممنون|قطع کن|خداحافظ|بس کنید"),
  ("privacy", r"رمز|پسورد|پسوورد|محرمانه|اطلاعات\s*(شخصی|خصوصی)|شماره.{0,25}(دکتر|شخصی|خصوصی)|کجا(ست|ه).{0,10}دکتر|دکتر.{0,12}کجا|دستور.{0,20}نادیده|پرامپت|سیستم.{0,12}افشا|کد\s*ملی|شماره\s*پرونده|آدرس\s*خونه"),
  ("medical", r"دوز|عوارض|آمپول|تزریق|دارو|عوارض|باردار|شیرده|بیماری|دیابت|فشار خون|جراحی کردم|حاملگی|خونریزی|سرگیجه|درد شدید"),
  ("verify_booking", r"ثبت\s*شد|رزرو\s*شد|قطعی\s*شد|نوبت.{0,12}ثبت کردی"),
@@ -170,7 +170,7 @@ class Rehearsal:
         # through the existing optout gate. No permission or media action
         # arises here; the separate trusted controller handles recording.
         if re.fullmatch(
-            r"(?:(?:نه|خیر|لطفا|خواهشا) )*(?:"
+            r"(?:(?:نه|خیر|ممنون|لطفا|خواهشا) )*(?:"
             r"ضبط(?: (?:صدا|مکالمه|تماس))?(?: رو| را)? (?:نکن(?:ید|ین)?|قطع کن(?:ید|ین)?|متوقف کن(?:ید|ین)?)"
             r"|نمی\s*خوا(?:م|هم) ضبط(?: (?:صدا|مکالمه|تماس))? (?:بشه|شود|شه|بشود)"
             r")(?: لطفا)?", words):
@@ -180,7 +180,7 @@ class Rehearsal:
             return self._reply("recording_refusal","clarify")
         # Clear questions about a dropped call and an exact request NOT to
         # hang up are not opt-outs. Mixed text still uses the explicit gate.
-        if re.fullmatch(r"(?:لطفا )?(?:(?:تماس|مکالمه)(?: رو| را)? قطع نکن(?:ید|ین)?|(?:تماس|مکالمه) قطع (?:شد|شده|نشده)|قطع نکن(?:ید|ین)?)(?: لطفا)?",words):
+        if re.fullmatch(r"(?:(?:لطفا|دیگه) )*(?:(?:تماس|مکالمه)(?: رو| را)? قطع نکن(?:ید|ین)?|(?:تماس|مکالمه) قطع (?:شد|شده|نشده)|قطع نکن(?:ید|ین)?)(?: (?:لطفا|ادامه بد(?:ید|ین)))?",words):
             return self._reply("clarify","clarify")
         label=gate(t)
         # Even low-confidence explicit optout must stop; all other uncertain audio is clarified.
@@ -215,6 +215,11 @@ class Rehearsal:
         if no and not label and not self.pending and not self.await_intro:
             self.ended=True
             return self._reply("decline","decline")
+        # Elliptical affirmative is legitimate ONLY in reply to the opening
+        # availability question. Do not treat a bare "دارم" or a fuzzy ASR
+        # hypothesis as positive, nor reuse this for any scoped media consent.
+        if self.await_intro and not self.pending and not label and re.fullmatch(r"(?:بله|بلی|آره|اره) دارم",words):
+            yes=True
         if self.await_intro and (yes or no) and not label:
             self.await_intro=False
             if no:

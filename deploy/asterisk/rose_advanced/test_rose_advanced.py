@@ -172,7 +172,7 @@ class BrainTests(unittest.TestCase):
         from spoken_consent import SpokenConsentStage,SpokenUtterance
         import uuid
         for purpose in ("record","listen","join"):
-            for text in ("بله، بفرمایید","بله بفرمایین","بله وقت دارم"):
+            for text in ("بله، بفرمایید","بله بفرمایین","بله وقت دارم","بله دارم"):
                 with self.subTest(purpose=purpose,text=text):
                     call=uuid.uuid4();stage=SpokenConsentStage(call,"synthetic-only",purpose,"a"*64)
                     self.assertTrue(stage.prompt_completed(1.0,"a"*64))
@@ -199,4 +199,31 @@ class BrainTests(unittest.TestCase):
                 brain=Rehearsal(Bank(),lambda _: "optout")
                 self.assertEqual(brain.respond(phrase,.92).clip,"hello")
                 self.assertTrue(brain.await_intro)
+    def test_elliptical_availability_only_at_opening(self):
+        for phrase in ("بله دارم", "آره، دارم", "بلی دارم"):
+            b=Rehearsal(Bank(),lambda _: "optout")
+            d=b.respond(phrase,.809)
+            self.assertEqual((d.intent,d.ended),("permission",False))
+            self.assertEqual(b.respond(phrase,.809).intent,"clarify")
+        for phrase in ("دارم","بله دارم شاید","بله دارم ولی نه"):
+            b=Rehearsal(Bank(),lambda _: "unknown")
+            d=b.respond(phrase,.809)
+            self.assertNotEqual(d.intent,"permission")
+        b=Rehearsal(Bank(),lambda _: "unknown")
+        self.assertNotEqual(b.respond("بله دارم",.44).intent,"permission")
+    def test_stop_contact_distinguishes_negation_and_scope(self):
+        for phrase in ("دیگه تماس رو قطع نکنید","لطفا قطع نکنید ادامه بدین",
+                       "نه ممنون ضبط نکنید","نه ممنون ضبط رو قطع کنید"):
+            b=Rehearsal(Bank(),lambda _: "optout")
+            self.assertFalse(b.respond(phrase,.809).ended,phrase)
+        for phrase in ("دیگه تماس نگیرین","لطفا دیگه زنگ نزنید",
+                       "دوباره تماس نگیر","تماس رو قطع کنید",
+                       "ضبط نکنید و تماس رو قطع کنید",
+                       "دیگه تماس رو قطع نکنید ولی دیگه تماس نگیرین"):
+            b=Rehearsal(Bank(),lambda _: "unknown")
+            self.assertTrue(b.respond(phrase,.2).ended,phrase)
+    def test_recontact_is_not_direct_optout(self):
+        for phrase in ("دیگه تماس بگیرید","بعدا دوباره تماس بگیرید"):
+            b=Rehearsal(Bank(),lambda _: "unknown")
+            self.assertFalse(b.respond(phrase,.94).ended)
 if __name__=="__main__": unittest.main()
