@@ -10,6 +10,9 @@ from rose_advanced import AudioRehearsal, Decision
 
 FRAME=320
 ZERO=b"\0"*FRAME
+MAX_UTTERANCE=192000  # 12 seconds, caller-only 8 kHz PCM
+PRE_ROLL_FRAMES=5  # recover quiet onset before the VAD threshold
+DEFERRED_GAP=ZERO*10  # short separator between already separated turns
 def _frames(pcm):
     return deque(pcm[i:i+FRAME].ljust(FRAME,b"\0") for i in range(0,len(pcm),FRAME))
 def _voiced(pcm):
@@ -34,6 +37,7 @@ class BotFrame:
         self.pending=None
         self.out=_frames(audio.brain.bank.pcm(audio.brain.opening().clip))
         self.incoming=bytearray()
+        self.pre_roll=deque(maxlen=PRE_ROLL_FRAMES)
         self.voiced=0;self.quiet=0;self.idle=0
         self.interrupted=False
         self.deferred=None
@@ -59,26 +63,37 @@ class BotFrame:
             return self.out.popleft() if self.out else ZERO
         spoken=_voiced(frame)
         if spoken:
+            if not self.voiced:
+                self.incoming.extend(b"".join(self.pre_roll))
+                self.pre_roll.clear()
             self.voiced+=1;self.quiet=0
             if self.voiced>=3:
                 self.out.clear()
                 if self.pending: self.interrupted=True
         elif self.voiced:
             self.quiet+=1
+        else:
+            self.pre_roll.append(frame)
         if self.voiced:
             self.incoming.extend(frame)
-            if len(self.incoming)>=192000 or self.quiet>=20: # <=12 seconds, 400ms endpoint
-                captured=bytes(self.incoming)
+            if len(self.incoming)>=MAX_UTTERANCE or self.quiet>=20: # <=12 seconds, 400ms endpoint
+                captured=bytes(self.incoming[:MAX_UTTERANCE])
                 if len(captured)>=FRAME*6 and self.voiced>=3 and self.pending is None:
                     self.pending=self.worker.submit(self.audio.turn,upsample(captured))
-                # Keep at most one interrupted utterance, so optout is not silently dropped.
+                # Keep the interrupted speech, including a second safety request,
+                # inside a single bounded caller-only buffer instead of ending a
+                # normal call merely because two quick turns arrived during ASR.
                 elif self.pending is not None and self.voiced>=3:
                     self.interrupted=True
-                    if self.deferred is not None:
-                        # Overrun fails closed rather than losing a second safety request.
-                        self.closed=True;self.out.clear(); self.deferred=None
-                    else:self.deferred=captured
-                self.incoming.clear();self.voiced=0;self.quiet=0
+                    if self.deferred is None:
+                        self.deferred=captured
+                    elif len(self.deferred)+len(DEFERRED_GAP)+len(captured)<=MAX_UTTERANCE:
+                        self.deferred+=DEFERRED_GAP+captured
+                    else:
+                        # A genuine bounded-buffer overrun must not silently lose
+                        # a possible opt-out. Terminate safely, never keep selling.
+                        self.closed=True;self.out.clear();self.deferred=None
+                self.incoming.clear();self.pre_roll.clear();self.voiced=0;self.quiet=0
         # Bounded silence timeout only while neither speaking nor awaiting inference.
         if not self.out and not self.pending and not self.voiced and not spoken:
             self.idle+=1
@@ -91,7 +106,7 @@ class BotFrame:
     def closing_ready(self):
         return self.closed or (self.audio.brain.ended and self.pending is None and not self.out)
     def close(self):
-        self.closed=True;self.out.clear();self.incoming.clear();self.deferred=None
+        self.closed=True;self.out.clear();self.incoming.clear();self.pre_roll.clear();self.deferred=None
         if self.pending: self.pending.cancel()
         self.worker.shutdown(wait=False,cancel_futures=True)
 
