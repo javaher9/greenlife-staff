@@ -3,7 +3,7 @@ from __future__ import annotations
 import json,math,re,threading,uuid
 from dataclasses import dataclass
 
-PURPOSES=frozenset({"listen","join","record"})
+PURPOSES=frozenset({"listen","join","record","learning"})
 HIGH_CONFIDENCE=.90
 _ISSUER=object()
 def normalize(text:str)->str:

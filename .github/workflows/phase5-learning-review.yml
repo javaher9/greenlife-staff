@@ -1,0 +1,45 @@
+name: Phase 5 synthetic learning consent and Staff approved review compatibility
+on:
+  push:
+    branches: [pilot/rose-recording-v2-guarded-20261223]
+    paths:
+      - 'deploy/asterisk/rose_advanced/learning_review.py'
+      - 'deploy/asterisk/rose_advanced/spoken_consent.py'
+      - 'deploy/asterisk/rose_advanced/test_learning_review.py'
+      - 'core/tests/test_phase5_learning_compat.py'
+      - '.github/workflows/phase5-learning-review.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      DEBUG: "1"
+      SECRET_KEY: isolated-learning-fixture
+      GL_ISOLATED_LEARNING_COMPAT: "1"
+      DJANGO_SETTINGS_MODULE: greenlife.test_settings
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Pure isolated adapter consent and privacy tests
+        run: |
+          cd deploy/asterisk/rose_advanced
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../pilot:. python -m unittest -v test_learning_review test_spoken_consent
+      - uses: actions/checkout@v5
+        with:
+          ref: fd43f548126adca6ec740edabee6f7b8520f68ed
+          path: staff-reviewed
+          persist-credentials: false
+      - name: Use the already merged reviewed inbox implementation
+        run: |
+          set -eu
+          cp core/tests/test_phase5_learning_compat.py staff-reviewed/core/tests/
+          cd staff-reviewed
+          python -m pip install -r requirements.txt
+          export PYTHONPATH="$GITHUB_WORKSPACE/deploy/asterisk/rose_advanced:$GITHUB_WORKSPACE/deploy/asterisk/pilot:$PWD"
+          python manage.py test core.tests.test_phase5_learning_compat core.tests.test_phone_unanswered_questions --noinput --verbosity 2
