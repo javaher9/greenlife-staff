@@ -8,6 +8,7 @@ from enum import Enum
 from typing import Protocol
 
 ASSISTANTS=frozenset({"rose","davoodi"})
+FAQ_ASSISTANTS=ASSISTANTS|frozenset({"yasaman","camellia"})
 class Action(str,Enum):
     BMI="BMI"
     SLOTS="SLOTS"
@@ -25,14 +26,16 @@ class ParsedReply:
     spoken:str
     action:Action|None
 def parse_approved_reply(reply:ApprovedReply,assistant:str)->ParsedReply:
-    if (not isinstance(reply,ApprovedReply) or reply.approved is not True or assistant not in ASSISTANTS
+    if (not isinstance(reply,ApprovedReply) or reply.approved is not True or assistant not in FAQ_ASSISTANTS
         or reply.assistant not in {"all",assistant} or not isinstance(reply.body,str)
         or not 1<=len(reply.body)<=2400):
         raise ValueError("reviewed knowledge required")
     text=reply.body.strip()
-    if reply.action_code is not None and not isinstance(reply.action_code,Action):raise ValueError("typed allowlist action required")
+    if reply.action_code is not None and (assistant not in ASSISTANTS or not isinstance(reply.action_code,Action)):
+        raise ValueError("typed allowlist action required for action-enabled assistant")
     m=re.fullmatch(r"([^\[\]]+?)\s*\[ACTION:(BMI|SLOTS|BOOK)\]",text,flags=re.S)
     if m:
+        if assistant not in ASSISTANTS:raise ValueError("assistant action not enabled")
         if reply.controlled_template is not True or reply.action_code is not Action(m.group(2)):
             raise ValueError("untrusted template or action mismatch")
         spoken=m.group(1).strip()

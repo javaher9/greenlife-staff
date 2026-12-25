@@ -10,9 +10,9 @@ from enum import Enum
 import datetime as dt
 import re
 if __package__:
-    from .rose_actions import ApprovedReply, parse_approved_reply
+    from .rose_actions import ApprovedReply, parse_approved_reply, FAQ_ASSISTANTS
 else:
-    from rose_actions import ApprovedReply, parse_approved_reply
+    from rose_actions import ApprovedReply, parse_approved_reply, FAQ_ASSISTANTS
 
 class FaqKey(str,Enum):
     SERVICES="services"
@@ -83,7 +83,7 @@ class ReviewedKnowledgeSnapshot:
     are never invented and conflicting duplicate answers fail closed.
     """
     def __init__(self,assistant,payload,*,mode):
-        if type(assistant)is not str or assistant not in {"rose","davoodi"} or mode!="isolated_rehearsal":
+        if type(assistant)is not str or assistant not in FAQ_ASSISTANTS or mode!="isolated_rehearsal":
             raise ValueError("typed isolated knowledge scope required")
         if type(payload)is not dict or set(payload)!={"ok","items"} or payload["ok"] is not True:
             raise ValueError("successful reviewed Staff fixture required")
@@ -92,11 +92,12 @@ class ReviewedKnowledgeSnapshot:
             raise ValueError("invalid bounded Staff knowledge items")
         self.assistant=assistant
         answers={}
+        allowed_scopes=_SHARED if assistant in {"rose","davoodi"} else ("all",assistant)
         for row in rows:
             if type(row)is not dict or set(row)!={"question","answer","assistant","updated_at"}:
                 raise ValueError("unexpected knowledge schema")
             q,a,scope,stamp=(row[k] for k in ("question","answer","assistant","updated_at"))
-            if type(q)is not str or not 1<=len(q)<=220 or type(a)is not str or len(a)>2400 or type(scope)is not str or scope not in _SHARED:
+            if type(q)is not str or not 1<=len(q)<=220 or type(a)is not str or len(a)>2400 or type(scope)is not str or scope not in allowed_scopes:
                 raise ValueError("invalid or unauthorized knowledge item")
             if type(stamp)is not str or len(stamp)>64:
                 raise ValueError("invalid knowledge version timestamp")
@@ -125,3 +126,32 @@ class ReviewedKnowledgeSnapshot:
             raise ValueError("typed FAQ selection required")
         spoken=self._answers.get(key)
         return None if spoken is None else ApprovedReply(self.assistant,spoken,True)
+
+class ReadOnlyFaqConversation:
+    """General business FAQ only for any of the four assistant identities.
+
+    Uses an isolated non-action Rehearsal. No scheduling, BMI, model-written
+    reply, learning or transport. An approved exact current-turn reply may be
+    used once; stale/cross-assistant snapshots and actions fail closed.
+    """
+    def __init__(self,assistant,brain):
+        if __package__:
+            from .rose_advanced import Rehearsal
+        else:
+            from rose_advanced import Rehearsal
+        if assistant not in FAQ_ASSISTANTS or type(brain)is not Rehearsal or brain.typed_actions is not False:
+            raise ValueError("read-only FAQ conversation required")
+        self.assistant=assistant;self.brain=brain;self._pending=None
+    def turn(self,text,confidence=1.0):
+        d=self.brain.respond(text,confidence)
+        self._pending=permitted_faq_key(d,text)
+        return d
+    def answer(self,snapshot):
+        key=self._pending;self._pending=None
+        if type(snapshot)is not ReviewedKnowledgeSnapshot or snapshot.assistant!=self.assistant:
+            raise ValueError("exact reviewed assistant snapshot required")
+        if key is None or self.brain.ended:return None
+        reply=snapshot.approved_reply(key)
+        if reply is None:return None
+        parsed=parse_approved_reply(reply,self.assistant)
+        return parsed.spoken if parsed.action is None else None

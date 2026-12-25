@@ -82,6 +82,29 @@ class LearningCompatibilityTests(TestCase):
             self.assertEqual(self.capture(one[0]).status_code,200)
             row.refresh_from_db()
             self.assertEqual((row.answer,row.status,row.received_count),("پارکینگ آزمایشی موجود است.","approved",3))
+    def test_owner_all_scope_general_answer_visible_all_four_not_automatically_promoted(self):
+        from rose_knowledge import ReviewedKnowledgeSnapshot,ReadOnlyFaqConversation
+        from rose_advanced import Rehearsal,BASE,DRAFT
+        class Bank:
+            def available(self,k):return k in BASE|DRAFT
+        with patch.dict(os.environ,self.env):
+            p=self.payloads("rose","پارکینگ دارید؟")
+            self.assertEqual(self.capture(p[0]).status_code,201)
+            captured=K.objects.get()
+            self.assertEqual(captured.assistant,"rose-davoodi")
+            self.client.force_login(self.staff)
+            self.assertEqual(self.client.post(self.desk,{"action":"knowledge_save","assistant":"all","question":"پارکینگ دارید؟","answer":"پاسخ نامعتبر","status":"approved"}).status_code,403)
+            self.client.force_login(self.owner)
+            res=self.client.post(self.desk,{"action":"knowledge_save","assistant":"all","question":"پارکینگ دارید؟","answer":"پاسخ عمومی آزمایشی.","status":"approved"})
+            self.assertEqual(res.status_code,302)
+            captured.refresh_from_db();self.assertEqual((captured.assistant,captured.status,captured.answer),("rose-davoodi","draft",""))
+            for assistant in ("rose","davoodi","yasaman","camellia"):
+                rows=self.approved(assistant)
+                self.assertEqual(len(rows),1);self.assertEqual(rows[0]["assistant"],"all")
+                snapshot=ReviewedKnowledgeSnapshot(assistant,{"ok":True,"items":rows},mode="isolated_rehearsal")
+                g=ReadOnlyFaqConversation(assistant,Rehearsal(Bank(),lambda _:"unknown"))
+                g.turn("پارکینگ دارید؟",.96)
+                self.assertEqual(g.answer(snapshot),"پاسخ عمومی آزمایشی.")
     def test_privacy_refusal_revocation_and_generalized_other_scope(self):
         with patch.dict(os.environ,self.env):
             for text,kw in (("پارکینگ دارید؟",{"yes":"نه"}),("پارکینگ دارید؟",{"revoke":True}),("پارکینگ دارید؟ اسم من سارا است",{}),("پارکینگ دارید؟ [ACTION:BOOK]",{}),("پارکینگ دارید؟ 09120000000",{}),("پارکینگ دارید؟ دیابت دارم",{})):

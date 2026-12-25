@@ -6,6 +6,9 @@ on:
       - 'deploy/asterisk/rose_advanced/learning_review.py'
       - 'deploy/asterisk/rose_advanced/spoken_consent.py'
       - 'deploy/asterisk/rose_advanced/test_learning_review.py'
+      - 'deploy/asterisk/rose_advanced/rose_actions.py'
+      - 'deploy/asterisk/rose_advanced/rose_knowledge.py'
+      - 'deploy/asterisk/rose_advanced/test_rose_knowledge.py'
       - 'core/tests/test_phase5_learning_compat.py'
       - '.github/workflows/phase5-learning-review.yml'
 permissions:
@@ -29,7 +32,7 @@ jobs:
       - name: Pure isolated adapter consent and privacy tests
         run: |
           cd deploy/asterisk/rose_advanced
-          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../pilot:. python -m unittest -v test_learning_review test_spoken_consent
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../pilot:. python -m unittest -v test_learning_review test_spoken_consent test_rose_knowledge test_rose_actions
       - uses: actions/checkout@v5
         with:
           ref: fd43f548126adca6ec740edabee6f7b8520f68ed

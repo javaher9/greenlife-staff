@@ -1,8 +1,8 @@
 """Pure isolated FAQ contract; all rows and speech are fictional."""
 import unittest
-from rose_actions import ActionSession,ConversationActions
+from rose_actions import ActionSession,ConversationActions,Action,ApprovedReply,parse_approved_reply
 from rose_advanced import Rehearsal,BASE,DRAFT
-from rose_knowledge import FaqKey,ReviewedKnowledgeSnapshot
+from rose_knowledge import FaqKey,ReviewedKnowledgeSnapshot,ReadOnlyFaqConversation
 
 STAMP="2026-12-25T00:00:00Z"
 def row(question,answer,assistant="rose-davoodi"):
@@ -24,6 +24,21 @@ class KnowledgeTests(unittest.TestCase):
             for scope in ("all","rose-davoodi","rose","davoodi"):
                 k=snap(row("پارکینگ دارید؟","پاسخ بررسی‌شده. [یادداشت مدیر]",scope),assistant=assistant)
                 self.assertEqual(k.approved_reply(FaqKey.PARKING).body,"پاسخ بررسی‌شده.")
+    def test_owner_shared_general_faq_all_four_and_role_bound_actions(self):
+        for assistant in ("rose","davoodi","yasaman","camellia"):
+            snapshot=snap(row("پارکینگ دارید؟","پاسخ عمومی بررسی‌شده.","all"),assistant=assistant)
+            g=ReadOnlyFaqConversation(assistant,Rehearsal(Bank(),lambda _:"unknown"))
+            g.turn("پارکینگ دارید؟",.96)
+            self.assertEqual(g.answer(snapshot),"پاسخ عمومی بررسی‌شده.")
+            self.assertIsNone(g.answer(snapshot))
+            g.turn("برای دیابت چه دارویی مصرف کنم؟",.97)
+            self.assertIsNone(g.answer(snapshot))
+        for assistant in ("yasaman","camellia"):
+            with self.assertRaises(ValueError):snap(row("پارکینگ دارید؟","مخصوص رز","rose"),assistant=assistant)
+            with self.assertRaises(ValueError):ActionSession(assistant,Calendar(),mode="isolated_rehearsal")
+            with self.assertRaises(ValueError):parse_approved_reply(ApprovedReply(assistant,"ثبت نوبت",True,Action.BOOK),assistant)
+            own=snap(row("پارکینگ دارید؟","پاسخ مخصوص همان دستیار.",assistant),assistant=assistant)
+            self.assertIsNotNone(own.approved_reply(FaqKey.PARKING))
     def test_unknown_missing_conflicting_or_blank_answer_declines(self):
         k=snap(row("پارکینگ دارید؟","", "all"),
                row("هزینه چقدر است؟","پاسخ الف","rose"),
