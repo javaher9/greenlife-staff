@@ -184,6 +184,12 @@ body.gl-executive-nav-enabled a.gl-quick-orb:active{
     overflow-wrap: anywhere;
     word-break: normal;
   }
+  body.gl-executive-nav-enabled .app-sidebar .gl-grouped-nav .gl-nav-children > a:not(:has(> .nav-ico)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.gl-executive-nav-enabled .app-sidebar .gl-grouped-nav .gl-nav-children > a:not(:has(> .nav-ico)) > .gl-private-badge {
+    grid-column: 1;
+  }
   body.gl-executive-nav-enabled .app-sidebar .gl-grouped-nav .gl-nav-children > a > span:not(.nav-ico) {
     width: 100%;
     min-width: 0;
