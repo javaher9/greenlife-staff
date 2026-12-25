@@ -35,10 +35,10 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../pilot:. python -m unittest -v test_learning_review test_spoken_consent test_rose_knowledge test_rose_actions
       - uses: actions/checkout@v5
         with:
-          ref: fd43f548126adca6ec740edabee6f7b8520f68ed
+          ref: e3cf9c0b60112c3aee89a55c3545843f14683463
           path: staff-reviewed
           persist-credentials: false
-      - name: Use the already merged reviewed inbox implementation
+      - name: Use the merged reviewed inbox and shared Rose Davoodi scope
         run: |
           set -eu
           cp core/tests/test_phase5_learning_compat.py staff-reviewed/core/tests/

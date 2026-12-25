@@ -1,4 +1,4 @@
-"""Run only against merged #535 in a disposable checkout and test DB.
+"""Run only against merged #535 plus #538 shared scope in a disposable checkout and test DB.
 
 The learning adapter from #537 emits four fixed fields after synthetic consent.
 Actual approved #535 endpoint/owner UI/audit remains authoritative. Never mount
