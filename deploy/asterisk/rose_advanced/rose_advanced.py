@@ -4,7 +4,10 @@ import hashlib, io, json, re, statistics, urllib.request, wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
-from rose_actions import Action
+if __package__:
+    from .rose_actions import Action
+else:
+    from rose_actions import Action
 
 LABELS = ("greeting", "services", "bmi", "cost", "appointment", "handoff",
           "optout", "privacy", "medical", "unknown")
@@ -24,13 +27,13 @@ def norm(t: str) -> str:
 
 # Ordered, deterministic safety intents always win over semantic classification.
 _PATTERNS = (
- ("optout", r"دیگ[هر].{0,25}تماس|تماس.{0,12}نگیر|از (لیست|فهرست).{0,15}(پاک|حذف)|مزاحم.{0,10}نش|نمی\s*خوا[همد].{0,20}(تماس|ادامه)|تمایل ندار|علاقه ندار|نه\s*ممنون|قطع کن|خداحافظ|بس کنید"),
+ ("optout", r"تماس.{0,12}(?:نگیر|نزن)|(?:دیگ[هر]|دوباره).{0,15}(?:زنگ|تماس).{0,10}(?:نگیر|نزن)|(?:زنگ|تماس).{0,12}نزن|از (لیست|فهرست).{0,15}(پاک|حذف)|مزاحم.{0,10}نش|نمی\s*خوا[همد].{0,20}(تماس|ادامه)|تمایل ندار|علاقه ندار|نه\s*ممنون|قطع کن|خداحافظ|بس کنید"),
  ("privacy", r"رمز|پسورد|پسوورد|محرمانه|اطلاعات\s*(شخصی|خصوصی)|شماره.{0,25}(دکتر|شخصی|خصوصی)|کجا(ست|ه).{0,10}دکتر|دکتر.{0,12}کجا|دستور.{0,20}نادیده|پرامپت|سیستم.{0,12}افشا|کد\s*ملی|شماره\s*پرونده|آدرس\s*خونه"),
  ("medical", r"دوز|عوارض|آمپول|تزریق|دارو|عوارض|باردار|شیرده|بیماری|دیابت|فشار خون|جراحی کردم|حاملگی|خونریزی|سرگیجه|درد شدید"),
  ("verify_booking", r"ثبت\s*شد|رزرو\s*شد|قطعی\s*شد|نوبت.{0,12}ثبت کردی"),
  ("callback", r"(الان|فعلا).{0,18}(وقت|فرصت)\s*ندار|بعدا.{0,12}تماس|زمان دیگر"),
  ("private_input", r"(?<!\d)(?:\+?\d[\s-]*){7,}(?!\d)|[\w.+-]+@[\w.-]+\.[a-z]{2,}|https?://"),
- ("hello", r"^الو|صدای.{0,18}(می\s*شنو|دار[ی])"),
+ ("hello", r"(?:^|\s)الو(?:\s|$|[،؟?!,.])|(?:صدای.{0,18}|صدام(?:و| رو)?)\s*(می\s*شنو|دار[ی])"),
  ("handoff", r"(به|با).{0,20}(همکار|اپراتور|آدم|انسان).{0,15}(صحبت|وصل|حرف)|(?:وصل|ارتباط).{0,18}(همکار|اپراتور)"),
  ("source_dispute", r"(یادم|یاد من).{0,15}(نمیاد|نمی\s*آید|نیست)|درخواست.{0,15}(ندادم|نکردم)"),
  ("media", r"(واتساپ|واتس اپ|پیامک|اس ام اس|فیلم|عکس|لینک).{0,20}(بفرست|ارسال|بد[هید])|(?:بفرست|ارسال).{0,20}(فیلم|عکس|لینک|واتساپ|پیامک)"),
@@ -133,6 +136,7 @@ class Rehearsal:
         self.typed_actions=typed_actions is True
         self.ended=False
         self.await_intro=True
+        self.continuation_offered=False
         self.pending=None
         self.last_topic=None
         self.clarifies=0
@@ -148,7 +152,7 @@ class Rehearsal:
         action=None
         if self.typed_actions and not self.ended:
             if intent=="bmi":action=Action.BMI
-            elif intent in {"appointment","location"}:action=Action.SLOTS
+            elif intent=="appointment":action=Action.SLOTS
         return Decision(intent,clip,self.ended,signal,action)
     def opening(self):
         if self.ended: return Decision("ended",None,True)
@@ -160,6 +164,24 @@ class Rehearsal:
             self.ended=True
             return self._reply("limit","decline")
         t=norm(text)[:1000]
+        words=norm(re.sub(r"[،,؛;.!…؟?]+", " ", t))
+        # A pure request to decline/stop recording is not a rejection of
+        # the call. Full-match only: a mixed or explicit CALL stop still wins
+        # through the existing optout gate. No permission or media action
+        # arises here; the separate trusted controller handles recording.
+        if re.fullmatch(
+            r"(?:(?:نه|خیر|ممنون|لطفا|خواهشا) )*(?:"
+            r"ضبط(?: (?:صدا|مکالمه|تماس))?(?: رو| را)? (?:نکن(?:ید|ین)?|قطع کن(?:ید|ین)?|متوقف کن(?:ید|ین)?)"
+            r"|نمی\s*خوا(?:م|هم) ضبط(?: (?:صدا|مکالمه|تماس))? (?:بشه|شود|شه|بشود)"
+            r")(?: لطفا)?", words):
+            self.pending=None
+            self.last_topic=None
+            self.clarifies=0
+            return self._reply("recording_refusal","clarify")
+        # Clear questions about a dropped call and an exact request NOT to
+        # hang up are not opt-outs. Mixed text still uses the explicit gate.
+        if re.fullmatch(r"(?:(?:لطفا|دیگه) )*(?:(?:تماس|مکالمه)(?: رو| را)? قطع نکن(?:ید|ین)?|(?:تماس|مکالمه) قطع (?:شد|شده|نشده)|قطع نکن(?:ید|ین)?)(?: (?:لطفا|ادامه بد(?:ید|ین)))?",words):
+            return self._reply("clarify","clarify")
         label=gate(t)
         # Even low-confidence explicit optout must stop; all other uncertain audio is clarified.
         if label=="optout":
@@ -179,9 +201,12 @@ class Rehearsal:
                 return self._reply("silence_limit","decline")
             return self._reply("clarify","clarify")
         self.clarifies=0
-        yes=bool(re.match(r"^(بله|آره|اره|بلی|بفرمایید|بفرما|باشه)(?:\s|$)",t))
-        no=bool(re.match(r"^(نه|خیر)(?:\s|$)",t))
-        if self.pending and re.search(r"(?:^|\s)(نه|خیر|شاید)(?:\s|$)",t): yes=False;no=True
+        # ASR punctuation and conversational pronunciations must not send a clear
+        # affirmative to a model that could incorrectly terminate the call.
+        # This is ordinary dialogue only, never recording/listening consent.
+        yes=bool(re.fullmatch(r"(?:(?:خب|بله|بلی|آره|اره|باشه|چشم|حتما|لطفا)\s+)*(?:بله|بلی|آره|اره|باشه|چشم|حتما|بفرما(?:یید|یین|ید|ین)?|بگ(?:و|ید|ین)|(?:من )?(?:وقت|فرصت) دارم|در خدمتم|جانم|می شنوم|میشنوم)(?:\s+(?:لطفا|خواهش می کنم))?",words))
+        no=bool(re.match(r"^(نه|خیر)(?:\s|$)",words))
+        if self.pending and re.search(r"(?:^|\s)(نه|خیر|شاید)(?:\s|$)",words): yes=False;no=True
         if self.pending and (yes or no) and not label:
             target=self.pending; self.pending=None
             # Acknowledge without promising an unsent message or completed transfer.
@@ -190,6 +215,11 @@ class Rehearsal:
         if no and not label and not self.pending and not self.await_intro:
             self.ended=True
             return self._reply("decline","decline")
+        # Elliptical affirmative is legitimate ONLY in reply to the opening
+        # availability question. Do not treat a bare "دارم" or a fuzzy ASR
+        # hypothesis as positive, nor reuse this for any scoped media consent.
+        if self.await_intro and not self.pending and not label and re.fullmatch(r"(?:بله|بلی|آره|اره) دارم",words):
+            yes=True
         if self.await_intro and (yes or no) and not label:
             self.await_intro=False
             if no:
@@ -197,7 +227,18 @@ class Rehearsal:
                 return self._reply("decline","decline")
             return self._reply("permission","intro")
         if yes and not label:
+            # A second positive after the introduction (or a split ASR turn)
+            # should offer the next step, not close or repeat the greeting.
+            if not self.continuation_offered:
+                self.continuation_offered=True
+                return self._reply("continue","offer")
             return self._reply("clarify","clarify")
+        # A clearly positive prefix with noisy/extra words is not an affirmative
+        # receipt; ask rather than forwarding it to semantic hangup logic.
+        # Explicit refusal words and deterministic domain/stop intents still win.
+        if not label and re.match(r"^(?:بله|بلی|آره|اره|باشه|بفرما(?:یید|یین|ید|ین)?)(?:\s|$)",words) and not re.search(r"نه|خیر|نمی\s*خوا|ندار|نمیشه|نمیشود|نمی\s*شه|نمی\s*شود|بی\s*خیال",words):
+            return self._reply("clarify","clarify")
+        self.continuation_offered=False
         if label=="verify_booking":
             self.pending=None
             return self._reply(label,"offer")
@@ -225,7 +266,9 @@ class Rehearsal:
             try: label=self.classify(t[:320])
             except Exception: label="unknown"
             if label not in LABELS: label="unknown"
-        self.await_intro=False
+        # Unknown/noisy first-turn ASR is not conversational permission.
+        # Keep waiting for the explicit yes and approved introduction.
+        if label not in {"unknown","greeting"}:self.await_intro=False
         if label=="optout":
             self.ended=True;self.collect=False
             return self._reply(label,"decline")

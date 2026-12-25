@@ -1,0 +1,28 @@
+name: Synthetic Staff encrypted vault playback fixture
+on:
+  push:
+    branches: [pilot/rose-recording-v2-guarded-20261223]
+    paths:
+      - 'core/phone_vault_playback_fixture.py'
+      - 'core/tests/test_phone_vault_playback_fixture.py'
+      - '.github/workflows/synthetic-staff-vault-playback.yml'
+permissions:
+  contents: read
+jobs:
+  staff-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      DJANGO_SETTINGS_MODULE: greenlife.test_settings
+      SECRET_KEY: test-only-synthetic-vault
+      DEBUG: "1"
+      PYTHONPATH: deploy/asterisk/rose_advanced:.
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt 'cryptography>=41,<51'
+      - run: python manage.py test core.tests.test_phone_vault_playback_fixture --noinput --verbosity 2

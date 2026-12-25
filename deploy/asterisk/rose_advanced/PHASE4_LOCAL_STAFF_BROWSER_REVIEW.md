@@ -1,0 +1,14 @@
+# Phase 4 — actual Local Asterisk media to authenticated Staff browser (isolated)
+
+Evidence: draft PR #537 exact tested commit `b07ad2db47f075d624d2e03c95cef096a591e42f`, GitHub Actions [51736280850](https://github.com/javaher9/greenlife-staff/actions/runs/51736280850), job 159936564771, **success all steps**. Asterisk 22.5.2, Chromium, Django disposable test DB.
+
+Prior draft #534 validated actual Local Asterisk/relay and synthetic browser Web Audio as separate tests. Draft #540 proposes a private paginated archive UI based on legacy database recording bytes. Neither proves a production vault-backed archive. Draft #537 adds the actual encrypted Opus vault and authenticated fixture, but formerly tested its Asterisk and Staff route separately.
+
+New isolated end-to-end fixture:
+
+- Two distinct Local-only Asterisk sessions (Rose, Yasman), exact synthetic notice/response markers and authentic Local control/media. No SIP drivers, no external audio or numbers. Both-direction PCM reached consented exclusive owner relay; archived genuine encoded Opus decrypted/decoded. Separate withdrawal case: same-call withdrawal stopped capture and listening, purged the buffer, denied prior listener access, and actual conversation PCM continued after withdrawal; no archive was sealed.
+- Forced one-record private ring budget retained physical disk safety reserve. Second real Local recording rotated oldest instead of stopping; exact old and withdrawn UUIDs unavailable. Actual newly sealed encrypted Opus and ephemeral random synthetic key passed only via private scratch, not a workflow artifact.
+- Same encrypted recording read via existing Staff synthetic playback view and real Django owner/session auth. Actual Chromium native audio decoded and played (duration/currentTime >0), byte range 206 and no-store verified. Other superuser, ordinary user, anonymous user, withdrawn/rotated path and deactivated owner's same session denied as applicable. No production URL registration, no production data. CI erased temporary synthetic media and key.
+- Startup retry connected only the same isolated AMI instance; browser DB auth moved out of Playwright's event-loop thread rather than weakening Django's sync safety.
+
+**Remaining release blockers:** This is not a production Staff deployment or real call. Browser live-listen and actual Local relay separately verified earlier; no new simultaneous browser live Staff gateway test. Native playback test uses isolated Staff fixture, not #540's production legacy history UI. A real authenticated vault controller and production UI linkage remain unverified. Natural Persian consent/stop hearing gate still fails phase 1; no live recording/monitoring activation, no calls, no patient data, no merge/deploy. Preserve explicit disclosure and independent recipient permission.

@@ -2,7 +2,8 @@
 No socket listener, no call originator, no files, no recording by default.
 """
 from __future__ import annotations
-import concurrent.futures, io, struct, wave, uuid, re, threading, subprocess
+import concurrent.futures, io, struct, wave, uuid, re, threading, subprocess, sys
+from array import array
 from collections import deque
 from dataclasses import dataclass
 from typing import Callable
@@ -10,17 +11,25 @@ from rose_advanced import AudioRehearsal, Decision
 
 FRAME=320
 ZERO=b"\0"*FRAME
+MAX_UTTERANCE=192000  # 12 seconds, caller-only 8 kHz PCM
+PRE_ROLL_FRAMES=5  # recover quiet onset before the VAD threshold
+DEFERRED_GAP=ZERO*10  # short separator between already separated turns
 def _frames(pcm):
     return deque(pcm[i:i+FRAME].ljust(FRAME,b"\0") for i in range(0,len(pcm),FRAME))
 def _voiced(pcm):
     return sum(abs(x) for x in struct.unpack("<160h",pcm))/160>=275
 def upsample(pcm):
     # Asterisk supplies 8k s16le; linear interpolation to Vosk's 16k.
-    a=struct.unpack("<"+"h"*(len(pcm)//2),pcm)
-    b=[]
-    for i,x in enumerate(a):
-        b.extend((x,(x+a[min(i+1,len(a)-1)])//2))
-    return struct.pack("<"+"h"*len(b),*b)
+    if len(pcm)%2:raise struct.error("incomplete s16le PCM sample")
+    a=array("h");a.frombytes(pcm)
+    if sys.byteorder!="little":a.byteswap()
+    if not a:return b""
+    # Strided arrays preserve the exact old integer-interpolation samples,
+    # without per-sample min()/tuple extension or giant pack argument lists.
+    b=array("h",[0])*(2*len(a));b[::2]=a
+    b[1::2]=array("h",((x+y)//2 for x,y in zip(a,a[1:])))+array("h",[a[-1]])
+    if sys.byteorder!="little":b.byteswap()
+    return b.tobytes()
 
 class BotFrame:
     """Callable accepted by the separate AudioSocket adapter (8k, 20 ms frames).
@@ -34,10 +43,15 @@ class BotFrame:
         self.pending=None
         self.out=_frames(audio.brain.bank.pcm(audio.brain.opening().clip))
         self.incoming=bytearray()
+        self.pre_roll=deque(maxlen=PRE_ROLL_FRAMES)
         self.voiced=0;self.quiet=0;self.idle=0
         self.interrupted=False
         self.deferred=None
         self.closed=False
+    def _turn_caller8k(self,pcm:bytes):
+        # Avoid even CPU-bound resampling on the real-time 20 ms callback.
+        # Ordered per-call worker still receives exactly the same samples.
+        return self.audio.turn(upsample(pcm))
     def __call__(self,frame:bytes)->bytes:
         if self.closed or len(frame)!=FRAME: return ZERO
         if self.pending and self.pending.done():
@@ -53,32 +67,43 @@ class BotFrame:
                 self.pending=None;self.interrupted=False
             if self.deferred is not None and not self.closed and not self.audio.brain.ended:
                 self.out.clear()
-                self.pending=self.worker.submit(self.audio.turn,upsample(self.deferred)); self.deferred=None
+                self.pending=self.worker.submit(self._turn_caller8k,self.deferred); self.deferred=None
         if self.closed: return ZERO
         if self.audio.brain.ended:
             return self.out.popleft() if self.out else ZERO
         spoken=_voiced(frame)
         if spoken:
+            if not self.voiced:
+                self.incoming.extend(b"".join(self.pre_roll))
+                self.pre_roll.clear()
             self.voiced+=1;self.quiet=0
             if self.voiced>=3:
                 self.out.clear()
                 if self.pending: self.interrupted=True
         elif self.voiced:
             self.quiet+=1
+        else:
+            self.pre_roll.append(frame)
         if self.voiced:
             self.incoming.extend(frame)
-            if len(self.incoming)>=192000 or self.quiet>=20: # <=12 seconds, 400ms endpoint
-                captured=bytes(self.incoming)
+            if len(self.incoming)>=MAX_UTTERANCE or self.quiet>=20: # <=12 seconds, 400ms endpoint
+                captured=bytes(self.incoming[:MAX_UTTERANCE])
                 if len(captured)>=FRAME*6 and self.voiced>=3 and self.pending is None:
-                    self.pending=self.worker.submit(self.audio.turn,upsample(captured))
-                # Keep at most one interrupted utterance, so optout is not silently dropped.
+                    self.pending=self.worker.submit(self._turn_caller8k,captured)
+                # Keep the interrupted speech, including a second safety request,
+                # inside a single bounded caller-only buffer instead of ending a
+                # normal call merely because two quick turns arrived during ASR.
                 elif self.pending is not None and self.voiced>=3:
                     self.interrupted=True
-                    if self.deferred is not None:
-                        # Overrun fails closed rather than losing a second safety request.
-                        self.closed=True;self.out.clear(); self.deferred=None
-                    else:self.deferred=captured
-                self.incoming.clear();self.voiced=0;self.quiet=0
+                    if self.deferred is None:
+                        self.deferred=captured
+                    elif len(self.deferred)+len(DEFERRED_GAP)+len(captured)<=MAX_UTTERANCE:
+                        self.deferred+=DEFERRED_GAP+captured
+                    else:
+                        # A genuine bounded-buffer overrun must not silently lose
+                        # a possible opt-out. Terminate safely, never keep selling.
+                        self.closed=True;self.out.clear();self.deferred=None
+                self.incoming.clear();self.pre_roll.clear();self.voiced=0;self.quiet=0
         # Bounded silence timeout only while neither speaking nor awaiting inference.
         if not self.out and not self.pending and not self.voiced and not spoken:
             self.idle+=1
@@ -91,7 +116,7 @@ class BotFrame:
     def closing_ready(self):
         return self.closed or (self.audio.brain.ended and self.pending is None and not self.out)
     def close(self):
-        self.closed=True;self.out.clear();self.incoming.clear();self.deferred=None
+        self.closed=True;self.out.clear();self.incoming.clear();self.pre_roll.clear();self.deferred=None
         if self.pending: self.pending.cancel()
         self.worker.shutdown(wait=False,cancel_futures=True)
 

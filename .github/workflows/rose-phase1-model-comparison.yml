@@ -1,0 +1,45 @@
+name: Phase one Persian offline model comparison
+on:
+  push:
+    branches: [pilot/rose-recording-v2-guarded-20261223]
+    paths:
+      - 'deploy/asterisk/rose_advanced/phase1_compare_whisper.py'
+      - '.github/workflows/rose-phase1-model-comparison.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install offline model runtimes
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng ffmpeg
+          python -m pip install vosk==0.3.45 faster-whisper==1.2.1
+      - name: Obtain only public offline model weights
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --location --retry 2 --connect-timeout 20 --max-time 180 https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip -o "$RUNNER_TEMP/vosk-fa.zip"
+          unzip -q "$RUNNER_TEMP/vosk-fa.zip" -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(repo_id="Systran/faster-whisper-base", revision="ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+                            allow_patterns=["config.json", "model.bin", "tokenizer.json", "vocabulary.txt", "preprocessor_config.json"],
+                            local_dir=os.path.join(os.environ["RUNNER_TEMP"],"whisper-base"))
+          PY
+      - name: Evaluate same synthetic PCM without remote inference
+        working-directory: deploy/asterisk/rose_advanced
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: python -B phase1_compare_whisper.py --vosk "$RUNNER_TEMP/vosk-model-small-fa-0.42" --whisper "$RUNNER_TEMP/whisper-base"

@@ -1,4 +1,4 @@
-import unittest,uuid
+import unittest,uuid,threading,concurrent.futures
 from rose_actions import *
 from rose_advanced import Rehearsal,BASE,DRAFT
 class Bank:
@@ -101,4 +101,65 @@ class ActionTests(unittest.TestCase):
   self.assertEqual(b.respond("BMI من را حساب کن").requested_action,Action.BMI)
   self.assertIsNone(b.respond("بله").requested_action)
   self.assertIsNone(b.respond("رمز بده").requested_action)
+ def test_new_failed_lookup_invalidates_the_old_offer(self):
+  o=self.offer();c=self.confirm(o)
+  with self.assertRaises(ValueError):self.s.lookup(0,"2027-01-01")
+  with self.assertRaises(ValueError):self.s.confirm_dry_run(c)
+  self.assertEqual(self.cal.calls,0)
+ def test_failed_selection_invalidates_prior_offer(self):
+  o=self.offer();c=self.confirm(o)
+  with self.assertRaises(ValueError):self.s.offer(Slot(2,"other","2027-01-01","10:00"))
+  with self.assertRaises(ValueError):self.s.confirm_dry_run(c)
+  self.assertEqual(self.cal.calls,0)
+ def test_slot_decline_invalidates_future_stale_yes(self):
+  o=self.offer();positive=self.confirm(o)
+  with self.assertRaises(ValueError):self.s.confirm_dry_run(self.confirm(o,confirmed=False))
+  with self.assertRaises(ValueError):self.s.confirm_dry_run(positive)
+  self.assertEqual(self.cal.calls,0)
+ def test_concurrent_same_confirmation_has_single_final_check(self):
+  class SlowCalendar(Calendar):
+   def __init__(self):
+    super().__init__();self.started=threading.Event();self.release=threading.Event()
+   def final_check(self,slot):
+    self.calls+=1;self.started.set()
+    if not self.release.wait(2):raise RuntimeError("fixture timed out")
+    return True
+  cal=SlowCalendar();session=ActionSession("rose",cal,mode="isolated_rehearsal")
+  o=session.offer(session.lookup(1,"2027-01-01")[0]);c=self.confirm(o)
+  with concurrent.futures.ThreadPoolExecutor(max_workers=2) as worker:
+   first=worker.submit(session.confirm_dry_run,c)
+   self.assertTrue(cal.started.wait(1))
+   second=worker.submit(session.confirm_dry_run,c)
+   cal.release.set()
+   self.assertEqual(first.result(timeout=2),second.result(timeout=2))
+  self.assertEqual(cal.calls,1)
+ def test_conflicting_calendar_values_are_not_silently_selected(self):
+  class AmbiguousCalendar(Calendar):
+   def available(self,center,day):return (Slot(center,"first",day,"10:00"),Slot(center,"other name",day,"10:00"))
+  s=ActionSession("rose",AmbiguousCalendar(),mode="isolated_rehearsal")
+  with self.assertRaises(ValueError):s.lookup(1,"2027-01-01")
+  self.assertIsNone(s.current_offer)
+ def test_conversation_new_topic_closes_prior_offer(self):
+  b=Rehearsal(Bank(),lambda _:"unknown",typed_actions=True);g=ConversationActions(b,self.s)
+  g.turn("نوبت میخوام");_,slots=g.answer(self.reply(Action.SLOTS),center=1,day="2027-01-01")
+  o=g.select_slot(slots[0]);c=self.confirm(o)
+  g.turn("قیمت چنده")
+  with self.assertRaises(ValueError):g.confirm_slot(self.reply(Action.BOOK),c)
+  self.assertEqual(self.cal.calls,0)
+ def test_location_question_does_not_request_slots(self):
+  b=Rehearsal(Bank(),lambda _:"appointment",typed_actions=True)
+  g=ConversationActions(b,self.s);d=g.turn("آدرس مجموعه کجاست؟")
+  self.assertIsNone(d.requested_action)
+  with self.assertRaises(ValueError):g.answer(self.reply(Action.SLOTS),center=1,day="2027-01-01")
+ def test_failed_action_answer_consumes_prior_intent(self):
+  b=Rehearsal(Bank(),lambda _:"unknown",typed_actions=True);g=ConversationActions(b,self.s)
+  g.turn("نوبت میخوام")
+  with self.assertRaises(ValueError):g.answer(self.reply(Action.SLOTS),center=0,day="2027-01-01")
+  with self.assertRaises(ValueError):g.answer(self.reply(Action.SLOTS),center=1,day="2027-01-01")
+ def test_exact_book_reply_is_required(self):
+  b=Rehearsal(Bank(),lambda _:"unknown",typed_actions=True);g=ConversationActions(b,self.s)
+  g.turn("نوبت میخوام");_,slots=g.answer(self.reply(Action.SLOTS),center=1,day="2027-01-01")
+  o=g.select_slot(slots[0]);c=self.confirm(o)
+  with self.assertRaises(ValueError):g.confirm_slot(ApprovedReply("rose","پاسخ",True),c)
+  self.assertEqual(self.cal.calls,0)
 if __name__=="__main__":unittest.main()

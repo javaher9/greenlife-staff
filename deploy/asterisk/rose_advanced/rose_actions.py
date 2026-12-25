@@ -3,11 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 import datetime as dt
-import hashlib, json, re, uuid
+import hashlib, json, re, uuid, threading
 from enum import Enum
 from typing import Protocol
 
 ASSISTANTS=frozenset({"rose","davoodi"})
+FAQ_ASSISTANTS=ASSISTANTS|frozenset({"yasaman","camellia"})
 class Action(str,Enum):
     BMI="BMI"
     SLOTS="SLOTS"
@@ -25,14 +26,16 @@ class ParsedReply:
     spoken:str
     action:Action|None
 def parse_approved_reply(reply:ApprovedReply,assistant:str)->ParsedReply:
-    if (not isinstance(reply,ApprovedReply) or reply.approved is not True or assistant not in ASSISTANTS
+    if (not isinstance(reply,ApprovedReply) or reply.approved is not True or assistant not in FAQ_ASSISTANTS
         or reply.assistant not in {"all",assistant} or not isinstance(reply.body,str)
         or not 1<=len(reply.body)<=2400):
         raise ValueError("reviewed knowledge required")
     text=reply.body.strip()
-    if reply.action_code is not None and not isinstance(reply.action_code,Action):raise ValueError("typed allowlist action required")
+    if reply.action_code is not None and (assistant not in ASSISTANTS or not isinstance(reply.action_code,Action)):
+        raise ValueError("typed allowlist action required for action-enabled assistant")
     m=re.fullmatch(r"([^\[\]]+?)\s*\[ACTION:(BMI|SLOTS|BOOK)\]",text,flags=re.S)
     if m:
+        if assistant not in ASSISTANTS:raise ValueError("assistant action not enabled")
         if reply.controlled_template is not True or reply.action_code is not Action(m.group(2)):
             raise ValueError("untrusted template or action mismatch")
         spoken=m.group(1).strip()
@@ -104,11 +107,12 @@ class Slot:
     timezone:str="Asia/Tehran"
     jalali:str=""
     def __post_init__(self):
-        if type(self.center_id) is not int or self.center_id<=0 or not self.center_name or len(self.center_name)>120:
+        if (type(self.center_id) is not int or self.center_id<=0 or type(self.center_name) is not str
+            or not self.center_name.strip() or len(self.center_name)>120 or type(self.jalali) is not str or len(self.jalali)>40):
             raise ValueError("invalid verified center")
         if type(self.date_iso) is not str or dt.date.fromisoformat(self.date_iso).isoformat()!=self.date_iso:
             raise ValueError("invalid date")
-        if not re.fullmatch(r"(?:09|1[0-7]):(?:00|15|30|45)|18:00",self.time):
+        if type(self.time) is not str or not re.fullmatch(r"(?:09|1[0-7]):(?:00|15|30|45)|18:00",self.time):
             raise ValueError("invalid Staff quarter-hour")
         if self.timezone!="Asia/Tehran":raise ValueError("local Staff calendar timezone required")
     def identity(self):
@@ -158,44 +162,67 @@ class CalendarReadOnly(Protocol):
 class ActionSession:
     """Explicitly rehearsal-only. No method has patient identity/phone or a write client."""
     def __init__(self,assistant:str,calendar:CalendarReadOnly,*,mode:str):
-        if assistant not in ASSISTANTS or mode!="isolated_rehearsal": raise ValueError("isolated rehearsal only")
+        if type(assistant)is not str or assistant not in ASSISTANTS or mode!="isolated_rehearsal": raise ValueError("isolated rehearsal only")
         self.assistant=assistant;self.calendar=calendar
         self.session_id=uuid.uuid4();self.current_offer=None
         self._receipts={};self._closed=False
-        self._disclosed_options=()
+        self._disclosed_options=();self._lock=threading.RLock()
+    def invalidate_offer(self):
+        with self._lock:self.current_offer=None;self._disclosed_options=()
     def stop(self):
-        self._closed=True;self.current_offer=None;self._disclosed_options=()
+        with self._lock:
+            self._closed=True;self.invalidate_offer();self._receipts.clear()
     def lookup(self,center:int,day:str)->tuple[Slot,...]:
-        if self._closed:raise ValueError("session closed")
-        if type(center)is not int or center<=0 or type(day)is not str or dt.date.fromisoformat(day).isoformat()!=day:
-            raise ValueError("confirmed center and calendar day required")
-        slots=self.calendar.available(center,day)
-        if type(slots)is not tuple or any(type(s)is not Slot or s.center_id!=center or s.date_iso!=day for s in slots):
-            raise ValueError("invalid Staff availability response")
-        unique={s.time:s for s in slots}
-        self._disclosed_options=tuple(unique[k] for k in sorted(unique))
-        self.current_offer=None
-        return self._disclosed_options
+        with self._lock:
+            if self._closed:raise ValueError("session closed")
+            # Any attempted new lookup replaces the earlier offer, even when
+            # the new input or calendar request fails.
+            self.invalidate_offer()
+            if type(center)is not int or center<=0 or type(day)is not str or dt.date.fromisoformat(day).isoformat()!=day:
+                raise ValueError("confirmed center and calendar day required")
+            slots=self.calendar.available(center,day)
+            if type(slots)is not tuple or len(slots)>37 or any(type(s)is not Slot or s.center_id!=center or s.date_iso!=day for s in slots):
+                raise ValueError("invalid Staff availability response")
+            unique={}
+            for slot in slots:
+                if slot.time in unique and unique[slot.time]!=slot:
+                    raise ValueError("conflicting Staff availability response")
+                unique[slot.time]=slot
+            self._disclosed_options=tuple(unique[k] for k in sorted(unique))
+            return self._disclosed_options
     def offer(self,slot:Slot)->Offer:
-        if self._closed or slot not in self._disclosed_options:raise ValueError("select only verified Staff slot")
-        key=uuid.uuid4()
-        digest=_digest([str(self.session_id),self.assistant,str(key),slot.center_name,slot.jalali,*slot.identity()])
-        self.current_offer=Offer(self.session_id,self.assistant,key,slot,digest)
-        return self.current_offer
+        with self._lock:
+            self.current_offer=None
+            if self._closed or type(slot)is not Slot or slot not in self._disclosed_options:
+                raise ValueError("select only verified Staff slot")
+            if len(self._receipts)>=20:
+                self.invalidate_offer()
+                raise ValueError("isolated session receipt limit")
+            key=uuid.uuid4()
+            digest=_digest([str(self.session_id),self.assistant,str(key),slot.center_name,slot.jalali,*slot.identity()])
+            self.current_offer=Offer(self.session_id,self.assistant,key,slot,digest)
+            return self.current_offer
     def confirm_dry_run(self,c:SlotConfirmation)->DryRunReceipt:
-        if (self._closed or not isinstance(c,SlotConfirmation) or c.session_id!=self.session_id
-            or c.confirmed is not True or c.recipient_consent is not True
-            or c.exact_offer_disclosed is not True or c.mode!="synthetic_text"):
-            raise ValueError("exact caller consent required; dynamic audio not wired")
-        offer=self.current_offer
-        if not offer or c.offer_id!=offer.offer_id or c.exact_digest!=offer.digest:
-            raise ValueError("offer changed or invalid")
-        if offer.offer_id in self._receipts:return self._receipts[offer.offer_id]
-        # Final check queries/locks the same Staff slot. It never creates or holds it.
-        state="dry_run_available" if self.calendar.final_check(offer.slot) is True else "slot_conflict"
-        receipt=DryRunReceipt(self.assistant,offer.offer_id,offer.slot,state)
-        self._receipts[offer.offer_id]=receipt
-        return receipt
+        with self._lock:
+            offer=self.current_offer
+            if (isinstance(c,SlotConfirmation) and offer is not None and c.session_id==self.session_id
+                and c.offer_id==offer.offer_id and c.exact_digest==offer.digest
+                and (c.confirmed is not True or c.recipient_consent is not True)):
+                self.invalidate_offer()
+                raise ValueError("caller declined; prior offer withdrawn")
+            if (self._closed or not isinstance(c,SlotConfirmation) or c.session_id!=self.session_id
+                or c.confirmed is not True or c.recipient_consent is not True
+                or c.exact_offer_disclosed is not True or c.mode!="synthetic_text"):
+                raise ValueError("exact caller consent required; dynamic audio not wired")
+            if not offer or c.offer_id!=offer.offer_id or c.exact_digest!=offer.digest:
+                raise ValueError("offer changed or invalid")
+            if offer.offer_id in self._receipts:return self._receipts[offer.offer_id]
+            # Serialise duplicate confirmations in this isolated session.
+            # Final check never creates or holds a slot.
+            state="dry_run_available" if self.calendar.final_check(offer.slot) is True else "slot_conflict"
+            receipt=DryRunReceipt(self.assistant,offer.offer_id,offer.slot,state)
+            self._receipts[offer.offer_id]=receipt
+            return receipt
     def dispatch(self,reply:ApprovedReply,*,requested_action:Action|None=None,measurements=None,measurement_confirmation=None,center=None,day=None,slot_confirmation=None):
         """Fixed action switch; neither model output nor bracket text supplies args."""
         if self._closed:raise ValueError("session closed")
@@ -211,30 +238,55 @@ class ActionSession:
 class ConversationActions:
     """Glue for the isolated brain. Does not turn ASR/model intent into a write."""
     def __init__(self,brain,actions:ActionSession):
-        from rose_advanced import Rehearsal
+        if __package__:
+            from .rose_advanced import Rehearsal
+        else:
+            from rose_advanced import Rehearsal
         if type(brain)is not Rehearsal or brain.typed_actions is not True or type(actions)is not ActionSession:
             raise ValueError("typed isolated conversation required")
-        self.brain=brain;self.actions=actions;self.waiting=None
+        self.brain=brain;self.actions=actions;self.waiting=None;self.knowledge_key=None
     def turn(self,text,confidence=1.0):
+        if __package__:
+            from .rose_knowledge import permitted_faq_key
+        else:
+            from rose_knowledge import permitted_faq_key
         decision=self.brain.respond(text,confidence)
+        self.knowledge_key=None
         if decision.ended:
             self.actions.stop();self.waiting=None
         else:
             self.waiting=decision.requested_action
-            if decision.intent in {"privacy","medical","unknown"}:
-                # Invalidate a stale offer on diversion to unsupported/private matters.
-                self.actions.current_offer=None;self.actions._disclosed_options=()
+            # A different question, new slot request, callback, or unsupported
+            # matter cannot leave an old slot awaiting confirmation.
+            if decision.intent not in {"permission","continue","clarify","confirmed_no_action"}:
+                self.actions.invalidate_offer()
+            self.knowledge_key=permitted_faq_key(decision,text)
         return decision
     def answer(self,reply:ApprovedReply,**fields):
+        waiting=self.waiting
+        self.waiting=None;self.knowledge_key=None
         p=parse_approved_reply(reply,self.actions.assistant)
         if p.action is Action.BOOK:
             raise ValueError("booking requires independently confirmed offer")
-        waiting=self.waiting
-        result=self.actions.dispatch(reply,requested_action=waiting,**fields)
-        self.waiting=None
-        return result
+        return self.actions.dispatch(reply,requested_action=waiting,**fields)
+    def answer_knowledge(self,snapshot):
+        """Only the current typed nonmedical FAQ turn may read reviewed text."""
+        if __package__:
+            from .rose_knowledge import ReviewedKnowledgeSnapshot
+        else:
+            from rose_knowledge import ReviewedKnowledgeSnapshot
+        key=self.knowledge_key
+        self.knowledge_key=None
+        if type(snapshot)is not ReviewedKnowledgeSnapshot or snapshot.assistant!=self.actions.assistant:
+            raise ValueError("reviewed snapshot must match exact assistant")
+        if key is None or self.brain.ended:return None
+        reply=snapshot.approved_reply(key)
+        if reply is None:return None
+        return self.actions.dispatch(reply)
     def select_slot(self,slot:Slot)->Offer:
         return self.actions.offer(slot)
     def confirm_slot(self,reply:ApprovedReply,confirmation:SlotConfirmation):
         # A bare spoken yes cannot reach this typed same-offer confirmation path.
+        if parse_approved_reply(reply,self.actions.assistant).action is not Action.BOOK:
+            raise ValueError("explicit reviewed booking action required")
         return self.actions.dispatch(reply,requested_action=Action.BOOK,slot_confirmation=confirmation)

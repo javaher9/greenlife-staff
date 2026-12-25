@@ -1,0 +1,33 @@
+name: Phase two Persian realtime latency measurement
+on:
+  push:
+    branches: [pilot/rose-recording-v2-guarded-20261223]
+    paths:
+      - 'deploy/asterisk/rose_advanced/phase2_latency_rehearsal.py'
+      - '.github/workflows/rose-phase2-latency.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install offline acoustic fixture runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng ffmpeg
+          python -m pip install vosk==0.3.45
+      - name: Obtain official small Persian Vosk model
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --location --retry 2 --connect-timeout 20 --max-time 180 https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip -o "$RUNNER_TEMP/vosk-fa.zip"
+          unzip -q "$RUNNER_TEMP/vosk-fa.zip" -d "$RUNNER_TEMP"
+      - name: Measure real synthetic audio callback, no live calls
+        working-directory: deploy/asterisk/rose_advanced
+        run: python -B phase2_latency_rehearsal.py --model "$RUNNER_TEMP/vosk-model-small-fa-0.42"
