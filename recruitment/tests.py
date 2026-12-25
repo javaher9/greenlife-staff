@@ -331,6 +331,16 @@ class RecruitmentTests(TestCase):
         self.assertIn(self.job.pk, [j['id'] for j in jobs])
         self.assertIn(self.tr_job.pk, [j['id'] for j in jobs])
 
+    def test_public_ad_provisions_disabled_audit_identity(self):
+        data = dict(job=self.job.pk, source='website', title='فرصت همکاری', body='شرح شغل',
+                    external_id='public-careers', url='https://staff.greenlifeclinics.com/careers/')
+        self.assertEqual(self.client.post(self.api + 'ads/', dict(data, status='draft')).status_code, 200)
+        self.assertFalse(User.objects.filter(username='careers-intake').exists())
+        response = self.client.post(self.api + 'ads/', dict(data, status='active'))
+        self.assertEqual(response.status_code, 200, response.content)
+        actor = User.objects.get(username='careers-intake')
+        self.assertFalse(actor.has_usable_password() or actor.is_active or actor.is_staff or actor.is_superuser)
+
     def test_ad_requires_verified_publication_url_before_active_status(self):
         data = {'job': self.job.pk, 'source': 'divar', 'title': 'استخدام منشی', 'body': 'شرح شرایط همکاری', 'status': 'active'}
         self.assertEqual(self.client.post(self.api + 'ads/', data).status_code, 400)

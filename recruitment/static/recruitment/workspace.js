@@ -280,7 +280,7 @@
     html += select('status', 'وضعیت انتشار', state.choices.ad_statuses || [], a.status, true);
     html += input('cost', 'هزینهٔ ثبت‌شده (تومان)', a.cost, 'number', false, null, false, 'min="0" step="1"');
     html += input('url', 'لینک واقعی آگهی', a.url, 'url', false, 'برای وضعیت «فعال» ثبت لینک الزامی است.', true, 'maxlength="500" dir="ltr"');
-    html += input('external_id', 'شناسهٔ آگهی در پلتفرم', a.external_id, 'text', false, null, false, 'maxlength="120"');
+    html += input('external_id', 'شناسهٔ آگهی در پلتفرم', a.external_id, 'text', false, 'برای انتشار عمومی عنوان و متن، منبع سایت و وضعیت فعال را انتخاب کنید، لینک https://staff.greenlifeclinics.com/careers/ و شناسه public-careers را وارد کنید.', false, 'maxlength="120"');
     html += input('expires_at', 'تاریخ انقضا (میلادی)', a.expires_at ? a.expires_at.slice(0, 10) : '', 'date');
     html += '</div>' + formEnd(a.id ? 'ذخیره تغییرات آگهی' : 'ثبت آگهی');
     openDialog(a.id ? 'جزئیات آگهی' : 'ثبت آگهی استخدام', html);

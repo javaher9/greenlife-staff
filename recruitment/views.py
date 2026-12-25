@@ -568,6 +568,14 @@ def ad_save(request,pk=None):
     obj = form.save(commit=False)
     if not obj.pk:
         obj.created_by = request.user
+    if obj.source == 'website' and obj.external_id == 'public-careers' and obj.status == 'active':
+        # Audit identity only. Never modify an existing account or grant access.
+        identity = User(username='careers-intake', is_active=False)
+        identity.set_unusable_password()
+        actor, _ = User.objects.get_or_create(
+            username=identity.username, defaults={'password': identity.password, 'is_active': False})
+        if actor.is_active or actor.is_staff or actor.is_superuser or actor.has_usable_password():
+            return error('حساب ثبت درخواست عمومی باید غیرفعال و بدون رمز قابل استفاده باشد.')
     obj.save()
     event(request,obj.job,'ad_updated' if before else 'ad_created','اطلاعات آگهی ثبت شد.',changes={
         'ad_id':obj.pk,'changes':changes_between(before,field_snapshot(obj,AdvertisementForm.Meta.fields)) if before else {}})
