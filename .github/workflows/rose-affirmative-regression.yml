@@ -6,6 +6,7 @@ on:
       - 'deploy/asterisk/rose_advanced/rose_advanced.py'
       - 'deploy/asterisk/rose_advanced/test_rose_advanced.py'
       - '.github/workflows/rose-affirmative-regression.yml'
+      - '.github/workflows/rose-advanced-rehearsal.yml'
 permissions:
   contents: read
 jobs:
