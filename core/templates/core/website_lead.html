@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fbf4eb">
-  <title>درخواست مشاوره رایگان | گرین‌لایف</title>
+  <title>{% if agent_key == 'hypnosis' %}درخواست جلسه حضوری هیپنوتیزم{% else %}درخواست مشاوره رایگان{% endif %} | گرین‌لایف</title>
   <link rel="stylesheet" href="{% static 'core/website-consultation.css' %}?v=20261124-ghazal-1">
   <link rel="stylesheet" href="{% static 'core/agent_callback.css' %}?v=1">
   <script src="{% static 'core/agent_callback.js' %}?v=1" defer></script>
@@ -29,7 +29,7 @@
           <span class="success-mark" aria-hidden="true">✓</span>
           {% if agent_key %}
           <h1 id="consultation-title">ممنون از شما</h1>
-          <p>درخواست‌های تماس را در ساعت کاری بررسی می‌کنیم. برای یک شماره در هر ۲۴ ساعت یک درخواست کافی است.</p>
+          {% if agent_key == 'hypnosis' %}<p>درخواست‌های هماهنگی جلسه حضوری را در ساعت کاری بررسی می‌کنیم. این پیام تأیید نوبت نیست؛ زمان و شرایط پس از تماس مرکز مشخص می‌شود. برای یک شماره در هر ۲۴ ساعت یک درخواست کافی است.</p>{% else %}<p>درخواست‌های تماس را در ساعت کاری بررسی می‌کنیم. برای یک شماره در هر ۲۴ ساعت یک درخواست کافی است.</p>{% endif %}
           {% else %}
           <h1 id="consultation-title">درخواست شما ثبت شد</h1>
           <p>کارشناسان گرین‌لایف برای مشاوره با شما تماس می‌گیرند.</p>
@@ -47,7 +47,7 @@
       {% else %}
         {% if agent_key %}
         <h1 id="consultation-title">{{ agent_title }}</h1>
-        <p class="consultation-intro">برای راهنمایی تلفنی، نام و شمارهٔ خودتان را بنویسید.</p>
+        {% if agent_key == 'hypnosis' %}<p class="consultation-intro">برای هماهنگی جلسه حضوری، نام و شماره خود را وارد کنید. انتخاب شعبه فقط ترجیح شماست؛ تیم گرین‌لایف شرایط و زمان را بررسی می‌کند. لطفاً اطلاعات پزشکی را در این فرم وارد نکنید.</p>{% else %}<p class="consultation-intro">برای راهنمایی تلفنی، نام و شمارهٔ خودتان را بنویسید.</p>{% endif %}
         {% else %}
         <h1 id="consultation-title">{% if website_form and 'جوان‌سازی پوست' in request.GET.cta %}مشاوره جوان‌سازی پوست{% elif website_form and 'آنالیز بدن' in request.GET.cta %}مشاوره آنالیز بدن{% elif website_form and 'لاغری با دستگاه' in request.GET.cta %}مشاوره لاغری با دستگاه{% elif website_form and 'کاهش وزن' in request.GET.cta %}مشاوره کاهش وزن{% elif website_form and 'خدمات |' in request.GET.cta %}مشاوره خدمات گرین لایف{% else %}ما شما را لاغر می‌کنیم{% endif %}</h1>
         <p class="consultation-intro">از یک گفت‌وگو شروع کنیم.</p>
@@ -58,7 +58,7 @@
           {% if agent_key %}
           <div hidden><input name="company_url" autocomplete="off" tabindex="-1" aria-hidden="true"></div>
           <fieldset class="gl-topics">
-            <legend>انتخاب شما (اختیاری)</legend>
+            <legend>{% if agent_key == 'hypnosis' %}شعبه موردنظر (اختیاری){% else %}انتخاب شما (اختیاری){% endif %}</legend>
             {% for option in form.topic %}<label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}
             {% if form.topic.errors %}<div class="field-errors" role="alert">یکی از گزینه‌های بالا را انتخاب کنید.</div>{% endif %}
           </fieldset>
@@ -74,6 +74,9 @@
             {{ form.phone }}
             {% if form.phone.errors %}<div class="field-errors" id="{{ form.phone.auto_id }}_error" role="alert">{{ form.phone.errors }}</div>{% endif %}
           </div>
+          {% if agent_key == 'hypnosis' %}
+          <div class="consultation-field"><label>{{ form.contact_consent }} {{ form.contact_consent.label }}</label>{% if form.contact_consent.errors %}<div role="alert" class="field-errors">{{ form.contact_consent.errors }}</div>{% endif %}</div>
+          {% else %}
           <details class="consultation-details"{% if form.interested_service.value or form.interested_service.errors %} open{% endif %}>
             <summary><span class="details-icon" aria-hidden="true"></span>می‌خواهم بیشتر توضیح بدهم</summary>
             <div class="consultation-field">
@@ -82,7 +85,8 @@
               {% if form.interested_service.errors %}<div class="field-errors" id="{{ form.interested_service.auto_id }}_error" role="alert">{{ form.interested_service.errors }}</div>{% endif %}
             </div>
           </details>
-          <button class="consultation-submit" id="submitLeadBtn" type="submit">با من تماس بگیرید</button>
+          {% endif %}
+          <button class="consultation-submit" id="submitLeadBtn" type="submit">{% if agent_key == 'hypnosis' %}ثبت درخواست جلسه · با من تماس بگیرید{% else %}با من تماس بگیرید{% endif %}</button>
           <p class="consultation-note">{% if agent_key %}با ثبت این فرم، اجازه می‌دهم گرین‌لایف دربارهٔ همین درخواست با من تماس بگیرد.{% else %}برای مشاوره با شما تماس می‌گیریم.{% endif %}</p>
         </form>
         {% if offer_topics and not form.is_bound %}
