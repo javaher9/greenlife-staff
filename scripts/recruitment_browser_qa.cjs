@@ -108,6 +108,16 @@ async function assertFoldExecutiveNavigation(browser) {
       if (!(await first.evaluate(el=>el.open))) await first.evaluate(el=>{el.open=true});
       await p.waitForFunction(()=>document.querySelector('.gl-nav-group').open);
       if (compact) {
+        // The rail must also be visible above the page, not just have correct internal geometry.
+        await first.locator('summary').scrollIntoViewIfNeeded();
+        const shell=await p.evaluate(()=>{
+          const side=document.querySelector('.app-sidebar'), main=document.querySelector('.app-main');
+          const summary=document.querySelector('.gl-nav-group summary');
+          const sr=side.getBoundingClientRect(), mr=main.getBoundingClientRect(), r=summary.getBoundingClientRect();
+          const target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return {visible:!!target&&summary.contains(target),right:Math.abs(sr.right-innerWidth),overlap:Math.max(0,mr.right-sr.left)};
+        });
+        assert(shell.visible&&shell.right<=1&&shell.overlap<=1,label+': sidebar obscured or overlaps content '+JSON.stringify(shell));
         // Inspect actual rendered links, not only document overflow hidden by the sidebar.
         for (const g of await groups.all()) {
           await g.evaluate(el=>{el.open=true});
@@ -135,6 +145,8 @@ async function assertFoldExecutiveNavigation(browser) {
         }
         await first.evaluate(el=>{el.open=true});
         await first.locator('.gl-nav-children').waitFor({state:'visible'});
+        await first.locator('summary').scrollIntoViewIfNeeded();
+        await p.screenshot({path:path.join(output,'fold-screen-'+label+'.png')});
         await p.locator('.app-sidebar').screenshot({path:path.join(output,'fold-sidebar-'+label+'.png')});
       } else {
         // Delete only the new scoped CSS rule from this disposable browser, then
@@ -147,9 +159,9 @@ async function assertFoldExecutiveNavigation(browser) {
           const before=JSON.stringify(snapshot());
           const sheet=[...document.styleSheets].find(s=>s.href?.includes('executive-nav-v1.css'));
           if(!sheet) throw Error('navigation stylesheet missing');
-          const rule=[...sheet.cssRules].findIndex(r=>r.conditionText?.replace(/\s/g,'').includes('min-aspect-ratio:4/5'));
-          if(rule<0) throw Error('Fold media rule missing');
-          sheet.deleteRule(rule);
+          const rules=[...sheet.cssRules].map((r,i)=>r.conditionText?.replace(/\s/g,'').includes('min-aspect-ratio:4/5')?i:-1).filter(i=>i>=0);
+          if(rules.length!==2) throw Error('Fold media rules missing');
+          rules.reverse().forEach(i=>sheet.deleteRule(i));
           return before===JSON.stringify(snapshot());
         });
         assert(unchanged,label+': layout changed outside Fold scope');
