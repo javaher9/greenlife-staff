@@ -2,7 +2,8 @@
 No socket listener, no call originator, no files, no recording by default.
 """
 from __future__ import annotations
-import concurrent.futures, io, struct, wave, uuid, re, threading, subprocess
+import concurrent.futures, io, struct, wave, uuid, re, threading, subprocess, sys
+from array import array
 from collections import deque
 from dataclasses import dataclass
 from typing import Callable
@@ -19,11 +20,16 @@ def _voiced(pcm):
     return sum(abs(x) for x in struct.unpack("<160h",pcm))/160>=275
 def upsample(pcm):
     # Asterisk supplies 8k s16le; linear interpolation to Vosk's 16k.
-    a=struct.unpack("<"+"h"*(len(pcm)//2),pcm)
-    b=[]
-    for i,x in enumerate(a):
-        b.extend((x,(x+a[min(i+1,len(a)-1)])//2))
-    return struct.pack("<"+"h"*len(b),*b)
+    if len(pcm)%2:raise struct.error("incomplete s16le PCM sample")
+    a=array("h");a.frombytes(pcm)
+    if sys.byteorder!="little":a.byteswap()
+    if not a:return b""
+    # Strided arrays preserve the exact old integer-interpolation samples,
+    # without per-sample min()/tuple extension or giant pack argument lists.
+    b=array("h",[0])*(2*len(a));b[::2]=a
+    b[1::2]=array("h",((x+y)//2 for x,y in zip(a,a[1:])))+array("h",[a[-1]])
+    if sys.byteorder!="little":b.byteswap()
+    return b.tobytes()
 
 class BotFrame:
     """Callable accepted by the separate AudioSocket adapter (8k, 20 ms frames).
@@ -42,6 +48,10 @@ class BotFrame:
         self.interrupted=False
         self.deferred=None
         self.closed=False
+    def _turn_caller8k(self,pcm:bytes):
+        # Avoid even CPU-bound resampling on the real-time 20 ms callback.
+        # Ordered per-call worker still receives exactly the same samples.
+        return self.audio.turn(upsample(pcm))
     def __call__(self,frame:bytes)->bytes:
         if self.closed or len(frame)!=FRAME: return ZERO
         if self.pending and self.pending.done():
@@ -57,7 +67,7 @@ class BotFrame:
                 self.pending=None;self.interrupted=False
             if self.deferred is not None and not self.closed and not self.audio.brain.ended:
                 self.out.clear()
-                self.pending=self.worker.submit(self.audio.turn,upsample(self.deferred)); self.deferred=None
+                self.pending=self.worker.submit(self._turn_caller8k,self.deferred); self.deferred=None
         if self.closed: return ZERO
         if self.audio.brain.ended:
             return self.out.popleft() if self.out else ZERO
@@ -79,7 +89,7 @@ class BotFrame:
             if len(self.incoming)>=MAX_UTTERANCE or self.quiet>=20: # <=12 seconds, 400ms endpoint
                 captured=bytes(self.incoming[:MAX_UTTERANCE])
                 if len(captured)>=FRAME*6 and self.voiced>=3 and self.pending is None:
-                    self.pending=self.worker.submit(self.audio.turn,upsample(captured))
+                    self.pending=self.worker.submit(self._turn_caller8k,captured)
                 # Keep the interrupted speech, including a second safety request,
                 # inside a single bounded caller-only buffer instead of ending a
                 # normal call merely because two quick turns arrived during ASR.

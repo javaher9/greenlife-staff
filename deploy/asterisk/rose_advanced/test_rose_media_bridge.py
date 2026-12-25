@@ -153,4 +153,37 @@ class BridgeTests(unittest.TestCase):
             self.assertTrue(bot.closing_ready)
             self.assertIsNone(bot.deferred)
         finally:gate.set();bot.close()
+    def test_resampling_runs_in_worker_not_realtime_callback(self):
+        release=threading.Event();started=threading.Event();thread_ids=[]
+        audio=FakeAudio();bot=BotFrame(audio)
+        caller_thread=threading.get_ident()
+        def delayed_resample(pcm):
+            thread_ids.append(threading.get_ident());started.set()
+            if not release.wait(2):raise RuntimeError("fixture timeout")
+            return upsample(pcm)
+        try:
+            with patch("rose_media_bridge.upsample",side_effect=delayed_resample):
+                bot(ZERO)
+                for _ in range(10):bot(SAMPLE)
+                for _ in range(20):bot(ZERO)
+                self.assertTrue(started.wait(1))
+                self.assertNotEqual(thread_ids,[caller_thread])
+                self.assertFalse(bot.pending.done())
+                self.assertEqual(len(bot(ZERO)),FRAME)
+                self.assertFalse(bot.closed)
+                release.set()
+                bot.pending.result(timeout=2)
+                self.assertEqual(bot(ZERO),b"\x02\x00"*160)
+                self.assertEqual(audio.turns,[upsample(ZERO+SAMPLE*10+ZERO*20)])
+        finally:release.set();bot.close()
+    def test_optimized_upsampling_is_identical_to_reference(self):
+        import random
+        rng=random.Random(20261225)
+        for samples in ([],[32767],[-32768],[-32768,32767,0,-1,1], [rng.randrange(-32768,32768) for _ in range(8000)]):
+            data=struct.pack("<"+"h"*len(samples),*samples)
+            old=[]
+            for i,x in enumerate(samples):
+                old.extend((x,(x+samples[min(i+1,len(samples)-1)])//2))
+            self.assertEqual(upsample(data),struct.pack("<"+"h"*len(old),*old))
+        with self.assertRaises(struct.error):upsample(b"\x01")
 if __name__=="__main__":unittest.main()
