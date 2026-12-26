@@ -36,8 +36,18 @@ assert.equal(await page.locator('.branch.call-center .wall-dial-svg .band').coun
 assert.equal(await page.locator('.branch .wall-dial-svg .band').count(),20);
 assert.equal(await page.locator('.flower-day').count(),await page.locator('.flower-card').count());
 assert(await page.locator('.target-track').count()>0);
-assert.equal(await page.locator('#curve-lines polyline').count(),4);
-assert.equal(await page.locator('#curve-lines polyline.gold').count(),1);
+const todayDay=Number(await page.locator('#calendar-axis [aria-current=date]').innerText());
+const lastDay=days.length;
+assert.equal(await page.locator('#curve-lines polyline.actual').count(),todayDay>1?4:0);
+assert.equal(await page.locator('#curve-lines polyline.future').count(),todayDay<lastDay?4:0);
+assert.equal(await page.locator('#curve-lines polyline.gold').count(),(todayDay>1?1:0)+(todayDay<lastDay?1:0));
+const parts=await page.locator('#curve-lines polyline').evaluateAll(es=>es.map(e=>({c:e.getAttribute('class'),pts:e.getAttribute('points').split(' '),dash:getComputedStyle(e).strokeDasharray})));
+for(const part of parts){if(part.c.includes('future')){assert.equal(part.pts.length,lastDay-todayDay+1);assert.notEqual(part.dash,'none');}else {assert.equal(part.pts.length,todayDay);assert.equal(part.dash,'none');}}
+for(const color of ['mint','cyan','plum','gold']){const actual=parts.find(p=>p.c.includes(color)&&p.c.includes('actual')),future=parts.find(p=>p.c.includes(color)&&p.c.includes('future'));if(actual&&future)assert.equal(actual.pts.at(-1),future.pts[0]);}
+assert.equal(await page.locator('#resolved-arrival-percent').innerText(),'75%');
+const leaderSize=await page.locator('#daily .leader.leading .flower-photo').first().evaluate(el=>el.getBoundingClientRect().width);
+const monthSize=await page.locator('#monthly .leader.leading .flower-photo').first().evaluate(el=>el.getBoundingClientRect().width);
+assert(leaderSize>monthSize,'today leader should be visibly larger');
 assert(await page.locator('.flower-photo img').count()>0);
 await page.screenshot({path:path.join(output,label+'.png'),fullPage:true});
 const size=await page.evaluate(()=>({sections:[...document.querySelectorAll('main>*,.top-row>*,.lower>*,.bottom-row>*')].map(e=>({class:e.className,h:e.getBoundingClientRect().height})),w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight,overflow:[...document.querySelectorAll('main *')].map(e=>({t:e.tagName,c:e.className,r:e.getBoundingClientRect().right})).filter(x=>x.r>innerWidth+2).slice(0,10)}));
