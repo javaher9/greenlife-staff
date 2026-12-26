@@ -183,6 +183,7 @@ path('call-center/leads/<int:pk>/',referral_views.call_center_lead,name='call_ce
 path('call-center/leads/<int:pk>/deposit/',call_center_deposit_views.call_center_lead_deposit,name='call_center_lead_deposit'),
 path('call-center/leads/<int:pk>/phones/',lead_contact_views.lead_contacts,name='call_center_lead_contacts'),
 path('call-center/leads/<int:pk>/call-plaque/',call_plaque_views.call_center_call_plaque,name='call_center_call_plaque'),
+path('call-center/leads/<int:pk>/oneclick-pilot/',call_plaque_views.call_center_oneclick_pilot,name='call_center_oneclick_pilot'),
 path('call-center/leads/<int:pk>/name/',referral_views.call_center_lead_name_update,name='call_center_lead_name_update'),
 path('call-center/leads/<int:pk>/transfer/',referral_views.call_center_lead_transfer,name='call_center_lead_transfer'),
 path('call-center/leads/<int:pk>/appointment/',appointment_views.call_center_appointment_create,name='call_center_appointment_create'),
