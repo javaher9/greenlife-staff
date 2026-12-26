@@ -14,6 +14,7 @@
         <path class="cc-dial-band cc-band-{{ color }}" d="M32.06 134.35 A86 86 0 1 1 187.94 134.35" pathLength="100" stroke-dasharray="{{ dash }}"/>
       {% endfor %}
       <path class="cc-dial-rim" d="M45.65 128 A71 71 0 1 1 174.35 128"/>
+      {% if gauge.pending_needle_angle %}<g transform="rotate({{ gauge.pending_needle_angle }} 110 98)"><path class="cc-dial-pending" d="M106 91 Q109 89.5 113 91 L200 96.5 Q203 98 200 99.5 L113 105 Q109 106.5 106 105 Z"/></g>{% endif %}
       <g transform="rotate({{ gauge.needle_angle }} 110 98)">
         <path class="cc-dial-needle" d="M106 91 Q109 89.5 113 91 L200 96.5 Q203 98 200 99.5 L113 105 Q109 106.5 106 105 Z"/>
       </g>
@@ -29,7 +30,7 @@
       {% if paused_caption %}<span class="cc-paused-caption">{{ paused_caption }}</span>{% endif %}
     {% elif gauge.plan %}
       <strong class="cc-target-percent"><span class="cc-sr-only">درصد تحقق تارگت اول </span><bdi dir="ltr">{{ gauge.progress_text }}</bdi></strong>
-      <span class="cc-target-status cc-status-{{ gauge.level }}">{{ gauge.display_status }}</span>
+      <span class="cc-target-status cc-status-{{ gauge.level }}">{{ gauge.display_status }}</span>{% if gauge.pending_progress_text %}<span class="cc-provisional">تأییدشده: {{ gauge.progress_text }} · با در انتظار تأیید: {{ gauge.pending_progress_text }}</span>{% endif %}
     {% else %}
       <span class="cc-target-status cc-status-unset">{{ unset_label|default:"هدف تعیین نشده" }}</span>
     {% endif %}

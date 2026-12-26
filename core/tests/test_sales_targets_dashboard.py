@@ -77,6 +77,38 @@ class SalesTargetsDashboardTests(TestCase):
         self.assertEqual(personal.context["monthly"],Decimal("0"))
         self.assertEqual(self.client.post(self.url,payload).status_code,403)
 
+    def test_arghavan_can_be_configured_without_changing_staff_role(self):
+        branch=Branch.objects.create(name="پونک نمونه",is_active=True)
+        user=get_user_model().objects.create_user("synthetic-arghavan",last_name="حسینی")
+        EmployeeProfile.objects.filter(user=user).update(role="consultant",branch=branch,is_active=True)
+        response=self.client.get(self.url,{"edit":"1"})
+        row=next(x for x in response.context["edit_rows"] if x["key"]==f"flower:{user.pk}")
+        self.assertEqual(row["label"],"ارغوان")
+        self.assertIsNone(row["band"])
+        self.assertEqual(self.client.post(self.url,dict(year=self.year,month=self.month,action="set_floor",subject=f"flower:{user.pk}",sales_floor="100")).status_code,302)
+        self.assertEqual(SalesTargetBand.objects.get(employee=user,scope="flower").sales_floor,Decimal("100"))
+        user.profile.refresh_from_db()
+        self.assertEqual(user.profile.role,"consultant")
+        self.assertEqual(self.client.get(self.url).status_code,200)
+
+    def test_consultant_pending_preview_never_changes_approved_amount(self):
+        self.client.post(self.url,dict(year=self.year,month=self.month,action="set_floor",subject=f"branch:{self.branch.pk}",sales_floor="100"))
+        self._transaction("650000000",recorded=self.consultant)
+        pending=self._transaction("130000000",recorded=self.consultant)
+        pending.review_status="pending";pending.save(update_fields=["review_status"])
+        self.client.force_login(self.consultant)
+        page=self.client.get(reverse("my_sales_targets"))
+        self.assertEqual(page.context["monthly"],Decimal("65"))
+        gauge=page.context["month_gauge"]
+        self.assertEqual(gauge["progress_text"],"50%")
+        self.assertEqual(gauge["pending_progress_text"],"60%")
+        self.assertNotEqual(gauge["needle_angle"],gauge["pending_needle_angle"])
+        self.assertContains(page,"cc-dial-pending")
+        pending.review_status="approved";pending.save(update_fields=["review_status"])
+        gauge=self.client.get(reverse("my_sales_targets")).context["month_gauge"]
+        self.assertEqual(gauge["progress_text"],"60%")
+        self.assertNotIn("pending_needle_angle",gauge)
+
     def test_renders_without_any_configured_targets_and_excludes_closed_branch(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
