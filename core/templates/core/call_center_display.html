@@ -66,7 +66,7 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:
 
 </style></head>
 <body><main id="wall">
-<header><div class="brand"><div class="portrait" id="doctor">✦</div><div><span class="eyebrow">GREEN LIFE</span><h1>نمایش کال‌سنتر</h1><p class="hint">دکتر جواهریان · همه با هم، به سمت هدف</p></div></div><div class="header-status"><span class="status" id="connection">به‌روز</span><button class="button" id="fullscreen" type="button">تمام صفحه</button></div></header>
+<header><div class="brand"><div class="portrait" id="doctor">✦</div><div><span class="eyebrow">GREEN LIFE</span><h1>نمایش کال‌سنتر</h1><p class="hint">دکتر جواهریان · همه با هم، به سمت هدف</p></div></div><div class="header-status">{% if management_mode %}<a class="button" href="/live/">مدیریت</a>{% endif %}<span class="status" id="connection">به‌روز</span><button class="button" id="fullscreen" type="button">تمام صفحه</button></div></header>
 <div class="top-row"><section class="panel hero-team"><h2>هدف جمعی گل‌ها</h2><div class="team-split"><div class="metric-line"><small>تحقق هدف ماه</small><b class="pct" id="teampercent">—</b></div><div class="progress"><i id="team" class="unset"></i></div><div class="metric-line"><small>روند هدف امروز</small><b class="pct" id="daypercent">—</b></div><div class="progress"><i id="teamday" class="unset"></i></div></div><p class="hint" id="teamtext">پیشرفت تا هدف مشترک</p></section>
 <section class="panel"><h2>پیشتازان فروش امروز</h2><div class="leaders" id="daily"></div></section>
 <section class="panel"><h2>پیشتازان فروش ماه</h2><div class="leaders" id="monthly"></div></section></div>
@@ -82,7 +82,7 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:
 const allowed=new Set(['empty','bud','sprout','rising','low-mid','half','growing','strong','near','almost','complete','exceeded','unset']);
 const safeStep=x=>allowed.has(x)?x:'unset';const by=id=>document.getElementById(id);
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e}
-function avatar(photo,cls='flower-photo'){const e=el('span',cls,'✿');if(photo&&photo.startsWith('/call-center/display/photo/')){const img=el('img');img.src=photo;img.alt='';img.addEventListener('error',()=>{img.remove();e.textContent='✿'},{once:true});e.replaceChildren(img)}return e}
+function avatar(photo,cls='flower-photo'){const e=el('span',cls,'✿');if(photo&&photo.startsWith('{% if management_mode %}/management/call-center-display/photo/{% else %}/call-center/display/photo/{% endif %}')){const img=el('img');img.src=photo;img.alt='';img.addEventListener('error',()=>{img.remove();e.textContent='✿'},{once:true});e.replaceChildren(img)}return e}
 function progress(value){const d=el('div','progress');d.append(el('i',safeStep(value)));return d}
 const safePct=x=>typeof x==='string'&&/^\d+(\.\d+)?%$/.test(x)?x:'0%';
 function targetTrack(value){if(!value)return el('small','hint','تارگت تنظیم نشده');const wrapper=el('div');const t=el('div','target-track');for(const k of ['heavy','floor','one','two'])t.style.setProperty('--'+k,safePct(value[k]));
@@ -99,7 +99,7 @@ const f=by('flowers');f.replaceChildren();for(const item of s.flowers){const row
 const b=by('branches');b.replaceChildren();latestBranches=s.branches;for(const [index,item] of s.branches.entries()){const card=el('div','branch');const dial=el('div','dial '+safeStep(item.progress));dial.append(el('i','arc'),el('i','needle'),el('i','hub'));const strip=el('div','person-strip');strip.id='branch-photos-'+index;card.append(el('h3','',item.name),dial,el('b','pct',item.percent),strip,el('small','hint',item.progress==='unset'?'تارگت تنظیم نشده':'همکاران مرکز'));b.append(card)}centerPhotos();
 chart(s.curves);by('appointments').className=safeStep(s.appointments);by('appercent').textContent=s.appointments_percent;by('appointmenttext').textContent=s.appointments_status;by('connection').textContent=s.sale_status;by('connection').className='status'}
 render(JSON.parse(by('wall-initial').textContent));
-async function refresh(){try{const result=await fetch('{% url "call_center_display_data" %}',{cache:'no-store',credentials:'same-origin'});if(!result.ok){if(result.status===404||result.status===403){by('wall').replaceChildren(el('h1','','دسترسی شبکه داخلی در دسترس نیست'));return}throw new Error('unavailable')}render(await result.json())}catch{by('connection').textContent='آخرین تصویر؛ ارتباط قطع شده';by('connection').className='status off'}}
+async function refresh(){try{const result=await fetch('{% if management_mode %}{% url "management_call_center_display_data" %}{% else %}{% url "call_center_display_data" %}{% endif %}',{cache:'no-store',credentials:'same-origin'});if(!result.ok){if(result.status===404||result.status===403){by('wall').replaceChildren(el('h1','','دسترسی به نمایشگر در دسترس نیست'));return}throw new Error('unavailable')}render(await result.json())}catch{by('connection').textContent='آخرین تصویر؛ ارتباط قطع شده';by('connection').className='status off'}}
 setInterval(refresh,45000);setInterval(()=>{photoOffset+=5;centerPhotos()},12000);
 by('fullscreen').addEventListener('click',()=>{if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});});
 })();
