@@ -366,6 +366,8 @@ async function assertFoldExecutiveNavigation(browser) {
         await p.goto(origin+'/');
         await p.locator('.gl-idea-quick').waitFor({state:'visible',timeout:10000});
         assert.equal(await p.locator('.gl-quick-actions a[href="/creative-ideas/"]').count(),0,role+' primary buttons changed');
+        await p.screenshot({path:path.join(output,'ideas-home-'+role+'.png')});
+        if(role==='referral_supervisor') await assertNoOverflow(p,role+' idea entry home');
         await p.locator('.gl-idea-quick').click();
         await p.locator('.idea-space h1').waitFor();
         assert.equal(await p.locator('.idea-space h1').innerText(),'ایده من');
