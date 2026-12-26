@@ -189,3 +189,23 @@ class CreativeIdeasTests(TestCase):
         for outsider in (self.referrer,self.scan,self.inactive):
             self.client.force_login(outsider)
             self.assertEqual(self.client.get(url).status_code,403)
+
+    def test_mobile_navigation_is_role_scoped_and_keeps_consultant_finance(self):
+        import re
+        submit=reverse('creative_idea_submit')
+        for role in ('employee','consultant','call_center','receptionist','doctor','quality_control','referral_supervisor'):
+            person=self.user('mobile_nav_'+role,role,self.branch)
+            self.client.force_login(person)
+            response=self.client.get(submit)
+            self.assertEqual(response.status_code,200)
+            html=response.content.decode()
+            nav=re.search(r'<nav class="staff-mobile-nav".*?</nav>',html,re.S).group(0)
+            self.assertEqual(nav.count('data-staff-mobile-more'),1)
+            self.assertEqual(nav.count('data-slot='),2 if role=='referral_supervisor' else 4)
+            self.assertNotIn('creative-ideas/',nav)
+            self.assertEqual('href="/finance/entry/"' in nav,role=='consultant')
+            self.assertIn('staffMobileMore',html)
+            self.assertIn('class="app-sidebar',html)
+        for person in (self.manager,self.admin,self.internal):
+            self.client.force_login(person)
+            self.assertNotContains(self.client.get(submit),'class="staff-mobile-nav"')

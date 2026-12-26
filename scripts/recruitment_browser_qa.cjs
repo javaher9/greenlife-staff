@@ -329,8 +329,8 @@ async function assertFoldExecutiveNavigation(browser) {
     const employeeIdeaPage = await employeeIdeaContext.newPage();
     await employeeIdeaPage.goto(origin + '/');
     assert.equal(await employeeIdeaPage.locator('.gl-quick-actions a[href="/creative-ideas/"]').count(),0);
-    await employeeIdeaPage.locator('.mobile-more-toggle').click();
-    await employeeIdeaPage.locator('#mobileMoreMenu a[href="/creative-ideas/"]').click();
+    await employeeIdeaPage.locator('[data-staff-mobile-more]').click();
+    await employeeIdeaPage.locator('#staffMobileMore a[href="/creative-ideas/"]').click();
     await employeeIdeaPage.locator('.idea-space h1').waitFor();
     assert.equal(await employeeIdeaPage.locator('.idea-space h1').innerText(),'ایده من');
     assert.equal(await employeeIdeaPage.locator('.idea-space form input:not([type=hidden]), .idea-space form textarea, .idea-space form select').count(),2);
@@ -368,6 +368,36 @@ async function assertFoldExecutiveNavigation(browser) {
         assert.equal(await p.locator('.gl-quick-actions a[href="/creative-ideas/"]').count(),0,role+' primary buttons changed');
         await p.screenshot({path:path.join(output,'ideas-home-'+role+'.png')});
         if(role==='referral_supervisor') await assertNoOverflow(p,role+' idea entry home');
+        const nav=p.locator('.staff-mobile-nav');
+        await nav.waitFor({state:'visible'});
+        assert.equal(await p.locator('.app-sidebar').isVisible(),false,role+' old sidebar must not compete on phones');
+        const items=await nav.locator('a,button').evaluateAll(els=>els.map(e=>({x:e.getBoundingClientRect().x,right:e.getBoundingClientRect().right,width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height,text:e.innerText})));
+        assert.equal(items.length,role==='referral_supervisor'?3:5,role+' stable main slots');
+        for(const item of items){assert.ok(item.x>=0&&item.right<=390&&item.width>=44&&item.height>=44,role+' tap target '+JSON.stringify(item));}
+        if(role==='consultant')assert.equal(await nav.locator('a[href="/finance/entry/"]').count(),1);
+        await nav.locator('[data-staff-mobile-more]').click();
+        await p.locator('#staffMobileMore[open]').waitFor();
+        assert.equal(await p.locator('#staffMobileMore a[href="/creative-ideas/"]').count(),1);
+        if(role==='call_center'){assert.equal(await p.locator('#staffMobileMore a[href="/call-center/"]').count(),1);assert.equal(await p.locator('#staffMobileMore a[href="/appointments/"]').count(),1);}
+        if(role==='consultant')assert.ok(await p.locator('#staffMobileMore a[href="/reports/"]').count());
+        await p.screenshot({path:path.join(output,'staff-more-'+role+'.png')});
+        await p.locator('[data-staff-mobile-close]').click();
+        await p.locator('#staffMobileMore[open]').waitFor({state:'detached'});
+        await p.screenshot({path:path.join(output,'staff-mobile-'+role+'.png')});
+        if(role==='consultant'){
+          for(const width of [360,412]){
+            await p.setViewportSize({width,height:800});
+            const boxes=await nav.locator('a,button').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().toJSON()));
+            assert.ok(boxes.every(b=>b.x>=0&&b.right<=width&&b.width>=44&&b.height>=44),'consultant '+width+'px mobile fit');
+          }
+          for(const viewport of [{width:820,height:1180},{width:1440,height:1000}]){
+            await p.setViewportSize(viewport);
+            assert.equal(await nav.isVisible(),false,'tablet/desktop keep old nav');
+            assert.equal(await p.locator('.app-sidebar').isVisible(),true,'consultant original sidebar preserved');
+          }
+          await p.setViewportSize({width:390,height:844});
+        }
+
         await p.locator('.gl-idea-quick').click();
         await p.locator('.idea-space h1').waitFor();
         assert.equal(await p.locator('.idea-space h1').innerText(),'ایده من');

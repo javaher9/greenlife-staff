@@ -138,6 +138,8 @@ def main():
         person.save()
         prof=person.profile
         prof.role,prof.country,prof.branch,prof.is_active=role,country,branch,True
+        if role == 'consultant':
+            prof.can_request_payments = True
         prof.save()
         rs=SessionStore()
         rs[SESSION_KEY]=str(person.pk)
