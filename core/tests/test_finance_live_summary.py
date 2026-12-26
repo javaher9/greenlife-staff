@@ -12,6 +12,7 @@ from core.models import Attendance, Branch, EmployeeProfile, FinancialTransactio
 from core.templatetags.finance_intelligence import finance_intelligence, finance_live_summary
 
 
+@override_settings(CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=False)
 class FinanceLiveSummaryTests(TestCase):
     def setUp(self):
         self.branch = Branch.objects.create(name='نیاوران')

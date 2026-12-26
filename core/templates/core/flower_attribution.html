@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}{% load jalali_tags %}
+{% block content %}<style>
+.flower-proposal{max-width:720px;margin:20px auto;direction:rtl}.flower-proposal .panel{padding:20px;border-radius:16px}.flower-proposal form label{display:block;margin-top:12px;font-weight:bold}.flower-proposal input,.flower-proposal select,.flower-proposal textarea{display:block;width:100%;max-width:100%;margin:6px 0 12px;box-sizing:border-box}.flower-proposal .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:15px}
+</style><div class="flower-proposal"><section class="panel"><h1>{% if approver %}تأیید یا اصلاح گل{% else %}پیشنهاد انتساب گل{% endif %}</h1>
+<p>دریافت #{{ receipt.pk }} · {{ receipt.branch }} · {{ receipt.occurred_at|jdate }} · {{ receipt.person_name }} · {{ receipt.amount|million_toman }} میلیون تومان</p>
+{% if decision %}<p>پیشنهاد: {{ decision.flower.get_full_name|default:decision.flower.username }} | {{ decision.get_status_display }}</p><p>{{ decision.evidence }}</p>{% endif %}
+{% if approver and decision.status == 'pending' %}<form method="post">{% csrf_token %}<div class="actions"><button class="btn primary" name="action" value="approve">تأیید پیشنهاد</button><button class="btn" name="action" value="reject">رد پیشنهاد</button></div></form><hr>{% endif %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<p>تا تأیید نهایی مدیریت، فروش به گل منتسب نمی‌شود. ارقام مالی تغییر نمی‌کنند.</p><button class="btn primary" name="action" value="{% if approver %}correct{% else %}propose{% endif %}">{% if approver %}ثبت و تأیید انتساب{% else %}ارسال برای تأیید{% endif %}</button></form>
+<a class="btn" href="{% if approver %}{% url 'finance_dashboard' %}#finance-ledger{% else %}{% url 'finance_entry' %}{% endif %}">بازگشت</a></section></div>{% endblock %}

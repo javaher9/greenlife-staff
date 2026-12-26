@@ -19,6 +19,7 @@ from .models import FinancialTransaction
 from django.contrib.auth.models import User
 from .call_center_deposit_views import DEPOSIT_MARKER
 from .call_center_identity import call_center_display_name
+from .verified_flower_sales import verified_flower_sales
 
 MILLION_TOMAN_RIALS = Decimal("10000000")
 
@@ -179,6 +180,7 @@ def executive_finance_hub(request):
         "daily": daily,
         "call_center_total": million_toman(call_center_total_rial),
         "call_center_flowers": flower_rows,
+        "verified_flower_sales": verified_flower_sales(month),
         "deposit_approved_amount": million_toman(
             approved_deposits.aggregate(v=Sum("amount"))["v"] or Decimal("0")
         ),

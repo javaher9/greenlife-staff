@@ -1692,6 +1692,8 @@ def finance_dashboard(request):
     # One validated reporting scope drives the cards, chart, narrative and
     # ledger. Cache it in the template context so it is not queried twice.
     report=finance_intelligence({'request':request,'selected':day})
+    from .flower_attribution_views import annotate_income_rows
+    report['entries']=annotate_income_rows(report['entries'],request.user)
     logs=IntegrationSyncLog.objects.all()[:5]
     return render(request,'core/finance_dashboard.html',{
         'finance_report':report,'summary':{'date':report['date_value']},
@@ -2001,7 +2003,8 @@ def finance_entry(request):
     ).select_related('branch').order_by('-created_at')
     today_count=entries_qs.count()
     today_total=entries_qs.aggregate(v=Sum('amount'))['v'] or 0
-    entries=entries_qs[:50]
+    from .flower_attribution_views import annotate_income_rows
+    entries=annotate_income_rows(entries_qs[:50],request.user)
     pending_appointments=form.fields['appointment'].queryset[:30]
     return render(request,'core/finance_entry.html',{
         'form':form,'entries':entries,'pending_appointments':pending_appointments,

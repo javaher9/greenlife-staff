@@ -4,6 +4,8 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from django import template
+from django.conf import settings
+from core.verified_flower_sales import effective_owner_expression
 from django.core.paginator import Paginator
 from django.db.models import Count, Sum, Max, Q, Case, When, Value, CharField, IntegerField
 from django.db.models.functions import Coalesce, Cast, TruncDate
@@ -439,7 +441,7 @@ def receipt_report_context(request, selected=None):
     if not scope_valid:
         qs = qs.none()
     else:
-        qs = _apply_transaction_filters(qs, branch, flower_id, source, service)
+        qs = _apply_transaction_filters(qs, branch, None if settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED else flower_id, source, service)
         if afsariyeh_only:
             qs = qs.filter(raw_data__payment_kind=DEPOSIT_KIND)
         if payment_method:
@@ -485,6 +487,8 @@ def finance_live_summary(request):
     receipts = resolved['receipts'].filter(
         occurred_at__gte=scope['start'], occurred_at__lt=scope['end'],
     )
+    if resolved['scope_valid'] and settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED and resolved['flower_id']:
+        receipts=receipts.annotate(verified_owner_id=effective_owner_expression(scope['start'],scope['end'])).filter(verified_owner_id=resolved['flower_id'])
     values = receipt_summary_totals(receipts)
     now = timezone.now()
     payload = {
@@ -524,7 +528,10 @@ def finance_intelligence(context):
     payment_method, valid_services = resolved['payment_method'], resolved['valid_services']
 
     def scoped_receipts(scope_start, scope_end):
-        return resolved['receipts'].filter(occurred_at__gte=scope_start, occurred_at__lt=scope_end)
+        qs=resolved['receipts'].filter(occurred_at__gte=scope_start, occurred_at__lt=scope_end)
+        if scope_valid and settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED and flower_id:
+            qs=qs.annotate(verified_owner_id=effective_owner_expression(scope_start,scope_end)).filter(verified_owner_id=flower_id)
+        return qs
 
     scoped = scoped_receipts(start, end)
     income = scoped.filter(review_status='approved')
@@ -650,11 +657,7 @@ def finance_intelligence(context):
     # the same branch, flower, source, service and period filters. Reports never
     # write attribution into historical receipts.
     matrix_base = income.annotate(
-        effective_flower_id=Case(
-            When(sale_reason='skin_care',then=Value(None)),
-            default=Coalesce('call_center_owner_id','appointment__lead__first_appointment_by_id'),
-            output_field=IntegerField(),
-        ),
+        effective_flower_id=effective_owner_expression(start,end) if scope_valid else Value(None,output_field=IntegerField()),
         finance_branch_key=_finance_branch_key(),
     )
     matrix_grouped = list(
@@ -750,7 +753,7 @@ def finance_intelligence(context):
     reset_ledger = {
         'ledger_page': 1, 'ledger_source': None, 'ledger_branch': None,
         'ledger_branch_label': None, 'ledger_branch_group': None,
-        'ledger_payment': None, 'ledger_service': None, 'ledger_registered': None,
+        'ledger_payment': None, 'ledger_service': None, 'ledger_registered': None, 'ledger_flower_pending': None,
     }
     approved_url = _report_url(request, **reset_ledger, ledger='approved')
     unapproved_url = _report_url(request, **reset_ledger, ledger='unapproved')
@@ -810,6 +813,9 @@ def finance_intelligence(context):
 
     ledger_base = scoped
     ledger_filters = []
+    if params.get('ledger_flower_pending') == '1':
+        ledger_base=ledger_base.filter(flower_attribution_decision__status='pending')
+        ledger_filters.append('انتساب‌های در انتظار تأیید')
     if params.get('ledger_registered') == '1':
         ledger_base = ledger_base.filter(review_status__in=('pending', 'approved'))
         ledger_filters.append('ثبت‌های تأییدشده و در انتظار تأیید')
@@ -947,6 +953,8 @@ def finance_intelligence(context):
         'end_date': scope['end_date'], 'range_label': scope['range_label'],
         'day_count': scope['day_count'], 'comparison': comparison, 'query_values': query_values,
         'ledger': ledger, 'approved_url': approved_url, 'pending_url': pending_url,
+        'flower_pending_url': _report_url(request, **{**reset_ledger, 'ledger_flower_pending': '1'}, ledger='all'),
+        'flower_pending_count': scoped.filter(flower_attribution_decision__status='pending').count(),
         'correction_url': correction_url, 'manual_url': manual_url,
         'registered_url': _report_url(request, **{**reset_ledger, 'ledger_registered': '1'}, ledger='all'),
         'correction_total': correction_total, 'correction_count': correction_count,

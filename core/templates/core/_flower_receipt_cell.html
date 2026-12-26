@@ -1,0 +1,3 @@
+{% if x.entry_type == 'inc' %}{% if x.flower_label %}<strong>گل {{ x.flower_label }}</strong>{% endif %}<small style="display:block;line-height:1.7">{{ x.flower_state }}</small>
+{% if x.flower_can_review %}<details><summary>مدرک / توضیح مشاور</summary><small>{{ x.flower_proposer }}: {{ x.flower_evidence }}</small></details><form method="post" action="{% url 'flower_attribution' x.pk %}">{% csrf_token %}<button class="btn" name="action" value="approve">✓ تأیید</button><button class="btn" name="action" value="reject">رد</button></form>{% endif %}
+{% if x.flower_action %}<a class="btn" href="{% url 'flower_attribution' x.pk %}">{% if x.flower_label or x.flower_can_review %}بررسی / اصلاح{% else %}تعیین گل{% endif %}</a>{% endif %}{% else %}—{% endif %}

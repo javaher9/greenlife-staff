@@ -1,0 +1,4 @@
+{% extends "core/base.html" %}{% load jalali_tags %}
+{% block content %}<section class="panel" style="max-width:900px;margin:20px auto;padding:16px"><h1>درآمدهای بدون انتساب من</h1><p>دریافت‌های خودتان در 31 روز اخیر؛ فقط پیشنهاد، نه تأیید.</p>
+{% for x in entries %}<article style="border-bottom:1px solid #8395a7;padding:12px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px"><div><strong>{{ x.person_name }}</strong><small style="display:block">{{ x.occurred_at|jdate }} · {{ x.amount|million_toman }} میلیون تومان</small></div><div>{% include 'core/_flower_receipt_cell.html' with x=x %}</div></article>{% empty %}<p>درآمد قابل پیشنهاد یا در انتظار بررسی ندارید.</p>{% endfor %}
+<a class="btn" href="{% url 'finance_entry' %}">بازگشت</a></section>{% endblock %}

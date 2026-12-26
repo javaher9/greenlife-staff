@@ -10,6 +10,9 @@ on:
       - 'core/templates/core/executive_finance_hub.html'
       - 'core/templates/core/quality_command_center.html'
       - 'core/finance_attribution.py'
+      - 'core/verified_flower_sales.py'
+      - 'core/tests/test_verified_flower_sales.py'
+      - 'scripts/verified_flower_browser_qa.cjs'
       - 'core/tests/test_call_center_deposits.py'
       - 'core/views.py'
       - 'core/urls.py'
@@ -19,7 +22,7 @@ permissions:
   contents: read
 jobs:
   call-center-deposit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -53,4 +56,24 @@ jobs:
       - run: python -m compileall -q core
       - run: python manage.py check
       - name: Deposit security, executive review, finance and flower regressions
-        run: python manage.py test core.tests.test_call_center_deposits core.tests.test_consultant_finance core.tests.test_finance_flower_matrix core.tests.test_call_center_sales_attribution --verbosity 2
+        env:
+          FLOWER_UI_QA_OUTPUT: /tmp/verified-flower-ci.html
+        run: python manage.py test core.tests.test_call_center_deposits core.tests.test_consultant_finance core.tests.test_finance_flower_matrix core.tests.test_call_center_sales_attribution core.tests.test_verified_flower_sales --verbosity 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Render actual synthetic executive report at phone and desktop sizes
+        run: |
+          npm install --prefix "$RUNNER_TEMP/flower-browser" playwright@1.56.1
+          "$RUNNER_TEMP/flower-browser/node_modules/.bin/playwright" install --with-deps chromium
+          mkdir -p flower-qa
+          NODE_PATH="$RUNNER_TEMP/flower-browser/node_modules" node scripts/verified_flower_browser_qa.cjs /tmp/verified-flower-ci.html flower-qa
+      - name: Save verified flower screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-flower-qa
+          path: flower-qa/
+          if-no-files-found: ignore
+          retention-days: 7

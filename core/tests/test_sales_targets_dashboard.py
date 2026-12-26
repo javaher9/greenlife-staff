@@ -11,6 +11,7 @@ from core.models import Branch, EmployeeProfile, FinancialTransaction, SalesTarg
 from core.jalali import gregorian_to_jalali, jalali_to_gregorian
 
 
+@override_settings(CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=False)
 class SalesTargetsDashboardTests(TestCase):
     @classmethod
     def setUpTestData(cls):
