@@ -17,7 +17,7 @@ class Migration(migrations.Migration):
             name='CreativeIdea',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('category', models.CharField(choices=[('sales', 'افزایش فروش'), ('order', 'نظم و بهبود کار'), ('customer', 'تجربه مراجعه\u200cکننده'), ('morale', 'روحیه و همکاری پرسنل'), ('wellbeing', 'رفاه و محیط کار پرسنل'), ('other', 'سایر ایده\u200cها')], max_length=16)),
+                ('category', models.CharField(choices=[('sales', 'جذب مشتری و افزایش فروش'), ('order', 'بهبود روش‌های کاری'), ('customer', 'رضایت مراجعه\u200cکننده'), ('morale', 'روابط بهتر و روحیه شادتر'), ('wellbeing', 'رفاه و محیط کار'), ('other', 'سایر ایده\u200cها')], max_length=16)),
                 ('title', models.CharField(max_length=120)),
                 ('description', models.TextField(max_length=3000)),
                 ('status', models.CharField(choices=[('new', 'ثبت شده'), ('review', 'در حال بررسی'), ('selected', 'انتخاب شده'), ('implemented', 'اجرا شده'), ('closed', 'بررسی تکمیل شد')], default='new', max_length=16)),

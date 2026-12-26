@@ -12,7 +12,7 @@
 <div><label for="status">وضعیت</label><select id="status" name="status"><option value="">همه وضعیت‌ها</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div><button class="primary">جستجو</button>
 </form></section>
 {% else %}
-<section class="panel"><h2>ایده شما</h2><p class="idea-privacy">ایده، نام شما و شعبه برای مدیریت مجاز قابل مشاهده است. اطلاعات شخصی بیماران یا موارد محرمانه وارد نکنید.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button class="primary" type="submit">ثبت ایده</button></form></section>
+<section class="panel"><form method="post">{% csrf_token %}{{ form.as_p }}<button class="primary" type="submit">ثبت ایده</button><p class="idea-privacy">ایده‌ها ناشناس نیستند؛ لطفاً اطلاعات محرمانه بیماران را وارد نکنید.</p></form></section>
 {% endif %}
 <section class="panel"><h2>{% if management %}صندوق ایده‌ها{% else %}ایده‌های من{% endif %} · {{ page.paginator.count }}</h2>
 {% for idea in page %}

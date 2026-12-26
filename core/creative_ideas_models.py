@@ -4,11 +4,11 @@ from django.db import models
 
 class CreativeIdea(models.Model):
     class Category(models.TextChoices):
-        SALES = "sales", "افزایش فروش"
-        ORDER = "order", "نظم و بهبود کار"
-        CUSTOMER = "customer", "تجربه مراجعه‌کننده"
-        MORALE = "morale", "روحیه و همکاری پرسنل"
-        WELLBEING = "wellbeing", "رفاه و محیط کار پرسنل"
+        SALES = "sales", "جذب مشتری و افزایش فروش"
+        ORDER = "order", "بهبود روش‌های کاری"
+        CUSTOMER = "customer", "رضایت مراجعه‌کننده"
+        MORALE = "morale", "روابط بهتر و روحیه شادتر"
+        WELLBEING = "wellbeing", "رفاه و محیط کار"
         OTHER = "other", "سایر ایده‌ها"
 
     class Status(models.TextChoices):

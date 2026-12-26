@@ -43,7 +43,7 @@ class CreativeIdeasTests(TestCase):
         url = reverse("creative_idea_submit")
         self.assertContains(self.client.get(url), "ایده من")
         self.assertContains(self.client.get(url), "همکاران")
-        self.assertContains(self.client.get(url), "رفاه و محیط کار پرسنل")
+        self.assertContains(self.client.get(url), "رفاه و محیط کار")
         response = self.client.post(url, {"category":"sales", "title":"Example idea", "description":"Example idea",
                                           "author":self.colleague.pk,"branch":self.other.pk,"status":"implemented"})
         self.assertRedirects(response, url)
