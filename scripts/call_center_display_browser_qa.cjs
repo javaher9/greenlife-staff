@@ -55,7 +55,7 @@ assert.equal(await page.locator('.flower-compare .up').count(),2);
 assert.equal(await page.locator('.flower-compare .down').count(),1);
 assert.equal(await page.locator('.flower-compare .equal').count(),1);
 for(const [stage,color] of [['floor','rgb(80, 196, 156)'],['one','rgb(103, 170, 251)'],['two','rgb(182, 139, 231)']])assert.equal(await page.locator('.stage-'+stage+' .flower-photo').evaluate(e=>getComputedStyle(e).borderTopColor),color);
-assert.equal(await page.locator('.flower-card .flower-photo').first().evaluate(e=>getComputedStyle(e).borderTopWidth),'2px');
+const rim=await page.locator('.flower-card .flower-photo').first().evaluate(e=>parseFloat(getComputedStyle(e).borderTopWidth)*(e.getBoundingClientRect().width/(e.offsetWidth||1)));assert(rim>=1.5&&rim<=3.5,'stage photo rim remains visible at actual viewport scale: '+rim);
 assert(await page.locator('.target-track').count()>0);
 const todayDay=Number(await page.locator('#calendar-axis [aria-current=date]').innerText());
 const lastDay=days.length;

@@ -119,6 +119,8 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:
 .flower-photo{border-radius:18%}.flower-photo img{border-radius:inherit}
 .person-strip .flower-photo{border-radius:16%}
 /* No disciplinary colors: only reached milestones receive a colored frame. */
+/* Thick enough to retain a visible two-pixel rim after landscape fitting. */
+@media(min-width:951px){.flower-card .flower-photo{border-width:3px!important}}
 .flower-card .flower-photo{border:2px solid #77918e;box-sizing:border-box}
 .flower-card.stage-floor .flower-photo{border-color:#50c49c;box-shadow:0 0 0 2px #50c49c22}
 .flower-card.stage-one .flower-photo{border-color:#67aafb;box-shadow:0 0 0 2px #67aafb22}
