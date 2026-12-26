@@ -1,0 +1,26 @@
+name: Banafshe one-click pilot tests
+on:
+  pull_request:
+    paths:
+      - 'core/phone_oneclick.py'
+      - 'core/call_plaque_views.py'
+      - 'core/static/core/call-plaque.js'
+      - 'core/tests/test_phone_oneclick*.py'
+      - 'core/urls.py'
+      - '.github/workflows/phone-oneclick-pilot.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python manage.py test core.tests.test_phone_oneclick core.tests.test_phone_oneclick_browser core.tests.test_call_plaque core.tests.test_call_plaque_optout --settings=greenlife.test_settings --verbosity 2
