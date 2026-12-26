@@ -173,3 +173,39 @@ class CreativeIdeasTests(TestCase):
         self.assertRedirects(self.client.post(url(third),payload),reverse("meeting_minute_detail",args=[meeting.pk]))
         third.refresh_from_db();self.assertIsNone(third.meeting_action_id)
         self.assertEqual(CreativeIdeaDailyMeeting.objects.count(),1)
+
+    def test_every_active_personnel_role_has_secondary_idea_entry(self):
+        roles=('employee','call_center','consultant','receptionist','doctor',
+               'quality_control','manager','internal_manager','referral_supervisor')
+        url=reverse('creative_idea_submit')
+        for idx,role in enumerate(roles):
+            with self.subTest(role=role):
+                user=self.user('idea-entry-role-'+str(idx),role,self.branch)
+                self.client.force_login(user)
+                page=self.client.get(url)
+                self.assertEqual(page.status_code,200)
+                self.assertContains(page,'class="gl-idea-quick"')
+                self.assertContains(page,url)
+        for outsider in (self.referrer,self.scan,self.inactive):
+            self.client.force_login(outsider)
+            self.assertEqual(self.client.get(url).status_code,403)
+
+    def test_mobile_navigation_is_role_scoped_and_keeps_consultant_finance(self):
+        import re
+        submit=reverse('creative_idea_submit')
+        for role in ('employee','consultant','call_center','receptionist','doctor','quality_control','referral_supervisor'):
+            person=self.user('mobile_nav_'+role,role,self.branch)
+            self.client.force_login(person)
+            response=self.client.get(submit)
+            self.assertEqual(response.status_code,200)
+            html=response.content.decode()
+            nav=re.search(r'<nav class="staff-mobile-nav".*?</nav>',html,re.S).group(0)
+            self.assertEqual(nav.count('data-staff-mobile-more'),1)
+            self.assertEqual(nav.count('data-slot='),2 if role=='referral_supervisor' else 4)
+            self.assertNotIn('creative-ideas/',nav)
+            self.assertEqual('href="/finance/entry/"' in nav,role=='consultant')
+            self.assertIn('staffMobileMore',html)
+            self.assertIn('class="app-sidebar',html)
+        for person in (self.manager,self.admin,self.internal):
+            self.client.force_login(person)
+            self.assertNotContains(self.client.get(submit),'class="staff-mobile-nav"')

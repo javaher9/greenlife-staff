@@ -1,0 +1,69 @@
+{% load staff_i18n static %}
+{% if user.is_authenticated and user.profile.is_active %}
+{% if user.profile.role == 'employee' or user.profile.role == 'consultant' or user.profile.role == 'call_center' or user.profile.role == 'receptionist' or user.profile.role == 'doctor' or user.profile.role == 'quality_control' or user.profile.role == 'referral_supervisor' %}
+<link rel="stylesheet" href="{% static 'core/staff-mobile-navigation.css' %}?v=1">
+<nav class="staff-mobile-nav" aria-label="منوی اصلی موبایل" data-role="{{ user.profile.role }}">
+  {% if user.profile.role == 'doctor' %}<a href="{% url 'doctor_dashboard' %}" data-slot="home"><i aria-hidden="true">⌂</i><span>خانه</span></a>
+  {% elif user.profile.role == 'referral_supervisor' %}<a href="{% url 'referral_supervisor_dashboard' %}" data-slot="home"><i aria-hidden="true">⌂</i><span>خانه</span></a>
+  {% else %}<a href="/" data-slot="home"><i aria-hidden="true">⌂</i><span>خانه</span></a>{% endif %}
+  {% if user.profile.role == 'employee' %}
+    <a href="/profile/" data-slot="profile"><i aria-hidden="true">♙</i><span>پرونده من</span></a>
+    <a href="/guidelines/" data-slot="guidelines"><i aria-hidden="true">▤</i><span>شرح وظایف</span></a>
+    <a href="/notifications/" data-slot="notifications"><i aria-hidden="true">♢</i><span>اعلان‌ها</span></a>
+  {% elif user.profile.role == 'consultant' %}
+    <a href="/finance/entry/" data-slot="finance"><i aria-hidden="true">▣</i><span>ثبت مالی</span></a>
+    <a href="/attendance/" data-slot="attendance"><i aria-hidden="true">◷</i><span>حضور</span></a>
+    <a href="/tasks/" data-slot="tasks"><i aria-hidden="true">✓</i><span>وظایف من</span></a>
+  {% elif user.profile.role == 'doctor' %}
+    <a href="/attendance/" data-slot="attendance"><i aria-hidden="true">◷</i><span>حضور</span></a>
+    <a href="{% url 'internal_messages' %}" data-slot="messages"><i aria-hidden="true">✉</i><span>پیام‌ها</span></a>
+    <a href="/profile/" data-slot="profile"><i aria-hidden="true">♙</i><span>پرونده من</span></a>
+  {% elif user.profile.role == 'referral_supervisor' %}
+    <a href="/profile/" data-slot="profile"><i aria-hidden="true">♙</i><span>پرونده من</span></a>
+  {% else %}
+    <a href="/attendance/" data-slot="attendance"><i aria-hidden="true">◷</i><span>حضور</span></a>
+    <a href="/tasks/" data-slot="tasks"><i aria-hidden="true">✓</i><span>وظایف من</span></a>
+    {% if user.profile.role == 'quality_control' %}<a href="{% url 'instagram_manual_lead' %}" data-slot="lead"><i aria-hidden="true">＋</i><span>ثبت لید</span></a>
+    {% else %}<a href="/reports/" data-slot="reports"><i aria-hidden="true">▥</i><span>گزارش روزانه</span></a>{% endif %}
+  {% endif %}
+  <button type="button" data-staff-mobile-more aria-controls="staffMobileMore" aria-expanded="false"><i aria-hidden="true">▦</i><span>بیشتر</span></button>
+</nav>
+<dialog class="staff-mobile-more" id="staffMobileMore" aria-labelledby="staffMobileMoreTitle">
+  <header><div><strong id="staffMobileMoreTitle">بیشتر</strong><small>همه گزینه‌های در دسترس شما</small></div><button type="button" data-staff-mobile-close aria-label="بستن منو">×</button></header>
+  <div class="staff-mobile-more-links">
+    {% if creative_idea_access %}<a href="{% url 'creative_idea_submit' %}"><i aria-hidden="true">💡</i><span>ایده من</span></a>{% endif %}
+  </div>
+</dialog>
+<script>
+(function(){
+  const nav=document.querySelector('.staff-mobile-nav'), dialog=document.getElementById('staffMobileMore');
+  if(!nav||!dialog)return;
+  const toggle=nav.querySelector('[data-staff-mobile-more]'), close=dialog.querySelector('[data-staff-mobile-close]'), grid=dialog.querySelector('.staff-mobile-more-links');
+  const mobile=window.matchMedia('(max-width:639px)');
+  const keys=new Set([...nav.querySelectorAll('a:not([hidden])'),...grid.querySelectorAll('a')].map(a=>a.getAttribute('href')));
+  // Reuse the server-rendered authorized desktop and role-specific links. No new permission checks or endpoints.
+  function fillMenu(){
+    const sources=document.querySelectorAll('.app-nav a[href],.cc-desktop-dock a[href],.cc-direct-side-entry[href]');
+    for(const source of sources){
+      const href=source.getAttribute('href');
+      if(!href||!href.startsWith('/')||href.startsWith('//')||keys.has(href))continue;
+      const labelNode=[...source.querySelectorAll(':scope > span')].filter(el=>!el.classList.contains('nav-ico')&&!el.classList.contains('dock-ico')&&!el.classList.contains('cc-direct-side-ico')&&!el.classList.contains('nav-label-mobile')&&!el.classList.contains('gl-private-badge')&&el.textContent.trim().length>1).pop();
+      let label=labelNode?.textContent.trim()||source.textContent.trim().replace(/^[\s\p{S}]+/u,'');
+      if(!label)continue;
+      if(source.closest('.gl-staff-finance-menu'))label='مالی · '+label;
+      const a=document.createElement('a'), icon=document.createElement('i'), span=document.createElement('span');
+      a.href=href; icon.setAttribute('aria-hidden','true');icon.textContent=source.querySelector('.nav-ico,.dock-ico,.cc-direct-side-ico')?.textContent.trim()||'›';span.textContent=label;a.append(icon,span);grid.append(a);keys.add(href);
+    }
+  }
+  function markActive(){
+    let best=null;for(const a of nav.querySelectorAll('a:not([hidden])')){const href=a.getAttribute('href'), path=location.pathname;if((href==='/'?path==='/':path.startsWith(href))&&(!best||href.length>best.getAttribute('href').length))best=a;}
+    if(best)best.setAttribute('aria-current','page');
+  }
+  function open(){fillMenu();if(!dialog.open)dialog.showModal();toggle.setAttribute('aria-expanded','true');document.body.classList.add('staff-mobile-menu-open');close.focus()}
+  function end(){if(dialog.open)dialog.close()}
+  toggle.addEventListener('click',open);close.addEventListener('click',end);dialog.addEventListener('click',e=>{if(e.target===dialog)end()});
+  dialog.addEventListener('close',()=>{toggle.setAttribute('aria-expanded','false');document.body.classList.remove('staff-mobile-menu-open');if(mobile.matches)toggle.focus()});
+  mobile.addEventListener('change',e=>{if(!e.matches)end()});markActive();
+})();
+</script>
+{% endif %}{% endif %}

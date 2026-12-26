@@ -20,7 +20,7 @@ from .meeting_views import _audit, _notify_assignee, _sync_task
 from .models import Branch, CreativeIdea, CreativeIdeaDailyMeeting, MeetingActionItem, MeetingMinute
 
 STAFF_ROLES = {"admin", "internal_manager", "manager", "employee", "call_center",
-               "consultant", "doctor", "receptionist", "quality_control"}
+               "consultant", "doctor", "receptionist", "quality_control", "referral_supervisor"}
 MANAGER_ROLES = {"admin", "internal_manager", "manager"}
 
 

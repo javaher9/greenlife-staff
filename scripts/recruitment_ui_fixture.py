@@ -129,11 +129,32 @@ def main():
     employee_session[HASH_SESSION_KEY] = employee.get_session_auth_hash()
     employee_session.set_expiry(1800)
     employee_session.save()
+    role_cookies = {}
+    for role in ("call_center", "consultant", "receptionist", "doctor", "quality_control", "referral_supervisor"):
+        person,_=User.objects.get_or_create(username="idea_ui_fixture_"+role)
+        person.first_name="کارمند آزمایشی"
+        person.is_active=True
+        person.set_unusable_password()
+        person.save()
+        prof=person.profile
+        prof.role,prof.country,prof.branch,prof.is_active=role,country,branch,True
+        if role == 'consultant':
+            prof.can_request_payments = True
+        prof.save()
+        rs=SessionStore()
+        rs[SESSION_KEY]=str(person.pk)
+        rs[BACKEND_SESSION_KEY]="django.contrib.auth.backends.ModelBackend"
+        rs[HASH_SESSION_KEY]=person.get_session_auth_hash()
+        rs.set_expiry(1800)
+        rs.save()
+        role_cookies[role]={"name":settings.SESSION_COOKIE_NAME,"value":rs.session_key,
+                           "domain":"127.0.0.1","path":"/","httpOnly":True,"sameSite":"Lax"}
     Path(args.output).write_text(json.dumps({
         "cookie": {"name": settings.SESSION_COOKIE_NAME, "value": session.session_key,
                    "domain": "127.0.0.1", "path": "/", "httpOnly": True, "sameSite": "Lax"},
         "employee_cookie": {"name": settings.SESSION_COOKIE_NAME, "value": employee_session.session_key,
                             "domain": "127.0.0.1", "path": "/", "httpOnly": True, "sameSite": "Lax"},
+        "role_cookies":role_cookies,
         "user_id": user.pk, "country_id": country.pk, "job_ids": [j.pk for j in jobs],
         "application_ids": [a.pk for a in applications],
     }), encoding="utf-8")

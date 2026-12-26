@@ -386,7 +386,13 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
 .gl-home-payment-alert-count{padding:4px 10px;border-radius:999px;font-weight:900;background:#7158ba;color:#fff!important;-webkit-text-fill-color:#fff!important}
 .gl-home-payment-alert-arrow{font-size:20px;color:#fff}
 @media(max-width:650px){.gl-home-payment-alert{gap:9px;padding:12px}.gl-home-payment-alert-copy strong{font-size:13px!important}.gl-home-payment-alert-copy small{font-size:11px!important}}
-</style></head>
+</style><style>
+/* Secondary shortcut: special-role dashboards hide their side/main mobile menus. */
+.gl-idea-quick{display:inline-flex!important;align-items:center;gap:5px;padding:7px 12px;border:1px solid #b8d7c9;border-radius:12px;background:#edf8f2;color:#155e43!important;text-decoration:none!important;font-weight:800;font-size:13px;line-height:1.5;min-height:36px;white-space:nowrap}
+body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,body.gl-role-receptionist .gl-idea-quick,body.gl-role-doctor .gl-idea-quick,body.gl-role-quality_control .gl-idea-quick,body.gl-role-quality-control .gl-idea-quick{display:inline-flex!important}
+@media(max-width:1050px){.gl-idea-quick{display:inline-flex!important}}
+</style>
+</head>
 <body class="{% if executive_access or user.profile.role == 'admin' %}gl-executive-nav-enabled gl-executive-dark-surfaces {% endif %}gl-app {% if request.resolver_match.url_name == 'patient_360' or request.resolver_match.url_name == 'patient_360_search' or request.resolver_match.url_name == 'patient_360_from_appointment' or request.resolver_match.url_name == 'patient_360_from_lead' %}gl-patient360-workspace{% else %}gl-premium-dark{% endif %} gl-lang-{{ ui_language|default:'fa' }} gl-dir-{{ ui_direction|default:'rtl' }} gl-page-{{ request.resolver_match.url_name|default:'unknown' }} {% if user.is_authenticated %}gl-authenticated {% if user.profile.role == 'employee' or user.profile.role == 'call_center' or user.profile.role == 'consultant' or user.profile.role == 'doctor' or user.profile.role == 'receptionist' or user.profile.role == 'quality_control' %}gl-role-employee{% endif %} {% if user.profile.role == 'call_center' %}gl-role-call-center{% endif %} {% if user.profile.role == 'consultant' %}gl-role-consultant{% endif %} {% if user.profile.role == 'receptionist' %}gl-role-receptionist{% endif %}{% else %}gl-guest{% endif %} {% if request.resolver_match.url_name == 'branch_live_dashboard' %}gl-manager-dashboard{% endif %}">
 {% if request.session.impersonator_user_id %}
 <div class="impersonation-banner"><span>{% gl_t 'shell.impersonating' name=user.get_full_name|default:user.username %}</span><form method="post" action="{% url 'impersonate_return' %}">{% csrf_token %}<button type="submit">{% gl_t 'shell.back_admin' %}</button></form></div>
@@ -768,7 +774,8 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
   </header>
   {% for message in messages %}<div class="msg {{ message.tags }}">{{ message }}</div>{% endfor %}
   {% if user.is_authenticated %}
-  <div style="display:flex;justify-content:flex-end;margin:6px 12px 0;direction:rtl">
+  <div class="gl-secondary-tools" style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:7px;margin:6px 12px 0;direction:rtl">
+    {% if creative_idea_access %}<a class="gl-idea-quick" href="{% url 'creative_idea_submit' %}" aria-label="ایده من"><span aria-hidden="true">💡</span><span>ایده من</span></a>{% endif %}
     <a class="gl-alert-link" href="{% url 'management_alert_center' %}" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid #c9ddd3;background:#f7fbf9;color:#155e43;border-radius:12px;text-decoration:none;font-weight:800;font-size:13px" aria-label="باز کردن مرکز هشدارها">🔔 هشدارها و اقدامات ←</a>
   </div>
   {% endif %}
@@ -802,6 +809,7 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
   <a href="/logout/"><span class="dock-ico">↪</span><span>{% gl_t 'common.logout' %}</span></a>
 </nav>
 {% endif %}
+{% include "core/_staff_mobile_navigation.html" %}
 
 <script>
 (function(){
