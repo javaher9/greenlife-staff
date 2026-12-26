@@ -155,10 +155,16 @@ class SpokenPermissionGuard:
                 self.revoked=True;return False
             self.last_observed_end=utterance.ended_at
             t=normalize(utterance.text)
-            # Stop must not depend on the bot's own response/LLM or manager mode.
-            if _NEGATIVE.search(t) or (utterance.speech_detected is True and (utterance.single_remote_turn_verified is not True or not t or not utterance.word_confidences
-                or len(utterance.word_confidences)!=len(t.split())
-                or any(type(c) not in {int,float} or not math.isfinite(c) or c<.80 or c>1 for c in utterance.word_confidences))):
+            # A contradictory or malformed observation cannot count as silence.
+            confidence=utterance.word_confidences
+            detected=utterance.speech_detected
+            verified=utterance.single_remote_turn_verified
+            if (_NEGATIVE.search(t) or type(detected) is not bool or type(verified) is not bool
+                or type(confidence) is not tuple
+                or (not detected and (t or confidence))
+                or (detected and (not verified or not t or not confidence
+                    or len(confidence)!=len(t.split())
+                    or any(type(c) not in {int,float} or not math.isfinite(c) or c<.80 or c>1 for c in confidence)))):
                 self.revoked=True
             return not self.revoked
     def current(self,now:float)->bool:
