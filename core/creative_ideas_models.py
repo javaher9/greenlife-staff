@@ -25,6 +25,7 @@ class CreativeIdea(models.Model):
     title = models.CharField(max_length=120)
     description = models.TextField(max_length=3000)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.NEW)
+    meeting_action = models.OneToOneField("core.MeetingActionItem", null=True, blank=True, on_delete=models.SET_NULL, related_name="creative_idea")
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -32,3 +33,10 @@ class CreativeIdea(models.Model):
     class Meta:
         ordering = ["-created_at", "-pk"]
         indexes = [models.Index(fields=["country", "status", "-created_at"], name="idea_country_status_idx")]
+
+
+
+class CreativeIdeaDailyMeeting(models.Model):
+    """One explicitly opened follow-up record per local calendar day."""
+    date = models.DateField(unique=True)
+    meeting = models.OneToOneField("core.MeetingMinute", null=True, blank=True, on_delete=models.SET_NULL, related_name="creative_idea_batch")

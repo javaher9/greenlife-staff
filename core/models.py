@@ -2539,4 +2539,4 @@ from .start_slimming_models import StartSlimmingIntake  # noqa: E402,F401
 from .phone_assistant_desk_models import PhoneAssistantKnowledge, PhoneAssistantProspect, PhoneAssistantCallEvent, PhoneAssistantProfile, PhoneAssistantOutboundContent, PhoneAssistantContentDelivery  # noqa: E402,F401
 
 
-from .creative_ideas_models import CreativeIdea  # noqa: E402,F401
+from .creative_ideas_models import CreativeIdea, CreativeIdeaDailyMeeting  # noqa: E402,F401
