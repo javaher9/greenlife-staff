@@ -7,7 +7,7 @@ from .website_article_report import website_article_report
 from . import call_plaque_views
 from django.urls import path, re_path
 from . import views
-from . import executive_finance_hub_views, call_center_group_analysis_views
+from . import executive_finance_hub_views, call_center_group_analysis_views, flower_attribution_views
 from . import skin_care_views
 from . import management_alert_views
 from . import action_center_views
@@ -106,6 +106,8 @@ path('management/all-leads/comparison/',all_leads_views.all_leads_comparison,nam
 path('api/leads/last-arrival/',lead_freshness_views.live_last_lead,name='live_last_lead'),
 path('skin-care/',skin_care_views.skin_care_home,name='skin_care_home'),
 path('finance/executive/',executive_finance_hub_views.executive_finance_hub,name='executive_finance_hub'),
+path('finance/flower/mine/',flower_attribution_views.my_unassigned_income,name='my_unassigned_income'),
+path('finance/flower/<int:pk>/',flower_attribution_views.flower_attribution,name='flower_attribution'),
 path('call-center/deposits/new/',call_center_deposit_views.call_center_deposit_entry,name='call_center_deposit_entry'),
 path('sales-targets/',sales_target_views.sales_targets_dashboard,name='sales_targets_dashboard'),
 path('my-sales-targets/',sales_target_views.my_sales_targets,name='my_sales_targets'),

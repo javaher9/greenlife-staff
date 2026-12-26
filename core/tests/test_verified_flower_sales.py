@@ -116,3 +116,133 @@ class VerifiedFlowerSalesTests(TestCase):
         # The browser fixture contains only the synthetic test database response.
         if os.environ.get("FLOWER_UI_QA_OUTPUT"):
             Path(os.environ["FLOWER_UI_QA_OUTPUT"]).write_bytes(page.content)
+
+    def test_consultant_proposal_and_owner_approval_only(self):
+        from core.models import FlowerAttributionDecision, AuditLog
+        receipt=self.receipt(appointment=None,call_center_owner=None)
+        url=reverse('flower_attribution',args=[receipt.pk])
+        data={'action':'propose','flower':self.b.pk,'phone':'09120001009','evidence':'سابقه مستند آزمایشی CRM'}
+        self.client.force_login(self.a)
+        self.assertEqual(self.client.post(url,data).status_code,403)
+        self.client.force_login(self.consultant)
+        self.assertEqual(self.client.post(url,data).status_code,302)
+        self.assertEqual(self.client.post(url,data).status_code,403)
+        self.assertEqual(self.report()['attributed_m'],0)
+        self.assertEqual(self.client.post(url,{'action':'approve'}).status_code,403)
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        self.assertEqual(self.client.post(url,{'action':'approve'}).status_code,302)
+        d=FlowerAttributionDecision.objects.get(receipt=receipt)
+        self.assertEqual((d.status,d.reviewed_by_id),('approved',owner.pk))
+        self.assertEqual(self.report()['flowers'][0]['owner_id'],self.b.pk)
+        self.assertEqual(self.report()['attributed_m'],20)
+        receipt.refresh_from_db()
+        self.assertIsNone(receipt.call_center_owner_id)
+        self.assertEqual(receipt.amount,Decimal('200000000'))
+        self.assertEqual(AuditLog.objects.filter(object_type='FlowerAttributionDecision',object_id=str(receipt.pk)).count(),2)
+
+    def test_consultant_cannot_modify_existing_auto_attribution_owner_can_correct(self):
+        receipt=self.receipt()
+        url=reverse('flower_attribution',args=[receipt.pk])
+        data={'action':'propose','flower':self.b.pk,'phone':self.lead.phone,'evidence':'نمونه مستند'}
+        self.client.force_login(self.consultant)
+        self.assertEqual(self.client.post(url,data).status_code,403)
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        self.assertEqual(self.client.post(url,dict(data,action='correct')).status_code,302)
+        self.assertEqual(self.report()['flowers'][0]['owner_id'],self.b.pk)
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.call_center_owner_id,self.a.pk)
+
+    def test_approval_stale_after_financial_edit_no_credit(self):
+        r=self.receipt(appointment=None,call_center_owner=None)
+        url=reverse('flower_attribution',args=[r.pk])
+        self.client.force_login(self.consultant)
+        self.client.post(url,{'action':'propose','flower':self.b.pk,'phone':'09120001009','evidence':'سابقه مستند آزمایشی'})
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        r.amount=Decimal('300000000')
+        r.save(update_fields=['amount'])
+        self.assertEqual(self.client.post(url,{'action':'approve'}).status_code,302)
+        self.assertEqual(self.report()['attributed_m'],0)
+        self.assertEqual(r.flower_attribution_decision.status,'pending')
+
+    def test_nonexecutive_manager_cannot_approve_and_other_consultant_cannot_propose(self):
+        r=self.receipt(appointment=None,call_center_owner=None)
+        url=reverse('flower_attribution',args=[r.pk])
+        other=self.make_user('other-consultant','consultant')
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(url).status_code,403)
+        self.client.force_login(self.consultant)
+        self.client.post(url,{'action':'propose','flower':self.b.pk,'phone':'09120001009','evidence':'سابقه مستند آزمایشی'})
+        manager=self.make_user('other-manager','internal_manager')
+        self.client.force_login(manager)
+        self.assertEqual(self.client.post(url,{'action':'approve'}).status_code,403)
+        self.assertEqual(self.report()['attributed_m'],0)
+
+    def test_approved_exception_activates_target_without_duplicate_accounting(self):
+        from core.sales_target_views import _flower_branch_sales, _combined_enabled
+        from core.jalali import gregorian_to_jalali, jalali_to_gregorian
+        from datetime import date
+        day=timezone.localdate()
+        y,m,_=gregorian_to_jalali(day.year,day.month,day.day)
+        ny,nm=(y+1,1) if m==12 else (y,m+1)
+        start=date(*jalali_to_gregorian(y,m,1));end=date(*jalali_to_gregorian(ny,nm,1))
+        r=self.receipt(appointment=None,call_center_owner=None)
+        url=reverse('flower_attribution',args=[r.pk])
+        self.client.force_login(self.consultant)
+        self.client.post(url,{'action':'propose','flower':self.b.pk,'phone':'09120001009','evidence':'سابقه مستند آزمایشی'})
+        with self.settings(CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=True):
+            self.assertTrue(_combined_enabled(start))
+            self.assertEqual(sum(_flower_branch_sales(start,end).values()),0)
+            owner=User.objects.create_superuser('admin',email='',password='unused')
+            self.client.force_login(owner)
+            self.client.post(url,{'action':'approve'})
+            self.assertEqual(_flower_branch_sales(start,end)[self.b.pk,self.branch.pk],Decimal('200000000'))
+            self.assertEqual(FinancialTransaction.objects.count(),1)
+            self.assertEqual(FinancialTransaction.objects.get(pk=r.pk).amount,Decimal('200000000'))
+
+    def test_income_ledger_shows_proposal_and_owner_buttons(self):
+        r=self.receipt(appointment=None,call_center_owner=None)
+        url=reverse('flower_attribution',args=[r.pk])
+        self.client.force_login(self.consultant)
+        self.assertContains(self.client.get(reverse('finance_entry')),url)
+        self.client.post(url,{'action':'propose','flower':self.b.pk,'phone':'09120001009','evidence':'سابقه مستند آزمایشی'})
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        page=self.client.get(reverse('finance_dashboard'))
+        self.assertContains(page,url)
+        self.assertContains(page,'در انتظار تأیید')
+
+    def test_approved_manual_exception_appears_in_income_matrix_and_filter(self):
+        r=self.receipt(appointment=None,call_center_owner=None)
+        url=reverse('flower_attribution',args=[r.pk])
+        self.client.force_login(self.consultant)
+        self.client.post(url,{'action':'propose','flower':self.b.pk,'phone':'09120001009','evidence':'سابقه مستند آزمایشی'})
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        self.client.post(url,{'action':'approve'})
+        page=self.client.get(reverse('finance_dashboard'),{'flower':self.b.pk})
+        self.assertEqual(page.context['finance_report']['total'],Decimal('200000000'))
+        self.assertEqual({x.pk for x in page.context['finance_report']['entries']},{r.pk})
+        self.assertContains(page,'تأیید مدیریت')
+        self.assertEqual(self.client.get(reverse('finance_dashboard'),{'flower':self.a.pk}).context['finance_report']['total'],0)
+        r.amount=Decimal('300000000')
+        r.save(update_fields=['amount'])
+        self.assertEqual(self.report()['attributed_m'],0)
+        self.assertEqual(self.client.get(reverse('finance_dashboard'),{'flower':self.b.pk}).context['finance_report']['total'],0)
+
+    def test_paid_invoice_without_receipt_gets_no_target_credit_and_deposit_not_doubled(self):
+        from core.models import ConsultationPlan
+        from core.sales_target_views import _flower_branch_sales
+        from core.jalali import gregorian_to_jalali,jalali_to_gregorian
+        from datetime import date
+        day=timezone.localdate()
+        y,m,_=gregorian_to_jalali(day.year,day.month,day.day)
+        ny,nm=(y+1,1) if m==12 else (y,m+1)
+        start=date(*jalali_to_gregorian(y,m,1));end=date(*jalali_to_gregorian(ny,nm,1))
+        ConsultationPlan.objects.create(appointment=self.visit,status='paid',final_amount_toman=80000000,paid_at=timezone.now())
+        self.receipt(amount=Decimal('500000000'),raw_data={'payment_kind':'call_center_deposit'})
+        self.assertEqual(sum(_flower_branch_sales(start,end).values()),0)
+        self.receipt(amount=Decimal('300000000'))
+        self.assertEqual(_flower_branch_sales(start,end)[self.a.pk,self.branch.pk],Decimal('300000000'))

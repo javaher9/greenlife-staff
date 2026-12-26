@@ -2540,3 +2540,5 @@ from .phone_assistant_desk_models import PhoneAssistantKnowledge, PhoneAssistant
 
 
 from .creative_ideas_models import CreativeIdea, CreativeIdeaDailyMeeting  # noqa: E402,F401
+
+from .flower_attribution_models import FlowerAttributionDecision  # noqa: E402,F401

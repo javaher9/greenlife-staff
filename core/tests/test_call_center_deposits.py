@@ -410,6 +410,7 @@ class CallCenterDepositTests(TestCase):
         self.assertEqual(cards["personal_deposit"]["value"], Decimal("50"))
         self.assertEqual(cards["team_month"]["value"], Decimal("50"))
 
+    @override_settings(CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=False)
     def test_deposit_from_a_previous_month_stays_with_its_recorder(self):
         deposit_owner = self.make_user("deposit-recorder", "", "", "call_center")
         today = timezone.localdate()

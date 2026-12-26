@@ -1,3 +1,4 @@
+from django.test import override_settings
 from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlsplit
@@ -66,6 +67,7 @@ class FinanceReportDateTests(SimpleTestCase):
         self.assertFalse(cross['comparison']['valid'])
 
 
+@override_settings(CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=False)
 class FinanceReportingScopeTests(TestCase):
     def setUp(self):
         self.branch = Branch.objects.create(name='نیاوران')

@@ -136,7 +136,7 @@
 
 <section class="panel" id="today-finance-entries">
   <div class="sectionhead">
-    <div><h2>ثبت‌های مالی امروز من</h2><small>فقط ثبت‌های امروز {{ today|jdate }} نمایش داده می‌شود؛ آخرین ثبت بالاتر است.</small></div>
+    <div><h2>ثبت‌های مالی امروز من</h2>{% if user.profile.role == "consultant" %}<a class="btn" href="{% url 'my_unassigned_income' %}">درآمدهای بدون انتساب من</a>{% endif %}<small>فقط ثبت‌های امروز {{ today|jdate }} نمایش داده می‌شود؛ آخرین ثبت بالاتر است.</small></div>
     <div class="fin-today-summary">
       <div class="fin-today-stat"><span>تعداد ثبت امروز</span><b>{{ today_count|en_number }}</b></div>
       <div class="fin-today-stat"><span>جمع · میلیون تومان</span><b>{{ today_total|million_toman }}</b></div>
@@ -144,13 +144,13 @@
   </div>
 
   <div class="tablewrap fin-today-desktop"><table>
-    <tr><th>تاریخ</th><th>نام فرد</th><th>مبدأ</th><th>علت فروش</th><th>مبلغ (میلیون تومان)</th><th>مقصد واریز</th><th>سند</th><th>وضعیت</th></tr>
+    <tr><th>تاریخ</th><th>نام فرد</th><th>گل</th><th>مبدأ</th><th>علت فروش</th><th>مبلغ (میلیون تومان)</th><th>مقصد واریز</th><th>سند</th><th>وضعیت</th></tr>
     {% for x in entries %}<tr>
-      <td>{{ x.occurred_at|jdate }}</td><td>{{ x.person_name }}</td><td>{{ x.get_sale_origin_display|default:'—' }}</td><td>{{ x.get_sale_reason_display|default:'—' }}</td>
+      <td>{{ x.occurred_at|jdate }}</td><td>{{ x.person_name }}</td><td>{% include 'core/_flower_receipt_cell.html' with x=x %}</td><td>{{ x.get_sale_origin_display|default:'—' }}</td><td>{{ x.get_sale_reason_display|default:'—' }}</td>
       <td>{{ x.amount|million_toman }}</td><td>{{ x.payment_method }}{% if x.payment_method == 'Cash' %}<small style="display:block">نقدی · {{ x.get_cash_currency_display|default:'—' }}{% if x.cash_amount %} · {{ x.cash_amount|floatformat:2 }}{% endif %}{% if x.cash_exchange_rate %} · نرخ {{ x.cash_exchange_rate|floatformat:0 }}{% endif %}</small>{% endif %}</td>
       <td>{% if x.receipt_image %}<a href="{{ x.receipt_image.url }}" target="_blank" rel="noopener">مشاهده</a><small>{{ x.receipt_compressed_size|filesizeformat }}</small>{% else %}—{% endif %}</td>
       <td><span class="badge {{ x.review_status }}">{{ x.get_review_status_display }}</span>{% if x.review_note %}<small>{{ x.review_note }}</small>{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="8">امروز هنوز ثبت مالی ندارید.</td></tr>{% endfor %}
+    </tr>{% empty %}<tr><td colspan="9">امروز هنوز ثبت مالی ندارید.</td></tr>{% endfor %}
   </table></div>
 
   <div class="fin-today-mobile">
@@ -162,6 +162,7 @@
         </div>
         <div class="fin-today-meta">
           <span>علت: <b>{{ x.get_sale_reason_display|default:'—' }}</b></span>
+          <span>گل: {% include 'core/_flower_receipt_cell.html' with x=x %}</span>
           <span>مبدأ: <b>{{ x.get_sale_origin_display|default:'—' }}</b></span>
           <span>واریز: <b>{{ x.payment_method|default:'—' }}</b></span>
           <span>واحد: <b>میلیون تومان</b></span>

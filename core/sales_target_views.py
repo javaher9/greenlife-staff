@@ -128,8 +128,26 @@ def _attributed_flower_receipts(receipts):
     )).filter(flower_id__isnull=False)
 
 
+def _verified_pilot(start_date):
+    return settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED and start_date >= date(2026,12,22)
+
+
+def _combined_enabled(start_date):
+    return _verified_pilot(start_date) or settings.CALL_CENTER_COMBINED_SALES_TARGET_ENABLED
+
+
 def _flower_branch_sales(start_date, end_date, *, user_id=None):
     """Branch sales in rial, excluding deposits already credited to the receipt owner."""
+    if _verified_pilot(start_date):
+        from .verified_flower_sales import classify_flower_receipts
+        # Use only confirmed receipt rows, with one effective owner, no
+        # unapproved exceptions and no separate credit from the invoice itself.
+        totals = defaultdict(lambda: ZERO)
+        rows = classify_flower_receipts(_period_receipts(start_date,end_date).filter(branch__country__code="IR"))
+        for receipt, owner, phone, status in rows.values():
+            if owner and (user_id is None or owner.pk==user_id):
+                totals[owner.pk,receipt.branch_id] += receipt.amount
+        return totals
     start = timezone.make_aware(datetime.combine(start_date, time.min))
     end = timezone.make_aware(datetime.combine(end_date, time.min))
     plans = ConsultationPlan.objects.filter(
@@ -300,7 +318,7 @@ def _call_center_targets(user, jy, jm, start_date, end_date, today):
     personal_deposit = _call_center_gauge(deposit_key, "بیعانه‌های من", own_deposit, plans)
     personal = _call_center_gauge(
         personal_key, "مجموع فروش من", own_sales, plans,
-        paused=not settings.CALL_CENTER_COMBINED_SALES_TARGET_ENABLED,
+        paused=not _combined_enabled(start_date),
     )
     return {
         "period_label": f"{jy}/{jm:02d}",
@@ -574,7 +592,7 @@ def sales_targets_dashboard(request):
             f"flower:{p.user_id}", call_center_display_name(p.user),
             _millions(by_flower.get(p.user_id, ZERO)), plans,
             avatar=p.avatar.url if p.avatar else "", group="کال‌سنتر",
-            paused=not settings.CALL_CENTER_COMBINED_SALES_TARGET_ENABLED,
+            paused=not _combined_enabled(start_date),
         ) for p in flowers
     ]
     call_center_card = _gauge_row(
@@ -610,7 +628,7 @@ def sales_targets_dashboard(request):
 
     edit_rows = [
         {"key": key, "label": label, "band": plans.get(key), "scope": scope,
-         "paused": key.startswith("flower:") and not settings.CALL_CENTER_COMBINED_SALES_TARGET_ENABLED}
+         "paused": key.startswith("flower:") and not _combined_enabled(start_date)}
         for key, label, scope in (
             [("overall", "مجموع مراکز", "کل")]
             + [(f"branch:{b.pk}", b.name, "مرکز") for b in branches]

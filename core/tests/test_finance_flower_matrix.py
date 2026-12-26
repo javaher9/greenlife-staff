@@ -1,3 +1,4 @@
+from django.test import override_settings
 from datetime import time
 from decimal import Decimal
 
@@ -12,6 +13,7 @@ from core.models import (
 from core.templatetags.finance_intelligence import finance_intelligence
 
 
+@override_settings(CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=False)
 class FinanceFlowerMatrixTests(TestCase):
     def setUp(self):
         self.branch = Branch.objects.create(name='نیاوران')

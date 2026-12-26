@@ -48,8 +48,8 @@
 <p class="ccm-info">بیعانه تأییدشده در این ارقام جزئی از دریافت‌هاست؛ بیعانه در انتظار تأیید در ستون درآمد قطعی محاسبه نمی‌شود.</p>
 </section>
 <section class="ccm-panel verified-flower-panel" aria-label="کنترل انتساب فروش گل‌ها">
-<div class="ccm-head"><h2>فروش منتسب به گل‌ها | کنترل مستند</h2><small>آزمایشی · فقط مشاهده · بدون اثر بر درآمد کل، تارگت یا پورسانت</small></div>
-<p class="ccm-info">مبنای این بخش دریافت تأییدشده پس از مراجعه با اولین نوبت مستند گل است؛ بیعانه جداست. شماره تکراری برای یک گل فقط یک مراجعه‌کننده محسوب می‌شود. موارد فاقد سند یا متعارض بدون انتساب می‌مانند.</p>
+<div class="ccm-head"><h2>فروش منتسب به گل‌ها | کنترل مستند</h2><small>آزمایشی · مبنای تارگت گل‌ها · بدون تغییر درآمد کل یا پورسانت</small></div>
+<p class="ccm-info">مبنای این بخش دریافت تأییدشده پس از مراجعه با اولین نوبت مستند گل است؛ بیعانه جداست. شماره تکراری برای یک گل فقط یک مراجعه‌کننده محسوب می‌شود. موارد فاقد سند یا متعارض بدون انتساب می‌مانند تا مدیریت با بررسی شواهد تأیید کند.</p>
 <div class="data-row"><span>دریافت دارای انتساب مستند</span><strong>{{ verified_flower_sales.attributed_m }} میلیون تومان</strong></div>
 {% for row in verified_flower_sales.flowers %}<div class="data-row"><span>گل {{ row.name }}<br><small>{{ row.client_count }} مراجعه‌کننده یکتا · {{ row.receipt_count }} دریافت</small></span><strong>{{ row.amount_m }} میلیون تومان</strong></div>{% empty %}<p class="empty">هنوز دریافت دارای شواهد کافی در این دوره وجود ندارد.</p>{% endfor %}
 <details><summary class="data-row">بدون انتساب / نیازمند بررسی ({{ verified_flower_sales.review_count }} سند، {{ verified_flower_sales.unattributed_m }} میلیون تومان)</summary>
