@@ -54,7 +54,7 @@ class FinanceEntryFlowerBrowserTests(StaticLiveServerTestCase):
                     with page.expect_response(lambda r: r.url==url and r.request.method=='POST') as result:
                         page.locator('#financeSubmitButton').click()
                     self.assertEqual(result.value.status,302)
-                    page.get_by_text('گل پیشنهادی؛ در انتظار تأیید مالی').first.wait_for()
+                    page.locator('.fin-today-mobile').get_by_text('گل پیشنهادی؛ در انتظار تأیید مالی').wait_for(state='visible')
                     page.close()
             finally:
                 browser.close()
