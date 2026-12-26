@@ -79,6 +79,8 @@ def _daily_performance(raw_days,roster):
 def assistant_desk(request):
     if not can_access_phone_center(request.user): raise PermissionDenied
     manager=_owner(request.user)
+    recordings_only=request.GET.get('recordings')=='1'
+    if recordings_only and not manager:raise PermissionDenied
     roster=_roster(); ids={a['id'] for a in roster}
     # Only the knowledge dropdown groups Rose and Davoodi; telephony keeps individual IDs.
     scopes=[('all','مشترک'),(ROSE_DAVOODI_KNOWLEDGE,'رز و داوودی')]+[(a['id'],a['name']) for a in roster if a['id'] not in ROSE_DAVOODI_MEMBERS]
@@ -176,7 +178,13 @@ def assistant_desk(request):
     prospects=PhoneAssistantProspect.objects.defer('recording_data').annotate(has_recording=Case(When(recording_consent=True,recording_data__isnull=False,then=Value(True)),default=Value(False),output_field=BooleanField()))
     counts={row['status']:row['total'] for row in PhoneAssistantProspect.objects.values('status').annotate(total=Count('pk'))}
     stats={'total':sum(counts.values()),'calling':counts.get('calling',0),'ready':counts.get('ready',0),'needs_review':counts.get('review',0),'interested':counts.get('interested',0)+counts.get('transferred',0)+counts.get('booked',0),'booked':counts.get('booked',0),'finished':sum(counts.get(k,0) for k in ('unanswered','declined','interested','transferred','booked','failed','cancelled')),'recorded':PhoneAssistantProspect.objects.filter(recording_consent=True,recording_data__isnull=False).count()}
-    recent_calls=PhoneAssistantCallEvent.objects.select_related('prospect').defer('recording_data','prospect__recording_data','transcript').annotate(has_recording=Case(When(recording_consent=True,recording_data__isnull=False,then=Value(True)),default=Value(False),output_field=BooleanField())).order_by('-occurred_at')[:30]
+    recent_calls=PhoneAssistantCallEvent.objects.select_related('prospect').defer('recording_data','prospect__recording_data','transcript').annotate(has_recording=Case(When(recording_consent=True,recording_data__isnull=False,then=Value(True)),default=Value(False),output_field=BooleanField())).order_by('-occurred_at','-pk')
+    recording_page=None
+    if recordings_only:
+        recording_page=Paginator(recent_calls.filter(recording_consent=True,recording_data__isnull=False).exclude(recording_data=b''),30).get_page(request.GET.get('rpage'))
+        recent_calls=recording_page
+    else:
+        recent_calls=recent_calls[:30]
     daily_rows,today_stats,days=_daily_performance(request.GET.get('days'),roster)
     installed=set(PhoneVoiceSample.objects.values_list('assistant',flat=True))
     today_by={r['assistant']:r for r in daily_rows[:len(roster)]}
@@ -184,7 +192,7 @@ def assistant_desk(request):
     for a in roster:
         t=today_by[a['id']];call_target=a.get('daily_call_target',0);appointment_target=a.get('daily_appointment_target',0)
         assistants.append({**a,'sample_available':a['id'] in installed,'today':t,'answer_rate':round(t['answered']/t['called']*100) if t['called'] else None,'booking_rate':round(t['appointments']/t['answered']*100) if t['answered'] else None,'call_progress':min(100,round(t['called']/call_target*100)) if call_target else None,'appointment_progress':min(100,round(t['appointments']/appointment_target*100)) if appointment_target else None})
-    return render(request,'core/phone_assistant_desk.html',{'knowledge':Paginator(knowledge,25).get_page(request.GET.get('kpage')),'unanswered':Paginator(unanswered,25).get_page(request.GET.get('upage')) if manager else None,'unanswered_count':unanswered.count() if manager else 0,'capture_enabled':os.environ.get('VOICE_UNANSWERED_ENABLED')=='1' and bool(re.fullmatch(r'[a-f0-9]{64}',os.environ.get('VOICE_UNANSWERED_TOKEN_SHA256',''))),'prospects':Paginator(prospects,50).get_page(request.GET.get('page')),'manager':manager,'error':error,'scopes':scopes,'roster':roster,'states':PhoneAssistantKnowledge.STATE,'auto_dispatch':False,'stats':stats,'daily_rows':daily_rows,'recent_calls':recent_calls,'today_stats':today_stats,'days':days,'assistants':assistants,'approved_count':PhoneAssistantKnowledge.objects.filter(status='approved').exclude(answer='').count()})
+    return render(request,'core/phone_assistant_desk.html',{'knowledge':Paginator(knowledge,25).get_page(request.GET.get('kpage')),'unanswered':Paginator(unanswered,25).get_page(request.GET.get('upage')) if manager else None,'unanswered_count':unanswered.count() if manager else 0,'capture_enabled':os.environ.get('VOICE_UNANSWERED_ENABLED')=='1' and bool(re.fullmatch(r'[a-f0-9]{64}',os.environ.get('VOICE_UNANSWERED_TOKEN_SHA256',''))),'prospects':Paginator(prospects,50).get_page(request.GET.get('page')),'manager':manager,'error':error,'scopes':scopes,'roster':roster,'states':PhoneAssistantKnowledge.STATE,'auto_dispatch':False,'stats':stats,'daily_rows':daily_rows,'recent_calls':recent_calls,'recording_page':recording_page,'recordings_only':recordings_only,'today_stats':today_stats,'days':days,'assistants':assistants,'approved_count':PhoneAssistantKnowledge.objects.filter(status='approved').exclude(answer='').count()})
 
 
 @login_required
