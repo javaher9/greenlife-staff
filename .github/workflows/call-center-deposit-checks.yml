@@ -10,6 +10,8 @@ on:
       - 'core/templates/core/executive_finance_hub.html'
       - 'core/templates/core/quality_command_center.html'
       - 'core/finance_attribution.py'
+      - 'core/verified_flower_sales.py'
+      - 'core/tests/test_verified_flower_sales.py'
       - 'core/tests/test_call_center_deposits.py'
       - 'core/views.py'
       - 'core/urls.py'
@@ -53,4 +55,4 @@ jobs:
       - run: python -m compileall -q core
       - run: python manage.py check
       - name: Deposit security, executive review, finance and flower regressions
-        run: python manage.py test core.tests.test_call_center_deposits core.tests.test_consultant_finance core.tests.test_finance_flower_matrix core.tests.test_call_center_sales_attribution --verbosity 2
+        run: python manage.py test core.tests.test_call_center_deposits core.tests.test_consultant_finance core.tests.test_finance_flower_matrix core.tests.test_call_center_sales_attribution core.tests.test_verified_flower_sales --verbosity 2

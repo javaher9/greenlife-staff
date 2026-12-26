@@ -46,6 +46,17 @@
 {% else %}<p class="empty">درآمد تأییدشده‌ای با انتساب معتبر به گل کال‌سنتر برای این ماه ثبت نشده است.</p>{% endif %}
 <p class="ccm-info">بیعانه تأییدشده در این ارقام جزئی از دریافت‌هاست؛ بیعانه در انتظار تأیید در ستون درآمد قطعی محاسبه نمی‌شود.</p>
 </section>
+<section class="ccm-panel" aria-label="کنترل انتساب فروش گل‌ها">
+<div class="ccm-head"><h2>فروش منتسب به گل‌ها | کنترل مستند</h2><small>آزمایشی · فقط مشاهده · بدون اثر بر درآمد کل، تارگت یا پورسانت</small></div>
+<p class="ccm-info">مبنای این بخش دریافت تأییدشده پس از مراجعه با اولین نوبت مستند گل است؛ بیعانه جداست. شماره تکراری برای یک گل فقط یک مراجعه‌کننده محسوب می‌شود. موارد فاقد سند یا متعارض بدون انتساب می‌مانند.</p>
+<div class="data-row"><span>دریافت دارای انتساب مستند</span><strong>{{ verified_flower_sales.attributed_m }} میلیون تومان</strong></div>
+{% for row in verified_flower_sales.flowers %}<div class="data-row"><span>گل {{ row.name }}<br><small>{{ row.client_count }} مراجعه‌کننده یکتا · {{ row.receipt_count }} دریافت</small></span><strong>{{ row.amount_m }} میلیون تومان</strong></div>{% empty %}<p class="empty">هنوز دریافت دارای شواهد کافی در این دوره وجود ندارد.</p>{% endfor %}
+<details><summary class="data-row">بدون انتساب / نیازمند بررسی ({{ verified_flower_sales.review_count }} سند، {{ verified_flower_sales.unattributed_m }} میلیون تومان)</summary>
+{% for row in verified_flower_sales.excluded %}<div class="data-row"><span>{{ row.reason }} · {{ row.count }} سند</span><strong>{{ row.amount_m }} میلیون تومان</strong></div>{% endfor %}
+{% for row in verified_flower_sales.review_rows %}<div class="data-row"><span>سند #{{ row.id }} · {{ row.reason }}</span><small>{{ row.amount_m }} میلیون تومان</small></div>{% endfor %}
+<p class="ccm-info">حداکثر 100 سند اخیر نمایش داده می‌شود. برای تطبیق رسیدها به حسابداری و اسناد بروید. موارد نیازمند بررسی به معنی تقلب اثبات‌شده نیستند.</p>
+<a style="color:#65e1b1" href="{% url 'finance_dashboard' %}">حسابداری و اسناد ←</a>
+</details></section>
 <section class="insights">
 <div class="data-panel"><div class="panel-head"><h2>روند روزانه دریافت‌ها و هزینه‌ها</h2><a href="{% url 'finance_dashboard' %}">ریز تراکنش‌ها ←</a></div>
 <p class="hint">سبز: درآمد · بنفش: هزینه · مقیاس نسبی هر روز از بیشینه روزهای ماه</p>
