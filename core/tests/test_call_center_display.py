@@ -123,6 +123,7 @@ class CallCenterDisplayTests(TestCase):
         self.assertTrue(next(x for x in data['branches'] if x['name']=='نیاوران نمونه')['photos'])
         self.assertTrue(data['appointments_percent'].endswith('%'))
         self.assertEqual(data['appointment_total'],'12')
+        self.assertEqual(data['resolved_arrival_percent'],'75%')
         self.assertEqual({x['key']:x['count'] for x in data['appointment_breakdown']},{'arrived':'6','no_show':'2','pending':'3','cancelled':'1'})
         self.assertEqual({x['name'] for x in data['curves']},{'نیاوران','پونک','اصفهان','کل مراکز'})
         self.assertTrue(next(x for x in data['curves'] if x['name']=='نیاوران')['points'])
@@ -150,6 +151,14 @@ class CallCenterDisplayTests(TestCase):
         item=next(f for f in wall_payload()['flowers'] if f['name']=='ارغوان')
         self.assertEqual((item['photo'],item['percent']),('','—'))
         self.assertEqual(EmployeeProfile.objects.filter(user_id__in=ids,role='employee').count(),2)
+
+    def test_outcome_rate_ignores_booked_and_cancelled_and_handles_no_resolved(self):
+        self.visit.status='booked'
+        self.visit.save(update_fields=['status'])
+        self.assertEqual(wall_payload()['resolved_arrival_percent'],'—')
+        self.visit.status='no_show'
+        self.visit.save(update_fields=['status'])
+        self.assertEqual(wall_payload()['resolved_arrival_percent'],'0%')
 
     def test_pending_or_duplicate_income_never_creates_leader(self):
         self.receipt.review_status='pending'

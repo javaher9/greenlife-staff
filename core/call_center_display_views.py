@@ -294,6 +294,9 @@ def wall_payload(today=None, *, management=False):
             'booking_shares':booking_shares,
             'appointment_total':str(sum(int(x['count']) for x in appointment_breakdown)),
             'appointment_breakdown':appointment_breakdown,
+            # Explicitly resolved consultations only. Cancelled and unresolved
+            # appointments are not successes or failures.
+            'resolved_arrival_percent':percentage(Decimal(arrived),Decimal(arrived+next(int(x['count']) for x in appointment_breakdown if x['key']=='no_show'))),
             'appointments':step(Decimal(arrived),Decimal(booked)) if booked else 'unset',
             'appointments_percent':percentage(Decimal(arrived),Decimal(booked)) if booked else '—',
             'appointments_status':'نوبت‌ها در جریان' if booked else 'هنوز نوبتی ثبت نشده',
