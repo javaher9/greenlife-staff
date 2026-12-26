@@ -1900,6 +1900,19 @@ def finance_entry(request):
                             messages.error(request,'مبلغ دریافتی از مانده پکیج بیشتر است؛ صفحه را تازه‌سازی کنید.')
                             return redirect(f"{reverse('finance_entry')}?appointment={appointment.pk}")
                 obj.save()
+                if form.cleaned_data.get('proposed_flower'):
+                    from .models import FlowerAttributionDecision
+                    from .flower_attribution_views import audit, state
+                    from .verified_flower_sales import receipt_snapshot
+                    # Snapshot the saved financial identity as it will appear
+                    # after financial approval. The decision stays pending.
+                    saved=FinancialTransaction.objects.get(pk=obj.pk)
+                    candidate=FlowerAttributionDecision.objects.create(
+                        receipt=saved,flower=form.cleaned_data['proposed_flower'],
+                        phone=form.cleaned_data['flower_phone'],evidence=form.cleaned_data['flower_evidence'],
+                        receipt_snapshot=receipt_snapshot(saved,expected_approved=True),
+                        proposed_by=request.user,status='pending')
+                    audit(request,saved,'flower_attribution_proposal',{},state(candidate))
                 if is_skin_care:
                     from .models import SkinCareSettlement
                     from decimal import Decimal

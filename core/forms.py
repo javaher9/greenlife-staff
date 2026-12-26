@@ -876,6 +876,10 @@ class ConsultantFinanceEntryForm(forms.ModelForm):
         label='نوبت مرتبط',required=False,queryset=VisitAppointment.objects.none(),
         empty_label='مراجعه مستقیم شعبه (بدون نوبت افسریه)',
     )
+    proposed_flower=forms.ModelChoiceField(label='گل مرتبط (پیشنهاد برای تأیید مدیریت)',required=False,
+        queryset=User.objects.none(),empty_label='انتساب خودکار / نامشخص')
+    flower_phone=forms.CharField(label='موبایل مراجعه‌کننده',required=False,max_length=30)
+    flower_evidence=forms.CharField(label='مرجع یا توضیح کوتاه انتساب',required=False,max_length=500)
     sale_reason=forms.ChoiceField(label='علت دریافت',choices=FinancialTransaction.SALE_REASON)
     skin_care_performer=forms.ModelChoiceField(label='کارشناس اسکین‌کر',required=False,queryset=EmployeeProfile.objects.none())
     sale_origin=forms.ChoiceField(label='مبدأ فروش',choices=FinancialTransaction.SALE_ORIGIN)
@@ -922,6 +926,16 @@ class ConsultantFinanceEntryForm(forms.ModelForm):
     def __init__(self,*args,consultant_profile=None,**kwargs):
         super().__init__(*args,**kwargs)
         self.consultant_profile=consultant_profile
+        from django.conf import settings
+        from .call_center_identity import call_center_display_name
+        self.show_flower_proposal=bool(settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED
+            and consultant_profile and consultant_profile.is_active and consultant_profile.role=='consultant'
+            and consultant_profile.branch_id and getattr(consultant_profile.branch.country,'code',None)=='IR')
+        if self.show_flower_proposal:
+            self.fields['proposed_flower'].queryset=User.objects.filter(
+                is_active=True,profile__is_active=True,profile__role='call_center',
+                profile__country__code='IR').order_by('username')
+            self.fields['proposed_flower'].label_from_instance=call_center_display_name
         self.fields['entry_type'].initial='inc'
         self.fields['sale_origin'].initial='branch_walk_in'
         if consultant_profile and consultant_profile.branch_id:
@@ -941,6 +955,34 @@ class ConsultantFinanceEntryForm(forms.ModelForm):
     def clean(self):
         data=super().clean()
         appointment=data.get('appointment')
+        flower=data.get('proposed_flower')
+        if flower:
+            from .models import normalize_lead_phone
+            from .verified_flower_sales import pilot_start
+            if not self.show_flower_proposal or data.get('entry_type')!='inc' or data.get('sale_reason')=='skin_care':
+                self.add_error('proposed_flower','این دریافت قابل انتساب به گل نیست.')
+            elif appointment and appointment.source!='independent' and any('بیعانه' in (data.get(key) or '') for key in ('description','service')):
+                self.add_error('proposed_flower','بیعانه کال‌سنتر از مسیر خودش منتسب می‌شود.')
+            elif data.get('date') and data['date']<timezone.localtime(pilot_start()).date():
+                self.add_error('proposed_flower','انتساب دستی برای این تاریخ فعال نیست.')
+            else:
+                phone=normalize_lead_phone(data.get('flower_phone') or '')
+                expected=normalize_lead_phone(appointment.phone) if appointment else ''
+                if expected:
+                    if phone and phone!=expected:
+                        self.add_error('flower_phone','شماره با نوبت مربوطه مطابقت ندارد.')
+                    phone=expected
+                if len(phone)!=11 or not phone.startswith('09'):
+                    self.add_error('flower_phone','برای انتساب، موبایل معتبر مراجعه‌کننده لازم است.')
+                else:
+                    data['flower_phone']=phone
+                evidence=(data.get('flower_evidence') or '').strip()
+                if not evidence and appointment:
+                    evidence=f'نوبت مرتبط شماره {appointment.pk}؛ پیشنهاد مشاور'
+                if not evidence:
+                    self.add_error('flower_evidence','برای دریافت بدون نوبت، مرجع یا توضیح کوتاه انتساب لازم است.')
+                else:
+                    data['flower_evidence']=evidence
         if data.get('sale_reason')=='skin_care':
             performer=data.get('skin_care_performer')
             if not performer:
