@@ -45,6 +45,41 @@ class CaptureTests(unittest.TestCase):
         for i in range(40):self.assertTrue(self.r.append(SAMPLE,ZERO))
         self.finish();out=self.r.export_ogg_opus()
         self.assertTrue(out.startswith(b"OggS"));self.assertLess(len(out),3000)
+    def test_permission_lost_after_hangup_denies_wav(self):
+        self.give();self.assertTrue(self.r.append(SAMPLE,ZERO));self.finish()
+        self.allowed=False
+        self.assertEqual(self.r.export_wav(),b"")
+        self.assertTrue(self.r.revoked);self.assertEqual(self.r.data,b"")
+        self.allowed=True
+        self.assertEqual(self.r.export_wav(),b"")
+
+    def test_permission_lookup_error_at_export_denies_wav(self):
+        self.give();self.assertTrue(self.r.append(SAMPLE,ZERO));self.finish()
+        def unavailable():raise RuntimeError("permission backend unavailable")
+        self.r.continuous=unavailable
+        self.assertEqual(self.r.export_wav(),b"")
+        self.assertTrue(self.r.revoked);self.assertEqual(self.r.data,b"")
+
+    def test_withdrawal_while_encoding_discards_opus(self):
+        self.give();self.assertTrue(self.r.append(SAMPLE,ZERO));self.finish()
+        def encoder(*args,**kwargs):
+            self.r.revoke()  # consent revoked before bytes leave this boundary
+            return SimpleNamespace(returncode=0,stdout=b"OggSsynthetic")
+        with patch('rose_media_bridge.subprocess.run',side_effect=encoder):
+            self.assertEqual(self.r.export_ogg_opus(),b"")
+        self.assertTrue(self.r.revoked);self.assertEqual(self.r.export_wav(),b"")
+
+    def test_permission_loss_while_encoding_discards_opus(self):
+        self.give();self.assertTrue(self.r.append(SAMPLE,ZERO));self.finish()
+        def encoder(*args,**kwargs):
+            self.allowed=False
+            return SimpleNamespace(returncode=0,stdout=b"OggSsynthetic")
+        with patch('rose_media_bridge.subprocess.run',side_effect=encoder):
+            self.assertEqual(self.r.export_ogg_opus(),b"")
+        self.assertTrue(self.r.revoked)
+        self.allowed=True
+        self.assertEqual(self.r.export_wav(),b"")
+
     def test_opus_encoder_unavailable_fails_closed(self):
         self.give();self.assertTrue(self.r.append(SAMPLE,ZERO));self.finish()
         with patch('rose_media_bridge.subprocess.run',side_effect=OSError('missing encoder')):

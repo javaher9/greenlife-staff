@@ -196,6 +196,10 @@ class ConsentRecorder:
         # Export only after trusted end; no output if missing, revoked or any guard failed.
         if not self.finished or not self.granted or self.revoked or not self.data:
             return b""
+        # A trusted hangup does not freeze permission. Re-check before the
+        # only export boundary; an unavailable permission service fails closed.
+        if not self._allowed():
+            self.revoke();return b""
         out=io.BytesIO()
         with wave.open(out,"wb") as w:
             w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(bytes(self.data))
@@ -207,7 +211,12 @@ class ConsentRecorder:
         try:
             result=subprocess.run(["ffmpeg","-nostdin","-v","error","-i","pipe:0","-c:a","libopus",
                 "-application","voip","-b:a","12k","-f","ogg","pipe:1"],input=wav,capture_output=True,timeout=20)
-            if result.returncode==0 and result.stdout.startswith(b"OggS") and len(result.stdout)<=2*1024*1024:
-                return result.stdout
+            # Encoding runs outside the lock so withdrawal need not wait for
+            # ffmpeg. Re-check after encoding before releasing any bytes.
+            with self.lock:
+                if self.revoked or not self._allowed():
+                    self.revoke();return b""
+                if result.returncode==0 and result.stdout.startswith(b"OggS") and len(result.stdout)<=2*1024*1024:
+                    return result.stdout
         except (OSError,subprocess.TimeoutExpired):pass
         return b""
