@@ -46,7 +46,7 @@ jobs:
       - name: Require models and migrations to agree
         run: python manage.py makemigrations --check --dry-run
       - name: Private research intake access checks
-        run: python manage.py test core.tests.test_research_collaboration --verbosity 2
+        run: python manage.py test core.tests.test_research_collaboration core.tests.test_creative_ideas --verbosity 2
       - name: payments regression tests
         run: python manage.py test payments.tests --verbosity 2
   appointments:

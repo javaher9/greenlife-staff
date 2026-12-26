@@ -55,7 +55,13 @@ from . import sales_target_views
 from .mcp import mcp_endpoint
 from . import animated_agents, instagram_room_receipt, franchise_views, agent_office, agent_campaigns, agent_acquisition
 
+from . import creative_ideas_views
+
 urlpatterns = [
+    path("creative-ideas/", creative_ideas_views.submit, name="creative_idea_submit"),
+    path("management/creative-ideas/", creative_ideas_views.inbox, name="creative_ideas_inbox"),
+    path("management/creative-ideas/<int:pk>/review/", creative_ideas_views.review, name="creative_idea_review"),
+    path("management/creative-ideas/<int:pk>/refer/", creative_ideas_views.refer_to_meeting, name="creative_idea_refer"),
     path('api/integrations/instagram-room-status/', instagram_room_receipt.ingest, name='instagram_room_receipt'),
     path('website/agents/<slug:key>/', agent_acquisition.landing, name='agent_landing'),
     path('call-center/priorities/', agent_office.priorities, name='agent_priorities'),

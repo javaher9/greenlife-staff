@@ -323,6 +323,41 @@ async function assertFoldExecutiveNavigation(browser) {
     assert.equal(await page.evaluate(()=>window.__recruitmentQaDocument),'same-document',
       'Recruitment workflow unexpectedly reloaded the page.');
     await assertFoldExecutiveNavigation(browser);
+    // Actual employee home -> submit idea -> owner review -> employee status.
+    const employeeIdeaContext = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,locale:'fa-IR',userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36'});
+    await employeeIdeaContext.addCookies([fixture.employee_cookie]);
+    const employeeIdeaPage = await employeeIdeaContext.newPage();
+    await employeeIdeaPage.goto(origin + '/');
+    assert.equal(await employeeIdeaPage.locator('.gl-quick-actions a[href="/creative-ideas/"]').count(),0);
+    await employeeIdeaPage.locator('.mobile-more-toggle').click();
+    await employeeIdeaPage.locator('#mobileMoreMenu a[href="/creative-ideas/"]').click();
+    await employeeIdeaPage.locator('.idea-space h1').waitFor();
+    assert.equal(await employeeIdeaPage.locator('.idea-space h1').innerText(),'ایده من');
+    assert.equal(await employeeIdeaPage.locator('.idea-space form input:not([type=hidden]), .idea-space form textarea, .idea-space form select').count(),2);
+    await employeeIdeaPage.locator('#id_category').selectOption('wellbeing');
+    await employeeIdeaPage.locator('#id_description').fill('Synthetic idea browser fixture');
+    await employeeIdeaPage.locator('.idea-space form button[type=submit]').click();
+    await employeeIdeaPage.locator('.idea-card').filter({hasText:'Synthetic idea browser fixture'}).waitFor();
+    await assertNoOverflow(employeeIdeaPage,'employee ideas mobile');
+    await employeeIdeaPage.screenshot({path:path.join(output,'ideas-employee-mobile.png'),fullPage:true});
+    const ownerIdeaContext=await browser.newContext({viewport:{width:1440,height:1000},locale:'fa-IR'});
+    await ownerIdeaContext.addCookies([fixture.cookie]);
+    const ownerIdeaPage=await ownerIdeaContext.newPage();
+    await ownerIdeaPage.goto(origin+'/management/creative-ideas/');
+    const ideaCard=ownerIdeaPage.locator('.idea-card').filter({hasText:'Synthetic idea browser fixture'});
+    await ideaCard.waitFor();
+    await ideaCard.locator('summary').click();
+    await ideaCard.locator('select[name=status]').selectOption('review');
+    await ideaCard.locator('button').click();
+    await ideaCard.locator('summary').click();
+    await ideaCard.locator('.idea-status').filter({hasText:'در حال بررسی'}).waitFor();
+    await assertNoOverflow(ownerIdeaPage,'management ideas desktop');
+    await ownerIdeaPage.screenshot({path:path.join(output,'ideas-management-desktop.png'),fullPage:true});
+    await employeeIdeaPage.reload();
+    await employeeIdeaPage.locator('.idea-card').filter({hasText:'Synthetic idea browser fixture'}).locator('.idea-status').filter({hasText:'در حال بررسی'}).waitFor();
+    await ownerIdeaContext.close();
+    await employeeIdeaContext.close();
+
     assert.deepEqual(errors,[],'Uncaught frontend errors');
     assert.deepEqual(failures,[],'Server failed during browser workflow');
     fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({

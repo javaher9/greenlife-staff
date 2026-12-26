@@ -1,0 +1,9 @@
+{% extends 'core/base.html' %}
+{% block content %}
+<section class="hero"><div><h1>ارجاع ایده به صورت‌جلسه</h1><p>مسئول و مهلت پیگیری را مشخص کنید.</p></div><a class="primary ghost" href="{% url 'creative_ideas_inbox' %}">بازگشت به ایده‌ها</a></section>
+<section class="panel" style="max-width:780px;margin-inline:auto;">
+  <h2>{{ idea.get_category_display }}</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ idea.description }}</p>
+  <p>این اقدام مصوبه‌ای در صورت‌جلسه پیگیری ایده‌های امروز و کارهای مدیر داخلی می‌سازد. به معنی برگزاری جلسه یا اجرای ایده نیست.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button class="primary" type="submit">ثبت و ارجاع به صورت‌جلسه</button></form>
+</section>
+{% endblock %}
