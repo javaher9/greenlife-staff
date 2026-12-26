@@ -59,6 +59,34 @@ class CallCenterDisplayTests(TestCase):
         self.assertEqual(self.client.get(reverse('call_center_display_data'),HTTP_HOST='192.168.40.96',HTTP_X_REAL_IP='10.3.40.15').status_code,404)
 
     def test_lan_no_login_and_only_qualitative_payload(self):
+        # Representative seven-flower / three-center synthetic visual fixture.
+        branches=[self.branch,Branch.objects.create(name='پونک نمونه'),Branch.objects.create(name='اصفهان نمونه')]
+        day=timezone.localdate()
+        y,m,_=gregorian_to_jalali(day.year,day.month,day.day)
+        for b in branches[1:]:
+            SalesTargetBand.objects.create(key=f'{y}-{m:02d}:branch:{b.pk}',scope='branch',branch=b,
+                period_year=y,period_month=m,heavy_limit=70,sales_floor=100,target_one=130,target_two=160)
+        for ix,alias in enumerate(('babaei','azadi','abbasi','kolkoli'),start=1):
+            u=User.objects.create_user('wall-'+alias)
+            EmployeeProfile.objects.filter(user=u).update(role='call_center',branch=branches[ix%3],
+                         avatar='avatars/synthetic-wall.webp')
+            p=EmployeeProfile.objects.get(user=u)
+            SalesTargetBand.objects.create(key=f'{y}-{m:02d}:flower:{u.pk}',scope='flower',employee=u,
+                period_year=y,period_month=m,heavy_limit=70,sales_floor=100,target_one=130,target_two=160)
+            phone='0912999900'+str(ix)
+            lead=ReferralLead.objects.create(referrer=self.lead.referrer,full_name='مراجع ساختگی',phone=phone,assigned_to=p)
+            appt=VisitAppointment.objects.create(lead=lead,branch=branches[ix%3],full_name=lead.full_name,
+                  phone=phone,appointment_date=day,appointment_time=time(10+ix),source='call_center',created_by=u,status='arrived')
+            FinancialTransaction.objects.create(branch=appt.branch,appointment=appt,occurred_at=timezone.now(),
+                 amount=Decimal(10000000*ix),entry_type='inc',review_status='approved',call_center_owner=u,source='manual')
+        for prof in EmployeeProfile.objects.filter(role='call_center',is_active=True,user__is_active=True):
+            if not SalesTargetBand.objects.filter(scope='flower',employee_id=prof.user_id,period_year=y,period_month=m).exists():
+                SalesTargetBand.objects.create(key=f'{y}-{m:02d}:flower:{prof.user_id}',scope='flower',employee_id=prof.user_id,
+                    period_year=y,period_month=m,heavy_limit=70,sales_floor=100,target_one=130,target_two=160)
+        for idx,b in enumerate(branches):
+            for sub in range(4):
+                u=User.objects.create_user(f'wall-centre-{idx}-{sub}')
+                EmployeeProfile.objects.filter(user=u).update(role='employee',branch=b,avatar='avatars/synthetic-center.webp')
         page=self.lan_get(reverse('call_center_display'))
         self.assertEqual(page.status_code,200)
         self.assertContains(page,'نمایش کال‌سنتر')

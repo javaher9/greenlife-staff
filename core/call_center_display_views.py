@@ -88,7 +88,7 @@ def appointment_curves(start,today,branches):
         points=[]
         if peak>0:
             for i in range(days):
-                x=round(12+(976*i/max(1,days-1)),2)
+                x=round(988-(976*i/max(1,days-1)),2)
                 y=round(130-118*series[name].get(start+timedelta(days=i),0)/peak,2)
                 points.append(f'{x},{y}')
         result.append({'name':name,'color':color,'points':' '.join(points)})
