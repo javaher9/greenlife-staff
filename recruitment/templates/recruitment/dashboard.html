@@ -12,12 +12,23 @@
     <p>آمار کل درخواست‌ها در محدوده دسترسی شما تا زمان باز کردن صفحه. برای کپی لینک، روی نام کانال راست‌کلیک کنید یا آن را نگه دارید.</p>
     <div class="rh-alerts">
       {% for row in channels %}
-      <a class="rh-alert" href="{% url 'careers' %}?utm_source={{ row.key }}" target="_blank" rel="noopener">
+      <a class="rh-alert" href="{% url 'careers' %}?{{ row.query }}" target="_blank" rel="noopener">
         <span>{{ row.label }}<strong>{{ row.stats.total|default:"0" }} درخواست</strong>
         {{ row.stats.pending|default:"0" }} جدید · {{ row.stats.hired|default:"0" }} استخدام</span>
       </a>
       {% endfor %}
     </div>
+    {% for row in channels %}{% if row.page_breakdown %}
+    <h3>تفکیک پیج‌های اینستاگرام (زیرمجموعه آمار اینستاگرام)</h3>
+    <div class="rh-alerts">
+      {% for page in row.page_breakdown %}
+      <a class="rh-alert" href="{% url 'careers' %}?{{ page.query }}" target="_blank" rel="noopener">
+        <span>{{ page.label }}<strong>{{ page.stats.total|default:"0" }} درخواست</strong>
+        {{ page.stats.pending|default:"0" }} جدید · {{ page.stats.hired|default:"0" }} استخدام</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}{% endfor %}
   </details>
   <div class="rh-notice" id="rh-notice" role="status" aria-live="polite" hidden></div>
   <div class="rh-alerts" id="rh-alerts" aria-label="اقدام‌های استخدام"><button type="button" class="rh-alert" data-quick="today"><span class="rh-alert-icon rh-blue">◷</span><span>مصاحبه‌های امروز<strong data-stat="interviews_today">—</strong></span></button><button type="button" class="rh-alert" data-quick="overdue"><span class="rh-alert-icon rh-amber">!</span><span>پیگیری عقب‌افتاده<strong data-stat="overdue">—</strong></span></button><button type="button" class="rh-alert" data-quick="review"><span class="rh-alert-icon rh-purple">◇</span><span>نیازمند تصمیم<strong data-stat="pending_review">—</strong></span></button><button type="button" class="rh-alert" data-quick="new"><span class="rh-alert-icon rh-green">＋</span><span>متقاضی جدید<strong data-stat="new">—</strong></span></button></div>
