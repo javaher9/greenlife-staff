@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}{% load static %}
+{% block content %}
+<section id="voice-live-pilot" dir="rtl" data-endpoint="{% url 'phone_live_pilot_exchange' %}" style="max-width:900px;margin:1.2rem auto;padding:1.5rem;background:#132238;color:#e8edf5;border-radius:12px">
+  <h1>شنیدن و ورود زنده — محیط آزمایشی</h1>
+  <p>فقط تماس دارای رضایت صریح، پس از اعلام به مخاطب، در این صفحه نمایش داده می‌شود. ورود به مکالمه به اجازه و اعلام جداگانه نیاز دارد. ضبط یا ذخیره صدا انجام نمی‌شود.</p>
+  <p>در حالت گوش دادن، میکروفون باز نمی‌شود. برای ورود، هدفون استفاده کنید.</p>
+  <form hidden>{% csrf_token %}</form>
+  <button id="voice-list" type="button">بررسی تماس‌های مجاز</button>
+  <button id="voice-stop" type="button" disabled>خروج فوری</button>
+  <p id="voice-state" role="status" aria-live="polite">در حال حاضر هیچ تماس متصل نیست.</p>
+  <div id="voice-calls"></div>
+  <a href="{% url 'phone_assistant_desk' %}" style="color:#a8cfeb">بازگشت به دستیارهای صوتی</a>
+</section>
+<script src="{% static 'core/phone-live-pilot.js' %}" defer></script>
+{% endblock %}
