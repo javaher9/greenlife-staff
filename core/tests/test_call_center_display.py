@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import time, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
 import json
@@ -12,8 +12,11 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 from core.models import (Branch,EmployeeProfile,FinancialTransaction,ReferralLead,ReferralProfile,VisitAppointment,SalesTargetBand)
-from core.jalali import gregorian_to_jalali
-from core.call_center_display_views import wall_payload,step
+from core.jalali import gregorian_to_jalali, jalali_to_gregorian
+from core.call_center_display_views import wall_payload,step,appointment_curves,actual_appointments_today,wall_dial,daily_plan
+from core.call_center_deposit_views import DEPOSIT_MARKER
+from core.sales_target_views import _monthly_target_plans, _call_center_gauge
+from core.sales_target_models import TargetPercentPolicy
 
 @override_settings(LAN_MODE=True,CALL_CENTER_DISPLAY_NETWORKS='192.168.40.0/24,127.0.0.1/32',
                    CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=True)
@@ -83,6 +86,9 @@ class CallCenterDisplayTests(TestCase):
             if not SalesTargetBand.objects.filter(scope='flower',employee_id=prof.user_id,period_year=y,period_month=m).exists():
                 SalesTargetBand.objects.create(key=f'{y}-{m:02d}:flower:{prof.user_id}',scope='flower',employee_id=prof.user_id,
                     period_year=y,period_month=m,heavy_limit=70,sales_floor=100,target_one=130,target_two=160)
+        for prof in EmployeeProfile.objects.filter(role='call_center',is_active=True,user__is_active=True):
+            SalesTargetBand.objects.get_or_create(key=f'{y}-{m:02d}:flower_deposit:{prof.user_id}',defaults=dict(scope='flower_deposit',employee_id=prof.user_id,period_year=y,period_month=m,heavy_limit=7,sales_floor=10,target_one=13,target_two=16))
+        FinancialTransaction.objects.create(source='manual',entry_type='inc',review_status='approved',occurred_at=timezone.now(),call_center_owner=self.flower,sale_origin='afsariyeh',raw_data={'payment_kind':DEPOSIT_MARKER},amount=Decimal('9000000'))
         for idx,b in enumerate(branches):
             for sub in range(4):
                 u=User.objects.create_user(f'wall-centre-{idx}-{sub}')
@@ -97,7 +103,7 @@ class CallCenterDisplayTests(TestCase):
         self.assertIn('نیاوران نمونه',{x['name'] for x in data['branches']})
         self.assertTrue(next(x for x in data['branches'] if x['name']=='نیاوران نمونه')['photos'])
         self.assertTrue(data['appointments_percent'].endswith('%'))
-        self.assertEqual({x['name'] for x in data['curves']},{'نیاوران','پونک','اصفهان'})
+        self.assertEqual({x['name'] for x in data['curves']},{'نیاوران','پونک','اصفهان','کل مراکز'})
         self.assertTrue(next(x for x in data['curves'] if x['name']=='نیاوران')['points'])
         self.assertTrue(next(x for x in data['flowers'] if x['name']=='بنفشه')['track']['one'].endswith('%'))
         def all_strings(v):
@@ -176,3 +182,45 @@ class CallCenterDisplayTests(TestCase):
         session=self.client.session;del session['impersonator_user_id'];session.save()
         owner.profile.is_active=False;owner.profile.save(update_fields=['is_active'])
         self.assertEqual(self.client.get(data).status_code,404)
+
+
+    def test_all_actual_appointment_sources_and_future_dates_in_month(self):
+        today=timezone.localdate();y,m,_=gregorian_to_jalali(today.year,today.month,today.day)
+        start=datetime(*jalali_to_gregorian(y,m,1)).date();ny,nm=(y+1,1) if m==12 else (y,m+1)
+        end=datetime(*jalali_to_gregorian(ny,nm,1)).date()
+        branch=Branch.objects.create(name='پونک نمونه آزمون')
+        for ix,source in enumerate(('receptionist','independent','admin'),start=11):
+            VisitAppointment.objects.create(branch=branch,full_name='مراجع مصنوعی',phone=f'091299990{ix}',appointment_date=today,appointment_time=time(ix),source=source,status='arrived' if source=='receptionist' else 'booked')
+        VisitAppointment.objects.create(branch=branch,full_name='لغوشده مصنوعی',phone='09121111111',appointment_date=today,appointment_time=time(15),source='admin',status='cancelled')
+        other=today+timedelta(days=1) if today+timedelta(days=1)<end else start
+        VisitAppointment.objects.create(branch=branch,full_name='نوبت دیگر ماه',phone='09122222222',appointment_date=other,appointment_time=time(16),source='receptionist',status='booked')
+        booked,arrived,shares=actual_appointments_today(today,[self.branch,branch])
+        self.assertEqual((booked,arrived),(4,2))
+        self.assertEqual(len(shares),2)
+        self.assertEqual(sum(int(x['percent'].rstrip('%')) for x in shares),100)
+        data=appointment_curves(start,end,[self.branch,branch]);series={x['name']:x['points'].split() for x in data}
+        self.assertEqual(len(series['کل مراکز']),(end-start).days)
+        idx=(today-start).days
+        self.assertEqual(float(series['کل مراکز'][idx].split(',')[1]),12.0) # peak = four real appointments
+        self.assertEqual(float(series['پونک'][idx].split(',')[1]),41.5) # three of four
+        self.assertLess(float(series['کل مراکز'][(other-start).days].split(',')[1]),130)
+
+    def test_daily_true_receipts_and_exact_staff_dial_with_deposit_only_afseriyeh(self):
+        today=timezone.localdate();y,m,_=gregorian_to_jalali(today.year,today.month,today.day)
+        start=datetime(*jalali_to_gregorian(y,m,1)).date();ny,nm=(y+1,1) if m==12 else (y,m+1)
+        end=datetime(*jalali_to_gregorian(ny,nm,1)).date();days=(end-start).days
+        for u in (self.flower,self.other):
+            SalesTargetBand.objects.create(key=f'{y}-{m:02d}:flower_deposit:{u.pk}',scope='flower_deposit',employee=u,period_year=y,period_month=m,heavy_limit=7,sales_floor=10,target_one=13,target_two=16)
+        FinancialTransaction.objects.create(branch=self.branch,source='manual',entry_type='inc',review_status='approved',occurred_at=timezone.now()-timedelta(days=1),amount=Decimal('900000000'))
+        FinancialTransaction.objects.create(branch=self.branch,source='manual',entry_type='inc',review_status='pending',occurred_at=timezone.now(),amount=Decimal('600000000'))
+        deposit=FinancialTransaction.objects.create(source='manual',entry_type='inc',review_status='approved',occurred_at=timezone.now(),call_center_owner=self.flower,sale_origin='afsariyeh',raw_data={'payment_kind':DEPOSIT_MARKER},amount=Decimal('9000000'))
+        pending=FinancialTransaction.objects.create(source='manual',entry_type='inc',review_status='pending',occurred_at=timezone.now(),call_center_owner=self.flower,sale_origin='afsariyeh',raw_data={'payment_kind':DEPOSIT_MARKER},amount=Decimal('500000000'))
+        data=wall_payload(today=today);cards={x['name']:x for x in data['branches']}
+        policy=TargetPercentPolicy(period_year=y,period_month=m)
+        plans=_monthly_target_plans(policy,{self.flower.pk,self.other.pk})
+        expected=wall_dial(self.receipt.amount,daily_plan(plans[f'branch:{self.branch.pk}'],days));self.assertEqual(cards[self.branch.name]['dial'],expected)
+        direct=wall_dial(deposit.amount,daily_plan(plans['call_center'],days));self.assertEqual(cards['افسریه · کال‌سنتر']['dial'],direct)
+        self.assertEqual(len(direct['segments']),5)
+        encoded=json.dumps(data,ensure_ascii=False)
+        for secret in ('123450000','900000000','500000000','09129998888'):
+            self.assertNotIn(secret,encoded)

@@ -6,7 +6,8 @@ import ipaddress
 from io import BytesIO
 
 from django.conf import settings
-from django.db.models import Sum, Count
+from django.db.models import Sum, Count, Q
+from types import SimpleNamespace
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -20,7 +21,7 @@ from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from .models import EmployeeProfile, Branch, VisitAppointment
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .sales_target_views import (_period_receipts, _deposit_filter, _attributed_flower_receipts,
-                                 _verified_pilot, _branch_credit_deltas)
+                                 _verified_pilot, _call_center_gauge, _monthly_target_plans)
 from .verified_flower_sales import classify_flower_receipts
 
 ZERO=Decimal('0')
@@ -71,33 +72,69 @@ def target_track(value, limits):
     return {'heavy':pos(heavy),'floor':pos(floor),'one':pos(one),'two':pos(two),'pointer':pos(value)}
 
 
-def appointment_curves(start,today,branches):
-    """Shared scale, distinct booked leads per scheduled day; no counts in payload."""
+def appointment_curves(start,end,branches):
+    """All real visit appointments (all sources, including direct), by scheduled day.
+
+    Keep the same normalized scale for the individual centers and the total.
+    Future days contain only already-booked appointments, not a projection.
+    """
     colors={'نیاوران':'mint','پونک':'cyan','اصفهان':'plum'}
-    series={}
-    for name in colors:
-        ids=[b.pk for b in branches if name in b.name]
-        series[name]={row['appointment_date']:row['n'] for row in
-            VisitAppointment.objects.filter(branch_id__in=ids,source='call_center',lead__isnull=False,
-                 appointment_date__gte=start,appointment_date__lte=today).exclude(status='cancelled')
-                 .values('appointment_date').annotate(n=Count('lead_id',distinct=True))}
-    days=(today-start).days+1
-    peak=max((n for data in series.values() for n in data.values()),default=0)
-    result=[]
+    visits=VisitAppointment.objects.filter(branch__in=branches,appointment_date__gte=start,
+        appointment_date__lt=end).exclude(status='cancelled')
+    by_branch=defaultdict(dict);total=defaultdict(int)
+    for row in visits.values('branch_id','appointment_date').annotate(n=Count('pk')):
+        day=row['appointment_date'];by_branch[row['branch_id']][day]=row['n'];total[day]+=row['n']
+    days=(end-start).days
+    peak=max(total.values(),default=0)
+    series=[]
     for name,color in colors.items():
+        selected=[b.pk for b in branches if name in b.name]
+        if selected:
+            series.append((name,color,{start+timedelta(days=i):sum(by_branch[pk].get(start+timedelta(days=i),0) for pk in selected) for i in range(days)}))
+    series.append(('کل مراکز','gold',total))
+    result=[]
+    for name,color,data in series:
         points=[]
-        if peak>0:
+        if peak:
             for i in range(days):
-                x=round(988-(976*i/max(1,days-1)),2)
-                y=round(130-118*series[name].get(start+timedelta(days=i),0)/peak,2)
+                x=round(988-976*i/max(1,days-1),2)
+                y=round(130-118*data.get(start+timedelta(days=i),0)/peak,2)
                 points.append(f'{x},{y}')
         result.append({'name':name,'color':color,'points':' '.join(points)})
     return result
 
 
 def display_branches():
-    return Branch.objects.filter(is_active=True,country__code='IR').exclude(
+    # Same active Iranian treatment-center scope as the management target page.
+    return Branch.objects.filter(is_active=True).filter(Q(country__code='IR')|Q(country__isnull=True)).exclude(
         name__icontains='ارومیه').exclude(name__icontains='افسریه')
+
+
+def daily_plan(plan,days):
+    if not plan:return None
+    return SimpleNamespace(**{name:getattr(plan,name)/Decimal(days) for name in ('heavy_limit','sales_floor','target_one','target_two')})
+
+
+def wall_dial(amount,plan):
+    """Exactly the employee SVG geometry, but strip every monetary field.
+    Daily levels are guidance, never disciplinary labels.
+    """
+    g=_call_center_gauge('wall','',amount,{'wall':plan} if plan else {})
+    return {'percent':g.get('progress_text','—'), 'segments':[{'color':color,'dash':dash} for color,dash in g.get('segments',[])],
+            'needle':g.get('needle_angle',''), 'level':g['level']}
+
+
+def actual_appointments_today(today,branches):
+    due=VisitAppointment.objects.filter(branch__in=branches,appointment_date=today).exclude(status='cancelled')
+    booked=due.count();arrived=due.filter(status__in=('arrived','completed')).count()
+    # Booking contribution is based on the creation date, across all sources;
+    # attendance is based on scheduled date. These are not interchangeable.
+    created=VisitAppointment.objects.filter(branch__in=branches,created_at__date=today).exclude(status='cancelled')
+    total=created.count();shares=[]
+    for branch in branches:
+        n=created.filter(branch=branch).count()
+        shares.append({'name':branch.name,'percent':percentage(Decimal(n),Decimal(total)) if total else '—'})
+    return booked,arrived,shares
 
 
 def center_staff():
@@ -162,36 +199,47 @@ def wall_payload(today=None, *, management=False):
     bands={pk:vals[2] for pk,vals in limits.items()}
     flowers=[{**p,'progress':step(monthly[pk]+deposits[pk],bands.get(pk)) if active else 'unset',
               'percent':percentage(monthly[pk]+deposits[pk],bands.get(pk)) if active else '—',
-              'track':target_track(monthly[pk]+deposits[pk],limits.get(pk)) if active else None}
+              'track':target_track(monthly[pk]+deposits[pk],limits.get(pk)) if active else None,
+              'day_percent':percentage(daily[pk]+daily_deposits[pk],bands[pk]/Decimal((end-start).days)) if active and pk in bands else '—'}
              for pk,p in sorted(people.items(),key=lambda p:p[1]['name'])]
     team_target=sum(bands.values(),ZERO) if people and set(bands)==set(people) and active else None
     team_value=sum(monthly.values(),ZERO)+sum(deposits.values(),ZERO)
     day_target=team_target/Decimal((end-start).days) if team_target else None
     day_value=sum(daily.values(),ZERO)+sum(daily_deposits.values(),ZERO)
     team=step(team_value,team_target)
-    due=VisitAppointment.objects.filter(appointment_date=today,source='call_center',lead__isnull=False,
-                                         branch__country__code='IR').exclude(status='cancelled')
-    booked=due.values('lead_id').distinct().count()
-    arrived=due.filter(status__in=('arrived','completed')).values('lead_id').distinct().count()
     branches=list(display_branches().order_by('name'))
-    branch_receipts={row['branch_id']:row['amount'] for row in _period_receipts(start,end).filter(
-        branch__in=branches,review_status='approved').values('branch_id').annotate(amount=Sum('amount'))}
-    credits,_=_branch_credit_deltas(start,end)
-    branch_bands={r.branch_id:policy.bands(r.sales_floor)[2]*Decimal('10000000')
-        for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='branch',branch__in=branches)}
+    booked,arrived,booking_shares=actual_appointments_today(today,branches)
+    # Daily income follows today’s approved manual receipts, exactly like the
+    # management finance target numerator without month-only courtesy credits.
+    today_income=_period_receipts(today,today+timedelta(days=1)).filter(review_status='approved')
+    branch_receipts={row['branch_id']:row['amount'] for row in today_income.filter(
+        branch__in=branches).values('branch_id').annotate(amount=Sum('amount'))}
+    plans=_monthly_target_plans(policy,set(people))
+    days=(end-start).days
     photos_by_branch=defaultdict(list)
     for person in center_staff():
         photos_by_branch[person.branch_id].append(photo_url(person, management))
     branch_gauges=[]
     for b in branches:
-        value=branch_receipts.get(b.pk,ZERO)+credits.get(b.pk,ZERO)*Decimal('10000000')
-        target=branch_bands.get(b.pk)
-        branch_gauges.append({'name':b.name,'progress':step(value,target),
-                             'percent':percentage(value,target),'photos':photos_by_branch[b.pk]})
+        value=branch_receipts.get(b.pk,ZERO)
+        plan=daily_plan(plans.get(f'branch:{b.pk}'),days)
+        dial=wall_dial(value,plan)
+        branch_gauges.append({'name':b.name,'progress':step(value,plan.target_one*Decimal('10000000') if plan else None),
+                             'percent':dial['percent'],'dial':dial,'photos':photos_by_branch[b.pk],'caption':'فروش امروز مرکز' if plan or not value else 'فروش ثبت شده؛ هدف تعیین نشده'})
+    # Afseriyeh has its own approved deposit metric, separate from the verified
+    # branch sales attributed to flowers. Reuse the existing staff team deposit
+    # target and do not silently include a branch sale a second time.
+    cc_plan=daily_plan(plans.get('call_center'),days)
+    cc_amount=sum(daily_deposits.values(),ZERO)
+    cc_dial=wall_dial(cc_amount,cc_plan)
+    branch_gauges.append({'name':'افسریه · کال‌سنتر','progress':step(cc_amount,cc_plan.target_one*Decimal('10000000') if cc_plan else None),
+                         'percent':cc_dial['percent'],'dial':cc_dial,'photos':[p['photo'] for p in people.values() if p['photo']],
+                         'caption':'بیعانه تأییدشده امروز' if cc_plan or not cc_amount else 'بیعانه ثبت شده؛ هدف تعیین نشده'})
     return {'doctor_photo':photo_url(doctor_profile(), management),'flowers':flowers,'daily':leaders(daily,people),
             'monthly':leaders(monthly,people),'branches':branch_gauges,'team':team,
             'team_percent':percentage(team_value,team_target),'team_day':step(day_value,day_target),
-            'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,today,branches),
+            'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,end,branches),'today_marker':str(round(988-976*(today-start).days/max(1,(end-start).days-1),2)),
+            'booking_shares':booking_shares,
             'appointments':step(Decimal(arrived),Decimal(booked)) if booked else 'unset',
             'appointments_percent':percentage(Decimal(arrived),Decimal(booked)) if booked else '—',
             'appointments_status':'نوبت‌ها در جریان' if booked else 'هنوز نوبتی ثبت نشده',
