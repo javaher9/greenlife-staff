@@ -193,7 +193,11 @@ class Rehearsal:
         if label=="medical":
             self.await_intro=False
             return self._reply("medical","unknown" if self.review else "clarify")
-        if not t or confidence<.55:
+        # Confidence is safety-relevant metadata, not a permissive default.
+        # NaN/+inf, out-of-range values, coercible strings and booleans must
+        # never advance dialogue or grant a typed action. Explicit opt-out
+        # and refusal were deliberately evaluated above this boundary.
+        if not t or type(confidence) not in (int,float) or not .55<=confidence<=1.0:
             self.pending=None
             self.clarifies+=1
             if self.clarifies>=3:
@@ -311,8 +315,13 @@ class VoskInput:
             if rec.AcceptWaveform(pcm[n:n+6400]): parts.append(json.loads(rec.Result()))
         parts.append(json.loads(rec.FinalResult()))
         text=" ".join(p.get("text","") for p in parts).strip()
-        conf=[float(w.get("conf",0)) for p in parts for w in p.get("result",[])]
-        return text,statistics.mean(conf) if conf else 0.0
+        # Keep the recognized text for deterministic opt-out, but reject the
+        # entire confidence score if ANY recognized word lacks valid evidence.
+        # Averaging a malformed word with valid scores must not create a yes.
+        conf=[w.get("conf") for p in parts for w in p.get("result",[])]
+        if not conf or any(type(c) not in (int,float) or not 0.0<=c<=1.0 for c in conf):
+            return text,0.0
+        return text,statistics.mean(conf)
 class AudioRehearsal:
     """Local ASR→policy/model→same approved PCM, no networking except dedicated loopback model."""
     def __init__(self,brain:Rehearsal,asr:VoskInput): self.brain=brain;self.asr=asr
