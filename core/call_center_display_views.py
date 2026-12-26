@@ -97,7 +97,7 @@ def appointment_curves(start,end,branches):
         points=[]
         if peak:
             for i in range(days):
-                x=round(988-976*i/max(1,days-1),2)
+                x=round(12+976*i/max(1,days-1),2)
                 y=round(130-118*data.get(start+timedelta(days=i),0)/peak,2)
                 points.append(f'{x},{y}')
         result.append({'name':name,'color':color,'points':' '.join(points)})
@@ -238,7 +238,8 @@ def wall_payload(today=None, *, management=False):
     return {'doctor_photo':photo_url(doctor_profile(), management),'flowers':flowers,'daily':leaders(daily,people),
             'monthly':leaders(monthly,people),'branches':branch_gauges,'team':team,
             'team_percent':percentage(team_value,team_target),'team_day':step(day_value,day_target),
-            'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,end,branches),'today_marker':str(round(988-976*(today-start).days/max(1,(end-start).days-1),2)),
+            'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,end,branches),'today_marker':str(round(12+976*(today-start).days/max(1,(end-start).days-1),2)),
+            'month_days':str((end-start).days),'today_day':str((today-start).days+1),
             'booking_shares':booking_shares,
             'appointments':step(Decimal(arrived),Decimal(booked)) if booked else 'unset',
             'appointments_percent':percentage(Decimal(arrived),Decimal(booked)) if booked else '—',

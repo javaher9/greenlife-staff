@@ -210,6 +210,8 @@ class CallCenterDisplayTests(TestCase):
         self.assertEqual(sum(int(x['percent'].rstrip('%')) for x in shares),100)
         data=appointment_curves(start,end,[self.branch,branch]);series={x['name']:x['points'].split() for x in data}
         self.assertEqual(len(series['کل مراکز']),(end-start).days)
+        self.assertEqual(float(series['کل مراکز'][0].split(',')[0]),12.0)
+        self.assertEqual(float(series['کل مراکز'][-1].split(',')[0]),988.0)
         idx=(today-start).days
         self.assertEqual(float(series['کل مراکز'][idx].split(',')[1]),12.0) # peak = four real appointments
         self.assertEqual(float(series['پونک'][idx].split(',')[1]),41.5) # three of four

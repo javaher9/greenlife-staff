@@ -18,7 +18,12 @@ return route.fulfill({status:404,body:''});
 });
 await page.goto('http://wall.test/');
 await page.locator('.flower-card').first().waitFor();
-assert.equal(await page.locator('body').innerText().then(s=>/[0-9۰-۹٠-٩]/.test(s.replace(/<?\d+(?:\.\d+)?%/g,''))),false,'only percentages may appear; no monetary amounts or numeric counts');
+// Exclude only the explicitly requested calendar day labels, not any metric.
+const visibleText=await page.locator('body').evaluate(el=>{const axis=el.querySelector('#calendar-axis'),old=axis.style.display;axis.style.display='none';const text=el.innerText;axis.style.display=old;return text});
+assert.equal(/[0-9۰-۹٠-٩]/.test(visibleText.replace(/<?\d+(?:\.\d+)?%/g,'')),false,'only percentages and calendar labels may appear; no monetary amounts or numeric counts');
+const days=await page.locator('#calendar-axis span').evaluateAll(els=>els.map(e=>({value:Number(e.textContent),x:e.getBoundingClientRect().x})));
+assert(days.length>=29&&days.length<=31);assert.equal(days[0].value,1);assert.equal(days.at(-1).value,days.length);assert(days.every((day,i)=>i===0||day.x>days[i-1].x));
+assert.equal(await page.locator('#calendar-axis [aria-current=date]').count(),1);
 assert.equal(await page.locator('.branch .wall-dial-svg').count(),4);
 assert.equal(await page.locator('.branch.call-center .wall-dial-svg .band').count(),5);
 assert.equal(await page.locator('.branch .wall-dial-svg .band').count(),20);
