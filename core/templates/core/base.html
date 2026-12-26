@@ -398,6 +398,8 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
     <span><b>GreenLife</b><small>STAFF APP</small></span>
   </div>
   <nav class="app-nav">
+    {% if creative_idea_access %}<a href="{% url 'creative_idea_submit' %}" class="{% if request.resolver_match.url_name == 'creative_idea_submit' %}is-active{% endif %}"><span class="nav-ico">💡</span><span>ایده من</span></a>{% endif %}
+    {% if creative_idea_manage_access and user.profile.role != 'admin' and user.profile.role != 'internal_manager' and user.profile.role != 'manager' %}<a href="{% url 'creative_ideas_inbox' %}" class="{% if request.resolver_match.url_name == 'creative_ideas_inbox' %}is-active{% endif %}"><span class="nav-ico">💡</span><span>ایده‌های خلاقانه پرسنل</span></a>{% endif %}
     {% if recruitment_access %}
     <a href="{% url 'recruitment:dashboard' %}" class="{% if request.resolver_match.namespace == 'recruitment' %}is-active{% endif %}"><span class="nav-ico" aria-hidden="true">♙</span><span>استخدام</span></a>
     {% endif %}
@@ -577,7 +579,7 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
     {% endif %}
     {% if user.profile.role != 'employee' %}<a href="/action-center/"><span class="nav-ico">⚡</span><span>{% gl_t 'shell.action_center' %}</span></a>{% endif %}
     {% if user.profile.role == 'admin' or user.profile.role == 'internal_manager' or user.profile.role == 'manager' %}
-    <details class="gl-settings-menu" {% if request.resolver_match.url_name == 'animated_agents' %}open{% endif %}><summary><span class="nav-ico">◇</span><span>مدیریت</span><span class="settings-caret">⌄</span></summary><div class="gl-settings-submenu"><a href="{% url 'animated_agents' %}">ایجنتهای متحرک</a></div></details>
+    <details class="gl-settings-menu" {% if request.resolver_match.url_name == 'animated_agents' or request.resolver_match.url_name == 'creative_ideas_inbox' %}open{% endif %}><summary><span class="nav-ico">◇</span><span>مدیریت</span><span class="settings-caret">⌄</span></summary><div class="gl-settings-submenu"><a href="{% url 'animated_agents' %}">ایجنتهای متحرک</a>{% if creative_idea_manage_access %}<a href="{% url 'creative_ideas_inbox' %}" class="{% if request.resolver_match.url_name == 'creative_ideas_inbox' %}is-active{% endif %}"><span class="nav-ico">💡</span><span>ایده‌های خلاقانه پرسنل</span></a>{% endif %}</div></details>
     <a href="{% url 'management_all_leads' %}" class="{% if request.resolver_match.url_name == 'management_all_leads' %}is-active{% endif %}"><span class="nav-ico">▦</span><span>همه لیدها</span></a>
     {% endif %}
     {% if user.profile.role == 'admin' %}
@@ -649,7 +651,7 @@ html[dir="ltr"] .lead-page textarea{text-align:left!important;direction:ltr!impo
         <strong>{% if user.profile.role == 'employee' %}{% gl_t 'shell.more_menu' %}{% else %}{% gl_t 'shell.full_menu' %}{% endif %}</strong>
         <button type="button" class="mobile-more-close" aria-label="{% gl_t 'shell.close' %}">×</button>
       </div>
-      <div class="mobile-more-links">{% if recruitment_access %}<a href="{% url 'recruitment:dashboard' %}"><span aria-hidden="true">♙</span>استخدام</a>{% endif %}{% if executive_access or user.profile.can_request_payments or user.profile.can_claim_personal_expense %}<a href="{% url 'payments_workspace' %}#requestPanel"><span>▣</span>مالی · درخواست‌های من</a>{% endif %}{% if executive_access or user.profile.can_execute_payments %}<a href="{% url 'payments_workspace' %}#assignedPayments"><span>↗</span>مالی · پرداخت‌های من</a>{% endif %}{% if executive_access or user.profile.can_manage_petty_cash %}<a href="{% url 'payments_workspace' %}#expensePanel"><span>▤</span>مالی · تنخواه من</a>{% endif %}
+      <div class="mobile-more-links">{% if creative_idea_access %}<a href="{% url 'creative_idea_submit' %}"><span>💡</span>ایده من</a>{% endif %}{% if creative_idea_manage_access %}<a href="{% url 'creative_ideas_inbox' %}"><span>💡</span>ایده‌های خلاقانه پرسنل</a>{% endif %}{% if recruitment_access %}<a href="{% url 'recruitment:dashboard' %}"><span aria-hidden="true">♙</span>استخدام</a>{% endif %}{% if executive_access or user.profile.can_request_payments or user.profile.can_claim_personal_expense %}<a href="{% url 'payments_workspace' %}#requestPanel"><span>▣</span>مالی · درخواست‌های من</a>{% endif %}{% if executive_access or user.profile.can_execute_payments %}<a href="{% url 'payments_workspace' %}#assignedPayments"><span>↗</span>مالی · پرداخت‌های من</a>{% endif %}{% if executive_access or user.profile.can_manage_petty_cash %}<a href="{% url 'payments_workspace' %}#expensePanel"><span>▤</span>مالی · تنخواه من</a>{% endif %}
         {% if user.profile.role == 'employee' %}
           <a href="/requests/"><span>◷</span>{% gl_t 'shell.leave_mission' %}</a>
           <a href="{% url 'staff_security' %}"><span>⚿</span>{% gl_t 'shell.change_password_pin' %}</a>
