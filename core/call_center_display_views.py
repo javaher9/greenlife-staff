@@ -53,6 +53,23 @@ def step(value,target):
     return STEPS[max(1,min(i,9))]
 
 
+def percentage(value,target):
+    if target is None or target<=0:
+        return '—'
+    return str(max(0,int(value/target*100)))+'%'
+
+
+def display_branches():
+    return Branch.objects.filter(is_active=True,country__code='IR').exclude(
+        name__icontains='ارومیه').exclude(name__icontains='افسریه')
+
+
+def center_staff():
+    return EmployeeProfile.objects.filter(branch__in=display_branches(),is_active=True,
+        user__is_active=True,role__in=('manager','doctor','consultant','receptionist','employee','quality_control')
+    ).exclude(avatar='').exclude(avatar__isnull=True).order_by('branch_id','role','user_id')
+
+
 def operators():
     return EmployeeProfile.objects.filter(role='call_center',is_active=True,
             user__is_active=True,country__code='IR').select_related('user').order_by('user_id')
@@ -88,7 +105,7 @@ def wall_payload(today=None):
         name=call_center_display_name(operator.user)
         people[operator.user_id]={'name':name if name in aliases else 'گل '+next(generic,'دیگر'),
                                    'photo':photo_url(operator)}
-    monthly=defaultdict(lambda:ZERO); daily=defaultdict(lambda:ZERO); deposits=defaultdict(lambda:ZERO)
+    monthly=defaultdict(lambda:ZERO); daily=defaultdict(lambda:ZERO); deposits=defaultdict(lambda:ZERO); daily_deposits=defaultdict(lambda:ZERO)
     active=_verified_pilot(start)
     if active:
         receipts=_period_receipts(start,end).filter(branch__country__code='IR')
@@ -97,31 +114,47 @@ def wall_payload(today=None):
                 monthly[owner.pk]+=receipt.amount
                 if timezone.localtime(receipt.occurred_at).date()==today:
                     daily[owner.pk]+=receipt.amount
-    for uid,amount in _attributed_flower_receipts(_period_receipts(start,end).filter(
-             _deposit_filter(),review_status='approved')).filter(flower_id__in=people).values_list('flower_id','amount'):
+    for uid,amount,occurred in _attributed_flower_receipts(_period_receipts(start,end).filter(
+             _deposit_filter(),review_status='approved')).filter(flower_id__in=people).values_list('flower_id','amount','occurred_at'):
         deposits[uid]+=amount
+        if timezone.localtime(occurred).date()==today:
+            daily_deposits[uid]+=amount
     policy=TargetPercentPolicy.objects.filter(period_year=y,period_month=m).first() or TargetPercentPolicy(period_year=y,period_month=m)
     bands={r.employee_id:policy.bands(r.sales_floor)[2]*Decimal('10000000')
            for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='flower',employee_id__in=people)}
-    flowers=[{**p,'progress':step(monthly[pk]+deposits[pk],bands.get(pk)) if active else 'unset'}
+    flowers=[{**p,'progress':step(monthly[pk]+deposits[pk],bands.get(pk)) if active else 'unset',
+              'percent':percentage(monthly[pk]+deposits[pk],bands.get(pk)) if active else '—'}
              for pk,p in sorted(people.items(),key=lambda p:p[1]['name'])]
-    team=step(sum(monthly.values(),ZERO)+sum(deposits.values(),ZERO),sum(bands.values(),ZERO)) if people and set(bands)==set(people) and active else 'unset'
+    team_target=sum(bands.values(),ZERO) if people and set(bands)==set(people) and active else None
+    team_value=sum(monthly.values(),ZERO)+sum(deposits.values(),ZERO)
+    day_target=team_target/Decimal((end-start).days) if team_target else None
+    day_value=sum(daily.values(),ZERO)+sum(daily_deposits.values(),ZERO)
+    team=step(team_value,team_target)
     due=VisitAppointment.objects.filter(appointment_date=today,source='call_center',lead__isnull=False,
                                          branch__country__code='IR').exclude(status='cancelled')
     booked=due.values('lead_id').distinct().count()
     arrived=due.filter(status__in=('arrived','completed')).values('lead_id').distinct().count()
-    branches=list(Branch.objects.filter(is_active=True,country__code='IR').exclude(
-        name__icontains='ارومیه').exclude(name__icontains='افسریه').order_by('name'))
+    branches=list(display_branches().order_by('name'))
     branch_receipts={row['branch_id']:row['amount'] for row in _period_receipts(start,end).filter(
         branch__in=branches,review_status='approved').values('branch_id').annotate(amount=Sum('amount'))}
     credits,_=_branch_credit_deltas(start,end)
     branch_bands={r.branch_id:policy.bands(r.sales_floor)[2]*Decimal('10000000')
         for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='branch',branch__in=branches)}
-    branch_gauges=[{'name':b.name,'progress':step(branch_receipts.get(b.pk,ZERO)+credits.get(b.pk,ZERO)*Decimal('10000000'),branch_bands.get(b.pk))}
-                  for b in branches]
+    photos_by_branch=defaultdict(list)
+    for person in center_staff():
+        photos_by_branch[person.branch_id].append(photo_url(person))
+    branch_gauges=[]
+    for b in branches:
+        value=branch_receipts.get(b.pk,ZERO)+credits.get(b.pk,ZERO)*Decimal('10000000')
+        target=branch_bands.get(b.pk)
+        branch_gauges.append({'name':b.name,'progress':step(value,target),
+                             'percent':percentage(value,target),'photos':photos_by_branch[b.pk]})
     return {'doctor_photo':photo_url(doctor_profile()),'flowers':flowers,'daily':leaders(daily,people),
             'monthly':leaders(monthly,people),'branches':branch_gauges,'team':team,
+            'team_percent':percentage(team_value,team_target),'team_day':step(day_value,day_target),
+            'team_day_percent':percentage(day_value,day_target),
             'appointments':step(Decimal(arrived),Decimal(booked)) if booked else 'unset',
+            'appointments_percent':percentage(Decimal(arrived),Decimal(booked)) if booked else '—',
             'appointments_status':'نوبت‌ها در جریان' if booked else 'هنوز نوبتی ثبت نشده',
             'sale_status':'به‌روز' if active else 'در انتظار فعال‌سازی انتساب فروش'}
 
@@ -144,7 +177,7 @@ def display_data(request):
 @require_GET
 def display_photo(request,pk):
     require_lan(request)
-    profile=operators().filter(pk=pk).first()
+    profile=operators().filter(pk=pk).first() or center_staff().filter(pk=pk).first()
     doctor=doctor_profile()
     if not profile and doctor and doctor.pk==pk:
         profile=doctor

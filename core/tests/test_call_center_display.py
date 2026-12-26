@@ -31,6 +31,9 @@ class CallCenterDisplayTests(TestCase):
                     phone=self.lead.phone,appointment_date=timezone.localdate(),appointment_time=time(10),
                     source='call_center',created_by=self.flower,status='arrived')
         EmployeeProfile.objects.filter(user__in=[self.flower,self.other]).update(avatar='avatars/synthetic-wall.webp')
+        center=User.objects.create_user('center-staff-synthetic')
+        EmployeeProfile.objects.filter(user=center).update(role='consultant',branch=self.branch,avatar='avatars/synthetic-center.webp')
+        self.center_staff=center
         doctor,_=User.objects.get_or_create(username='drjavaherian')
         EmployeeProfile.objects.filter(user=doctor).update(is_active=True,avatar='avatars/synthetic-doctor.webp')
         self.receipt=FinancialTransaction.objects.create(branch=self.branch,appointment=self.visit,occurred_at=timezone.now(),
@@ -64,6 +67,8 @@ class CallCenterDisplayTests(TestCase):
         self.assertEqual(data['monthly'][0]['members'][0]['name'],'بنفشه')
         self.assertTrue({'بنفشه','خورشیدی'} <= {x['name'] for x in data['flowers']})
         self.assertIn('مرکز نمونه',{x['name'] for x in data['branches']})
+        self.assertTrue(next(x for x in data['branches'] if x['name']=='مرکز نمونه')['photos'])
+        self.assertTrue(data['appointments_percent'].endswith('%'))
         def all_strings(v):
             if isinstance(v,dict): return all(all_strings(x) for x in v.values())
             if isinstance(v,list): return all(all_strings(x) for x in v)
@@ -91,6 +96,9 @@ class CallCenterDisplayTests(TestCase):
             url=reverse('call_center_display_photo',args=[profile.pk])
             self.assertEqual(self.lan_get(url).headers['Content-Type'],'image/webp')
             with self.settings(LAN_MODE=False): self.assertEqual(self.lan_get(url).status_code,404)
+            center=EmployeeProfile.objects.get(user=self.center_staff)
+            center.avatar.save('center-synthetic.png',ContentFile(b.getvalue()),save=True)
+            self.assertEqual(self.lan_get(reverse('call_center_display_photo',args=[center.pk])).headers['Content-Type'],'image/webp')
             other=User.objects.create_user('not-a-display-user')
             other.profile.avatar.save('private.png',ContentFile(b.getvalue()),save=True)
             self.assertEqual(self.lan_get(reverse('call_center_display_photo',args=[other.profile.pk])).status_code,404)
