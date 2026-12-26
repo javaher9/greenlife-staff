@@ -1,4 +1,6 @@
 from datetime import time, timedelta
+import os
+from pathlib import Path
 from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -100,6 +102,7 @@ class VerifiedFlowerSalesTests(TestCase):
 
     def test_executive_page_is_read_only_and_not_visible_to_flower(self):
         self.receipt()
+        self.receipt(appointment=None)
         self.client.force_login(self.a)
         self.assertEqual(self.client.get(reverse('executive_finance_hub')).status_code,403)
         owner=User.objects.create_superuser('admin',password='unused',email='')
@@ -108,4 +111,8 @@ class VerifiedFlowerSalesTests(TestCase):
         self.assertEqual(page.status_code,200)
         self.assertContains(page,'فروش منتسب به گل‌ها | کنترل مستند')
         self.assertEqual(page.context['verified_flower_sales']['attributed_m'],20)
-        self.assertEqual(FinancialTransaction.objects.count(),1)
+        self.assertEqual(page.context['verified_flower_sales']['review_count'],1)
+        self.assertEqual(FinancialTransaction.objects.count(),2)
+        # The browser fixture contains only the synthetic test database response.
+        if os.environ.get("FLOWER_UI_QA_OUTPUT"):
+            Path(os.environ["FLOWER_UI_QA_OUTPUT"]).write_bytes(page.content)
