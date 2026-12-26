@@ -115,9 +115,25 @@ def main():
     session["greenlife_country_scope"] = "IR"
     session.set_expiry(1800)
     session.save()
+    employee, _ = User.objects.get_or_create(username="idea_ui_fixture_employee")
+    employee.first_name = "کارمند آزمایشی"
+    employee.is_active = True
+    employee.set_unusable_password()
+    employee.save()
+    ep = employee.profile
+    ep.role, ep.country, ep.branch, ep.is_active = "employee", country, branch, True
+    ep.save()
+    employee_session = SessionStore()
+    employee_session[SESSION_KEY] = str(employee.pk)
+    employee_session[BACKEND_SESSION_KEY] = "django.contrib.auth.backends.ModelBackend"
+    employee_session[HASH_SESSION_KEY] = employee.get_session_auth_hash()
+    employee_session.set_expiry(1800)
+    employee_session.save()
     Path(args.output).write_text(json.dumps({
         "cookie": {"name": settings.SESSION_COOKIE_NAME, "value": session.session_key,
                    "domain": "127.0.0.1", "path": "/", "httpOnly": True, "sameSite": "Lax"},
+        "employee_cookie": {"name": settings.SESSION_COOKIE_NAME, "value": employee_session.session_key,
+                            "domain": "127.0.0.1", "path": "/", "httpOnly": True, "sameSite": "Lax"},
         "user_id": user.pk, "country_id": country.pk, "job_ids": [j.pk for j in jobs],
         "application_ids": [a.pk for a in applications],
     }), encoding="utf-8")

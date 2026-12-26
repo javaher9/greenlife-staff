@@ -56,6 +56,7 @@ class IdeaForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         category = CreativeIdea.Category
         self.fields["category"].choices = [
+            ("", "انتخاب موضوع"),
             ("گرین‌لایف", [(x.value, x.label) for x in
                  (category.SALES, category.ORDER, category.CUSTOMER, category.OTHER)]),
             ("همکاران", [(x.value, x.label) for x in (category.MORALE, category.WELLBEING)]),
