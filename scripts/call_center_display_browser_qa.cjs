@@ -20,11 +20,13 @@ await page.goto('http://wall.test/');
 await page.locator('.flower-card').first().waitFor();
 assert.equal(await page.locator('body').innerText().then(s=>/[0-9۰-۹٠-٩]/.test(s.replace(/\d+%/g,''))),false,'only percentages may appear; no monetary amounts or numeric counts');
 assert(await page.locator('.branch .dial').count()>0);
+assert(await page.locator('.target-track').count()>0);
+assert.equal(await page.locator('#curve-lines polyline').count(),3);
 assert(await page.locator('.flower-photo img').count()>0);
-const size=await page.evaluate(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight,overflow:[...document.querySelectorAll('main *')].map(e=>({t:e.tagName,c:e.className,r:e.getBoundingClientRect().right})).filter(x=>x.r>innerWidth+2).slice(0,10)}));
+await page.screenshot({path:path.join(output,label+'.png'),fullPage:true});
+const size=await page.evaluate(()=>({sections:[...document.querySelectorAll('main>*,.top-row>*,.lower>*,.bottom-row>*')].map(e=>({class:e.className,h:e.getBoundingClientRect().height})),w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight,overflow:[...document.querySelectorAll('main *')].map(e=>({t:e.tagName,c:e.className,r:e.getBoundingClientRect().right})).filter(x=>x.r>innerWidth+2).slice(0,10)}));
 assert(size.w<=size.vw+2,label+' horizontal overflow '+JSON.stringify(size));
 if(label!=='phone')assert(size.h<=size.vh+10,label+' vertical overflow: '+JSON.stringify(size));
-await page.screenshot({path:path.join(output,label+'.png'),fullPage:true});
 await page.close();
 }
 }finally{await browser.close();}

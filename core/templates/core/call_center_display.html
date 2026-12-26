@@ -21,12 +21,49 @@ header{display:flex;align-items:center;justify-content:space-between;gap:20px}.b
 .top-row>.panel:nth-child(3){background:radial-gradient(ellipse at top right,#3d355b,transparent 65%),#182b38;border-color:#655783}
 .person-strip{display:flex;align-items:center;justify-content:center;gap:4px;min-height:38px;margin:8px 0 0}.person-strip .flower-photo{width:clamp(28px,2.05vw,45px);height:clamp(28px,2.05vw,45px);border:1px solid #86b6aa}.branch .pct{color:#bde8de;margin:2px 0 0}.branch small{color:var(--muted)}
 .section-title .pct{color:#9bdcc5}
+.target-track{position:relative;height:clamp(9px,1vw,17px);margin:6px 0 3px;border-radius:99px;background:linear-gradient(to left,#d56a89 0 var(--heavy),#e9c46a var(--heavy) var(--floor),#50c49c var(--floor) var(--one),#67aafb var(--one) var(--two),#b68be7 var(--two) 100%);border:1px solid #41605f}
+.target-track .tick{position:absolute;top:-3px;height:calc(100% + 6px);width:2px;background:#e8f6ee;opacity:.8;transform:translateX(50%)}
+.target-track .pin{position:absolute;top:50%;width:13px;height:13px;border-radius:50%;background:white;border:2px solid #183a39;box-shadow:0 0 8px #ecfff5;transform:translate(50%,-50%)}
+.target-legend{display:flex;flex-wrap:wrap;gap:3px 10px;color:#bfd4d0;font-size:clamp(9px,.68vw,14px)}.target-legend span{display:inline-flex;gap:3px;align-items:center}.target-legend i{width:7px;height:7px;border-radius:50%}
+.bottom-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(12px,1.25vw,25px)}
+.chart svg{width:100%;height:clamp(72px,7vw,140px);overflow:visible;display:block}.chart .guide{stroke:#3a5961;stroke-dasharray:5 8;stroke-width:1}.chart .line{stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round;fill:none}.chart .mint{stroke:#86e0ad}.chart .cyan{stroke:#67cbf0}.chart .plum{stroke:#c5a4f0}.chart-legend{display:flex;gap:13px;flex-wrap:wrap;color:var(--muted);font-size:clamp(12px,.85vw,17px)}.chart-legend span{display:inline-flex;gap:5px;align-items:center}.chart-legend i{width:12px;height:4px;border-radius:10px}.chart-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:clamp(10px,.8vw,17px)}
 footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#97bcb5;font-size:clamp(11px,.9vw,20px)}
 @media(min-width:951px){.flower-grid:has(.flower-card:nth-child(7)){grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:951px) and (max-height:850px){main{padding:13px;gap:10px}.panel{padding:12px}.portrait{width:56px;height:56px}h1{font-size:32px}h2{font-size:22px;margin-bottom:6px}.flower-card,.branch{padding:8px}.flower-photo{width:48px;height:48px}.dial{width:min(100%,124px);margin:6px auto 4px}.progress{margin:9px 0 4px}.leader .flower-photo{width:44px;height:44px}.leaders{min-height:50px}.top-row,.lower{gap:10px}.flower-grid,.branch-grid{gap:8px}}
-@media(max-width:950px){.top-row,.lower{grid-template-columns:minmax(0,1fr)} .flower-grid,.branch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.header-status{flex-direction:column;align-items:flex-end}}
+@media(min-width:951px) and (max-height:850px){main{padding:13px;gap:10px}.panel{padding:12px}.portrait{width:56px;height:56px}h1{font-size:32px}h2{font-size:22px;margin-bottom:6px}.flower-card,.branch{padding:8px}.flower-photo{width:48px;height:48px}.dial{width:min(100%,124px);margin:6px auto 4px}.progress{margin:9px 0 4px}.leader .flower-photo{width:44px;height:44px}.leaders{min-height:50px}.top-row,.lower,.bottom-row{gap:10px}.chart svg{height:82px}.flower-grid,.branch-grid{gap:8px}}
+@media(max-width:950px){.top-row,.lower,.bottom-row{grid-template-columns:minmax(0,1fr)} .flower-grid,.branch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.header-status{flex-direction:column;align-items:flex-end}}
 @media(max-width:550px){.flower-grid{grid-template-columns:minmax(0,1fr)}.branch-grid{grid-template-columns:minmax(0,1fr)}header{align-items:flex-start}.brand{gap:9px}.header-status .button{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* TV layout: keep dashboard information within a single landscape screen. */
+@media(min-width:951px){
+ main{padding:18px 24px;gap:12px;align-content:start;height:auto}
+ header{gap:12px}.brand{gap:12px}.portrait{width:70px;height:70px}
+ h1{font-size:clamp(28px,2.1vw,42px);line-height:1.35;margin:0}
+ h2{font-size:clamp(18px,1.35vw,27px);line-height:1.45;margin:0 0 5px}
+ .eyebrow{font-size:clamp(10px,.85vw,16px);line-height:1.2}
+ .hint,.metric-line small{font-size:clamp(11px,.85vw,16px);line-height:1.45}
+ .panel{padding:clamp(12px,1vw,20px);border-radius:20px}
+ .top-row,.lower,.bottom-row{gap:12px}.lower{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+ .team-split{gap:0}.team-split .progress{height:13px;margin:3px 0 5px}
+ .pct,.metric-line .pct{font-size:clamp(17px,1.6vw,31px);line-height:1.25}
+ .leader{padding:6px!important}.leader span:last-child{font-size:clamp(14px,1.05vw,20px)}.leader .flower-photo{width:48px;height:48px}.leaders{gap:7px;min-height:55px}
+ .flower-grid,.branch-grid{gap:8px}
+ .flower-card{padding:8px;gap:10px}.flower-photo{width:clamp(43px,3.3vw,65px);height:clamp(43px,3.3vw,65px)}
+ .flower-name{font-size:clamp(16px,1.22vw,24px);line-height:1.4}.flower-card .target-legend{font-size:clamp(8px,.6vw,12px);gap:3px 7px;line-height:1.7}
+ .target-track{height:13px;margin:5px 0 3px}
+ .branch{padding:8px}.branch h3{font-size:clamp(16px,1.16vw,23px);line-height:1.4}.dial{width:min(100%,138px);margin:7px auto 3px}
+ .person-strip{min-height:34px;margin:4px 0 0;gap:3px}.person-strip .flower-photo{width:clamp(24px,1.85vw,35px);height:clamp(24px,1.85vw,35px)}
+ .chart svg{height:clamp(78px,5.7vw,112px)}.chart-legend,.chart-labels{font-size:clamp(10px,.8vw,16px);line-height:1.3}
+ footer{font-size:clamp(10px,.75vw,14px);line-height:1.3}.progress{margin:8px 0 4px}
+}
+@media(min-width:951px) and (max-height:850px){
+ main{padding:10px 16px;gap:8px}.panel{padding:10px}.portrait{width:52px;height:52px}h1{font-size:29px}h2{font-size:20px}
+ .top-row,.lower,.bottom-row{gap:8px}.flower-grid,.branch-grid{gap:6px}.flower-card,.branch{padding:6px}
+ .flower-photo{width:43px;height:43px}.leader .flower-photo{width:36px;height:36px}.leaders{min-height:40px}
+ .dial{width:min(100%,112px);margin:4px auto 2px}.person-strip{min-height:25px}.person-strip .flower-photo{width:25px;height:25px}
+ .chart svg{height:76px}.target-track{height:10px}.team-split .progress{height:10px}.chart .section-title{gap:4px}
+}
+
 </style></head>
 <body><main id="wall">
 <header><div class="brand"><div class="portrait" id="doctor">✦</div><div><span class="eyebrow">GREEN LIFE</span><h1>نمایش کال‌سنتر</h1><p class="hint">دکتر جواهریان · همه با هم، به سمت هدف</p></div></div><div class="header-status"><span class="status" id="connection">به‌روز</span><button class="button" id="fullscreen" type="button">تمام صفحه</button></div></header>
@@ -35,7 +72,8 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:
 <section class="panel"><h2>پیشتازان فروش ماه</h2><div class="leaders" id="monthly"></div></section></div>
 <div class="lower"><section class="panel"><div class="section-title"><h2>تارگت گل‌ها</h2><p class="hint">درصد تحقق هدف ماه</p></div><div class="flower-grid" id="flowers"></div></section>
 <section class="panel"><div class="section-title"><h2>تارگت مراکز</h2><p class="hint">پیشرفت فروش مراکز</p></div><div class="branch-grid" id="branches"></div></section></div>
-<section class="panel"><div class="section-title"><h2>نوبت‌های امروز</h2><span class="pct" id="appercent">—</span><p class="hint" id="appointmenttext">وضعیت مراجعه</p></div><div class="progress"><i id="appointments" class="unset"></i></div><p class="hint">پیشرفت مراجعه نسبت به نوبت‌های ثبت‌شده</p></section>
+<div class="bottom-row"><section class="panel chart"><div class="section-title"><h2>منحنی نوبت‌دهی ماه</h2><div class="chart-legend" id="curve-legend"></div></div><svg viewBox="0 0 1000 140" preserveAspectRatio="none" aria-label="روند نوبت‌های نیاوران، پونک و اصفهان" role="img"><path class="guide" d="M12,15 H988 M12,53 H988 M12,92 H988 M12,130 H988"></path><g id="curve-lines"></g></svg><div class="chart-labels"><span>ابتدای ماه</span><span>امروز تا این لحظه</span></div></section>
+<section class="panel"><div class="section-title"><h2>نوبت‌های امروز</h2><span class="pct" id="appercent">—</span></div><div class="progress"><i id="appointments" class="unset"></i></div><p class="hint" id="appointmenttext">وضعیت مراجعه</p><p class="hint">پیشرفت مراجعه از کل نوبت‌های ثبت‌شده امروز</p></section></div>
 <footer><span>🌿 گرین‌لایف · با هم بهتر می‌شویم</span><span>پیشتازان بر پایه فروش تأییدشده</span></footer>
 </main>
 {{ payload|json_script:"wall-initial" }}
@@ -46,14 +84,20 @@ const safeStep=x=>allowed.has(x)?x:'unset';const by=id=>document.getElementById(
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e}
 function avatar(photo,cls='flower-photo'){const e=el('span',cls,'✿');if(photo&&photo.startsWith('/call-center/display/photo/')){const img=el('img');img.src=photo;img.alt='';img.addEventListener('error',()=>{img.remove();e.textContent='✿'},{once:true});e.replaceChildren(img)}return e}
 function progress(value){const d=el('div','progress');d.append(el('i',safeStep(value)));return d}
+const safePct=x=>typeof x==='string'&&/^\d+(\.\d+)?%$/.test(x)?x:'0%';
+function targetTrack(value){if(!value)return el('small','hint','تارگت تنظیم نشده');const wrapper=el('div');const t=el('div','target-track');for(const k of ['heavy','floor','one','two'])t.style.setProperty('--'+k,safePct(value[k]));
+for(const k of ['floor','one','two']){const p=el('i','tick');p.style.right=safePct(value[k]);t.append(p)}const pin=el('i','pin');pin.style.right=safePct(value.pointer);t.append(pin);wrapper.append(t);
+const labels=el('div','target-legend');for(const [label,color] of [['کف فروش','#50c49c'],['تارگت اول','#67aafb'],['تارگت دوم','#b68be7']]){const row=el('span');const i=el('i');i.style.background=color;row.append(i,document.createTextNode(label));labels.append(row)}wrapper.append(labels);return wrapper}
+function chart(curves){const lines=by('curve-lines'),legend=by('curve-legend');lines.replaceChildren();legend.replaceChildren();const colors={mint:'#86e0ad',cyan:'#67cbf0',plum:'#c5a4f0'};for(const curve of (curves||[])){if(!colors[curve.color])continue;const span=el('span');const i=el('i');i.style.background=colors[curve.color];span.append(i,document.createTextNode(curve.name));legend.append(span);if(curve.points){const line=document.createElementNS('http://www.w3.org/2000/svg','polyline');line.setAttribute('class','line '+curve.color);line.setAttribute('points',curve.points);lines.append(line)}}}
+
 function ranking(id,groups){const d=by(id);d.replaceChildren();if(!groups.length){d.append(el('p','hint','هنوز فروش تأییدشده‌ای ثبت نشده'));return}
 for(const group of groups){for(const member of group.members){const row=el('div','leader '+(group.tone==='leading'?'leading':'following'));row.append(avatar(member.photo),el('span','',member.name));if(group.tone==='leading')row.append(el('small','leader-badge','✦'));d.append(row)}}}
 let latestBranches=[];let photoOffset=0;
 function centerPhotos(){for(const [index,item] of latestBranches.entries()){const strip=by('branch-photos-'+index);if(!strip)continue;strip.replaceChildren();const photos=item.photos||[];const max=Math.min(5,photos.length);for(let i=0;i<max;i++)strip.append(avatar(photos[(photoOffset+i)%photos.length]));}}
 function render(s){by('doctor').replaceChildren(...avatar(s.doctor_photo,'').childNodes);by('team').className=safeStep(s.team);by('teampercent').textContent=s.team_percent;by('teamday').className=safeStep(s.team_day);by('daypercent').textContent=s.team_day_percent;by('teamtext').textContent=s.team==='unset'?'هدف جمعی هنوز کامل تنظیم نشده':'پیشرفت تا هدف مشترک';ranking('daily',s.daily);ranking('monthly',s.monthly);
-const f=by('flowers');f.replaceChildren();for(const item of s.flowers){const row=el('div','flower-card');const d=el('div');const head=el('div','metric-line');head.append(el('div','flower-name',item.name),el('b','pct',item.percent));d.append(head,item.progress==='unset'?el('small','hint','تارگت تنظیم نشده'):progress(item.progress));row.append(avatar(item.photo),d);f.append(row)}
+const f=by('flowers');f.replaceChildren();for(const item of s.flowers){const row=el('div','flower-card');const d=el('div');const head=el('div','metric-line');head.append(el('div','flower-name',item.name),el('b','pct',item.percent));d.append(head,targetTrack(item.track));row.append(avatar(item.photo),d);f.append(row)}
 const b=by('branches');b.replaceChildren();latestBranches=s.branches;for(const [index,item] of s.branches.entries()){const card=el('div','branch');const dial=el('div','dial '+safeStep(item.progress));dial.append(el('i','arc'),el('i','needle'),el('i','hub'));const strip=el('div','person-strip');strip.id='branch-photos-'+index;card.append(el('h3','',item.name),dial,el('b','pct',item.percent),strip,el('small','hint',item.progress==='unset'?'تارگت تنظیم نشده':'همکاران مرکز'));b.append(card)}centerPhotos();
-by('appointments').className=safeStep(s.appointments);by('appercent').textContent=s.appointments_percent;by('appointmenttext').textContent=s.appointments_status;by('connection').textContent=s.sale_status;by('connection').className='status'}
+chart(s.curves);by('appointments').className=safeStep(s.appointments);by('appercent').textContent=s.appointments_percent;by('appointmenttext').textContent=s.appointments_status;by('connection').textContent=s.sale_status;by('connection').className='status'}
 render(JSON.parse(by('wall-initial').textContent));
 async function refresh(){try{const result=await fetch('{% url "call_center_display_data" %}',{cache:'no-store',credentials:'same-origin'});if(!result.ok){if(result.status===404||result.status===403){by('wall').replaceChildren(el('h1','','دسترسی شبکه داخلی در دسترس نیست'));return}throw new Error('unavailable')}render(await result.json())}catch{by('connection').textContent='آخرین تصویر؛ ارتباط قطع شده';by('connection').className='status off'}}
 setInterval(refresh,45000);setInterval(()=>{photoOffset+=5;centerPhotos()},12000);

@@ -1,12 +1,12 @@
 """Number-free wall display, served only by the dedicated Afseriyeh LAN backend."""
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 import ipaddress
 from io import BytesIO
 
 from django.conf import settings
-from django.db.models import Sum
+from django.db.models import Sum, Count
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -57,6 +57,42 @@ def percentage(value,target):
     if target is None or target<=0:
         return '—'
     return str(max(0,int(value/target*100)))+'%'
+
+
+def target_track(value, limits):
+    """CSS positions only; no financial amounts cross the monitor boundary."""
+    if not limits:
+        return None
+    heavy,floor,one,two=limits
+    scale=two*Decimal('1.20')
+    if scale<=0:
+        return None
+    pos=lambda v: str(round(max(ZERO,min(v/scale*100,Decimal('100'))),2))+'%'
+    return {'heavy':pos(heavy),'floor':pos(floor),'one':pos(one),'two':pos(two),'pointer':pos(value)}
+
+
+def appointment_curves(start,today,branches):
+    """Shared scale, distinct booked leads per scheduled day; no counts in payload."""
+    colors={'نیاوران':'mint','پونک':'cyan','اصفهان':'plum'}
+    series={}
+    for name in colors:
+        ids=[b.pk for b in branches if name in b.name]
+        series[name]={row['appointment_date']:row['n'] for row in
+            VisitAppointment.objects.filter(branch_id__in=ids,source='call_center',lead__isnull=False,
+                 appointment_date__gte=start,appointment_date__lte=today).exclude(status='cancelled')
+                 .values('appointment_date').annotate(n=Count('lead_id',distinct=True))}
+    days=(today-start).days+1
+    peak=max((n for data in series.values() for n in data.values()),default=0)
+    result=[]
+    for name,color in colors.items():
+        points=[]
+        if peak>0:
+            for i in range(days):
+                x=round(12+(976*i/max(1,days-1)),2)
+                y=round(130-118*series[name].get(start+timedelta(days=i),0)/peak,2)
+                points.append(f'{x},{y}')
+        result.append({'name':name,'color':color,'points':' '.join(points)})
+    return result
 
 
 def display_branches():
@@ -120,10 +156,12 @@ def wall_payload(today=None):
         if timezone.localtime(occurred).date()==today:
             daily_deposits[uid]+=amount
     policy=TargetPercentPolicy.objects.filter(period_year=y,period_month=m).first() or TargetPercentPolicy(period_year=y,period_month=m)
-    bands={r.employee_id:policy.bands(r.sales_floor)[2]*Decimal('10000000')
-           for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='flower',employee_id__in=people)}
+    limits={r.employee_id:tuple(v*Decimal('10000000') for v in policy.bands(r.sales_floor))
+            for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='flower',employee_id__in=people)}
+    bands={pk:vals[2] for pk,vals in limits.items()}
     flowers=[{**p,'progress':step(monthly[pk]+deposits[pk],bands.get(pk)) if active else 'unset',
-              'percent':percentage(monthly[pk]+deposits[pk],bands.get(pk)) if active else '—'}
+              'percent':percentage(monthly[pk]+deposits[pk],bands.get(pk)) if active else '—',
+              'track':target_track(monthly[pk]+deposits[pk],limits.get(pk)) if active else None}
              for pk,p in sorted(people.items(),key=lambda p:p[1]['name'])]
     team_target=sum(bands.values(),ZERO) if people and set(bands)==set(people) and active else None
     team_value=sum(monthly.values(),ZERO)+sum(deposits.values(),ZERO)
@@ -152,7 +190,7 @@ def wall_payload(today=None):
     return {'doctor_photo':photo_url(doctor_profile()),'flowers':flowers,'daily':leaders(daily,people),
             'monthly':leaders(monthly,people),'branches':branch_gauges,'team':team,
             'team_percent':percentage(team_value,team_target),'team_day':step(day_value,day_target),
-            'team_day_percent':percentage(day_value,day_target),
+            'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,today,branches),
             'appointments':step(Decimal(arrived),Decimal(booked)) if booked else 'unset',
             'appointments_percent':percentage(Decimal(arrived),Decimal(booked)) if booked else '—',
             'appointments_status':'نوبت‌ها در جریان' if booked else 'هنوز نوبتی ثبت نشده',

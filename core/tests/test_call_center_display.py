@@ -19,7 +19,7 @@ from core.call_center_display_views import wall_payload,step
                    CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=True)
 class CallCenterDisplayTests(TestCase):
     def setUp(self):
-        self.branch=Branch.objects.create(name='مرکز نمونه')
+        self.branch=Branch.objects.create(name='نیاوران نمونه')
         self.flower=User.objects.create_user('flower-tavana',first_name='نام واقعی آزمایشی')
         self.other=User.objects.create_user('flower-salehi',first_name='همکار واقعی آزمایشی')
         for u in [self.flower,self.other]:
@@ -66,13 +66,16 @@ class CallCenterDisplayTests(TestCase):
         self.assertEqual(data['daily'][0]['members'][0]['name'],'بنفشه')
         self.assertEqual(data['monthly'][0]['members'][0]['name'],'بنفشه')
         self.assertTrue({'بنفشه','خورشیدی'} <= {x['name'] for x in data['flowers']})
-        self.assertIn('مرکز نمونه',{x['name'] for x in data['branches']})
-        self.assertTrue(next(x for x in data['branches'] if x['name']=='مرکز نمونه')['photos'])
+        self.assertIn('نیاوران نمونه',{x['name'] for x in data['branches']})
+        self.assertTrue(next(x for x in data['branches'] if x['name']=='نیاوران نمونه')['photos'])
         self.assertTrue(data['appointments_percent'].endswith('%'))
+        self.assertEqual({x['name'] for x in data['curves']},{'نیاوران','پونک','اصفهان'})
+        self.assertTrue(next(x for x in data['curves'] if x['name']=='نیاوران')['points'])
+        self.assertTrue(next(x for x in data['flowers'] if x['name']=='بنفشه')['track']['one'].endswith('%'))
         def all_strings(v):
             if isinstance(v,dict): return all(all_strings(x) for x in v.values())
             if isinstance(v,list): return all(all_strings(x) for x in v)
-            return isinstance(v,str)
+            return v is None or isinstance(v,str)
         self.assertTrue(all_strings(data))
         serialized=json.dumps(data,ensure_ascii=False)
         for forbidden in ('123450000','09129998888','اطلاعات محرمانه آزمایشی','نام واقعی آزمایشی'):
