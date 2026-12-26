@@ -27,6 +27,11 @@ class OneClickBrowserTests(StaticLiveServerTestCase):
         otherlead=ReferralLead.objects.create(referrer=ref,full_name="تست کاربر دیگر",phone="09000000002",assigned_to=other.profile)
         cfg={"enabled":True,"mode":"test","line":"40332149","operator_id":worker.pk,"operator_username":worker.username,
              "extension":"321","host":"pbx.invalid","username":"fake","secret":"fake","test_phone_numbers":["09000000001","09000000002"]}
+        signed_in = []
+        for u, item in ((worker, lead), (other, otherlead)):
+            client = Client()
+            client.force_login(u)
+            signed_in.append((u == worker, item.pk, client.cookies[settings.SESSION_COOKIE_NAME].value))
         ami=Mock()
         @contextmanager
         def fake(_):
@@ -34,14 +39,13 @@ class OneClickBrowserTests(StaticLiveServerTestCase):
         with patch.dict("os.environ",{"GREENLIFE_ONECLICK_BANAFSHE_AMI":json.dumps(cfg)}),patch("core.phone_oneclick._open_ami",side_effect=fake),sync_playwright() as driver:
             browser=driver.chromium.launch()
             try:
-                for u,item in ((worker,lead),(other,otherlead)):
-                    c=Client();c.force_login(u)
+                for is_worker, lead_pk, session_cookie in signed_in:
                     page=browser.new_page(viewport={"width":1280,"height":800})
-                    page.context.add_cookies([{"name":settings.SESSION_COOKIE_NAME,"value":c.cookies[settings.SESSION_COOKIE_NAME].value,"url":self.live_server_url}])
-                    page.goto(self.live_server_url+reverse("call_center_lead",args=[item.pk]))
+                    page.context.add_cookies([{"name":settings.SESSION_COOKIE_NAME,"value":session_cookie,"url":self.live_server_url}])
+                    page.goto(self.live_server_url+reverse("call_center_lead",args=[lead_pk]))
                     page.locator("[data-call-plaque-url]").first.click()
                     button=page.locator("dialog[open] [data-cp-dial]")
-                    if u==worker:
+                    if is_worker:
                         button.filter(has_text="تماس با ویپ").wait_for()
                         self.assertEqual(button.get_attribute("href"),"#")
                         self.assertEqual(page.locator("dialog[open] [data-cp-dial]").count(),1)
