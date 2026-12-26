@@ -18,3 +18,7 @@
  .rfs-chart-scroll,.rfs-table-wrap{width:100%;overflow-x:auto!important}
  .rfs-hero>div,.rfs-head>div{min-width:0;overflow-wrap:anywhere}
 }
+@media(max-width:639px){
+ body.gl-app.gl-page-referral_supervisor_dashboard .app-main{margin:0!important;left:auto!important;right:auto!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important}
+ body.gl-app.gl-page-referral_supervisor_dashboard .topbar{margin:0!important;width:100%!important;max-width:100%!important;left:auto!important;right:auto!important;box-sizing:border-box!important}
+}
