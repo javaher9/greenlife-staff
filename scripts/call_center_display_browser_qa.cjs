@@ -25,6 +25,7 @@ const days=await page.locator('#calendar-axis span').evaluateAll(els=>els.map(e=
 assert(days.length>=29&&days.length<=31);assert.equal(days[0].value,1);assert.equal(days.at(-1).value,days.length);assert(days.every((day,i)=>i===0||day.x>days[i-1].x));
 assert.equal(await page.locator('#calendar-axis [aria-current=date]').count(),1);
 for(const [id,pct] of [['team','teampercent'],['teamday','daypercent']]){const ratio=await page.locator('#'+id).evaluate((e,pct)=>({fill:e.getBoundingClientRect().width/(e.parentElement.clientWidth||1)*100,expected:Number.parseFloat(document.getElementById(pct).textContent)}),pct);if(Number.isFinite(ratio.expected))assert.ok(Math.abs(ratio.fill-Math.min(100,ratio.expected))<2,id+' progress must match numeric percent '+JSON.stringify(ratio));}
+assert.deepEqual((await page.locator('.flower-name').allTextContents()).sort(),['ارغوان','بنفشه','خورشیدی','لاله','نرگس','گندم'].sort());
 assert.equal(await page.locator('#appointment-total').innerText(),'12');
 const outcomeCounts=await page.locator('#outcome-legend b').allTextContents();assert.deepEqual(outcomeCounts,['6','2','3','1']);
 const segments=await page.locator('#outcome-bar span').evaluateAll(es=>es.map(e=>({count:Number(e.dataset.count),width:e.getBoundingClientRect().width,parent:e.parentElement.clientWidth,status:e.dataset.status,color:getComputedStyle(e).backgroundColor})));

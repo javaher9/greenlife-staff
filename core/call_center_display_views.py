@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal
 import ipaddress
+import re
 from io import BytesIO
 
 from django.conf import settings
@@ -16,7 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .call_center_identity import call_center_display_name, FLOWER_NAME_RULES
+from .call_center_identity import call_center_display_name, _normalize
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from .models import EmployeeProfile, Branch, VisitAppointment
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
@@ -162,6 +163,41 @@ def operators():
             user__is_active=True,country__code='IR').select_related('user').order_by('user_id')
 
 
+# The wall shows only the six requested human-facing flower aliases.
+# Do not change operational roles, lead ownership, targets or finance totals.
+WALL_ALIASES=('بنفشه','خورشیدی','نرگس','لاله','گندم','ارغوان')
+
+
+def arghavan_profile():
+    candidates=list(EmployeeProfile.objects.filter(branch__in=display_branches().filter(name__icontains='پونک'),
+        is_active=True,user__is_active=True).select_related('user').order_by('user_id'))
+    def identity(p):
+        return _normalize(' '.join((p.user.first_name,p.user.last_name,p.user.username)))
+    def alias(p):
+        return any(a in identity(p) for a in ('ارغوان','arghavan','arqavan','arghawan'))
+    def surname(p):
+        return bool(re.search(r'(?<!\w)حسینی(?!\w)',identity(p))) or any(a in identity(p) for a in ('hosseini','hoseini','hossaini','hosaini','husseini','huseini','hosseni','hoseni'))
+    explicit=[p for p in candidates if alias(p)]
+    if len(explicit)==1:return explicit[0]
+    if explicit:return None
+    matches=[p for p in candidates if surname(p)]
+    human_operators=[p for p in matches if p.role=='call_center']
+    if len(human_operators)==1:return human_operators[0]
+    return matches[0] if len(matches)==1 else None
+
+
+def wall_roster():
+    roster={}
+    profiles=list(operators())
+    for name in WALL_ALIASES[:-1]:
+        matches=[p for p in profiles if call_center_display_name(p.user)==name]
+        if len(matches)==1:roster[name]=matches[0]
+    arghavan=arghavan_profile()
+    if arghavan and arghavan.user_id not in {p.user_id for p in roster.values()}:
+        roster['ارغوان']=arghavan
+    return roster
+
+
 def doctor_profile():
     # Never substitute an unrelated administrator's photo.
     return EmployeeProfile.objects.filter(user__username__iexact='drjavaherian',is_active=True,
@@ -186,37 +222,38 @@ def wall_payload(today=None, *, management=False):
     ny,nm=(y+1,1) if m==12 else (y,m+1)
     start=datetime(*jalali_to_gregorian(y,m,1)).date()
     end=datetime(*jalali_to_gregorian(ny,nm,1)).date()
-    aliases={name for _,name in FLOWER_NAME_RULES}
-    people={}
-    generic=iter('الف ب پ ت ث ج چ ح خ د ذ ر ز ژ س ش ص ض ط ظ ع غ ف ق ک گ ل م ن و ه ی'.split())
-    for operator in operators():
-        name=call_center_display_name(operator.user)
-        people[operator.user_id]={'name':name if name in aliases else 'گل '+next(generic,'دیگر'),
-                                   'photo':photo_url(operator, management)}
+    # Finance aggregation retains every genuine operational operator including
+    # hidden ones; only the visible roster and rankings are narrowed.
+    all_ids=set(operators().values_list('user_id',flat=True))
+    roster=wall_roster()
+    people={p.user_id:{'name':name,'photo':photo_url(p,management)}
+            for name,p in roster.items()}
     monthly=defaultdict(lambda:ZERO); daily=defaultdict(lambda:ZERO); deposits=defaultdict(lambda:ZERO); daily_deposits=defaultdict(lambda:ZERO)
     active=_verified_pilot(start)
     if active:
         receipts=_period_receipts(start,end).filter(branch__country__code='IR')
         for receipt,owner,phone,reason in classify_flower_receipts(receipts).values():
-            if owner and owner.pk in people:
+            if owner and owner.pk in all_ids:
                 monthly[owner.pk]+=receipt.amount
                 if timezone.localtime(receipt.occurred_at).date()==today:
                     daily[owner.pk]+=receipt.amount
     for uid,amount,occurred in _attributed_flower_receipts(_period_receipts(start,end).filter(
-             _deposit_filter(),review_status='approved')).filter(flower_id__in=people).values_list('flower_id','amount','occurred_at'):
+             _deposit_filter(),review_status='approved')).filter(flower_id__in=all_ids).values_list('flower_id','amount','occurred_at'):
         deposits[uid]+=amount
         if timezone.localtime(occurred).date()==today:
             daily_deposits[uid]+=amount
     policy=TargetPercentPolicy.objects.filter(period_year=y,period_month=m).first() or TargetPercentPolicy(period_year=y,period_month=m)
     limits={r.employee_id:tuple(v*Decimal('10000000') for v in policy.bands(r.sales_floor))
-            for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='flower',employee_id__in=people)}
+            for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='flower',employee_id__in=all_ids)}
     bands={pk:vals[2] for pk,vals in limits.items()}
     flowers=[{**p,'progress':step(monthly[pk]+deposits[pk],bands.get(pk)) if active else 'unset',
               'percent':percentage(monthly[pk]+deposits[pk],bands.get(pk)) if active else '—',
               'track':target_track(monthly[pk]+deposits[pk],limits.get(pk)) if active else None,
               'day_percent':percentage(daily[pk]+daily_deposits[pk],bands[pk]/Decimal((end-start).days)) if active and pk in bands else '—'}
              for pk,p in sorted(people.items(),key=lambda p:p[1]['name'])]
-    team_target=sum(bands.values(),ZERO) if people and set(bands)==set(people) and active else None
+    if 'ارغوان' not in roster:
+        flowers.append({'name':'ارغوان','photo':'','progress':'unset','percent':'—','track':None,'day_percent':'—'})
+    team_target=sum(bands.values(),ZERO) if all_ids and set(bands)==all_ids and active else None
     team_value=sum(monthly.values(),ZERO)+sum(deposits.values(),ZERO)
     day_target=team_target/Decimal((end-start).days) if team_target else None
     day_value=sum(daily.values(),ZERO)+sum(daily_deposits.values(),ZERO)
@@ -228,7 +265,7 @@ def wall_payload(today=None, *, management=False):
     today_income=_period_receipts(today,today+timedelta(days=1)).filter(review_status='approved')
     branch_receipts={row['branch_id']:row['amount'] for row in today_income.filter(
         branch__in=branches).values('branch_id').annotate(amount=Sum('amount'))}
-    plans=_monthly_target_plans(policy,set(people))
+    plans=_monthly_target_plans(policy,all_ids)
     days=(end-start).days
     photos_by_branch=defaultdict(list)
     for person in center_staff():
@@ -285,7 +322,7 @@ def display_photo(request,pk):
 
 
 def _photo_response(pk):
-    profile=operators().filter(pk=pk).first() or center_staff().filter(pk=pk).first()
+    profile=next((p for p in wall_roster().values() if p.pk==pk),None) or center_staff().filter(pk=pk).first()
     doctor=doctor_profile()
     if not profile and doctor and doctor.pk==pk:
         profile=doctor

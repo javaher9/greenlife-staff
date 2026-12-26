@@ -82,6 +82,8 @@ class CallCenterDisplayTests(TestCase):
                   phone=phone,appointment_date=day,appointment_time=time(10+ix),source='call_center',created_by=u,status='arrived')
             FinancialTransaction.objects.create(branch=appt.branch,appointment=appt,occurred_at=timezone.now(),
                  amount=Decimal(10000000*ix),entry_type='inc',review_status='approved',call_center_owner=u,source='manual')
+        arghavan=User.objects.create_user('wall-hosseini',last_name='حسینی')
+        EmployeeProfile.objects.filter(user=arghavan).update(role='call_center',branch=branches[1],avatar='avatars/synthetic-wall.webp')
         for prof in EmployeeProfile.objects.filter(role='call_center',is_active=True,user__is_active=True):
             if not SalesTargetBand.objects.filter(scope='flower',employee_id=prof.user_id,period_year=y,period_month=m).exists():
                 SalesTargetBand.objects.create(key=f'{y}-{m:02d}:flower:{prof.user_id}',scope='flower',employee_id=prof.user_id,
@@ -111,7 +113,12 @@ class CallCenterDisplayTests(TestCase):
         data=self.lan_get(reverse('call_center_display_data')).json()
         self.assertEqual(data['daily'][0]['members'][0]['name'],'بنفشه')
         self.assertEqual(data['monthly'][0]['members'][0]['name'],'بنفشه')
-        self.assertTrue({'بنفشه','خورشیدی'} <= {x['name'] for x in data['flowers']})
+        self.assertEqual({x['name'] for x in data['flowers']},{'بنفشه','خورشیدی','ارغوان','نرگس','لاله','گندم'})
+        self.assertTrue(next(x for x in data['flowers'] if x['name']=='ارغوان')['photo'])
+        self.assertFalse({'کاملیا','یاسمن'} & {x['name'] for x in data['flowers']})
+        self.assertFalse({'کاملیا','یاسمن'} & {p['name'] for group in data['daily']+data['monthly'] for p in group['members']})
+        hidden=User.objects.get(username='wall-kolkoli')
+        self.assertEqual(self.lan_get(reverse('call_center_display_photo',args=[hidden.profile.pk])).status_code,404)
         self.assertIn('نیاوران نمونه',{x['name'] for x in data['branches']})
         self.assertTrue(next(x for x in data['branches'] if x['name']=='نیاوران نمونه')['photos'])
         self.assertTrue(data['appointments_percent'].endswith('%'))
@@ -132,6 +139,17 @@ class CallCenterDisplayTests(TestCase):
         self.assertIn('no-store',page.headers['Cache-Control'])
         if os.environ.get('WALL_UI_QA_OUTPUT'):
             Path(os.environ['WALL_UI_QA_OUTPUT']).write_bytes(page.content)
+
+    def test_temporary_roster_does_not_guess_ambiguous_hosseini_or_mutate_roles(self):
+        branch=Branch.objects.create(name='پونک نمونه')
+        ids=[]
+        for name in ('hosseini-one','hosseini-two'):
+            u=User.objects.create_user(name,last_name='حسینی')
+            EmployeeProfile.objects.filter(user=u).update(role='employee',branch=branch,avatar='avatars/synthetic-center.webp')
+            ids.append(u.pk)
+        item=next(f for f in wall_payload()['flowers'] if f['name']=='ارغوان')
+        self.assertEqual((item['photo'],item['percent']),('','—'))
+        self.assertEqual(EmployeeProfile.objects.filter(user_id__in=ids,role='employee').count(),2)
 
     def test_pending_or_duplicate_income_never_creates_leader(self):
         self.receipt.review_status='pending'
