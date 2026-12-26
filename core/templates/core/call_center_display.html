@@ -113,6 +113,10 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:
 .resolved-rate{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 7px;border-radius:7px;background:#1a3a35;border:1px solid #386359;margin:3px 0 5px}
 .resolved-rate b{font:800 clamp(15px,1.15vw,22px) Arial,sans-serif;color:#7de1af;direction:ltr}
 @media(min-width:951px) and (max-height:850px){#daily .leader.leading .flower-photo{width:46px;height:46px}#daily .leader.leading>span:nth-child(2){font-size:16px}.resolved-rate{padding:2px 5px;margin:2px 0 3px}.resolved-rate b{font-size:14px}}
+/* Wallboard staff photos are square with soft corners; the doctor's own
+   header portrait remains unchanged, as do all other Staff pages. */
+.flower-photo{border-radius:18%}.flower-photo img{border-radius:inherit}
+.person-strip .flower-photo{border-radius:16%}
 </style></head>
 <body><main id="wall">
 <header><div class="brand"><div class="portrait" id="doctor">✦</div><div><span class="eyebrow">GREEN LIFE</span><h1>نمایش کال‌سنتر</h1><p class="hint">دکتر جواهریان · همه با هم، به سمت هدف</p></div></div><div class="header-status">{% if management_mode %}<a class="button" href="/live/">مدیریت</a>{% endif %}<span class="status" id="connection">به‌روز</span><button class="button" id="fullscreen" type="button">تمام صفحه</button></div></header>
