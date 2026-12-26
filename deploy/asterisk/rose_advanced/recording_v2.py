@@ -62,7 +62,7 @@ class RecordingSessionV2:
             return bool(self.withdrawal_completed and self.stage and not self.ended and self.stage.prompt_completed(now,sha))
     def accept_response(self,utterance:SpokenUtterance,now:float,*,control_ok:bool,media_ok:bool,independent_asr_ok:bool)->RecordingOutcome:
         with self.lock:
-            exact=isinstance(utterance,SpokenUtterance) and utterance.call_uuid==self.call_uuid and utterance.uniqueid==self.uniqueid
+            exact=isinstance(utterance,SpokenUtterance) and isinstance(utterance.text,str) and utterance.call_uuid==self.call_uuid and utterance.uniqueid==self.uniqueid
             continue_call=self.conversation_permission and not (exact and stop_conversation(utterance.text))
             if not continue_call:
                 self.revoke();self.ended=True;return RecordingOutcome("declined",False)
@@ -101,7 +101,7 @@ class RecordingSessionV2:
             return True
     def observe(self,utterance:SpokenUtterance,now:float)->RecordingOutcome:
         with self.lock:
-            exact=isinstance(utterance,SpokenUtterance) and utterance.call_uuid==self.call_uuid and utterance.uniqueid==self.uniqueid
+            exact=isinstance(utterance,SpokenUtterance) and isinstance(utterance.text,str) and utterance.call_uuid==self.call_uuid and utterance.uniqueid==self.uniqueid
             if not exact:
                 self.revoke();return RecordingOutcome("revoked",self.conversation_permission)
             continue_call=self.conversation_permission and not stop_conversation(utterance.text)

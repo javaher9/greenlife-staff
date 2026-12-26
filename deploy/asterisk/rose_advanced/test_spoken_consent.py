@@ -89,4 +89,30 @@ class ConsentTests(unittest.TestCase):
   self.assertTrue(g.heartbeat(self.call,self.leg,10.95,control_ok=True,media_ok=True,asr_monitor_ok=True))
   self.assertTrue(g.observe(self.utter(st,"",(),speech_detected=False,purpose="withdrawal",stage_id=None,started_at=10.8,ended_at=10.98),10.99))
   self.assertTrue(g.current(11.0))
+ def test_guard_invalid_or_contradictory_monitor_observation_revokes(self):
+  st=self.stage()
+  for text,conf,detected,verified in [("بله",(),False,True),("",(1.,),False,True),("",(),None,True),
+      ("بله",(1.,),1,True),("بله",1.,True,True),("بله",[1.],True,True),
+      ("بله",(),True,True),("",(),False,"unknown")]:
+   with self.subTest(text=text,conf=conf,detected=detected,verified=verified):
+    g=self.guard()
+    u=self.utter(st,text,conf,speech_detected=detected,single_remote_turn_verified=verified,purpose="withdrawal",stage_id=None)
+    self.assertFalse(g.observe(u,10.8));self.assertFalse(g.current(10.9))
+ def test_malformed_recording_offer_response_is_not_reused(self):
+  from recording_v2 import RecordingSessionV2,NOTICE_SHA,WITHDRAWAL_SHA
+  session=RecordingSessionV2(self.call,self.leg,True,mode="synthetic")
+  session.begin_offer();session.withdrawal_notice_complete(WITHDRAWAL_SHA);session.prompt_complete(NOTICE_SHA,10.)
+  flags=dict(control_ok=True,media_ok=True,independent_asr_ok=True)
+  self.assertEqual(session.accept_response(self.utter(session.stage,None,()),10.8,**flags).recording,"unclear")
+  self.assertEqual(session.accept_response(self.utter(session.stage),10.8,**flags).recording,"unclear")
+  self.assertIsNone(session.recorder)
+ def test_recording_malformed_text_disables_capture_without_exception(self):
+  from recording_v2 import RecordingSessionV2,NOTICE_SHA,WITHDRAWAL_SHA
+  session=RecordingSessionV2(self.call,self.leg,True,mode="synthetic")
+  session.begin_offer();session.withdrawal_notice_complete(WITHDRAWAL_SHA);session.prompt_complete(NOTICE_SHA,10.)
+  self.assertEqual(session.accept_response(self.utter(session.stage),10.8,control_ok=True,media_ok=True,independent_asr_ok=True).recording,"granted")
+  self.assertTrue(session.after_send(ZERO,ZERO,10.9))
+  outcome=session.observe(self.utter(self.stage(),None,(),purpose="withdrawal",stage_id=None,started_at=10.9,ended_at=11.),11.1)
+  self.assertTrue(outcome.continue_conversation);self.assertEqual(outcome.recording,"revoked")
+  self.assertEqual(session.recorder.data,bytearray());self.assertFalse(session.after_send(ZERO,ZERO,11.2))
 if __name__=="__main__":unittest.main()
