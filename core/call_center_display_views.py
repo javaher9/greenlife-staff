@@ -117,8 +117,9 @@ def doctor_profile():
           user__is_active=True).exclude(avatar='').exclude(avatar__isnull=True).first()
 
 
-def photo_url(profile):
-    return reverse('call_center_display_photo',args=[profile.pk]) if profile and profile.avatar else ''
+def photo_url(profile, management=False):
+    view = "management_call_center_display_photo" if management else "call_center_display_photo"
+    return reverse(view,args=[profile.pk]) if profile and profile.avatar else ""
 
 
 def leaders(totals,profiles):
@@ -128,7 +129,7 @@ def leaders(totals,profiles):
              'tone':('leading','following','following')[i]} for i,level in enumerate(vals)]
 
 
-def wall_payload(today=None):
+def wall_payload(today=None, *, management=False):
     today=today or timezone.localdate()
     y,m,_=gregorian_to_jalali(today.year,today.month,today.day)
     ny,nm=(y+1,1) if m==12 else (y,m+1)
@@ -140,7 +141,7 @@ def wall_payload(today=None):
     for operator in operators():
         name=call_center_display_name(operator.user)
         people[operator.user_id]={'name':name if name in aliases else 'گل '+next(generic,'دیگر'),
-                                   'photo':photo_url(operator)}
+                                   'photo':photo_url(operator, management)}
     monthly=defaultdict(lambda:ZERO); daily=defaultdict(lambda:ZERO); deposits=defaultdict(lambda:ZERO); daily_deposits=defaultdict(lambda:ZERO)
     active=_verified_pilot(start)
     if active:
@@ -180,14 +181,14 @@ def wall_payload(today=None):
         for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='branch',branch__in=branches)}
     photos_by_branch=defaultdict(list)
     for person in center_staff():
-        photos_by_branch[person.branch_id].append(photo_url(person))
+        photos_by_branch[person.branch_id].append(photo_url(person, management))
     branch_gauges=[]
     for b in branches:
         value=branch_receipts.get(b.pk,ZERO)+credits.get(b.pk,ZERO)*Decimal('10000000')
         target=branch_bands.get(b.pk)
         branch_gauges.append({'name':b.name,'progress':step(value,target),
                              'percent':percentage(value,target),'photos':photos_by_branch[b.pk]})
-    return {'doctor_photo':photo_url(doctor_profile()),'flowers':flowers,'daily':leaders(daily,people),
+    return {'doctor_photo':photo_url(doctor_profile(), management),'flowers':flowers,'daily':leaders(daily,people),
             'monthly':leaders(monthly,people),'branches':branch_gauges,'team':team,
             'team_percent':percentage(team_value,team_target),'team_day':step(day_value,day_target),
             'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,today,branches),
@@ -215,6 +216,10 @@ def display_data(request):
 @require_GET
 def display_photo(request,pk):
     require_lan(request)
+    return _photo_response(pk)
+
+
+def _photo_response(pk):
     profile=operators().filter(pk=pk).first() or center_staff().filter(pk=pk).first()
     doctor=doctor_profile()
     if not profile and doctor and doctor.pk==pk:
@@ -230,3 +235,34 @@ def display_photo(request,pk):
             return HttpResponse(buffer.getvalue(),content_type='image/webp')
     except (OSError,ValueError,UnidentifiedImageError):
         raise Http404
+
+
+def require_management(request):
+    # The public management path always requires an active configured executive.
+    user=request.user
+    profile=getattr(user,'profile',None)
+    if not (user.is_authenticated and user.is_active and profile and profile.is_active
+            and not request.session.get('impersonator_user_id')
+            and user.username.lower() in {str(n).lower() for n in settings.EXECUTIVE_USERNAMES}):
+        raise Http404
+
+
+@never_cache
+@require_GET
+def management_display(request):
+    require_management(request)
+    return render(request,'core/call_center_display.html',{'payload':wall_payload(management=True),'management_mode':True})
+
+
+@never_cache
+@require_GET
+def management_display_data(request):
+    require_management(request)
+    return JsonResponse(wall_payload(management=True),json_dumps_params={'ensure_ascii':False})
+
+
+@never_cache
+@require_GET
+def management_display_photo(request,pk):
+    require_management(request)
+    return _photo_response(pk)
