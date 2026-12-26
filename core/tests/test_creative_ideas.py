@@ -173,3 +173,19 @@ class CreativeIdeasTests(TestCase):
         self.assertRedirects(self.client.post(url(third),payload),reverse("meeting_minute_detail",args=[meeting.pk]))
         third.refresh_from_db();self.assertIsNone(third.meeting_action_id)
         self.assertEqual(CreativeIdeaDailyMeeting.objects.count(),1)
+
+    def test_every_active_personnel_role_has_secondary_idea_entry(self):
+        roles=('employee','call_center','consultant','receptionist','doctor',
+               'quality_control','manager','internal_manager','referral_supervisor')
+        url=reverse('creative_idea_submit')
+        for idx,role in enumerate(roles):
+            with self.subTest(role=role):
+                user=self.user('idea-entry-role-'+str(idx),role,self.branch)
+                self.client.force_login(user)
+                page=self.client.get(url)
+                self.assertEqual(page.status_code,200)
+                self.assertContains(page,'class="gl-idea-quick"')
+                self.assertContains(page,url)
+        for outsider in (self.referrer,self.scan,self.inactive):
+            self.client.force_login(outsider)
+            self.assertEqual(self.client.get(url).status_code,403)

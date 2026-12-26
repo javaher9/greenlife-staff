@@ -357,6 +357,22 @@ async function assertFoldExecutiveNavigation(browser) {
     await employeeIdeaPage.locator('.idea-card').filter({hasText:'Synthetic idea browser fixture'}).locator('.idea-status').filter({hasText:'در حال بررسی'}).waitFor();
     await ownerIdeaContext.close();
     await employeeIdeaContext.close();
+    // The specialized desks may hide the shared sidebar or More menu.
+    for (const [role,cookie] of Object.entries(fixture.role_cookies||{})) {
+      const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,locale:'fa-IR',userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36'});
+      try {
+        await ctx.addCookies([cookie]);
+        const p=await ctx.newPage();
+        await p.goto(origin+'/');
+        await p.locator('.gl-idea-quick').waitFor({state:'visible',timeout:10000});
+        assert.equal(await p.locator('.gl-quick-actions a[href="/creative-ideas/"]').count(),0,role+' primary buttons changed');
+        await p.locator('.gl-idea-quick').click();
+        await p.locator('.idea-space h1').waitFor();
+        assert.equal(await p.locator('.idea-space h1').innerText(),'ایده من');
+        await p.screenshot({path:path.join(output,'ideas-entry-'+role+'.png'),fullPage:true});
+      }finally{await ctx.close()}
+    }
+
 
     assert.deepEqual(errors,[],'Uncaught frontend errors');
     assert.deepEqual(failures,[],'Server failed during browser workflow');
