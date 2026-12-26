@@ -107,10 +107,16 @@ def inbox(request):
         rows = rows.filter(status=status)
     if category in CreativeIdea.Category.values:
         rows = rows.filter(category=category)
+    author_filter = request.GET.get("author", "")
+    if author_filter.isascii() and author_filter.isdecimal() and 0 < len(author_filter) <= 18:
+        rows = rows.filter(author_id=int(author_filter))
+    else:
+        author_filter = ""
     page = Paginator(rows, 20).get_page(request.GET.get("page"))
     return render(request, "core/creative_ideas.html", {
         "management": True, "page": page, "category_choices": CreativeIdea.Category.choices,
         "status_choices": CreativeIdea.Status.choices, "category": category, "status": status,
+        "author_filter": author_filter,
     })
 
 

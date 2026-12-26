@@ -346,8 +346,10 @@ async function assertFoldExecutiveNavigation(browser) {
     await ownerIdeaPage.goto(origin+'/management/creative-ideas/');
     const ideaCard=ownerIdeaPage.locator('.idea-card').filter({hasText:'Synthetic idea browser fixture'});
     await ideaCard.waitFor();
+    await ideaCard.locator('summary').click();
     await ideaCard.locator('select[name=status]').selectOption('review');
     await ideaCard.locator('button').click();
+    await ideaCard.locator('summary').click();
     await ideaCard.locator('.idea-status').filter({hasText:'در حال بررسی'}).waitFor();
     await assertNoOverflow(ownerIdeaPage,'management ideas desktop');
     await ownerIdeaPage.screenshot({path:path.join(output,'ideas-management-desktop.png'),fullPage:true});
