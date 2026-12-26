@@ -93,6 +93,16 @@ class CallCenterDisplayTests(TestCase):
             for sub in range(4):
                 u=User.objects.create_user(f'wall-centre-{idx}-{sub}')
                 EmployeeProfile.objects.filter(user=u).update(role='employee',branch=b,avatar='avatars/synthetic-center.webp')
+        # Representative real appointment rows throughout the month, including
+        # direct bookings and already-reserved future dates in the fixture.
+        start=datetime(*jalali_to_gregorian(y,m,1)).date();ny,nm=(y+1,1) if m==12 else (y,m+1)
+        end=datetime(*jalali_to_gregorian(ny,nm,1)).date()
+        for ix in range(1,(end-start).days,2):
+            scheduled=start+timedelta(days=ix)
+            if scheduled==day:continue
+            for bi,branch in enumerate(branches):
+                for slot in range((ix+bi)%4):
+                    VisitAppointment.objects.create(branch=branch,full_name='نمونه نوبت ماه',phone=f'090000{ix:02d}{bi}{slot}0',appointment_date=scheduled,appointment_time=time(9+slot),source='receptionist' if bi else 'independent',status='booked')
         page=self.lan_get(reverse('call_center_display'))
         self.assertEqual(page.status_code,200)
         self.assertContains(page,'نمایش کال‌سنتر')
