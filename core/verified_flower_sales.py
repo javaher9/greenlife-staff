@@ -21,6 +21,8 @@ REASONS = {
     'duplicate': 'رسید مشابه؛ نیازمند بررسی',
     'multiple': 'چند گل برای یک شماره؛ نیازمند بررسی',
     'stale': 'سند پس از تأیید تغییر کرده؛ بررسی دوباره لازم است',
+    'pending': 'گل پیشنهادی؛ منتظر تأیید مدیریت',
+    'rejected': 'انتساب پیشنهادی رد شده',
 }
 
 
@@ -32,11 +34,11 @@ def candidate_receipts(receipts):
                      (Q(description__icontains='بیعانه') | Q(service__icontains='بیعانه'))))
 
 
-def receipt_snapshot(r):
+def receipt_snapshot(r, *, expected_approved=False):
     # Changing a receipt's financial identity invalidates the prior decision.
     values = [r.pk, str(r.amount), r.branch_id, r.appointment_id, r.call_center_owner_id,
               r.recorded_by_id, r.occurred_at.isoformat(), r.source, r.entry_type,
-              r.review_status, r.sale_reason, r.sale_origin, r.person_name,
+              "approved" if expected_approved else r.review_status, r.sale_reason, r.sale_origin, r.person_name,
               r.patient_ref, r.tracking_number, r.payment_method, r.description,
               r.service, str(r.receipt_image or ''), r.external_id]
     return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
@@ -114,6 +116,10 @@ def classify_flower_receipts(receipts, *, include_decisions=True):
                 owner, phone, reason = decision.flower, decision.phone, None
                 result[r.pk] = (r, owner, phone, 'manual')
                 continue
+        if decision and decision.status in ('pending','rejected') and reason not in ('duplicate','visit','chronology'):
+            # A manually proposed association must not credit an automatic owner
+            # while waiting for, or after refusal of, the executive's decision.
+            reason=decision.status
         if decision and decision.status=='approved' and reason not in ('duplicate','visit','chronology'):
             # Never silently fall back to a different flower after a signed
             # exception has become stale.
