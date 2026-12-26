@@ -328,7 +328,9 @@ async function assertFoldExecutiveNavigation(browser) {
     await employeeIdeaContext.addCookies([fixture.employee_cookie]);
     const employeeIdeaPage = await employeeIdeaContext.newPage();
     await employeeIdeaPage.goto(origin + '/');
-    await employeeIdeaPage.locator('.gl-quick-actions a[href="/creative-ideas/"]').click();
+    assert.equal(await employeeIdeaPage.locator('.gl-quick-actions a[href="/creative-ideas/"]').count(),0);
+    await employeeIdeaPage.locator('.mobile-more-toggle').click();
+    await employeeIdeaPage.locator('#mobileMoreMenu a[href="/creative-ideas/"]').click();
     await employeeIdeaPage.locator('.idea-space h1').waitFor();
     assert.equal(await employeeIdeaPage.locator('.idea-space h1').innerText(),'ایده من');
     assert.equal(await employeeIdeaPage.locator('.idea-space form input:not([type=hidden]), .idea-space form textarea, .idea-space form select').count(),2);
