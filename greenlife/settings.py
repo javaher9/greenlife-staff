@@ -8,6 +8,8 @@ EXECUTIVE_USERNAMES = {x.strip().lower() for x in os.getenv('EXECUTIVE_USERNAMES
 EXECUTIVE_USERNAMES.add('admin')
 SMS_SHORT_BASE_URL = os.getenv('SMS_SHORT_BASE_URL', '').rstrip('/')
 LAN_MODE = os.getenv('LAN_MODE', '0') == '1'
+# Only for the dedicated Afseriyeh wall display; never enable on public app.
+CALL_CENTER_DISPLAY_NETWORKS = os.getenv('CALL_CENTER_DISPLAY_NETWORKS', '192.168.40.0/24,127.0.0.1/32')
 # Off unless the owner enables specific branch IDs. Already enrolled visits
 # keep their per-visit preparation snapshot if this setting is later changed.
 CLINICAL_VISIT_PREP_BRANCH_IDS = frozenset(
