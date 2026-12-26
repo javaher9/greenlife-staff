@@ -17,6 +17,8 @@
 .ccm-col strong{color:#fff;direction:ltr;font-size:15px}.ccm-col span{font-size:12px;font-weight:800;color:#c6e1e6}.ccm-col small{color:#a9c7d2}
 .ccm-info{font-size:12px;color:#c4e5e1;line-height:1.9;margin:10px 0 0}
 .verified-flower-panel .data-row{flex-wrap:wrap;overflow-wrap:anywhere}.verified-flower-panel summary{cursor:pointer}.verified-flower-panel .data-row strong{white-space:normal}
+
+@media(max-width:950px){.layout{grid-template-columns:minmax(0,1fr)}.main,.side,.nav,.ccm-panel,.ccm-chart,.data-panel,.metric{min-width:0;max-width:100%}.nav,.ccm-chart,.bars{overflow-x:auto}.ccm-panel .data-row{flex-wrap:wrap}.ccm-panel .data-row strong{white-space:normal}}
 </style>
 </head><body><div class="layout">
 <aside class="side"><div class="brand">گرین‌لایف <span class="tag">مدیرعامل</span></div><nav class="nav" aria-label="ناوبری مالی"><a class="current" href="{% url 'executive_finance_hub' %}">داشبورد مالی</a><a href="{% url 'finance_dashboard' %}">حسابداری و اسناد</a><a href="{% url 'analytics_dashboard' %}">تحلیل عملکرد</a><a href="{% url 'payroll_dashboard' %}">حقوق و پرسنل</a><a href="{% url 'management_alert_center' %}">هشدارها</a><a href="{% url 'dashboard' %}">بازگشت به مدیریت</a></nav></aside>
