@@ -226,4 +226,69 @@ class BrainTests(unittest.TestCase):
         for phrase in ("دیگه تماس بگیرید","بعدا دوباره تماس بگیرید"):
             b=Rehearsal(Bank(),lambda _: "unknown")
             self.assertFalse(b.respond(phrase,.94).ended)
+    def test_invalid_asr_confidence_never_advances_or_requests_actions(self):
+        from rose_advanced import AudioRehearsal
+        for confidence in (float("nan"), float("inf"), float("-inf"), 1.01, -0.1,
+                           "0.95", True, False, None):
+            for phrase in ("بله بفرمایید", "نوبت میخوام", "چه امکاناتی دارید"):
+                with self.subTest(confidence=confidence, phrase=phrase):
+                    seen=[]
+                    class ASR:
+                        def transcribe(self, pcm): return phrase, confidence
+                    brain=Rehearsal(Bank(),lambda t: seen.append(t) or "services",typed_actions=True)
+                    d,pcm=AudioRehearsal(brain,ASR()).turn(b"\x01\x02")
+                    self.assertEqual((d.intent,d.clip,d.ended),("clarify","clarify",False))
+                    self.assertIsNone(d.requested_action)
+                    self.assertTrue(brain.await_intro)
+                    self.assertEqual(seen,[])
+                    self.assertEqual(pcm,brain.bank.pcm("clarify"))
+    def test_invalid_asr_confidence_does_not_ignore_explicit_stop(self):
+        from rose_advanced import AudioRehearsal
+        for confidence in (float("nan"), float("inf"), "0.99", None):
+            with self.subTest(confidence=confidence):
+                class ASR:
+                    def transcribe(self, pcm): return "دیگه تماس نگیرین", confidence
+                brain=Rehearsal(Bank(),self.model,question_collection_consent=True)
+                d,pcm=AudioRehearsal(brain,ASR()).turn(b"\x01\x02")
+                self.assertEqual((d.intent,d.clip,d.ended),("optout","decline",True))
+                self.assertFalse(brain.collect)
+                self.assertIsNone(d.requested_action)
+    def test_vosk_malformed_word_confidence_rejects_entire_score(self):
+        import json,sys,types
+        from unittest.mock import patch
+        from rose_advanced import VoskInput,AudioRehearsal
+        for bad in (float("nan"),float("inf"),-0.1,1.01,"0.99",True,None,{}):
+            with self.subTest(bad=bad):
+                first={"word":"بله","conf":.99}
+                second={"word":"بفرمایید","conf":bad} if bad!={} else {"word":"بفرمایید"}
+                class Recognizer:
+                    def __init__(self,*args): pass
+                    def SetWords(self,value): pass
+                    def AcceptWaveform(self,pcm): return False
+                    def FinalResult(self): return json.dumps({"text":"بله بفرمایید","result":[first,second]})
+                asr=object.__new__(VoskInput);asr.model=object()
+                with patch.dict(sys.modules,{"vosk":types.SimpleNamespace(KaldiRecognizer=Recognizer)}):
+                    self.assertEqual(asr.transcribe(b"\x01\x02"),("بله بفرمایید",0.0))
+                    brain=Rehearsal(Bank(),self.model)
+                    d,pcm=AudioRehearsal(brain,asr).turn(b"\x01\x02")
+                    self.assertEqual(d.intent,"clarify")
+                    self.assertTrue(brain.await_intro)
+    def test_vosk_valid_confidence_retains_normal_mean(self):
+        import json,sys,types
+        from unittest.mock import patch
+        from rose_advanced import VoskInput,AudioRehearsal
+        class Recognizer:
+            def __init__(self,*args): pass
+            def SetWords(self,value): pass
+            def AcceptWaveform(self,pcm): return False
+            def FinalResult(self):
+                return json.dumps({"text":"بله بفرمایید","result":[{"word":"بله","conf":.7},{"word":"بفرمایید","conf":.9}]})
+        asr=object.__new__(VoskInput);asr.model=object()
+        with patch.dict(sys.modules,{"vosk":types.SimpleNamespace(KaldiRecognizer=Recognizer)}):
+            text,conf=asr.transcribe(b"\x01\x02")
+            self.assertEqual(text,"بله بفرمایید")
+            self.assertAlmostEqual(conf,.8)
+            brain=Rehearsal(Bank(),self.model)
+            d,pcm=AudioRehearsal(brain,asr).turn(b"\x01\x02")
+            self.assertEqual(d.intent,"permission")
 if __name__=="__main__": unittest.main()
