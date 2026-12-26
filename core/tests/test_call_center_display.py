@@ -103,6 +103,8 @@ class CallCenterDisplayTests(TestCase):
             for bi,branch in enumerate(branches):
                 for slot in range((ix+bi)%4):
                     VisitAppointment.objects.create(branch=branch,full_name='نمونه نوبت ماه',phone=f'090000{ix:02d}{bi}{slot}0',appointment_date=scheduled,appointment_time=time(9+slot),source='receptionist' if bi else 'independent',status='booked')
+        for ix,status in enumerate(('completed','no_show','no_show','booked','booked','booked','cancelled')):
+            VisitAppointment.objects.create(branch=branches[ix%3],full_name='نمونه وضعیت امروز',phone=f'090000990{ix:02d}',appointment_date=day,appointment_time=time(17 if status=='booked' else 9,(ix%4)*15),source='receptionist',status=status)
         page=self.lan_get(reverse('call_center_display'))
         self.assertEqual(page.status_code,200)
         self.assertContains(page,'نمایش کال‌سنتر')
@@ -113,6 +115,8 @@ class CallCenterDisplayTests(TestCase):
         self.assertIn('نیاوران نمونه',{x['name'] for x in data['branches']})
         self.assertTrue(next(x for x in data['branches'] if x['name']=='نیاوران نمونه')['photos'])
         self.assertTrue(data['appointments_percent'].endswith('%'))
+        self.assertEqual(data['appointment_total'],'12')
+        self.assertEqual({x['key']:x['count'] for x in data['appointment_breakdown']},{'arrived':'6','no_show':'2','pending':'3','cancelled':'1'})
         self.assertEqual({x['name'] for x in data['curves']},{'نیاوران','پونک','اصفهان','کل مراکز'})
         self.assertTrue(next(x for x in data['curves'] if x['name']=='نیاوران')['points'])
         self.assertTrue(next(x for x in data['flowers'] if x['name']=='بنفشه')['track']['one'].endswith('%'))
@@ -204,8 +208,9 @@ class CallCenterDisplayTests(TestCase):
         VisitAppointment.objects.create(branch=branch,full_name='لغوشده مصنوعی',phone='09121111111',appointment_date=today,appointment_time=time(15),source='admin',status='cancelled')
         other=today+timedelta(days=1) if today+timedelta(days=1)<end else start
         VisitAppointment.objects.create(branch=branch,full_name='نوبت دیگر ماه',phone='09122222222',appointment_date=other,appointment_time=time(16),source='receptionist',status='booked')
-        booked,arrived,shares=actual_appointments_today(today,[self.branch,branch])
+        booked,arrived,shares,breakdown=actual_appointments_today(today,[self.branch,branch])
         self.assertEqual((booked,arrived),(4,2))
+        self.assertEqual({x["key"]:x["count"] for x in breakdown},{"arrived":"2","no_show":"0","pending":"2","cancelled":"1"})
         self.assertEqual(len(shares),2)
         self.assertEqual(sum(int(x['percent'].rstrip('%')) for x in shares),100)
         data=appointment_curves(start,end,[self.branch,branch]);series={x['name']:x['points'].split() for x in data}

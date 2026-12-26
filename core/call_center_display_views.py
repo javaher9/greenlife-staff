@@ -1,4 +1,4 @@
-"""Number-free wall display, served only by the dedicated Afseriyeh LAN backend."""
+"""Privacy-preserving wall display: sales percentages and aggregate today appointment counts."""
 from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -125,8 +125,22 @@ def wall_dial(amount,plan):
 
 
 def actual_appointments_today(today,branches):
-    due=VisitAppointment.objects.filter(branch__in=branches,appointment_date=today).exclude(status='cancelled')
-    booked=due.count();arrived=due.filter(status__in=('arrived','completed')).count()
+    due=VisitAppointment.objects.filter(branch__in=branches,appointment_date=today)
+    counts={row['status']:row['n'] for row in due.values('status').annotate(n=Count('pk'))}
+    total_due=sum(counts.values())
+    cancelled=counts.get('cancelled',0)
+    arrived=counts.get('arrived',0)+counts.get('completed',0)
+    no_show=counts.get('no_show',0)
+    booked=total_due-cancelled
+    # Only an explicit no-show is red. Unresolved bookings (including future
+    # or past-time bookings without an outcome) remain yellow, never inferred.
+    pending=booked-arrived-no_show
+    breakdown=[
+        {'key':'arrived','label':'مراجعه کرده','count':str(arrived)},
+        {'key':'no_show','label':'عدم مراجعه','count':str(no_show)},
+        {'key':'pending','label':'در انتظار نتیجه','count':str(pending)},
+        {'key':'cancelled','label':'لغوشده','count':str(cancelled)},
+    ]
     # Booking contribution is based on the creation date, across all sources;
     # attendance is based on scheduled date. These are not interchangeable.
     created=VisitAppointment.objects.filter(branch__in=branches,created_at__date=today).exclude(status='cancelled')
@@ -134,7 +148,7 @@ def actual_appointments_today(today,branches):
     for branch in branches:
         n=created.filter(branch=branch).count()
         shares.append({'name':branch.name,'percent':percentage(Decimal(n),Decimal(total)) if total else '—'})
-    return booked,arrived,shares
+    return booked,arrived,shares,breakdown
 
 
 def center_staff():
@@ -208,7 +222,7 @@ def wall_payload(today=None, *, management=False):
     day_value=sum(daily.values(),ZERO)+sum(daily_deposits.values(),ZERO)
     team=step(team_value,team_target)
     branches=list(display_branches().order_by('name'))
-    booked,arrived,booking_shares=actual_appointments_today(today,branches)
+    booked,arrived,booking_shares,appointment_breakdown=actual_appointments_today(today,branches)
     # Daily income follows today’s approved manual receipts, exactly like the
     # management finance target numerator without month-only courtesy credits.
     today_income=_period_receipts(today,today+timedelta(days=1)).filter(review_status='approved')
@@ -241,6 +255,8 @@ def wall_payload(today=None, *, management=False):
             'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,end,branches),'today_marker':str(round(12+976*(today-start).days/max(1,(end-start).days-1),2)),
             'month_days':str((end-start).days),'today_day':str((today-start).days+1),
             'booking_shares':booking_shares,
+            'appointment_total':str(sum(int(x['count']) for x in appointment_breakdown)),
+            'appointment_breakdown':appointment_breakdown,
             'appointments':step(Decimal(arrived),Decimal(booked)) if booked else 'unset',
             'appointments_percent':percentage(Decimal(arrived),Decimal(booked)) if booked else '—',
             'appointments_status':'نوبت‌ها در جریان' if booked else 'هنوز نوبتی ثبت نشده',

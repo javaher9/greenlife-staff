@@ -18,13 +18,18 @@ return route.fulfill({status:404,body:''});
 });
 await page.goto('http://wall.test/');
 await page.locator('.flower-card').first().waitFor();
-// Exclude only the explicitly requested calendar day labels, not any metric.
-const visibleText=await page.locator('body').evaluate(el=>{const axis=el.querySelector('#calendar-axis'),old=axis.style.display;axis.style.display='none';const text=el.innerText;axis.style.display=old;return text});
-assert.equal(/[0-9۰-۹٠-٩]/.test(visibleText.replace(/<?\d+(?:\.\d+)?%/g,'')),false,'only percentages and calendar labels may appear; no monetary amounts or numeric counts');
+// Only calendar labels and today aggregate appointment counts are approved exceptions.
+const visibleText=await page.locator('body').evaluate(el=>{const nodes=[...el.querySelectorAll('#calendar-axis,#appointment-total,#outcome-legend')];const old=nodes.map(n=>n.style.display);nodes.forEach(n=>n.style.display='none');const text=el.innerText;nodes.forEach((n,i)=>n.style.display=old[i]);return text});
+assert.equal(/[0-9۰-۹٠-٩]/.test(visibleText.replace(/<?\d+(?:\.\d+)?%/g,'')),false,'only percentages, calendar labels, and aggregate today appointment counts may appear');
 const days=await page.locator('#calendar-axis span').evaluateAll(els=>els.map(e=>({value:Number(e.textContent),x:e.getBoundingClientRect().x})));
 assert(days.length>=29&&days.length<=31);assert.equal(days[0].value,1);assert.equal(days.at(-1).value,days.length);assert(days.every((day,i)=>i===0||day.x>days[i-1].x));
 assert.equal(await page.locator('#calendar-axis [aria-current=date]').count(),1);
-for(const [id,pct] of [['team','teampercent'],['teamday','daypercent'],['appointments','appercent']]){const ratio=await page.locator('#'+id).evaluate((e,pct)=>({fill:e.getBoundingClientRect().width/(e.parentElement.clientWidth||1)*100,expected:Number.parseFloat(document.getElementById(pct).textContent)}),pct);if(Number.isFinite(ratio.expected))assert.ok(Math.abs(ratio.fill-Math.min(100,ratio.expected))<2,id+' progress must match numeric percent '+JSON.stringify(ratio));}
+for(const [id,pct] of [['team','teampercent'],['teamday','daypercent']]){const ratio=await page.locator('#'+id).evaluate((e,pct)=>({fill:e.getBoundingClientRect().width/(e.parentElement.clientWidth||1)*100,expected:Number.parseFloat(document.getElementById(pct).textContent)}),pct);if(Number.isFinite(ratio.expected))assert.ok(Math.abs(ratio.fill-Math.min(100,ratio.expected))<2,id+' progress must match numeric percent '+JSON.stringify(ratio));}
+assert.equal(await page.locator('#appointment-total').innerText(),'12');
+const outcomeCounts=await page.locator('#outcome-legend b').allTextContents();assert.deepEqual(outcomeCounts,['6','2','3','1']);
+const segments=await page.locator('#outcome-bar span').evaluateAll(es=>es.map(e=>({count:Number(e.dataset.count),width:e.getBoundingClientRect().width,parent:e.parentElement.clientWidth,status:e.dataset.status,color:getComputedStyle(e).backgroundColor})));
+assert.equal(segments.length,4);assert.equal(new Set(segments.map(x=>x.color)).size,4);
+for(const seg of segments)assert.ok(Math.abs(seg.width/seg.parent-seg.count/12)<.02,'slice must match aggregate count');
 assert.equal(await page.locator('.branch .wall-dial-svg').count(),4);
 assert.equal(await page.locator('.branch.call-center .wall-dial-svg .band').count(),5);
 assert.equal(await page.locator('.branch .wall-dial-svg .band').count(),20);
