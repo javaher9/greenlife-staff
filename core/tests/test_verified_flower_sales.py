@@ -246,3 +246,68 @@ class VerifiedFlowerSalesTests(TestCase):
         self.assertEqual(sum(_flower_branch_sales(start,end).values()),0)
         self.receipt(amount=Decimal('300000000'))
         self.assertEqual(_flower_branch_sales(start,end)[self.a.pk,self.branch.pk],Decimal('300000000'))
+
+    def _entry_form(self, **overrides):
+        from core.jalali import format_jalali
+        data={'date':format_jalali(timezone.localdate()),'entry_type':'inc',
+              'person_name':'Test direct','amount':'200000000','sale_reason':'device_package',
+              'sale_origin':'branch_walk_in','payment_method':'Cash','cash_currency':'IRR',
+              'proposed_flower':self.b.pk,'flower_phone':'09120001009','flower_evidence':'سابقه تماس آزمایشی'}
+        data.update(overrides)
+        return self.client.post(reverse('finance_entry'),data)
+
+    def test_entry_proposal_atomic_pending_and_executive_only(self):
+        from core.models import FlowerAttributionDecision
+        from uuid import uuid4
+        self.client.force_login(self.consultant)
+        page=self.client.get(reverse('finance_entry'))
+        self.assertContains(page,'name="proposed_flower"')
+        token=uuid4().hex
+        self.assertEqual(self._entry_form(submission_token=token).status_code,302)
+        self.assertEqual(self._entry_form(submission_token=token).status_code,302)
+        r=FinancialTransaction.objects.get(recorded_by=self.consultant)
+        d=FlowerAttributionDecision.objects.get(receipt=r)
+        self.assertEqual(d.status,'pending')
+        self.assertEqual(d.flower_id,self.b.pk)
+        self.assertEqual(r.review_status,'pending')
+        self.assertIsNone(r.call_center_owner_id)
+        self.assertEqual(self.report()['attributed_m'],0)
+        self.assertContains(self.client.get(reverse('finance_entry')),'گل پیشنهادی؛ در انتظار تأیید مالی')
+        owner=User.objects.create_superuser('admin',password='unused',email='')
+        self.client.force_login(owner)
+        self.client.post(reverse('finance_entry_review',args=[r.pk,'approve']))
+        self.assertEqual(self.report()['attributed_m'],0)
+        self.assertContains(self.client.get(reverse('finance_dashboard')),'در انتظار تأیید')
+        self.assertEqual(self.client.post(reverse('flower_attribution',args=[r.pk]),{'action':'approve'}).status_code,302)
+        d.refresh_from_db()
+        self.assertEqual(d.status,'approved')
+        self.assertEqual(self.report()['flowers'][0]['owner_id'],self.b.pk)
+        self.assertEqual(self.report()['attributed_m'],20)
+        self.assertEqual(FinancialTransaction.objects.count(),1)
+
+    def test_entry_linked_conflict_suppresses_auto_until_owner_decides(self):
+        self.client.force_login(self.consultant)
+        self.assertEqual(self._entry_form(appointment=self.visit.pk,sale_origin='afsariyeh',
+              flower_phone='',flower_evidence='').status_code,302)
+        r=FinancialTransaction.objects.get(recorded_by=self.consultant)
+        self.assertEqual(r.call_center_owner_id,self.a.pk)
+        self.assertEqual(r.flower_attribution_decision.phone,self.visit.phone)
+        owner=User.objects.create_superuser('admin',password='unused',email='')
+        self.client.force_login(owner)
+        self.client.post(reverse('finance_entry_review',args=[r.pk,'approve']))
+        self.assertEqual(self.report()['attributed_m'],0)
+        self.client.post(reverse('flower_attribution',args=[r.pk]),{'action':'approve'})
+        self.assertEqual(self.report()['flowers'][0]['owner_id'],self.b.pk)
+
+    def test_entry_invalid_and_outside_role_do_not_create_proposals_or_receipts(self):
+        self.client.force_login(self.consultant)
+        for changes in ({'flower_phone':'bad'},{'flower_evidence':''},
+                        {'proposed_flower':self.consultant.pk},
+                        {'appointment':self.visit.pk,'flower_phone':'09120001009'}):
+            self.assertEqual(self._entry_form(**changes).status_code,200)
+        self.assertEqual(FinancialTransaction.objects.count(),0)
+        receptionist=self.make_user('reception-test','receptionist')
+        self.client.force_login(receptionist)
+        self.assertNotContains(self.client.get(reverse('finance_entry')),'name="proposed_flower"')
+        self.assertEqual(self._entry_form().status_code,200)
+        self.assertEqual(FinancialTransaction.objects.count(),0)

@@ -108,6 +108,11 @@
       {{ form.entry_type }}
       <label>{{ form.appointment.label }}{{ form.appointment }}{{ form.appointment.errors }}</label>
       <label>{{ form.person_name.label }}{{ form.person_name }}{{ form.person_name.errors }}</label>
+      {% if form.show_flower_proposal %}
+      <label>{{ form.proposed_flower.label }}{{ form.proposed_flower }}{{ form.proposed_flower.errors }}<small>گل پیشنهادی پس از تأیید مدیریت وارد تارگت می‌شود.</small></label>
+      <label data-flower-extra>{{ form.flower_phone.label }}{{ form.flower_phone }}{{ form.flower_phone.errors }}<small>اگر نوبت مرتبط دارد، شماره خودکار ثبت می‌شود.</small></label>
+      <label data-flower-extra>{{ form.flower_evidence.label }}{{ form.flower_evidence }}{{ form.flower_evidence.errors }}<small>برای مراجعه بدون نوبت، مرجع انتساب را بنویسید.</small></label>
+      {% endif %}
       <label>{{ form.amount.label }}{{ form.amount }}{{ form.amount.errors }}</label>
       <label>{{ form.sale_reason.label }}{{ form.sale_reason }}{{ form.sale_reason.errors }}</label>
       <label id="financeSkinCarePerformer" style="display:none">{{ form.skin_care_performer.label }}{{ form.skin_care_performer }}{{ form.skin_care_performer.errors }}</label>
@@ -186,6 +191,14 @@
   const reason=document.getElementById('id_sale_reason'),skin=document.getElementById('financeSkinCarePerformer');
   function showSkinCare(){if(!reason||!skin)return;const on=reason.value==='skin_care';skin.style.display=on?'grid':'none';const sel=skin.querySelector('select');if(sel)sel.required=on;}
   if(reason){reason.addEventListener('change',showSkinCare);showSkinCare();}
+  const proposedFlower=document.getElementById('id_proposed_flower');
+  function showFlowerExtras(){
+    if(!proposedFlower)return;
+    const selected=Boolean(proposedFlower.value);
+    document.querySelectorAll('[data-flower-extra]').forEach(el=>el.style.display=selected?'grid':'none');
+  }
+  if(proposedFlower){proposedFlower.addEventListener('change',showFlowerExtras);showFlowerExtras();}
+
   const button=document.getElementById('financeSubmitButton');
   const status=document.getElementById('financeSubmitStatus');
   if(!form||!button)return;

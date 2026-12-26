@@ -62,13 +62,14 @@ def annotate_income_rows(entries, actor):
         r.flower_label=call_center_display_name(owner) if owner else ''
         r.flower_state=('خودکار' if code=='automatic' else 'تأیید مدیریت' if code=='manual'
                         else REASONS.get(code,'بدون انتساب'))
-        r.flower_pending=bool(d and d.status=='pending' and d.receipt_snapshot==receipt_snapshot(r))
+        r.flower_pending=bool(d and d.status=='pending' and r.review_status in ('pending','approved')
+                              and d.receipt_snapshot==receipt_snapshot(r,expected_approved=True))
         if r.flower_pending and not owner:
             r.flower_state='در انتظار تأیید'
             r.flower_label=call_center_display_name(d.flower)
         if not classified:
             if r.review_status!='approved':
-                r.flower_state='در انتظار تأیید مالی' if r.review_status=='pending' else 'فاقد اعتبار مالی'
+                r.flower_state=('گل پیشنهادی؛ در انتظار تأیید مالی' if r.flower_pending else 'در انتظار تأیید مالی') if r.review_status=='pending' else 'فاقد اعتبار مالی'
             elif (r.raw_data or {}).get('payment_kind')=='call_center_deposit':
                 r.flower_label=call_center_display_name(r.call_center_owner) if r.call_center_owner_id else ''
                 r.flower_state='بیعانه'
