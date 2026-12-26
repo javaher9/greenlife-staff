@@ -1,0 +1,45 @@
+name: Call Center Wall Display Checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'core/call_center_display_views.py'
+      - 'core/templates/core/call_center_display.html'
+      - 'core/tests/test_call_center_display.py'
+      - 'scripts/call_center_display_browser_qa.cjs'
+      - 'core/urls.py'
+      - 'greenlife/settings.py'
+      - '.github/workflows/call-center-display-checks.yml'
+permissions:
+  contents: read
+jobs:
+  wall-display:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      WALL_UI_QA_OUTPUT: /tmp/wall-ci.html
+      DEBUG: '1'
+      SECRET_KEY: test-only-wall-display-isolated
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python manage.py test core.tests.test_call_center_display --settings=greenlife.test_settings --verbosity 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check visual full-screen and no visible numeric text
+        run: |
+          npm install --prefix "$RUNNER_TEMP/wall-browser" playwright@1.56.1
+          "$RUNNER_TEMP/wall-browser/node_modules/.bin/playwright" install --with-deps chromium
+          mkdir -p wall-qa
+          NODE_PATH="$RUNNER_TEMP/wall-browser/node_modules" node scripts/call_center_display_browser_qa.cjs /tmp/wall-ci.html wall-qa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: call-center-wall-qa
+          path: wall-qa/
+          if-no-files-found: ignore
+          retention-days: 7

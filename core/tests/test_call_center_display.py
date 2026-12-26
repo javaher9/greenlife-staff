@@ -1,0 +1,101 @@
+from datetime import time
+from decimal import Decimal
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from django.contrib.auth.models import User
+from django.core.files.base import ContentFile
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+from PIL import Image
+from core.models import (Branch,EmployeeProfile,FinancialTransaction,ReferralLead,ReferralProfile,VisitAppointment,SalesTargetBand)
+from core.jalali import gregorian_to_jalali
+from core.call_center_display_views import wall_payload,step
+
+@override_settings(LAN_MODE=True,CALL_CENTER_DISPLAY_NETWORKS='192.168.40.0/24,127.0.0.1/32',
+                   CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=True)
+class CallCenterDisplayTests(TestCase):
+    def setUp(self):
+        self.branch=Branch.objects.create(name='مرکز نمونه')
+        self.flower=User.objects.create_user('flower-tavana',first_name='نام واقعی آزمایشی')
+        self.other=User.objects.create_user('flower-salehi',first_name='همکار واقعی آزمایشی')
+        for u in [self.flower,self.other]:
+            EmployeeProfile.objects.filter(user=u).update(role='call_center',branch=self.branch,is_active=True)
+        source=User.objects.create_user('source-wall')
+        ref=ReferralProfile.objects.create(user=source,referral_code='GLWALLTEST',created_by=source)
+        self.lead=ReferralLead.objects.create(referrer=ref,full_name='اطلاعات محرمانه آزمایشی',phone='09129998888',assigned_to=self.flower.profile)
+        self.visit=VisitAppointment.objects.create(lead=self.lead,branch=self.branch,full_name=self.lead.full_name,
+                    phone=self.lead.phone,appointment_date=timezone.localdate(),appointment_time=time(10),
+                    source='call_center',created_by=self.flower,status='arrived')
+        EmployeeProfile.objects.filter(user__in=[self.flower,self.other]).update(avatar='avatars/synthetic-wall.webp')
+        doctor,_=User.objects.get_or_create(username='drjavaherian')
+        EmployeeProfile.objects.filter(user=doctor).update(is_active=True,avatar='avatars/synthetic-doctor.webp')
+        self.receipt=FinancialTransaction.objects.create(branch=self.branch,appointment=self.visit,occurred_at=timezone.now(),
+               amount=Decimal('123450000'),entry_type='inc',review_status='approved',call_center_owner=self.flower,
+               source='manual',person_name=self.lead.full_name)
+        y,m,_=gregorian_to_jalali(*[getattr(timezone.localdate(),x) for x in ('year','month','day')])
+        for u in [self.flower,self.other]:
+            SalesTargetBand.objects.create(key=f'{y}-{m:02d}:flower:{u.pk}',scope='flower',employee=u,period_year=y,period_month=m,
+                 heavy_limit=70,sales_floor=100,target_one=130,target_two=160)
+        SalesTargetBand.objects.create(key=f'{y}-{m:02d}:branch:{self.branch.pk}',scope='branch',branch=self.branch,
+                 period_year=y,period_month=m,heavy_limit=70,sales_floor=100,target_one=130,target_two=160)
+
+    def lan_get(self,url,**kw):
+        return self.client.get(url,HTTP_HOST='192.168.40.96',HTTP_X_REAL_IP='192.168.40.23',**kw)
+
+    def test_public_app_and_external_addresses_denied_even_with_spoofed_xff(self):
+        url=reverse('call_center_display')
+        with self.settings(LAN_MODE=False):
+            self.assertEqual(self.lan_get(url).status_code,404)
+        self.assertEqual(self.client.get(url,HTTP_HOST='staff.greenlifeclinics.com',HTTP_X_REAL_IP='192.168.40.23').status_code,404)
+        self.assertEqual(self.client.get(url,HTTP_HOST='192.168.40.96',HTTP_X_REAL_IP='8.8.8.8',
+                         HTTP_X_FORWARDED_FOR='192.168.40.23').status_code,404)
+        self.assertEqual(self.client.get(reverse('call_center_display_data'),HTTP_HOST='192.168.40.96',HTTP_X_REAL_IP='10.3.40.15').status_code,404)
+
+    def test_lan_no_login_and_only_qualitative_payload(self):
+        page=self.lan_get(reverse('call_center_display'))
+        self.assertEqual(page.status_code,200)
+        self.assertContains(page,'نمایش کال‌سنتر')
+        data=self.lan_get(reverse('call_center_display_data')).json()
+        self.assertEqual(data['daily'][0]['members'][0]['name'],'بنفشه')
+        self.assertEqual(data['monthly'][0]['members'][0]['name'],'بنفشه')
+        self.assertTrue({'بنفشه','خورشیدی'} <= {x['name'] for x in data['flowers']})
+        self.assertIn('مرکز نمونه',{x['name'] for x in data['branches']})
+        def all_strings(v):
+            if isinstance(v,dict): return all(all_strings(x) for x in v.values())
+            if isinstance(v,list): return all(all_strings(x) for x in v)
+            return isinstance(v,str)
+        self.assertTrue(all_strings(data))
+        serialized=json.dumps(data,ensure_ascii=False)
+        for forbidden in ('123450000','09129998888','اطلاعات محرمانه آزمایشی','نام واقعی آزمایشی'):
+            self.assertNotIn(forbidden,serialized)
+            self.assertNotContains(page,forbidden)
+        self.assertIn('no-store',page.headers['Cache-Control'])
+        if os.environ.get('WALL_UI_QA_OUTPUT'):
+            Path(os.environ['WALL_UI_QA_OUTPUT']).write_bytes(page.content)
+
+    def test_pending_or_duplicate_income_never_creates_leader(self):
+        self.receipt.review_status='pending'
+        self.receipt.save(update_fields=['review_status'])
+        self.assertEqual(wall_payload()['daily'],[])
+        self.assertEqual(wall_payload()['monthly'],[])
+
+    def test_only_authorized_avatar_is_served(self):
+        with TemporaryDirectory() as root, self.settings(MEDIA_ROOT=root):
+            b=BytesIO();Image.new('RGB',(40,40),'green').save(b,'PNG')
+            profile=EmployeeProfile.objects.get(user=self.flower)
+            profile.avatar.save('synthetic.png',ContentFile(b.getvalue()),save=True)
+            url=reverse('call_center_display_photo',args=[profile.pk])
+            self.assertEqual(self.lan_get(url).headers['Content-Type'],'image/webp')
+            with self.settings(LAN_MODE=False): self.assertEqual(self.lan_get(url).status_code,404)
+            other=User.objects.create_user('not-a-display-user')
+            other.profile.avatar.save('private.png',ContentFile(b.getvalue()),save=True)
+            self.assertEqual(self.lan_get(reverse('call_center_display_photo',args=[other.profile.pk])).status_code,404)
+
+    def test_steps_do_not_claim_target_achieved_early(self):
+        self.assertEqual(step(Decimal('99'),Decimal('100')),'almost')
+        self.assertEqual(step(Decimal('100'),Decimal('100')),'complete')
+        self.assertEqual(step(Decimal('101'),Decimal('100')),'exceeded')

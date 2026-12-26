@@ -7,7 +7,7 @@ from .website_article_report import website_article_report
 from . import call_plaque_views
 from django.urls import path, re_path
 from . import views
-from . import executive_finance_hub_views, call_center_group_analysis_views, flower_attribution_views
+from . import executive_finance_hub_views, call_center_group_analysis_views, flower_attribution_views, call_center_display_views
 from . import skin_care_views
 from . import management_alert_views
 from . import action_center_views
@@ -168,6 +168,9 @@ path('staff/meal-monitor/',me_meal_monitor.monitor,name='me_meal_monitor'),
 path('call-center/greenlife-me/',me_desk_views.workspace,name='me_desk'),
 path('call-center/greenlife-me/<int:pk>/',me_desk_views.detail,name='me_desk_detail'),
 path('call-center/greenlife-me/<int:pk>/followup/',me_desk_views.followup,name='me_desk_followup'),
+path('call-center/display/',call_center_display_views.display,name='call_center_display'),
+path('call-center/display/data/',call_center_display_views.display_data,name='call_center_display_data'),
+path('call-center/display/photo/<int:pk>/',call_center_display_views.display_photo,name='call_center_display_photo'),
 path('call-center/',referral_views.call_center_dashboard,name='call_center_dashboard'),
 path('call-center/groups/ai-analysis/',call_center_group_analysis_views.call_center_group_ai_analysis,name='call_center_group_ai_analysis'),
 path('call-center/private-event/<slug:slug>/',private_event_views.private_call_center_event,name='private_call_center_event'),
