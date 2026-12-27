@@ -266,12 +266,13 @@ def workspace(request):
     if not staff(request.user) and not executive(request.user) and not assigned_operator(request.user) and not getattr(getattr(request.user,'profile',None),'can_manage_petty_cash',False) and not getattr(getattr(request.user,'profile',None),'can_claim_personal_expense',False):
         raise PermissionDenied()
     operation=request.POST.get('operation') if request.method=='POST' else None
+    manager_request_mode = executive(request.user) and (request.GET.get('request') == '1' or operation == 'request')
     form=RequestForm(request.POST if operation=='request' else None,request.FILES if operation=='request' else None,prefix='req')
     expense_form=ExpenseForm(request.POST if operation=='expense' else None,request.FILES if operation=='expense' else None,prefix='exp')
     personal_form=PersonalExpenseForm(request.POST if operation=='personal_expense' else None,request.FILES if operation=='personal_expense' else None,prefix='personal')
     previous_recipient=(PaymentRequest.objects.filter(requester=request.user)
         .exclude(recipient_name='').order_by('-created_at').first())
-    if previous_recipient and not form.is_bound:
+    if previous_recipient and not form.is_bound and not manager_request_mode:
         form.initial.update({
             'recipient_name':previous_recipient.recipient_name,
             'recipient_card':previous_recipient.recipient_card,
@@ -326,7 +327,7 @@ def workspace(request):
     expenses=PettyCashExpense.objects.filter(holder=request.user)
     received=PaymentRequest.objects.filter(kind='petty_cash',beneficiary=request.user,state='paid').aggregate(x=Sum('amount_toman'))['x'] or 0
     spent=expenses.aggregate(x=Sum('amount_toman'))['x'] or 0
-    response = render(request,'payments/workspace.html',dict(personal_form=personal_form,can_request=staff(request.user) or executive(request.user),can_petty=executive(request.user) or getattr(getattr(request.user,'profile',None),'can_manage_petty_cash',False), can_personal=executive(request.user) or getattr(getattr(request.user,'profile',None),'can_claim_personal_expense',False),submit_operation=operation,posted_million=request.POST.get('req-amount_million','') if operation=='request' else '',posted_exp_million=request.POST.get('exp-amount_million','') if operation=='expense' else '',form=form,expense_form=expense_form,queue=queue,completed=completed,clarifications=clarifications,mine=mine,expenses=expenses[:20],balance=received-spent,has_petty_cash=(received>0 or spent>0),is_executive=executive(request.user),payment_methods=PaymentRequest.PAYMENT_METHODS,funding_sources=PaymentRequest.FUNDING_SOURCES, can_submit=staff(request.user) or executive(request.user),**history_context(request,executive(request.user))))
+    response = render(request,'payments/workspace.html',dict(personal_form=personal_form,manager_request_mode=manager_request_mode,can_request=staff(request.user) or executive(request.user),can_petty=executive(request.user) or getattr(getattr(request.user,'profile',None),'can_manage_petty_cash',False), can_personal=executive(request.user) or getattr(getattr(request.user,'profile',None),'can_claim_personal_expense',False),submit_operation=operation,posted_million=request.POST.get('req-amount_million','') if operation=='request' else '',posted_exp_million=request.POST.get('exp-amount_million','') if operation=='expense' else '',form=form,expense_form=expense_form,queue=queue,completed=completed,clarifications=clarifications,mine=mine,expenses=expenses[:20],balance=received-spent,has_petty_cash=(received>0 or spent>0),is_executive=executive(request.user),payment_methods=PaymentRequest.PAYMENT_METHODS,funding_sources=PaymentRequest.FUNDING_SOURCES, can_submit=staff(request.user) or executive(request.user),**history_context(request,executive(request.user))))
     response['Cache-Control'] = 'no-store, private'
     return response
 

@@ -324,6 +324,52 @@ class PaymentWorkflowTests(TestCase):
         self.assertContains(response,'Own completed payment')
         self.assertNotContains(response,'Private completed payment')
 
+    def test_executive_pending_request_uses_existing_review_workflow(self):
+        self.client.force_login(self.executive)
+        url = reverse('payments_workspace')
+        self.assertContains(self.client.get(url), '?request=1#requestPanel')
+        self.assertNotContains(self.client.get(url), 'id="requestPanel"')
+        self.assertContains(self.client.get(reverse('payments_admin')), '?request=1#requestPanel')
+        before = PaymentRequest.objects.count()
+        for amount, recipient in [('19.5', 'Fixture Vendor A'), ('14.25', 'Fixture Vendor B')]:
+            page = self.client.get(url + '?request=1')
+            self.assertContains(page, 'ثبت درخواست بدون تأیید و ارجاع')
+            self.assertContains(page, 'name="req-amount_million"')
+            self.assertNotContains(page, 'id="expensePanel"')
+            self.assertNotContains(page, 'value="petty_cash"')
+            self.assertEqual(page.context['form']['recipient_name'].value(), None)
+            response = self.client.post(url + '?request=1', {
+                'operation': 'request', 'req-kind': 'payment',
+                'req-amount_million': amount, 'req-description': 'Fixture pending payment for review',
+                'req-category': 'unspecified', 'req-cost_owner': 'unspecified',
+                'req-recipient_name': recipient, 'req-recipient_iban': 'IR123456789012345678901234',
+                'req-due_date': '2027-01-02',
+            })
+            self.assertEqual(response.status_code, 302)
+        self.assertEqual(PaymentRequest.objects.count(), before + 2)
+        requests = PaymentRequest.objects.filter(requester=self.executive).order_by('pk')
+        self.assertEqual(list(requests.values_list('amount_toman', flat=True)), [19500000, 14250000])
+        for item in requests:
+            self.assertEqual(item.state, 'pending')
+            self.assertIsNone(item.assigned_to)
+            self.assertIsNone(item.approved_by)
+            self.assertIsNone(item.approved_at)
+            self.assertIsNone(item.paid_at)
+            self.assertEqual(str(item.due_date), '2027-01-02')
+            self.assertFalse(item.has_payment_evidence)
+            self.assertEqual(list(item.events.values_list('action', flat=True)), ['created'])
+        review = self.client.get(reverse('payments_admin'))
+        self.assertContains(review, 'Fixture Vendor A')
+        self.assertContains(review, 'Fixture Vendor B')
+        self.assertEqual(set(review.context['pending'].values_list('pk', flat=True)) if hasattr(review.context['pending'], 'values_list') else {p.pk for p in review.context['pending']}, set(requests.values_list('pk', flat=True)))
+        self.assertEqual(self.client.get(url).context['queue'].count(), 0)
+
+    def test_executive_pending_request_does_not_change_staff_permissions(self):
+        EmployeeProfile.objects.filter(user=self.other).update(can_request_payments=False, can_manage_petty_cash=False, can_execute_payments=False)
+        self.client.force_login(self.other)
+        response = self.client.get(reverse('payments_workspace') + '?request=1')
+        self.assertEqual(response.status_code, 403)
+
     def test_executive_quick_instruction_directly_assigns_approved_payment(self):
         self.client.force_login(self.executive)
         self.worker.first_name='خانم'
