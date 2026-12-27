@@ -28,7 +28,7 @@
       try {
         const body = new FormData(form);
         body.set('action', action);
-        const response = await fetch(form.action, {
+        const response = await fetch(form.getAttribute('action'), {
           method: 'POST', body, credentials: 'same-origin',
           headers: {'X-Requested-With': 'XMLHttpRequest'}
         });

@@ -6,11 +6,18 @@ from django.contrib.auth.models import User
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.test import Client
 from django.urls import reverse
-from core.models import Branch, EmployeeProfile, FlowerAttributionDecision, FinancialTransaction
+from core.models import Branch, Country, EmployeeProfile, FlowerAttributionDecision, FinancialTransaction
 
 
 @skipUnless(find_spec('playwright'), 'Requires Playwright')
 class FinanceEntryFlowerBrowserTests(StaticLiveServerTestCase):
+    def setUp(self):
+        # TransactionTestCase flushes migration-seeded country rows after each
+        # browser test. Recreate the test market explicitly, not by test order.
+        Country.objects.get_or_create(code='IR',defaults={
+            'name_english':'Iran','name_local':'ایران','is_active':True})
+        super().setUp()
+
     def test_mobile_consultant_can_propose_and_receptionist_cannot(self):
         from playwright.sync_api import sync_playwright
         branch=Branch.objects.create(name='مرکز آزمایشی مالی')

@@ -294,3 +294,7 @@ body.gl-page-my_sales_targets .app-main .cc-target-details .cc-period-form butto
   .cc-target-heading .cc-target-icon { display: none; }
   .cc-target-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Provisional progress is informational only, never an achieved target. */
+.cc-dial-pending{fill:#e9c46a;opacity:.38;stroke:#f4d99c;stroke-dasharray:3 3;stroke-width:1.4}
+.cc-provisional{color:#f1d7a0;font-size:.8rem;line-height:1.5;text-align:center}

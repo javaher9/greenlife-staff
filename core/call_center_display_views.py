@@ -1,13 +1,12 @@
 """Privacy-preserving wall display: sales percentages and aggregate today appointment counts."""
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, time
 from decimal import Decimal
 import ipaddress
-import re
 from io import BytesIO
 
 from django.conf import settings
-from django.db.models import Sum, Count, Q
+from django.db.models import Sum, Count, Q, Exists, OuterRef
 from types import SimpleNamespace
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
@@ -17,12 +16,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .call_center_identity import call_center_display_name, _normalize
+from .call_center_identity import call_center_display_name, arghavan_profile
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
-from .models import EmployeeProfile, Branch, VisitAppointment
+from .models import EmployeeProfile, Branch, VisitAppointment, ReferralLead, LeadCallSession, LeadFollowUpLog
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .sales_target_views import (_period_receipts, _deposit_filter, _attributed_flower_receipts,
-                                 _verified_pilot, _call_center_gauge, _monthly_target_plans)
+                                 _verified_pilot, _call_center_gauge, _monthly_target_plans, _pending_flower_branch_sales)
 from .verified_flower_sales import classify_flower_receipts
 
 ZERO=Decimal('0')
@@ -61,7 +60,7 @@ def percentage(value,target):
     return str(max(0,int(value/target*100)))+'%'
 
 
-def target_track(value, limits):
+def target_track(value, limits, pending=ZERO):
     """CSS positions only; no financial amounts cross the monitor boundary."""
     if not limits:
         return None
@@ -70,7 +69,36 @@ def target_track(value, limits):
     if scale<=0:
         return None
     pos=lambda v: str(round(max(ZERO,min(v/scale*100,Decimal('100'))),2))+'%'
-    return {'heavy':pos(heavy),'floor':pos(floor),'one':pos(one),'two':pos(two),'pointer':pos(value)}
+    return {'heavy':pos(heavy),'floor':pos(floor),'one':pos(one),'two':pos(two),'pointer':pos(value),'pending_pointer':pos(value+pending) if pending>ZERO else None}
+
+
+def flower_stage(value, limits):
+    """Positive, exact milestones only; never encode a shortfall as red."""
+    if not limits or not (ZERO < limits[1] <= limits[2] <= limits[3]):
+        return ('unset', 'هدف تنظیم نشده')
+    _,floor,one,two=limits
+    if value>=two: return ('two', 'تارگت دوم محقق شد')
+    if value>=one: return ('one', 'تارگت اول محقق شد')
+    if value>=floor: return ('floor', 'کف فروش محقق شد')
+    return ('neutral', 'در مسیر هدف')
+
+
+def month_comparison_window(today, start, year,month):
+    """Match elapsed Jalali days, including 29/30/31-day boundaries."""
+    py,pm=(year-1,12) if month==1 else (year,month-1)
+    prev=datetime(*jalali_to_gregorian(py,pm,1)).date()
+    days=min((today-start).days+1,(start-prev).days)
+    return py,pm,prev,days,start+timedelta(days=days),prev+timedelta(days=days)
+
+
+def flower_comparison(current, previous, current_target, previous_target, days):
+    """Only coarse percentages, with a percentage-point (not monetary) change."""
+    missing={'current':'—','previous':'—','delta':'—','tone':'unset','day':str(days)}
+    if previous is None or not current_target or not previous_target or min(current_target,previous_target)<=0:
+        return missing
+    a=max(0,int(current/current_target*100));b=max(0,int(previous/previous_target*100));d=a-b
+    return {'current':f'{a}%','previous':f'{b}%','delta':f'{abs(d)}',
+            'tone':'up' if d>0 else 'down' if d<0 else 'equal','day':str(days)}
 
 
 def appointment_curves(start,end,branches):
@@ -116,13 +144,13 @@ def daily_plan(plan,days):
     return SimpleNamespace(**{name:getattr(plan,name)/Decimal(days) for name in ('heavy_limit','sales_floor','target_one','target_two')})
 
 
-def wall_dial(amount,plan):
+def wall_dial(amount,plan,pending=ZERO):
     """Exactly the employee SVG geometry, but strip every monetary field.
     Daily levels are guidance, never disciplinary labels.
     """
-    g=_call_center_gauge('wall','',amount,{'wall':plan} if plan else {})
+    g=_call_center_gauge('wall','',amount,{'wall':plan} if plan else {},pending_amount=pending)
     return {'percent':g.get('progress_text','—'), 'segments':[{'color':color,'dash':dash} for color,dash in g.get('segments',[])],
-            'needle':g.get('needle_angle',''), 'level':g['level']}
+            'needle':g.get('needle_angle',''), 'level':g['level'],'pending_needle':g.get('pending_needle_angle',''),'pending_percent':g.get('pending_progress_text','')}
 
 
 def actual_appointments_today(today,branches):
@@ -152,6 +180,37 @@ def actual_appointments_today(today,branches):
     return booked,arrived,shares,breakdown
 
 
+def wall_team_pulse(today, operator_ids, *, now=None):
+    """Only aggregate Iranian operational data; no lead identity crosses the wall.
+
+    Conversion = distinct leads with a completed contact recorded today and
+    a valid call-center booking created today. Not a count of dial attempts.
+    Legacy call logs and final call plaques are deduplicated by lead.
+    """
+    from .call_center_group_reporting import VALID_BOOKING_STATUSES, CLOSED_STATUSES, CLOSED_RESULTS
+    local_now=timezone.localtime(now or timezone.now())
+    start=timezone.make_aware(datetime.combine(today,time.min))
+    end=timezone.make_aware(datetime.combine(today+timedelta(days=1),time.min))
+    cutoff=min(local_now,end) if local_now.date()==today else end
+    window=dict(created_at__gte=start,created_at__lt=end,created_at__lte=cutoff)
+    leads=ReferralLead.objects.filter(country__code='IR',school_enrollment__isnull=True)
+    bookings=VisitAppointment.objects.filter(lead_id=OuterRef('pk'),branch__country__code='IR',status__in=VALID_BOOKING_STATUSES)
+    completed=LeadCallSession.objects.filter(lead_id=OuterRef('pk'),actor_id__in=operator_ids,
+        state='final',data__outcome__in=('answered','follow_up','not_interested','do_not_contact'),**window)
+    logs=LeadFollowUpLog.objects.filter(lead_id=OuterRef('pk'),actor_id__in=operator_ids,
+        result__in=('follow_up','appointment','won','sale_lost','not_interested'),**window)
+    contacted=leads.alias(contact=Exists(completed)|Exists(logs)).filter(contact=True)
+    denominator=contacted.count()
+    booked=contacted.alias(booked_today=Exists(bookings.filter(source='call_center',created_by_id__in=operator_ids,**window))).filter(booked_today=True).count()
+    overdue=leads.filter(assigned_to__user_id__in=operator_ids).alias(has_booking=Exists(bookings)).filter(has_booking=False).exclude(
+        status__in=CLOSED_STATUSES).exclude(contact_result__in=CLOSED_RESULTS).exclude(call_profile__do_not_contact=True)
+    due=Q(next_follow_up__lt=today)
+    if local_now.date()==today:
+        due|=Q(next_follow_up=today,next_follow_up_time__lt=local_now.time())
+    return {'overdue':str(overdue.filter(due).count()),
+            'conversion':percentage(Decimal(booked),Decimal(denominator)) if denominator else '—'}
+
+
 def center_staff():
     return EmployeeProfile.objects.filter(branch__in=display_branches(),is_active=True,
         user__is_active=True,role__in=('manager','doctor','consultant','receptionist','employee','quality_control')
@@ -167,23 +226,6 @@ def operators():
 # Do not change operational roles, lead ownership, targets or finance totals.
 WALL_ALIASES=('بنفشه','خورشیدی','نرگس','لاله','گندم','ارغوان')
 
-
-def arghavan_profile():
-    candidates=list(EmployeeProfile.objects.filter(branch__in=display_branches().filter(name__icontains='پونک'),
-        is_active=True,user__is_active=True).select_related('user').order_by('user_id'))
-    def identity(p):
-        return _normalize(' '.join((p.user.first_name,p.user.last_name,p.user.username)))
-    def alias(p):
-        return any(a in identity(p) for a in ('ارغوان','arghavan','arqavan','arghawan'))
-    def surname(p):
-        return bool(re.search(r'(?<!\w)حسینی(?!\w)',identity(p))) or any(a in identity(p) for a in ('hosseini','hoseini','hossaini','hosaini','husseini','huseini','hosseni','hoseni'))
-    explicit=[p for p in candidates if alias(p)]
-    if len(explicit)==1:return explicit[0]
-    if explicit:return None
-    matches=[p for p in candidates if surname(p)]
-    human_operators=[p for p in matches if p.role=='call_center']
-    if len(human_operators)==1:return human_operators[0]
-    return matches[0] if len(matches)==1 else None
 
 
 def wall_roster():
@@ -226,33 +268,69 @@ def wall_payload(today=None, *, management=False):
     # hidden ones; only the visible roster and rankings are narrowed.
     all_ids=set(operators().values_list('user_id',flat=True))
     roster=wall_roster()
+    if "ارغوان" in roster:
+        all_ids.add(roster["ارغوان"].user_id)
     people={p.user_id:{'name':name,'photo':photo_url(p,management)}
             for name,p in roster.items()}
     monthly=defaultdict(lambda:ZERO); daily=defaultdict(lambda:ZERO); deposits=defaultdict(lambda:ZERO); daily_deposits=defaultdict(lambda:ZERO)
     active=_verified_pilot(start)
+    py,pm,prev_start,compare_days,current_cut,prev_cut=month_comparison_window(today,start,y,m)
+    comparable=defaultdict(lambda:ZERO); previous=defaultdict(lambda:ZERO)
+    # Historical periods not covered by the verified attribution pilot are
+    # not comparable. Do not display historical deposits as combined sales.
+    previous_active=active and _verified_pilot(prev_start)
+    previous_bands={}
+    if previous_active:
+        prev_policy=TargetPercentPolicy.objects.filter(period_year=py,period_month=pm).first() or TargetPercentPolicy(period_year=py,period_month=pm)
+        previous_bands={r.employee_id:prev_policy.bands(r.sales_floor)[2]*Decimal('10000000')
+            for r in SalesTargetBand.objects.filter(period_year=py,period_month=pm,scope='flower',employee_id__in=all_ids)}
+        # Classify the full period before filtering by day: a later duplicate
+        # must still exclude an earlier receipt under the existing rules.
+        for receipt,owner,phone,reason in classify_flower_receipts(_period_receipts(prev_start,start).filter(branch__country__code='IR')).values():
+            if owner and owner.pk in all_ids and timezone.localtime(receipt.occurred_at).date()<prev_cut:
+                previous[owner.pk]+=receipt.amount
+        for uid,amount,occurred in _attributed_flower_receipts(_period_receipts(prev_start,prev_cut).filter(
+                _deposit_filter(),review_status='approved')).filter(flower_id__in=all_ids).values_list('flower_id','amount','occurred_at'):
+            previous[uid]+=amount
     if active:
         receipts=_period_receipts(start,end).filter(branch__country__code='IR')
         for receipt,owner,phone,reason in classify_flower_receipts(receipts).values():
             if owner and owner.pk in all_ids:
                 monthly[owner.pk]+=receipt.amount
+                if timezone.localtime(receipt.occurred_at).date()<current_cut:
+                    comparable[owner.pk]+=receipt.amount
                 if timezone.localtime(receipt.occurred_at).date()==today:
                     daily[owner.pk]+=receipt.amount
     for uid,amount,occurred in _attributed_flower_receipts(_period_receipts(start,end).filter(
              _deposit_filter(),review_status='approved')).filter(flower_id__in=all_ids).values_list('flower_id','amount','occurred_at'):
         deposits[uid]+=amount
+        if timezone.localtime(occurred).date()<current_cut:
+            comparable[uid]+=amount
         if timezone.localtime(occurred).date()==today:
             daily_deposits[uid]+=amount
     policy=TargetPercentPolicy.objects.filter(period_year=y,period_month=m).first() or TargetPercentPolicy(period_year=y,period_month=m)
     limits={r.employee_id:tuple(v*Decimal('10000000') for v in policy.bands(r.sales_floor))
             for r in SalesTargetBand.objects.filter(period_year=y,period_month=m,scope='flower',employee_id__in=all_ids)}
     bands={pk:vals[2] for pk,vals in limits.items()}
-    flowers=[{**p,'progress':step(monthly[pk]+deposits[pk],bands.get(pk)) if active else 'unset',
-              'percent':percentage(monthly[pk]+deposits[pk],bands.get(pk)) if active else '—',
-              'track':target_track(monthly[pk]+deposits[pk],limits.get(pk)) if active else None,
-              'day_percent':percentage(daily[pk]+daily_deposits[pk],bands[pk]/Decimal((end-start).days)) if active and pk in bands else '—'}
-             for pk,p in sorted(people.items(),key=lambda p:p[1]['name'])]
+    pending_flowers=defaultdict(lambda:ZERO,_pending_flower_branch_sales(start,end) if active else {})
+    pending_daily_deposits=ZERO
+    for uid,amount,occurred in _attributed_flower_receipts(_period_receipts(start,end).filter(_deposit_filter(),review_status='pending',amount__gt=0)).filter(flower_id__in=all_ids).values_list('flower_id','amount','occurred_at'):
+        pending_flowers[uid]+=amount
+        if timezone.localtime(occurred).date()==today:pending_daily_deposits+=amount
+    flowers=[]
+    for pk,p in sorted(people.items(),key=lambda p:p[1]['name']):
+        value=monthly[pk]+deposits[pk]
+        stage,label=flower_stage(value,limits.get(pk) if active else None)
+        flowers.append({**p,'progress':step(value,bands.get(pk)) if active else 'unset',
+              'percent':percentage(value,bands.get(pk)) if active else '—',
+              'track':target_track(value,limits.get(pk),pending_flowers[pk]) if active else None,
+              'pending_percent':percentage(value+pending_flowers[pk],bands.get(pk)) if active and pending_flowers[pk]>ZERO and pk in bands else '',
+              'day_percent':percentage(daily[pk]+daily_deposits[pk],bands[pk]/Decimal((end-start).days)) if active and pk in bands else '—',
+              'stage':stage,'stage_label':label,
+              'comparison':flower_comparison(comparable[pk],previous[pk] if previous_active else None,bands.get(pk),previous_bands.get(pk),compare_days)})
     if 'ارغوان' not in roster:
-        flowers.append({'name':'ارغوان','photo':'','progress':'unset','percent':'—','track':None,'day_percent':'—'})
+        flowers.append({'name':'ارغوان','photo':'','progress':'unset','percent':'—','track':None,'day_percent':'—',
+                        'stage':'unset','stage_label':'هدف تنظیم نشده','pending_percent':'','comparison':flower_comparison(ZERO,None,None,None,compare_days)})
     team_target=sum(bands.values(),ZERO) if all_ids and set(bands)==all_ids and active else None
     team_value=sum(monthly.values(),ZERO)+sum(deposits.values(),ZERO)
     day_target=team_target/Decimal((end-start).days) if team_target else None
@@ -265,6 +343,7 @@ def wall_payload(today=None, *, management=False):
     today_income=_period_receipts(today,today+timedelta(days=1)).filter(review_status='approved')
     branch_receipts={row['branch_id']:row['amount'] for row in today_income.filter(
         branch__in=branches).values('branch_id').annotate(amount=Sum('amount'))}
+    pending_branch={row['branch_id']:row['amount'] for row in _period_receipts(today,today+timedelta(days=1)).filter(review_status='pending',amount__gt=0,branch__in=branches).values('branch_id').annotate(amount=Sum('amount'))}
     plans=_monthly_target_plans(policy,all_ids)
     days=(end-start).days
     photos_by_branch=defaultdict(list)
@@ -274,7 +353,7 @@ def wall_payload(today=None, *, management=False):
     for b in branches:
         value=branch_receipts.get(b.pk,ZERO)
         plan=daily_plan(plans.get(f'branch:{b.pk}'),days)
-        dial=wall_dial(value,plan)
+        dial=wall_dial(value,plan,pending_branch.get(b.pk,ZERO))
         branch_gauges.append({'name':b.name,'progress':step(value,plan.target_one*Decimal('10000000') if plan else None),
                              'percent':dial['percent'],'dial':dial,'photos':photos_by_branch[b.pk],'caption':'فروش امروز مرکز' if plan or not value else 'فروش ثبت شده؛ هدف تعیین نشده'})
     # Afseriyeh has its own approved deposit metric, separate from the verified
@@ -282,13 +361,13 @@ def wall_payload(today=None, *, management=False):
     # target and do not silently include a branch sale a second time.
     cc_plan=daily_plan(plans.get('call_center'),days)
     cc_amount=sum(daily_deposits.values(),ZERO)
-    cc_dial=wall_dial(cc_amount,cc_plan)
+    cc_dial=wall_dial(cc_amount,cc_plan,pending_daily_deposits)
     branch_gauges.append({'name':'افسریه · کال‌سنتر','progress':step(cc_amount,cc_plan.target_one*Decimal('10000000') if cc_plan else None),
                          'percent':cc_dial['percent'],'dial':cc_dial,'photos':[p['photo'] for p in people.values() if p['photo']],
                          'caption':'بیعانه تأییدشده امروز' if cc_plan or not cc_amount else 'بیعانه ثبت شده؛ هدف تعیین نشده'})
     return {'doctor_photo':photo_url(doctor_profile(), management),'flowers':flowers,'daily':leaders(daily,people),
             'monthly':leaders(monthly,people),'branches':branch_gauges,'team':team,
-            'team_percent':percentage(team_value,team_target),'team_day':step(day_value,day_target),
+            'team_pulse':wall_team_pulse(today,all_ids),'team_percent':percentage(team_value,team_target),'team_day':step(day_value,day_target),
             'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,end,branches),'today_marker':str(round(12+976*(today-start).days/max(1,(end-start).days-1),2)),
             'month_days':str((end-start).days),'today_day':str((today-start).days+1),
             'booking_shares':booking_shares,

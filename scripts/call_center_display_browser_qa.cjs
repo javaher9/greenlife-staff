@@ -3,38 +3,59 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const html=fs.readFileSync(process.argv[2],'utf8');
+// Only the isolated browser fixture: display all stage and comparison states.
+// The original server response is still separately verified by Django tests.
+const fixture=html.replace(/(<script id="wall-initial" type="application\/json">)([\s\S]*?)(<\/script>)/,(_,a,b,c)=>{
+  const data=JSON.parse(b);const stages=['neutral','floor','one','two','unset','neutral'];
+  const labels=['در مسیر هدف','کف فروش محقق شد','تارگت اول محقق شد','تارگت دوم محقق شد','هدف تنظیم نشده','در مسیر هدف'];
+  for(const [i,f] of data.flowers.entries()){
+    f.stage=stages[i];f.stage_label=labels[i];
+    if(i<4)f.comparison={day:'5',current:['35%','82%','103%','125%'][i],previous:['30%','90%','103%','85%'][i],delta:['5','8','0','40'][i],tone:['up','down','equal','up'][i]};
+  }
+  data.team_pulse={overdue:'3',conversion:'42%'};
+  return a+JSON.stringify(data)+c;
+});
 const output=process.argv[3];
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#34585c"/><circle cx="50" cy="34" r="19" fill="#abd7c9"/><rect x="22" y="58" width="56" height="42" rx="20" fill="#abd7c9"/></svg>';
 (async()=>{
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.WALL_CHROMIUM_EXECUTABLE?{executablePath:process.env.WALL_CHROMIUM_EXECUTABLE}:{})});
 try{
 for(const [label,width,height] of [['full-hd',1920,1080],['desk',1366,768],['phone',390,844]]){
 const page=await browser.newPage({viewport:{width,height}});
 await page.route('http://wall.test/**',async route=>{
 const target=new URL(route.request().url());
 if(target.pathname.startsWith('/call-center/display/photo/'))return route.fulfill({contentType:'image/svg+xml',body:svg});
-if(target.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+if(target.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:fixture});
 return route.fulfill({status:404,body:''});
 });
 await page.goto('http://wall.test/');
 await page.locator('.flower-card').first().waitFor();
 // Only calendar labels and today aggregate appointment counts are approved exceptions.
-const visibleText=await page.locator('body').evaluate(el=>{const nodes=[...el.querySelectorAll('#calendar-axis,#appointment-total,#outcome-legend')];const old=nodes.map(n=>n.style.display);nodes.forEach(n=>n.style.display='none');const text=el.innerText;nodes.forEach((n,i)=>n.style.display=old[i]);return text});
-assert.equal(/[0-9۰-۹٠-٩]/.test(visibleText.replace(/<?\d+(?:\.\d+)?%/g,'')),false,'only percentages, calendar labels, and aggregate today appointment counts may appear');
+const visibleText=await page.locator('body').evaluate(el=>{const nodes=[...el.querySelectorAll('#calendar-axis,#appointment-total,#outcome-legend,#team-overdue')];const old=nodes.map(n=>n.style.display);nodes.forEach(n=>n.style.display='none');const text=el.innerText;nodes.forEach((n,i)=>n.style.display=old[i]);return text});
+assert.equal(/[0-9۰-۹٠-٩]/.test(visibleText.replace(/<?\d+(?:\.\d+)?%/g,'').replace(/تا روز \d{1,2}:/g,'').replace(/\d+ واحد درصد/g,'')),false,'only percentages, calendar labels, and aggregate today appointment counts may appear');
 const days=await page.locator('#calendar-axis span').evaluateAll(els=>els.map(e=>({value:Number(e.textContent),x:e.getBoundingClientRect().x})));
 assert(days.length>=29&&days.length<=31);assert.equal(days[0].value,1);assert.equal(days.at(-1).value,days.length);assert(days.every((day,i)=>i===0||day.x>days[i-1].x));
 assert.equal(await page.locator('#calendar-axis [aria-current=date]').count(),1);
-for(const [id,pct] of [['team','teampercent'],['teamday','daypercent']]){const ratio=await page.locator('#'+id).evaluate((e,pct)=>({fill:e.getBoundingClientRect().width/(e.parentElement.clientWidth||1)*100,expected:Number.parseFloat(document.getElementById(pct).textContent)}),pct);if(Number.isFinite(ratio.expected))assert.ok(Math.abs(ratio.fill-Math.min(100,ratio.expected))<2,id+' progress must match numeric percent '+JSON.stringify(ratio));}
+for(const [id,pct] of [['team','teampercent'],['teamday','daypercent']]){const ratio=await page.locator('#'+id).evaluate((e,pct)=>({fill:e.getBoundingClientRect().width/((e.parentElement.clientWidth||1)*(e.parentElement.getBoundingClientRect().width/(e.parentElement.offsetWidth||1)))*100,expected:Number.parseFloat(document.getElementById(pct).textContent)}),pct);if(Number.isFinite(ratio.expected))assert.ok(Math.abs(ratio.fill-Math.min(100,ratio.expected))<2,id+' progress must match numeric percent '+JSON.stringify(ratio));}
 assert.deepEqual((await page.locator('.flower-name').allTextContents()).sort(),['ارغوان','بنفشه','خورشیدی','لاله','نرگس','گندم'].sort());
 assert.equal(await page.locator('#appointment-total').innerText(),'12');
 const outcomeCounts=await page.locator('#outcome-legend b').allTextContents();assert.deepEqual(outcomeCounts,['6','2','3','1']);
-const segments=await page.locator('#outcome-bar span').evaluateAll(es=>es.map(e=>({count:Number(e.dataset.count),width:e.getBoundingClientRect().width,parent:e.parentElement.clientWidth,status:e.dataset.status,color:getComputedStyle(e).backgroundColor})));
+const segments=await page.locator('#outcome-bar span').evaluateAll(es=>es.map(e=>({count:Number(e.dataset.count),width:e.getBoundingClientRect().width,parent:e.parentElement.clientWidth*(e.parentElement.getBoundingClientRect().width/(e.parentElement.offsetWidth||1)),status:e.dataset.status,color:getComputedStyle(e).backgroundColor})));
 assert.equal(segments.length,4);assert.equal(new Set(segments.map(x=>x.color)).size,4);
 for(const seg of segments)assert.ok(Math.abs(seg.width/seg.parent-seg.count/12)<.02,'slice must match aggregate count');
 assert.equal(await page.locator('.branch .wall-dial-svg').count(),4);
 assert.equal(await page.locator('.branch.call-center .wall-dial-svg .band').count(),5);
 assert.equal(await page.locator('.branch .wall-dial-svg .band').count(),20);
 assert.equal(await page.locator('.flower-day').count(),await page.locator('.flower-card').count());
+assert.equal(await page.locator('.flower-compare').count(),6);
+assert.match(await page.locator('#team-overdue').innerText(),/^(?:\d+|—)$/);
+assert.equal(await page.locator('#team-conversion').innerText(),'42%');
+assert.equal(await page.locator('#team-overdue').innerText(),'3');
+assert.equal(await page.locator('.flower-compare .up').count(),2);
+assert.equal(await page.locator('.flower-compare .down').count(),1);
+assert.equal(await page.locator('.flower-compare .equal').count(),1);
+for(const [stage,color] of [['floor','rgb(80, 196, 156)'],['one','rgb(103, 170, 251)'],['two','rgb(182, 139, 231)']])assert.equal(await page.locator('.stage-'+stage+' .flower-photo').evaluate(e=>getComputedStyle(e).borderTopColor),color);
+const rim=await page.locator('.flower-card .flower-photo').first().evaluate(e=>parseFloat(getComputedStyle(e).borderTopWidth)*(e.getBoundingClientRect().width/(e.offsetWidth||1)));assert(rim>=1.5&&rim<=3.5,'stage photo rim remains visible at actual viewport scale: '+rim);
 assert(await page.locator('.target-track').count()>0);
 const todayDay=Number(await page.locator('#calendar-axis [aria-current=date]').innerText());
 const lastDay=days.length;

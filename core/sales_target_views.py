@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .call_center_deposit_views import DEPOSIT_MARKER
-from .call_center_identity import call_center_display_name
+from .call_center_identity import call_center_display_name, arghavan_profile
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from .models import AuditLog, Branch, ConsultationPlan, EmployeeProfile, FinancialTransaction
 from .sales_target_models import BranchTargetCredit, SalesTargetBand, TargetPercentPolicy
@@ -199,7 +199,10 @@ def _band_from_policy(policy, floor):
 def _team_flower_ids(year, month, *, closed):
     profiles = EmployeeProfile.objects.filter(role="call_center")
     if not closed:
-        return set(profiles.filter(is_active=True, user__is_active=True).values_list("user_id", flat=True))
+        ids=set(profiles.filter(is_active=True, user__is_active=True).values_list("user_id", flat=True))
+        arghavan=arghavan_profile()
+        if arghavan: ids.add(arghavan.user_id)
+        return ids
     # A later departure or role change must not erase a flower's monthly target.
     assigned = SalesTargetBand.objects.filter(
         period_year=year, period_month=month, scope__in=("flower_deposit", "flower"),
@@ -253,7 +256,36 @@ def _call_center_color_guides(gauges):
     ] or [{}]
 
 
-def _call_center_gauge(key, label, amount, plans, *, paused=False):
+def _pending_flower_branch_sales(start_date,end_date,*,user_id=None):
+    """Provisional proposals only. Never feed these into approved totals/ranking."""
+    from collections import Counter
+    from .models import FlowerAttributionDecision, normalize_lead_phone
+    from .verified_flower_sales import receipt_snapshot, classify_flower_receipts, is_flower
+    if not _verified_pilot(start_date): return {}
+    receipts=_period_receipts(start_date,end_date).filter(branch__country__code="IR",amount__gt=0,review_status__in=("pending","approved")).exclude(_deposit_filter()).exclude(sale_reason="skin_care")
+    rows=list(receipts.select_related("appointment"))
+    def fingerprint(r):
+        tracking=''.join(str(r.tracking_number or '').split())
+        return (r.branch_id,r.payment_method,r.amount,tracking) if tracking else None
+    duplicates=Counter(fingerprint(r) for r in rows if fingerprint(r))
+    approved=classify_flower_receipts(receipts)
+    decisions=FlowerAttributionDecision.objects.filter(receipt_id__in=[r.pk for r in rows],status="pending").select_related("flower__profile")
+    if user_id is not None: decisions=decisions.filter(flower_id=user_id)
+    by_receipt={d.receipt_id:d for d in decisions}
+    result=defaultdict(lambda:ZERO)
+    for r in rows:
+        d=by_receipt.get(r.pk)
+        if not d or not d.evidence or not is_flower(d.flower) or d.receipt_snapshot!=receipt_snapshot(r,expected_approved=True):continue
+        if fingerprint(r) and duplicates[fingerprint(r)]>1:continue
+        if r.review_status=="approved" and (r.pk not in approved or approved[r.pk][3]!="pending"):continue
+        a=r.appointment if r.appointment_id else None
+        if a and (a.status not in ("arrived","completed") or a.branch_id!=r.branch_id or a.appointment_date>timezone.localtime(r.occurred_at).date() or a.created_at>r.created_at or normalize_lead_phone(a.phone)!=normalize_lead_phone(d.phone)):continue
+        if not normalize_lead_phone(d.phone):continue
+        result[d.flower_id]+=r.amount
+    return result
+
+
+def _call_center_gauge(key, label, amount, plans, *, paused=False, pending_amount=ZERO):
     gauge = _gauge_row(key, label, _millions(amount), plans, paused=paused)
     plan = gauge["plan"]
     if paused or plan is None:
@@ -279,6 +311,11 @@ def _call_center_gauge(key, label, amount, plans, *, paused=False):
     gauge["segments"] = segments
     fraction = min(Decimal("1"), max(ZERO, gauge["value"] / maximum))
     gauge["needle_angle"] = format(155 + 230 * fraction, ".4f")
+    if pending_amount and pending_amount>ZERO:
+        provisional=max(ZERO,gauge["value"])+_millions(pending_amount)
+        pending_fraction=min(Decimal("1"),max(ZERO,provisional/maximum))
+        gauge["pending_needle_angle"]=format(155+230*pending_fraction,".4f")
+        gauge["pending_progress_text"]=_percent_text(provisional*100/plan.target_one,rounding=ROUND_DOWN)+"%"
     return gauge
 
 
@@ -305,25 +342,28 @@ def _call_center_targets(user, jy, jm, start_date, end_date, today):
     day_end = timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min))
     day_filter = Q(occurred_at__gte=day_start, occurred_at__lt=day_end)
     team_totals = team.aggregate(month=Sum("amount"), day=Sum("amount", filter=day_filter))
+    team_pending=deposits.filter(review_status="pending",amount__gt=0,flower_id__in=flower_ids).aggregate(month=Sum("amount"),day=Sum("amount",filter=day_filter))
     own_deposits = deposits.filter(flower_id=user.pk)
     own_totals = own_deposits.aggregate(
         approved=Sum("amount", filter=Q(review_status="approved")),
         pending=Count("pk", filter=Q(review_status="pending")),
+        pending_amount=Sum("amount", filter=Q(review_status="pending",amount__gt=0)),
     )
     own_deposit = own_totals["approved"] or ZERO
     sales = _flower_branch_sales(start_date, end_date, user_id=user.pk)
     own_sales = own_deposit + sum(sales.values(), ZERO)
     team_paused = not settings.CALL_CENTER_TEAM_DEPOSIT_GAUGES_ENABLED
-    team_month = _call_center_gauge("call_center", "ماهانه", team_totals["month"], plans, paused=team_paused)
-    personal_deposit = _call_center_gauge(deposit_key, "بیعانه‌های من", own_deposit, plans)
+    team_month = _call_center_gauge("call_center", "ماهانه", team_totals["month"], plans, paused=team_paused,pending_amount=team_pending["month"] or ZERO)
+    personal_deposit = _call_center_gauge(deposit_key, "بیعانه‌های من", own_deposit, plans,pending_amount=own_totals["pending_amount"] or ZERO)
     personal = _call_center_gauge(
         personal_key, "مجموع فروش من", own_sales, plans,
         paused=not _combined_enabled(start_date),
+        pending_amount=(own_totals["pending_amount"] or ZERO)+_pending_flower_branch_sales(start_date,end_date,user_id=user.pk).get(user.pk,ZERO),
     )
     return {
         "period_label": f"{jy}/{jm:02d}",
         "team_month": team_month,
-        "team_day": _call_center_gauge("call_center", "روزانه", team_totals["day"], daily_plans, paused=team_paused),
+        "team_day": _call_center_gauge("call_center", "روزانه", team_totals["day"], daily_plans, paused=team_paused,pending_amount=team_pending["day"] or ZERO),
         "personal_deposit": personal_deposit, "personal": personal,
         "color_guides": _call_center_color_guides((
             ("بیعانهٔ تیم", team_month), (personal_deposit["label"], personal_deposit), (personal["label"], personal),
@@ -374,6 +414,11 @@ def sales_targets_dashboard(request):
         is_active=True, user__is_active=True, role__in=("call_center", "consultant"),
     ).select_related("user", "branch").order_by("user__first_name", "user__last_name", "user__username"))
     flowers = [p for p in profiles if p.role == "call_center"]
+    arghavan=arghavan_profile()
+    if arghavan and arghavan.user_id not in {p.user_id for p in flowers}:
+        flowers.append(arghavan)
+    def flower_label(p):
+        return "ارغوان" if arghavan and p.user_id==arghavan.user_id else call_center_display_name(p.user)
     consultants = [p for p in profiles if p.role == "consultant" and p.branch_id in {b.pk for b in branches}]
 
     valid_subjects = {"overall": ("overall", None, None)}
@@ -589,7 +634,7 @@ def sales_targets_dashboard(request):
 
     flower_cards = [
         _gauge_row(
-            f"flower:{p.user_id}", call_center_display_name(p.user),
+            f"flower:{p.user_id}", flower_label(p),
             _millions(by_flower.get(p.user_id, ZERO)), plans,
             avatar=p.avatar.url if p.avatar else "", group="کال‌سنتر",
             paused=not _combined_enabled(start_date),
@@ -634,8 +679,8 @@ def sales_targets_dashboard(request):
             + [(f"branch:{b.pk}", b.name, "مرکز") for b in branches]
             + [
                 row for p in flowers for row in (
-                    (f"flower:{p.user_id}", call_center_display_name(p.user), "مجموع فروش"),
-                    (f"flower_deposit:{p.user_id}", call_center_display_name(p.user), "بیعانه"),
+                    (f"flower:{p.user_id}", flower_label(p), "مجموع فروش"),
+                    (f"flower_deposit:{p.user_id}", flower_label(p), "بیعانه"),
                 )
             ]
         )
@@ -727,8 +772,13 @@ def my_sales_targets(request):
     ]
     # Daily target is deliberately indicative and never a penalty decision.
     row = _gauge_row(key, display_name, monthly, {key:plan} if plan else {})
+    pending=FinancialTransaction.objects.filter(source="manual",entry_type="inc",review_status="pending",amount__gt=0,occurred_at__gte=period_start,occurred_at__lt=period_end).annotate(seller=Coalesce("appointment__consultation_plan__consultant_id","recorded_by_id")).filter(seller=request.user.pk)
+    pending_totals=pending.aggregate(month=Sum("amount"),day=Sum("amount",filter=Q(occurred_at__gte=today_start,occurred_at__lt=tomorrow_start)))
+    month_gauge=_call_center_gauge(key,"ماهانه",monthly*MILLION_TOMAN_RIAL,{key:plan} if plan else {},pending_amount=pending_totals["month"] or ZERO)
+    day_plan=SimpleNamespace(**{name:getattr(plan,name)/Decimal(days) for name in ("heavy_limit","sales_floor","target_one","target_two")}) if plan else None
+    day_gauge=_call_center_gauge(key,"امروز",daily*MILLION_TOMAN_RIAL,{key:day_plan} if day_plan else {},pending_amount=pending_totals["day"] or ZERO)
     return render(request, "core/my_sales_targets.html", {
-        "row":row, "period_label":f"{jy}/{jm:02d}", "monthly":monthly,
+        "row":row, "month_gauge":month_gauge,"day_gauge":day_gauge, "period_label":f"{jy}/{jm:02d}", "monthly":monthly,
         "daily":daily, "daily_target":daily_target, "days":days,
         "is_flower":False, "plan":plan,
         "policy":policy, "segments":segments, "avatar":profile.avatar.url if profile.avatar else "",

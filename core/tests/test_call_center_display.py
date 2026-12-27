@@ -1,4 +1,4 @@
-from datetime import time, datetime, timedelta
+from datetime import time, datetime, timedelta, date
 from decimal import Decimal
 from io import BytesIO
 import json
@@ -11,9 +11,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
-from core.models import (Branch,EmployeeProfile,FinancialTransaction,ReferralLead,ReferralProfile,VisitAppointment,SalesTargetBand)
+from core.models import (Branch,EmployeeProfile,FinancialTransaction,ReferralLead,ReferralProfile,VisitAppointment,SalesTargetBand,LeadCallSession,LeadCallProfile,LeadFollowUpLog)
 from core.jalali import gregorian_to_jalali, jalali_to_gregorian
-from core.call_center_display_views import wall_payload,step,appointment_curves,actual_appointments_today,wall_dial,daily_plan
+from core.call_center_display_views import wall_payload,step,appointment_curves,actual_appointments_today,wall_dial,daily_plan,flower_stage,flower_comparison,month_comparison_window,wall_team_pulse
 from core.call_center_deposit_views import DEPOSIT_MARKER
 from core.sales_target_views import _monthly_target_plans, _call_center_gauge
 from core.sales_target_models import TargetPercentPolicy
@@ -51,6 +51,84 @@ class CallCenterDisplayTests(TestCase):
 
     def lan_get(self,url,**kw):
         return self.client.get(url,HTTP_HOST='192.168.40.96',HTTP_X_REAL_IP='192.168.40.23',**kw)
+
+    def test_comparison_uses_equal_jalali_days_and_each_month_target(self):
+        self.receipt.review_status="pending"
+        self.receipt.save(update_fields=["review_status"])
+        today=date(*jalali_to_gregorian(1405,11,5))
+        current=date(*jalali_to_gregorian(1405,11,1))
+        prior=date(*jalali_to_gregorian(1405,10,1))
+        for m,floor,one in ((10,100,130),(11,200,260)):
+            SalesTargetBand.objects.update_or_create(key=f'1405-{m:02d}:flower:{self.flower.pk}',defaults={
+                'scope':'flower','employee':self.flower,'period_year':1405,'period_month':m,
+                'sales_floor':floor,'heavy_limit':floor*Decimal('.7'),'target_one':one,'target_two':floor*Decimal('1.6')})
+        def deposit(day,amount,status='approved'):
+            FinancialTransaction.objects.create(source='manual',entry_type='inc',review_status=status,
+                occurred_at=timezone.make_aware(datetime.combine(day,time(10))),call_center_owner=self.flower,
+                sale_origin='afsariyeh',raw_data={'payment_kind':DEPOSIT_MARKER},amount=Decimal(amount))
+        deposit(prior+timedelta(days=2),'650000000')
+        deposit(prior+timedelta(days=6),'650000000') # too late for equivalent day
+        deposit(current+timedelta(days=2),'1560000000')
+        deposit(current+timedelta(days=2),'2600000000','pending')
+        f=next(x for x in wall_payload(today)['flowers'] if x['name']=='بنفشه')
+        self.assertEqual(f['comparison'],{'current':'60%','previous':'50%','delta':'10','tone':'up','day':'5'})
+        self.assertEqual(f['stage'],'neutral')
+        self.assertNotIn('650000000',json.dumps(f))
+        # The immediately preceding month is outside the verified pilot.
+        old=next(x for x in wall_payload(prior+timedelta(days=4))['flowers'] if x['name']=='بنفشه')
+        self.assertEqual(old['comparison']['tone'],'unset')
+        self.assertEqual(old['comparison']['previous'],'—')
+
+    def test_pending_proposal_only_moves_provisional_flower_marker(self):
+        from core.models import FlowerAttributionDecision
+        from core.verified_flower_sales import receipt_snapshot
+        self.receipt.refresh_from_db()
+        f0=next(x for x in wall_payload()['flowers'] if x['name']=='بنفشه')
+        d=FlowerAttributionDecision.objects.create(receipt=self.receipt,flower=self.flower,phone=self.lead.phone,
+            evidence='نمونه مستند',status='pending',receipt_snapshot=receipt_snapshot(self.receipt),proposed_by=self.center_staff)
+        f=next(x for x in wall_payload()['flowers'] if x['name']=='بنفشه')
+        self.assertEqual(f['percent'],'0%')
+        self.assertEqual(f['pending_percent'],f0['percent'])
+        self.assertNotEqual(f['track']['pending_pointer'],f['track']['pointer'])
+        self.assertEqual(wall_payload()['monthly'],[])
+        d.receipt_snapshot='0'*64;d.save(update_fields=['receipt_snapshot'])
+        f=next(x for x in wall_payload()['flowers'] if x['name']=='بنفشه')
+        self.assertEqual(f['pending_percent'],'')
+        d.receipt_snapshot=receipt_snapshot(self.receipt);d.status='approved';d.reviewed_by=User.objects.get(username='drjavaherian');d.reviewed_at=timezone.now();d.save()
+        f=next(x for x in wall_payload()['flowers'] if x['name']=='بنفشه')
+        self.assertEqual(f['percent'],f0['percent'])
+        self.assertEqual(f['pending_percent'],'')
+
+    def test_comparison_short_month_and_stage_thresholds(self):
+        start=date(*jalali_to_gregorian(1406,1,1));today=start+timedelta(days=30)
+        py,pm,previous,days,current_cut,prev_cut=month_comparison_window(today,start,1406,1)
+        self.assertEqual((py,pm),(1405,12));self.assertEqual(days,(start-previous).days)
+        self.assertEqual((current_cut-start).days,(prev_cut-previous).days)
+        self.assertEqual(flower_stage(Decimal('129'),(70,100,130,160))[0],'floor')
+        self.assertEqual(flower_stage(130,(70,100,130,160))[0],'one')
+        self.assertEqual(flower_stage(160,(70,100,130,160))[0],'two')
+        self.assertEqual(flower_comparison(20,30,100,100,3)['tone'],'down')
+        self.assertEqual(flower_comparison(0,None,100,100,3)['previous'],'—')
+
+    def test_team_pulse_deduplicates_calls_and_excludes_closed_optouts(self):
+        today=timezone.localdate();ids={self.flower.pk,self.other.pk}
+        def lead(suffix,**kwargs):
+            return ReferralLead.objects.create(referrer=self.lead.referrer,full_name='نمونه محرمانه',phone=f'0912555{suffix:04d}',assigned_to=self.flower.profile,**kwargs)
+        unbooked=lead(1,next_follow_up=today-timedelta(days=1),status='contacted')
+        optout=lead(2,next_follow_up=today-timedelta(days=1),status='contacted')
+        LeadCallProfile.objects.create(lead=optout,do_not_contact=True)
+        lead(3,next_follow_up=today-timedelta(days=1),status='lost')
+        unanswered=lead(4,next_follow_up=today+timedelta(days=1))
+        for revision in (1,2):
+            LeadCallSession.objects.create(lead=self.lead,actor=self.flower,state='final',revision=revision,data={'outcome':'answered'})
+        LeadFollowUpLog.objects.create(lead=self.lead,actor=self.flower,action='closed',result='appointment')
+        LeadCallSession.objects.create(lead=unbooked,actor=self.flower,state='final',revision=1,data={'outcome':'follow_up'})
+        LeadCallSession.objects.create(lead=unanswered,actor=self.flower,state='final',revision=1,data={'outcome':'no_answer'})
+        LeadCallSession.objects.create(lead=unanswered,actor=self.flower,state='draft',revision=2,data={'outcome':'answered'})
+        self.assertEqual(wall_team_pulse(today,ids),{'overdue':'1','conversion':'50%'})
+        self.visit.status='cancelled';self.visit.save(update_fields=['status'])
+        self.assertEqual(wall_team_pulse(today,ids)['conversion'],'0%')
+        self.assertEqual(wall_team_pulse(today,set())['conversion'],'—')
 
     def test_public_app_and_external_addresses_denied_even_with_spoofed_xff(self):
         url=reverse('call_center_display')
@@ -262,8 +340,9 @@ class CallCenterDisplayTests(TestCase):
         data=wall_payload(today=today);cards={x['name']:x for x in data['branches']}
         policy=TargetPercentPolicy(period_year=y,period_month=m)
         plans=_monthly_target_plans(policy,{self.flower.pk,self.other.pk})
-        expected=wall_dial(self.receipt.amount,daily_plan(plans[f'branch:{self.branch.pk}'],days));self.assertEqual(cards[self.branch.name]['dial'],expected)
-        direct=wall_dial(deposit.amount,daily_plan(plans['call_center'],days));self.assertEqual(cards['افسریه · کال‌سنتر']['dial'],direct)
+        expected=wall_dial(self.receipt.amount,daily_plan(plans[f'branch:{self.branch.pk}'],days),Decimal('600000000'));self.assertEqual(cards[self.branch.name]['dial'],expected)
+        official=wall_dial(self.receipt.amount,daily_plan(plans[f'branch:{self.branch.pk}'],days));self.assertEqual(expected['percent'],official['percent']);self.assertEqual(expected['needle'],official['needle']);self.assertTrue(expected['pending_needle'])
+        direct=wall_dial(deposit.amount,daily_plan(plans['call_center'],days),pending.amount);self.assertEqual(cards['افسریه · کال‌سنتر']['dial'],direct)
         self.assertEqual(len(direct['segments']),5)
         encoded=json.dumps(data,ensure_ascii=False)
         for secret in ('123450000','900000000','500000000','09129998888'):

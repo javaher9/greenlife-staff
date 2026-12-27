@@ -15,6 +15,28 @@ FLOWER_NAME_RULES = (
 )
 
 
+def arghavan_profile():
+    from django.db.models import Q
+    from .models import Branch, EmployeeProfile
+    import re
+    branches=Branch.objects.filter(is_active=True).filter(Q(country__code="IR")|Q(country__isnull=True)).exclude(name__icontains="ارومیه").exclude(name__icontains="افسریه")
+    candidates=list(EmployeeProfile.objects.filter(branch__in=branches.filter(name__icontains='پونک'),
+        is_active=True,user__is_active=True).select_related('user').order_by('user_id'))
+    def identity(p):
+        return _normalize(' '.join((p.user.first_name,p.user.last_name,p.user.username)))
+    def alias(p):
+        return any(a in identity(p) for a in ('ارغوان','arghavan','arqavan','arghawan'))
+    def surname(p):
+        return bool(re.search(r'(?<!\w)حسینی(?!\w)',identity(p))) or any(a in identity(p) for a in ('hosseini','hoseini','hossaini','hosaini','husseini','huseini','hosseni','hoseni'))
+    explicit=[p for p in candidates if alias(p)]
+    if len(explicit)==1:return explicit[0]
+    if explicit:return None
+    matches=[p for p in candidates if surname(p)]
+    human_operators=[p for p in matches if p.role=='call_center']
+    if len(human_operators)==1:return human_operators[0]
+    return matches[0] if len(matches)==1 else None
+
+
 def call_center_display_name(value):
     """Return the flower alias for a call-center user/profile, with safe fallback."""
     if value is None:
