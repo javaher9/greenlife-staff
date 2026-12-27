@@ -222,9 +222,9 @@ def operators():
             user__is_active=True,country__code='IR').select_related('user').order_by('user_id')
 
 
-# The wall shows only the six requested human-facing flower aliases.
+# The wall shows the seven requested human-facing flower aliases.
 # Do not change operational roles, lead ownership, targets or finance totals.
-WALL_ALIASES=('بنفشه','خورشیدی','نرگس','لاله','گندم','ارغوان')
+WALL_ALIASES=('بنفشه','خورشیدی','نرگس','لاله','گندم','یاسمن','ارغوان')
 
 
 

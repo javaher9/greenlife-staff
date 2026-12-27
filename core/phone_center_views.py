@@ -18,9 +18,9 @@ PHONE_ASSISTANTS = (
         'greeting': 'سلام، وقتتون بخیر. من رز هستم، دستیار صوتی گرین‌لایف. اگه اجازه بدید خیلی کوتاه مجموعه‌مون رو معرفی کنم.',
     },
     {
-        'id': 'yasaman', 'name': 'یاسمن',
+        'id': 'yasaman', 'name': 'نیلوفر', 'sample_id': 'niloufar',
         'role': 'پیگیری درخواست‌های باز و هماهنگی نوبت',
-        'greeting': 'سلام، من یاسمن هستم، دستیار صوتی گرین‌لایف. برای پیگیری درخواستتون تماس گرفتم.',
+        'greeting': 'سلام، من نیلوفرم، دستیار صوتی گرین‌لایف. برای پیگیری درخواستتون تماس گرفتم.',
     },
     {
         'id': 'camellia', 'name': 'کاملیا',
@@ -51,11 +51,13 @@ def phone_center(request):
     if not can_access_phone_center(request.user):
         raise PermissionDenied
     installed = set(PhoneVoiceSample.objects.values_list('assistant', flat=True))
-    assistants = [
-        {**item, 'sample_url': reverse('phone_voice_sample', args=[item['id']])}
-        if item['id'] in installed else item
-        for item in PHONE_ASSISTANTS
-    ]
+    assistants = []
+    for item in PHONE_ASSISTANTS:
+        # The legacy recording may introduce the old name. Do not present it
+        # as the renamed assistant's current audition; retain the archive.
+        sample_id = item.get('sample_id', item['id'])
+        assistants.append({**item, 'sample_url': reverse('phone_voice_sample', args=[sample_id])}
+                          if sample_id in installed else item)
     return render(request, 'core/phone_center.html', {
         'phone_assistants': assistants,
         'show_phone_inventory': (

@@ -91,6 +91,19 @@ class SalesTargetsDashboardTests(TestCase):
         self.assertEqual(user.profile.role,"consultant")
         self.assertEqual(self.client.get(self.url).status_code,200)
 
+    def test_yasmin_existing_operator_appears_in_both_target_scopes_and_finance_choices(self):
+        from core.flower_attribution_views import active_flowers
+        from core.call_center_identity import call_center_display_name
+        user=get_user_model().objects.create_user("synthetic-azadi")
+        EmployeeProfile.objects.filter(user=user).update(role="call_center",branch=self.branch,is_active=True)
+        page=self.client.get(self.url,{"edit":"1"})
+        rows=[r for r in page.context["edit_rows"] if r["key"] in (f"flower:{user.pk}",f"flower_deposit:{user.pk}")]
+        self.assertEqual(len(rows),2)
+        self.assertTrue(all(r["label"]=="یاسمن" and r["band"] is None for r in rows))
+        self.assertEqual(next(r["label"] for r in page.context["flower_cards"] if r["key"]==f"flower:{user.pk}"),"یاسمن")
+        self.assertEqual(call_center_display_name(active_flowers().get(pk=user.pk)),"یاسمن")
+        self.assertFalse(SalesTargetBand.objects.filter(employee=user).exists())
+
     def test_consultant_pending_preview_never_changes_approved_amount(self):
         self.client.post(self.url,dict(year=self.year,month=self.month,action="set_floor",subject=f"branch:{self.branch.pk}",sales_floor="100"))
         self._transaction("650000000",recorded=self.consultant)

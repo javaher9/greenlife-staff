@@ -23,7 +23,14 @@ class PhoneVoiceSampleTests(TestCase):
         self.assertEqual(response.content, b'RIFF')
         self.assertEqual(response.headers['Content-Range'], 'bytes 0-3/12')
         self.assertIn('no-store', response.headers['Cache-Control'])
-        self.assertContains(self.client.get(reverse('phone_center')), f'src="{url}"')
+        page=self.client.get(reverse('phone_center'))
+        self.assertNotContains(page, f'src="{url}"')
+        self.assertContains(page, 'من نیلوفرم')
+        # The historical sample stays intact and privately addressable; a
+        # separately approved new sample may be stored under its own key.
+        PhoneVoiceSample.objects.create(assistant='niloufar', contents=b'RIFFnewVoice')
+        self.assertContains(self.client.get(reverse('phone_center')), reverse('phone_voice_sample',args=['niloufar']))
+        self.assertEqual(PhoneVoiceSample.objects.get(pk='yasaman').contents, b'RIFFtestWAVE')
 
     def test_install_accepts_only_approved_bytes_once(self):
         token = 'a' * 64

@@ -6,8 +6,8 @@ const html=fs.readFileSync(process.argv[2],'utf8');
 // Only the isolated browser fixture: display all stage and comparison states.
 // The original server response is still separately verified by Django tests.
 const fixture=html.replace(/(<script id="wall-initial" type="application\/json">)([\s\S]*?)(<\/script>)/,(_,a,b,c)=>{
-  const data=JSON.parse(b);const stages=['neutral','floor','one','two','unset','neutral'];
-  const labels=['در مسیر هدف','کف فروش محقق شد','تارگت اول محقق شد','تارگت دوم محقق شد','هدف تنظیم نشده','در مسیر هدف'];
+  const data=JSON.parse(b);const stages=['neutral','floor','one','two','unset','neutral','neutral'];
+  const labels=['در مسیر هدف','کف فروش محقق شد','تارگت اول محقق شد','تارگت دوم محقق شد','هدف تنظیم نشده','در مسیر هدف','در مسیر هدف'];
   for(const [i,f] of data.flowers.entries()){
     f.stage=stages[i];f.stage_label=labels[i];
     if(i<4)f.comparison={day:'5',current:['35%','82%','103%','125%'][i],previous:['30%','90%','103%','85%'][i],delta:['5','8','0','40'][i],tone:['up','down','equal','up'][i]};
@@ -37,7 +37,7 @@ const days=await page.locator('#calendar-axis span').evaluateAll(els=>els.map(e=
 assert(days.length>=29&&days.length<=31);assert.equal(days[0].value,1);assert.equal(days.at(-1).value,days.length);assert(days.every((day,i)=>i===0||day.x>days[i-1].x));
 assert.equal(await page.locator('#calendar-axis [aria-current=date]').count(),1);
 for(const [id,pct] of [['team','teampercent'],['teamday','daypercent']]){const ratio=await page.locator('#'+id).evaluate((e,pct)=>({fill:e.getBoundingClientRect().width/((e.parentElement.clientWidth||1)*(e.parentElement.getBoundingClientRect().width/(e.parentElement.offsetWidth||1)))*100,expected:Number.parseFloat(document.getElementById(pct).textContent)}),pct);if(Number.isFinite(ratio.expected))assert.ok(Math.abs(ratio.fill-Math.min(100,ratio.expected))<2,id+' progress must match numeric percent '+JSON.stringify(ratio));}
-assert.deepEqual((await page.locator('.flower-name').allTextContents()).sort(),['ارغوان','بنفشه','خورشیدی','لاله','نرگس','گندم'].sort());
+assert.deepEqual((await page.locator('.flower-name').allTextContents()).sort(),['ارغوان','بنفشه','خورشیدی','لاله','نرگس','گندم','یاسمن'].sort());
 assert.equal(await page.locator('#appointment-total').innerText(),'12');
 const outcomeCounts=await page.locator('#outcome-legend b').allTextContents();assert.deepEqual(outcomeCounts,['6','2','3','1']);
 const segments=await page.locator('#outcome-bar span').evaluateAll(es=>es.map(e=>({count:Number(e.dataset.count),width:e.getBoundingClientRect().width,parent:e.parentElement.clientWidth*(e.parentElement.getBoundingClientRect().width/(e.parentElement.offsetWidth||1)),status:e.dataset.status,color:getComputedStyle(e).backgroundColor})));
@@ -47,7 +47,7 @@ assert.equal(await page.locator('.branch .wall-dial-svg').count(),4);
 assert.equal(await page.locator('.branch.call-center .wall-dial-svg .band').count(),5);
 assert.equal(await page.locator('.branch .wall-dial-svg .band').count(),20);
 assert.equal(await page.locator('.flower-day').count(),await page.locator('.flower-card').count());
-assert.equal(await page.locator('.flower-compare').count(),6);
+assert.equal(await page.locator('.flower-compare').count(),7);
 assert.match(await page.locator('#team-overdue').innerText(),/^(?:\d+|—)$/);
 assert.equal(await page.locator('#team-conversion').innerText(),'42%');
 assert.equal(await page.locator('#team-overdue').innerText(),'3');

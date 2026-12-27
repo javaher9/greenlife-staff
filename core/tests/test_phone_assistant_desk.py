@@ -31,6 +31,27 @@ class AssistantDeskTests(TestCase):
         for value in ('اتاق فرمان دستیارهای صوتی','بانک سؤال‌وجواب','میز تماس خروجی دستیارها','تماس خودکار','هپی‌کال','نمونه قبلی رز','گوش دادن زنده','جدول عملکرد روزانه'):self.assertContains(r,value)
         self.assertContains(self.client.get(reverse('phone_center')),self.url)
         self.client.force_login(self.other);self.assertEqual(self.client.get(self.url).status_code,403)
+    def test_niloufar_uses_existing_queue_knowledge_and_separate_audio(self):
+        from core.phone_assistant_desk_models import assistant_label
+        from core.assistant_queue_models import AssistantCallQueue
+        from core.phone_center_views import PHONE_ASSISTANTS
+        old=AssistantCallQueue.objects.create(assistant='yasaman')
+        PhoneVoiceSample.objects.create(assistant='yasaman',contents=b'old-voice')
+        page=self.client.get(self.url)
+        self.assertEqual(assistant_label('yasaman'),'نیلوفر')
+        self.assertEqual(old.get_assistant_display(),'نیلوفر')
+        row=next(a for a in page.context['assistants'] if a['id']=='yasaman')
+        self.assertEqual(row['name'],'نیلوفر')
+        self.assertIn('من نیلوفرم',next(a['greeting'] for a in PHONE_ASSISTANTS if a['id']=='yasaman'))
+        self.assertFalse(row['sample_available'])
+        self.assertContains(page,'<h3>نیلوفر</h3>')
+        self.assertContains(page,'href="#desk-flower-yasaman"')
+        self.assertContains(page,'fill="#eab0d8"')
+        self.assertNotContains(page,reverse('phone_voice_sample',args=['yasaman']))
+        PhoneVoiceSample.objects.create(assistant='niloufar',contents=b'new-voice')
+        self.assertContains(self.client.get(self.url),reverse('phone_voice_sample',args=['niloufar']))
+        self.assertEqual(AssistantCallQueue.objects.get().pk,old.pk)
+
     def test_davoodi_is_builtin_and_separately_scoped(self):
         from core.phone_assistant_desk_models import assistant_label
         from core.models import PhoneAssistantCallEvent

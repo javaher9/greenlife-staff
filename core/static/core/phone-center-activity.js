@@ -10,13 +10,13 @@ window.createPhoneCenterActivity = function ({e, fa, chip, button, options, deta
   };
   const directions = {inbound:'ورودی', outbound:'خروجی'};
   const activeSamples = [
-    {id:'GL-108', day:0, time:'12:05', branch:'نیاوران', direction:'inbound', person:'یاسمن', queue:'پاسخ‌گویی اولیه', seconds:81, status:'active'},
+    {id:'GL-108', day:0, time:'12:05', branch:'نیاوران', direction:'inbound', person:'نیلوفر', queue:'پاسخ‌گویی اولیه', seconds:81, status:'active'},
     {id:'GL-109', day:0, time:'12:06', branch:'پونک', direction:'inbound', person:'صف کال‌سنتر', queue:'مشاوره', seconds:42, status:'waiting'},
     {id:'GL-110', day:0, time:'12:06', branch:'اصفهان', direction:'inbound', person:'پذیرش شعبه', queue:'نوبت‌دهی', seconds:18, status:'waiting'},
   ];
   const historySamples = [
     {id:'GL-107', day:0, time:'12:02', branch:'پونک', direction:'inbound', person:'کال‌سنتر', queue:'مشاوره', seconds:196, status:'answered', recorded:true},
-    {id:'GL-106', day:0, time:'11:56', branch:'نیاوران', direction:'inbound', person:'یاسمن ← پذیرش', queue:'نوبت‌دهی', seconds:168, status:'diverted', recorded:true},
+    {id:'GL-106', day:0, time:'11:56', branch:'نیاوران', direction:'inbound', person:'نیلوفر ← پذیرش', queue:'نوبت‌دهی', seconds:168, status:'diverted', recorded:true},
     {id:'GL-105', day:0, time:'11:43', branch:'اصفهان', direction:'inbound', person:'پذیرش شعبه', queue:'نوبت‌دهی', seconds:50, status:'missed'},
     {id:'GL-104', day:0, time:'11:30', branch:'افسریه', direction:'outbound', person:'کال‌سنتر', queue:'پیگیری', seconds:245, status:'answered', recorded:true},
     {id:'GL-103', day:0, time:'11:10', branch:'نیاوران', direction:'inbound', person:'پذیرش شعبه', queue:'نوبت‌دهی', seconds:38, status:'missed'},

@@ -18,11 +18,10 @@ class CallCenterFlowerNameTests(TestCase):
             last_name=last_name,
             password='test-pass',
         )
-        profile = EmployeeProfile.objects.create(
-            user=user,
-            role='call_center',
-            is_active=True,
+        profile, _ = EmployeeProfile.objects.update_or_create(
+            user=user, defaults={'role':'call_center','is_active':True},
         )
+        user.refresh_from_db()
         return user, profile
 
     def test_confirmed_flower_aliases(self):
