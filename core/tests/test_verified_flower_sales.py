@@ -311,3 +311,96 @@ class VerifiedFlowerSalesTests(TestCase):
         self.assertNotContains(self.client.get(reverse('finance_entry')),'name="proposed_flower"')
         self.assertEqual(self._entry_form().status_code,200)
         self.assertEqual(FinancialTransaction.objects.count(),0)
+
+    def test_inline_direct_assignment_without_phone_and_repeated_correction(self):
+        from core.flower_attribution_views import inline_version
+        from core.models import FlowerAttributionDecision, AuditLog
+        r=self.receipt(appointment=None,call_center_owner=None)
+        r.refresh_from_db()
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        url=reverse('flower_attribution_inline',args=[r.pk])
+        original=FinancialTransaction.objects.values().get(pk=r.pk)
+        initial=inline_version(r,None)
+        page=self.client.get(reverse('finance_dashboard')+'?period=today')
+        self.assertContains(page,'data-flower-form')
+        self.assertContains(page,'بدون انتصاب')
+        self.assertContains(page,url)
+        response=self.client.post(url,{'version':initial,'flower':self.a.pk})
+        self.assertEqual(response.status_code,200)
+        d=FlowerAttributionDecision.objects.get(receipt=r)
+        self.assertEqual((d.flower_id,d.status,d.phone),(self.a.pk,'approved',''))
+        self.assertEqual(self.report()['attributed_m'],20)
+        self.assertEqual(self.report()['flowers'][0]['client_count'],0)
+        self.assertEqual(self.client.post(url,{'version':initial,'flower':self.b.pk}).status_code,409)
+        second=inline_version(r,d)
+        self.assertEqual(self.client.post(url,{'version':second,'flower':self.b.pk}).status_code,200)
+        d.refresh_from_db()
+        self.assertEqual(d.flower_id,self.b.pk)
+        self.assertEqual(self.report()['flowers'][0]['owner_id'],self.b.pk)
+        self.assertEqual(FinancialTransaction.objects.values().get(pk=r.pk),original)
+        self.assertEqual(FlowerAttributionDecision.objects.count(),1)
+        self.assertEqual(AuditLog.objects.filter(action='flower_attribution_inline').count(),2)
+        self.assertContains(self.client.get(reverse('finance_dashboard')),'اصلاح')
+
+    def test_inline_manager_only_and_pending_proposal_retains_evidence(self):
+        from core.flower_attribution_views import inline_version
+        from core.models import FlowerAttributionDecision
+        r=self.receipt(appointment=None,call_center_owner=None)
+        r.refresh_from_db()
+        url=reverse('flower_attribution_inline',args=[r.pk])
+        oldurl=reverse('flower_attribution',args=[r.pk])
+        data={'version':inline_version(r,None),'flower':self.a.pk}
+        self.client.force_login(self.consultant)
+        self.assertEqual(self.client.post(url,data).status_code,403)
+        self.assertEqual(self.client.post(oldurl,{'action':'propose','flower':self.b.pk,'phone':'09120001009','evidence':'سابقه واقعی آزمایش'}).status_code,302)
+        d=FlowerAttributionDecision.objects.get(receipt=r)
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        self.assertEqual(self.client.post(url,{'version':inline_version(r,d),'flower':self.b.pk}).status_code,200)
+        d.refresh_from_db()
+        self.assertEqual((d.phone,d.evidence,d.proposed_by_id,d.reviewed_by_id),
+                         ('09120001009','سابقه واقعی آزمایش',self.consultant.pk,owner.pk))
+        self.assertEqual(self.report()['attributed_m'],20)
+
+    def test_inline_rejects_blocked_unapproved_inactive_and_stale_finance(self):
+        from core.flower_attribution_views import inline_version
+        from core.models import FlowerAttributionDecision
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        def post(r, flower, version=None):
+            r.refresh_from_db()
+            return self.client.post(reverse('flower_attribution_inline',args=[r.pk]),
+                {'version':version or inline_version(r,None),'flower':flower})
+        r=self.receipt(appointment=None,call_center_owner=None,review_status='pending')
+        self.assertEqual(post(r,self.a.pk).status_code,409)
+        direct=self.receipt(appointment=None,call_center_owner=None)
+        direct.refresh_from_db()
+        v=inline_version(direct,None)
+        direct.amount+=1;direct.save(update_fields=['amount'])
+        self.assertEqual(post(direct,self.a.pk,v).status_code,409)
+        self.a.profile.is_active=False;self.a.profile.save(update_fields=['is_active'])
+        self.assertEqual(post(direct,self.a.pk).status_code,409)
+        self.assertEqual(post(direct,self.consultant.pk).status_code,409)
+        for i in range(2):
+            dup=self.receipt(appointment=None,call_center_owner=None,tracking_number='inline-duplicate')
+        self.assertEqual(post(dup,self.b.pk).status_code,409)
+        self.assertEqual(FlowerAttributionDecision.objects.count(),0)
+
+    def test_inline_reject_pending_keeps_unassigned_and_does_not_mutate_receipt(self):
+        from core.flower_attribution_views import inline_version
+        from core.models import FlowerAttributionDecision
+        r=self.receipt(appointment=None,call_center_owner=None)
+        r.refresh_from_db()
+        original=FinancialTransaction.objects.values().get(pk=r.pk)
+        self.client.force_login(self.consultant)
+        self.assertEqual(self.client.post(reverse('flower_attribution',args=[r.pk]),
+            {'action':'propose','flower':self.a.pk,'phone':'09120001009','evidence':'سابقه تماس'}).status_code,302)
+        d=FlowerAttributionDecision.objects.get(receipt=r)
+        self.client.force_login(User.objects.create_superuser('admin',email='',password='unused'))
+        self.assertEqual(self.client.post(reverse('flower_attribution_inline',args=[r.pk]),
+            {'action':'reject','version':inline_version(r,d)}).status_code,200)
+        d.refresh_from_db()
+        self.assertEqual(d.status,'rejected')
+        self.assertEqual(self.report()['attributed_m'],0)
+        self.assertEqual(FinancialTransaction.objects.values().get(pk=r.pk),original)

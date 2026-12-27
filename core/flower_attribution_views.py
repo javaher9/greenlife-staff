@@ -1,4 +1,6 @@
 """Consultants propose, the configured executive approves/corrects; no receipt writes."""
+import hashlib
+
 from django import forms
 from django.conf import settings
 from django.contrib import messages
@@ -6,10 +8,11 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.http import JsonResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 from django.contrib.auth.models import User
 from .call_center_identity import call_center_display_name
 from .models import AuditLog, FinancialTransaction, FlowerAttributionDecision, normalize_lead_phone
@@ -33,10 +36,32 @@ def is_consultant(user, receipt):
                 and receipt.recorded_by_id==user.pk)
 
 
+def active_flowers():
+    return User.objects.filter(is_active=True, profile__is_active=True,
+        profile__role='call_center', profile__country__code='IR').order_by('username')
+
+
+def inline_version(receipt, decision):
+    # Prevent a stale tab from overwriting a newer decision or edited receipt.
+    value = receipt_snapshot(receipt) + ':' + (
+        str(decision.pk) + ':' + decision.updated_at.isoformat() if decision else '-')
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def classify(row):
+    if (not settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED
+            or row.occurred_at < pilot_start() or not row.branch_id
+            or not row.branch.country_id or row.branch.country.code != 'IR'):
+        return None
+    return monthly_classification(timezone.localtime(row.occurred_at).date()).get(row.pk)
+
+
 def annotate_income_rows(entries, actor):
     """Only attach view metadata to already authorized receipt rows."""
     entries=list(entries)
     classifications={}
+    approver=is_approver(actor)
+    choices=[(u.pk,call_center_display_name(u)) for u in active_flowers()] if approver else []
     decisions={d.receipt_id:d for d in FlowerAttributionDecision.objects.filter(
         receipt_id__in=[r.pk for r in entries]).select_related('flower','proposed_by')}
     for r in entries:
@@ -78,6 +103,11 @@ def annotate_income_rows(entries, actor):
         r.flower_action=bool(classified and ((is_approver(actor) and code not in BLOCKED) or
             (is_consultant(actor,r) and code in PROPOSABLE and not d)))
         r.flower_can_review=bool(r.flower_pending and is_approver(actor) and classified and code not in BLOCKED)
+        r.flower_inline=bool(approver and r.flower_action and choices)
+        if r.flower_inline:
+            r.flower_inline_options=choices
+            r.flower_inline_selected=(d.flower_id if r.flower_pending else owner.pk if owner else None)
+            r.flower_inline_version=inline_version(r,d)
         r.flower_evidence=d.evidence if r.flower_can_review else ''
         r.flower_proposer=d.proposed_by.get_full_name() or d.proposed_by.username if r.flower_can_review else ''
     return entries
@@ -91,8 +121,7 @@ class ProposalForm(forms.Form):
 
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
-        self.fields['flower'].queryset=User.objects.filter(is_active=True,profile__is_active=True,
-            profile__role='call_center',profile__country__code='IR').order_by('username')
+        self.fields['flower'].queryset=active_flowers()
         self.fields['flower'].label_from_instance=call_center_display_name
 
     def clean_phone(self):
@@ -124,10 +153,6 @@ def flower_attribution(request, pk):
     approver=is_approver(request.user)
     if not (approver or is_consultant(request.user,r)):
         raise PermissionDenied
-    def classify(row):
-        if not settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED or row.occurred_at<pilot_start() or not row.branch_id or not row.branch.country_id or row.branch.country.code!='IR':
-            return None
-        return monthly_classification(timezone.localtime(row.occurred_at).date()).get(row.pk)
     classified=classify(r)
     if not classified:
         raise PermissionDenied('فقط دریافت تأییدشده در پایلوت قابل بررسی است.')
@@ -183,6 +208,64 @@ def flower_attribution(request, pk):
                     messages.success(request,'انتساب تأیید شد.' if approver else 'پیشنهاد برای تأیید مدیریت ثبت شد.')
                     return redirect(reverse('finance_dashboard')+'#finance-ledger' if approver else 'finance_entry')
     return render(request,'core/flower_attribution.html',{'receipt':r,'form':form,'approver':approver,'decision':d})
+
+@never_cache
+@login_required
+@require_POST
+def flower_attribution_inline(request, pk):
+    """Executive-only, receipt-level selection from the finance ledger."""
+    if not is_approver(request.user) or request.session.get('impersonator_user_id'):
+        raise PermissionDenied
+    def error(message, status=400):
+        return JsonResponse({'ok': False, 'error': message}, status=status)
+    with transaction.atomic():
+        r=get_object_or_404(FinancialTransaction.objects.select_for_update(of=('self',))
+                            .select_related('branch__country','appointment'), pk=pk)
+        current=classify(r)
+        if not current or current[3] in BLOCKED:
+            return error('این دریافت قابل انتساب نیست.', 409)
+        d=FlowerAttributionDecision.objects.select_for_update().filter(receipt=r).first()
+        if request.POST.get('version') != inline_version(r,d):
+            return error('اطلاعات تغییر کرده؛ صفحه را تازه‌سازی کنید.', 409)
+        action=request.POST.get('action','save')
+        if action=='reject':
+            if not d or d.status!='pending' or d.receipt_snapshot!=receipt_snapshot(r):
+                return error('پیشنهاد قابل رد نیست؛ صفحه را تازه‌سازی کنید.',409)
+            old=state(d)
+            d.status='rejected'
+            d.reviewed_by=request.user
+            d.reviewed_at=timezone.now()
+            d.save(update_fields=['status','reviewed_by','reviewed_at','updated_at'])
+            audit(request,r,'flower_attribution_inline_reject',old,state(d))
+            return JsonResponse({'ok': True, 'flower': ''})
+        if action!='save':
+            return error('درخواست نامعتبر است.')
+        selected=request.POST.get('flower','')
+        if not selected.isascii() or not selected.isdigit() or len(selected)>18:
+            return error('یک گل را انتخاب کنید.')
+        flower=active_flowers().filter(pk=int(selected)).first()
+        if not flower:
+            return error('این گل فعال نیست.', 409)
+        old=state(d)
+        # A matching proposal keeps its real evidence. Direct executive
+        # assignment is explicitly recorded as such; never invent a phone.
+        snapshot=receipt_snapshot(r)
+        linked_phone=normalize_lead_phone(r.appointment.phone) if r.appointment_id else ''
+        valid_previous=bool(d and d.receipt_snapshot==snapshot)
+        phone=linked_phone or (d.phone if valid_previous else '')
+        evidence='انتخاب مستقیم گل توسط مدیریت در گزارش درآمد'
+        keep_proposal=(valid_previous and d.flower_id==flower.pk
+                       and (not linked_phone or linked_phone==d.phone))
+        if keep_proposal:
+            evidence=d.evidence
+            phone=d.phone
+        d,_=FlowerAttributionDecision.objects.update_or_create(receipt=r,defaults=dict(
+            flower=flower,phone=phone,evidence=evidence,receipt_snapshot=snapshot,
+            proposed_by=d.proposed_by if keep_proposal else request.user,
+            status='approved',reviewed_by=request.user,reviewed_at=timezone.now()))
+        audit(request,r,'flower_attribution_inline',old,state(d))
+    return JsonResponse({'ok': True, 'flower': call_center_display_name(flower)})
+
 
 @never_cache
 @login_required

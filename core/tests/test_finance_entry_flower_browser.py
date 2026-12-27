@@ -63,3 +63,49 @@ class FinanceEntryFlowerBrowserTests(StaticLiveServerTestCase):
         self.assertIsNone(receipt.call_center_owner_id)
         d=FlowerAttributionDecision.objects.get(receipt=receipt)
         self.assertEqual((d.flower_id,d.status),(flower.pk,'pending'))
+
+    def test_inline_finance_dropdown_reopens_and_changes_without_leaving_report(self):
+        from decimal import Decimal
+        from django.utils import timezone
+        from playwright.sync_api import sync_playwright
+        branch=Branch.objects.create(name='مرکز آزمایشی')
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        a=User.objects.create_user('abbasi')
+        b=User.objects.create_user('tavana')
+        for u in (a,b):
+            EmployeeProfile.objects.filter(user=u).update(role='call_center',branch=branch,is_active=True)
+        receipt=FinancialTransaction.objects.create(source='manual',branch=branch,
+            occurred_at=timezone.now(),amount=Decimal('200000000'),entry_type='inc',
+            review_status='approved',person_name='داده آزمایشی',sale_reason='device_package')
+        client=Client()
+        client.force_login(owner)
+        target=self.live_server_url+reverse('finance_dashboard')+'?period=today'
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                page=browser.new_page(viewport={'width':1366,'height':768})
+                page.context.add_cookies([{'name':settings.SESSION_COOKIE_NAME,
+                    'value':client.cookies[settings.SESSION_COOKIE_NAME].value,'url':self.live_server_url}])
+                page.goto(target)
+                item=page.locator('[data-flower-inline]')
+                item.locator('summary').get_by_text('بدون انتصاب').click()
+                item.locator('select').select_option(str(a.pk))
+                with page.expect_response(lambda r: '/inline/' in r.url and r.request.method=='POST') as result:
+                    item.get_by_role('button',name='تأیید').click()
+                self.assertEqual(result.value.status,200)
+                page.wait_for_load_state('load')
+                item.locator('summary').get_by_text('لاله',exact=True).wait_for(state='visible')
+                self.assertEqual(page.url,target)
+                item.locator('summary').click()
+                item.locator('select').select_option(str(b.pk))
+                with page.expect_response(lambda r: '/inline/' in r.url and r.request.method=='POST') as result:
+                    item.get_by_role('button',name='اصلاح').click()
+                self.assertEqual(result.value.status,200)
+                item.locator('summary').get_by_text('بنفشه',exact=True).wait_for(state='visible')
+                self.assertEqual(page.url,target)
+            finally:
+                browser.close()
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.amount,Decimal('200000000'))
+        self.assertIsNone(receipt.call_center_owner_id)
+        self.assertEqual(receipt.flower_attribution_decision.flower_id,b.pk)
