@@ -2369,6 +2369,18 @@ class CallCenterDisplayPhotoPreference(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class CallCenterDisplayMessage(models.Model):
+    """One active, plain-text message intentionally shared on the LAN wallboard."""
+
+    key = models.CharField(max_length=12, primary_key=True, default='main', editable=False)
+    text = models.CharField(max_length=100, blank=True)
+    updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(key='main'), name='call_center_wall_message_singleton')]
+
+
 class PhoneVoiceSample(models.Model):
     assistant = models.SlugField(max_length=12, primary_key=True)
     contents = models.BinaryField(max_length=128 * 1024)

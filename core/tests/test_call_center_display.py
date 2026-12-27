@@ -379,3 +379,106 @@ class CallCenterDisplayTests(TestCase):
         encoded=json.dumps(data,ensure_ascii=False)
         for secret in ('123450000','900000000','500000000','09129998888'):
             self.assertNotIn(secret,encoded)
+
+
+@override_settings(LAN_MODE=True, CALL_CENTER_DISPLAY_NETWORKS='192.168.40.0/24,127.0.0.1/32',
+                   EXECUTIVE_USERNAMES={'executive-wall'})
+class WallManagementMessageTests(TestCase):
+    def setUp(self):
+        from core.models import CallCenterDisplayMessage
+        self.owner = User.objects.create_user('executive-wall')
+        self.staff = User.objects.create_user('synthetic-wall-staff', is_staff=True, is_superuser=True)
+        EmployeeProfile.objects.filter(user__in=[self.owner, self.staff]).update(is_active=True)
+        self.owner.refresh_from_db()
+        self.staff.refresh_from_db()
+        self.lan_headers = {'HTTP_HOST':'192.168.40.96', 'HTTP_X_REAL_IP':'192.168.40.23'}
+        self.url = reverse('management_call_center_display')
+        self.message_url = reverse('management_call_center_display_message')
+        self.lan_url = reverse('call_center_display')
+        self.lan_message = reverse('call_center_display_message')
+        self.message_model = CallCenterDisplayMessage
+
+    def test_owner_can_publish_replace_and_clear_single_message_without_affecting_targets(self):
+        from core.models import AuditLog
+        self.assertEqual(self.client.get(self.lan_message, **self.lan_headers).json(), {'text':''})
+        self.assertContains(self.client.get(self.lan_url, **self.lan_headers), 'id="wall-message" role="status" aria-live="polite" aria-atomic="true" hidden')
+        before = wall_payload()
+        self.client.force_login(self.owner)
+        owner_page = self.client.get(self.url)
+        self.assertContains(owner_page, 'پیام نمایشگر')
+        self.assertContains(owner_page, 'maxlength="100"')
+        text = 'تیم نمونه امروز پرانرژی باشید'
+        self.assertEqual(self.client.post(self.url, {'action':'wall_message_save','text':'  '+text+'  '}).status_code, 302)
+        public_page = self.client.get(self.lan_url, **self.lan_headers)
+        self.assertContains(public_page, text)
+        self.assertNotContains(public_page, 'wall-message-draft')
+        self.assertContains(self.client.get(self.url), 'value="'+text+'"')
+        response = self.client.get(self.lan_message, **self.lan_headers)
+        self.assertEqual(response.json(), {'text':text})
+        self.assertIn('no-store',response['Cache-Control'])
+        self.assertEqual(self.client.get(self.message_url).json(), {'text':text})
+        self.assertEqual(self.client.get(reverse('call_center_display_data'), **self.lan_headers).json()['management_message'], text)
+        self.assertEqual(self.message_model.objects.count(), 1)
+        self.assertEqual(self.message_model.objects.get().updated_by, self.owner)
+        self.assertEqual(self.client.post(self.url, {'action':'wall_message_save','text':'پیام دومِ نمونه'}).status_code, 302)
+        self.assertEqual(self.message_model.objects.count(), 1)
+        self.assertEqual(self.client.get(self.lan_message, **self.lan_headers).json(), {'text':'پیام دومِ نمونه'})
+        self.assertEqual(self.client.post(self.url, {'action':'wall_message_clear','text':'مقدار قبلی'}).status_code, 302)
+        self.assertEqual(self.client.get(self.lan_message, **self.lan_headers).json(), {'text':''})
+        self.assertEqual(wall_payload(), before)
+        self.assertEqual(self.message_model.objects.count(), 1)
+        audit = AuditLog.objects.filter(action__in=['wall_message_clear','wall_message_save'])
+        self.assertEqual(audit.count(),3)
+        self.assertFalse(AuditLog.objects.filter(metadata__payload__text__isnull=False).exists())
+        self.assertNotIn(text, str(list(audit.values('summary','metadata'))))
+
+    def test_lan_access_public_denied_staff_cannot_edit_impersonation_and_inactive_denied(self):
+        from django.test import Client
+        self.assertEqual(self.client.get(self.message_url).status_code,404)
+        self.assertEqual(self.client.get(self.lan_message, HTTP_HOST='staff.greenlifeclinics.com', HTTP_X_REAL_IP='192.168.40.23').status_code,404)
+        self.assertEqual(self.client.get(self.lan_message, HTTP_HOST='192.168.40.96', HTTP_X_REAL_IP='8.8.8.8').status_code,404)
+        with self.settings(LAN_MODE=False):
+            self.assertEqual(self.client.get(self.lan_message, **self.lan_headers).status_code,404)
+        self.assertEqual(self.client.post(self.lan_message, {'text':'مقدار نمونه'}, **self.lan_headers).status_code,405)
+        self.assertEqual(self.client.post(self.lan_url, {'action':'wall_message_save','text':'مقدار نمونه'}, **self.lan_headers).status_code,405)
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.post(self.url, {'action':'wall_message_save','text':'مقدار نمونه'}).status_code,404)
+        self.assertEqual(self.client.get(self.message_url).status_code,404)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post(self.message_url, {'text':'مقدار نمونه'}).status_code,405)
+        session = self.client.session
+        session['impersonator_user_id'] = self.staff.pk
+        session.save()
+        self.assertEqual(self.client.post(self.url, {'action':'wall_message_save','text':'مقدار نمونه'}).status_code,404)
+        self.assertEqual(self.client.get(self.message_url).status_code,404)
+        session = self.client.session
+        del session['impersonator_user_id']
+        session.save()
+        csrf_client=Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.owner)
+        rejected=csrf_client.post(self.url, {'action':'wall_message_save','text':'مقدار نمونه'})
+        # Staff's CSRF failure handler redirects to a fresh GET page; it must
+        # not execute the write despite returning a redirect.
+        self.assertEqual(rejected.status_code,302)
+        self.assertFalse(self.message_model.objects.exists())
+        EmployeeProfile.objects.filter(user=self.owner).update(is_active=False)
+        self.assertEqual(self.client.post(self.url, {'action':'wall_message_save','text':'مقدار نمونه'}).status_code,404)
+        self.assertFalse(self.message_model.objects.exists())
+
+    def test_invalid_and_unsafe_message_input_plain_text_and_never_markup(self):
+        self.client.force_login(self.owner)
+        text = 'نمونه </script><img src=x onerror=alert(1)>'
+        self.assertEqual(self.client.post(self.url, {'action':'wall_message_save','text':text}).status_code,302)
+        self.assertEqual(self.client.get(self.lan_message, **self.lan_headers).json(), {'text':text})
+        html = self.client.get(self.lan_url, **self.lan_headers)
+        self.assertNotContains(html, '<img src=x onerror=alert(1)>')
+        self.assertContains(html, '&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;')
+        self.assertContains(html, 'content.textContent=text')
+        self.assertContains(html, 'setInterval(refreshWallMessage,5000)')
+        for draft in ['x'*101, '', '  ', 'نمونه\u202e', 'نمونه\x00']:
+            response=self.client.post(self.url, {'action':'wall_message_save','text':draft})
+            self.assertEqual(response.status_code,400)
+            self.assertContains(response,'role="alert"',status_code=400)
+            self.assertEqual(self.message_model.objects.get().text,text)
+        self.assertEqual(self.client.post(self.url, {'action':'wall_message_save','text':'باهم  می\u200cتوانیم\nامروز'}).status_code,302)
+        self.assertEqual(self.message_model.objects.get().text,'باهم می\u200cتوانیم امروز')
