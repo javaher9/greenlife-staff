@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 
 
-ASSISTANT_CHOICES = (('yasaman', 'یاسمن'), ('camellia', 'کاملیا'), ('rose', 'رز'))
+ASSISTANT_CHOICES = (('yasaman', 'نیلوفر'), ('camellia', 'کاملیا'), ('rose', 'رز'))
 OPEN_ASSISTANT_JOB_STATES = ('queued', 'retry')
 
 

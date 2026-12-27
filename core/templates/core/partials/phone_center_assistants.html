@@ -10,7 +10,7 @@
     {% for assistant in phone_assistants %}
     <article class="panel assistant-card" data-assistant="{{ assistant.id }}">
       <div class="assistant-info">
-        <span class="assistant-initial" aria-hidden="true">{{ assistant.name|first }}</span>
+        <span class="assistant-initial" aria-hidden="true">{% if assistant.id == 'yasaman' %}<svg viewBox="-30 -29 60 60" width="38" height="38"><path d="M-26 17Q-17 8 -5 17Q-2 20 0 24Q-16 28 -26 17Z M26 17Q17 8 5 17Q2 20 0 24Q16 28 26 17Z" fill="#62a58b"/><g fill="#e5a7d0" stroke="#a567a4" stroke-width=".7"><path d="M0 17Q-22 14 -27 -3Q-14 -2 0 17Z M0 17Q22 14 27 -3Q14 -2 0 17Z"/><path d="M0 15Q-20 7 -22 -17Q-8 -13 0 15Z M0 15Q20 7 22 -17Q8 -13 0 15Z"/><path d="M0 16Q-10 3 0 -25Q10 3 0 16Z" fill="#ffd9e9"/><path d="M0 18Q-13 14 -20 4Q-9 2 0 12Q9 2 20 4Q13 14 0 18Z"/></g><ellipse cy="9" rx="4.7" ry="3.1" fill="#f5d384"/></svg>{% else %}{{ assistant.name|first }}{% endif %}</span>
         <div>
           <h3>{{ assistant.name }}</h3>
           <p class="assistant-role">{{ assistant.role }}</p>

@@ -21,7 +21,7 @@ def applicable_knowledge_scopes(slug):
 
 class PhoneAssistantKnowledge(models.Model):
     """Private, reviewed knowledge. Approved records only may be used by an assistant."""
-    SCOPES=[('all','مشترک'),(ROSE_DAVOODI_KNOWLEDGE,'رز و داوودی'),('yasaman','یاسمن'),('camellia','کاملیا')]
+    SCOPES=[('all','مشترک'),(ROSE_DAVOODI_KNOWLEDGE,'رز و داوودی'),('yasaman','نیلوفر'),('camellia','کاملیا')]
     STATE=[('draft','پیش‌نویس'),('approved','تأییدشده'),('archived','بایگانی')]
     assistant=models.SlugField(max_length=12,default='all')
     question=models.CharField(max_length=220)
@@ -135,7 +135,7 @@ class PhoneAssistantProfile(models.Model):
 
 
 def assistant_label(slug):
-    label={'all':'مشترک','rose':'رز','yasaman':'یاسمن','camellia':'کاملیا','davoodi':'داوودی'}.get(slug)
+    label={'all':'مشترک','rose':'رز','yasaman':'نیلوفر','camellia':'کاملیا','davoodi':'داوودی'}.get(slug)
     return label or PhoneAssistantProfile.objects.filter(slug=slug).values_list('name',flat=True).first() or slug
 
 class PhoneAssistantOutboundContent(models.Model):
