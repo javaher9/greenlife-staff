@@ -1,5 +1,54 @@
 (function () {
   'use strict';
+  // Keep filters and viewport on the same income report after saving.
+  const tableWrap = document.querySelector('#finance-ledger .fin44-table-wrap');
+  const flowerScrollKey = 'greenlife.finance.flowerScroll';
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(flowerScrollKey) || 'null');
+    sessionStorage.removeItem(flowerScrollKey);
+    if (saved && saved.url === location.href) {
+      const restore = () => {
+        window.scrollTo(0, saved.y);
+        if (tableWrap) tableWrap.scrollLeft = saved.x;
+      };
+      requestAnimationFrame(restore);
+      window.addEventListener('load', restore, {once: true});
+    }
+  } catch (_) {}
+  document.querySelectorAll('[data-flower-form]').forEach(form => {
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const action = event.submitter?.value || 'save';
+      if (form.dataset.busy === '1' || (action !== 'reject' && !form.reportValidity())) return;
+      const buttons = form.querySelectorAll('button');
+      const error = form.querySelector('.flower-error');
+      form.dataset.busy = '1';
+      buttons.forEach(b => {b.disabled = true;});
+      error.hidden = true;
+      try {
+        const body = new FormData(form);
+        body.set('action', action);
+        const response = await fetch(form.getAttribute('action'), {
+          method: 'POST', body, credentials: 'same-origin',
+          headers: {'X-Requested-With': 'XMLHttpRequest'}
+        });
+        const data = await response.json().catch(() => null);
+        if (response.redirected || !response.ok || data?.ok !== true)
+          throw new Error(data?.error || 'ثبت تأیید نشد؛ صفحه را تازه‌سازی کنید.');
+        try {
+          sessionStorage.setItem(flowerScrollKey, JSON.stringify({
+            url: location.href, y: window.scrollY, x: tableWrap?.scrollLeft || 0
+          }));
+        } catch (_) {}
+        location.reload();
+      } catch (e) {
+        error.textContent = e.message;
+        error.hidden = false;
+        buttons.forEach(b => {b.disabled = false;});
+        form.dataset.busy = '0';
+      }
+    });
+  });
   // Only the presentation preference is persisted. Amounts stay in the report.
   const report = document.querySelector('.fin44[data-finance-report]');
   const fitAmount = function (element) {

@@ -1,0 +1,24 @@
+{% if x.entry_type == 'inc' %}
+  {% if x.flower_inline %}
+    <details class="flower-inline" data-flower-inline>
+      <summary class="{% if x.flower_label and not x.flower_pending %}assigned{% endif %}">
+        <span>{% if x.flower_label %}{{ x.flower_label }}{% else %}بدون انتصاب{% endif %}</span>{% if x.flower_pending %}<span class="flower-pending">در انتظار</span>{% endif %}
+      </summary>
+      <form method="post" action="{% url 'flower_attribution_inline' x.pk %}" data-flower-form>
+        {% csrf_token %}
+        <input type="hidden" name="version" value="{{ x.flower_inline_version }}">
+        <select name="flower" aria-label="انتخاب گل" required>
+          <option value="" {% if not x.flower_inline_selected %}selected{% endif %}>انتخاب گل</option>
+          {% for id,label in x.flower_inline_options %}<option value="{{ id }}" {% if id == x.flower_inline_selected %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button type="submit" name="action" value="save">{% if x.flower_label and not x.flower_pending %}اصلاح{% else %}تأیید{% endif %}</button>
+        {% if x.flower_can_review %}<button class="flower-reject" type="submit" name="action" value="reject" formnovalidate>رد پیشنهاد</button>{% endif %}
+        <span class="flower-error" role="status" hidden></span>
+      </form>
+    </details>
+  {% elif x.flower_action %}
+    {% include 'core/_flower_receipt_cell.html' with x=x %}
+  {% else %}
+    <span class="flower-readonly" title="{{ x.flower_state }}">{% if x.flower_label %}گل {{ x.flower_label }}{% if x.flower_pending %} · در انتظار{% endif %}{% else %}بدون انتصاب{% endif %}</span>
+  {% endif %}
+{% else %}—{% endif %}

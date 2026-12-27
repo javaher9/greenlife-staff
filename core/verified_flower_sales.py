@@ -147,7 +147,8 @@ def verified_flower_sales(receipts):
         item = by_owner.setdefault(owner.pk, {'name':call_center_display_name(owner), 'amount':ZERO,
                                               'phones':set(), 'receipt_count':0})
         item['amount'] += r.amount
-        item['phones'].add(phone)
+        if phone:
+            item['phones'].add(phone)  # unknown identity is not a distinct verified client
         item['receipt_count'] += 1
     result = [{'owner_id': owner_id, 'name': item['name'],
                'amount_m': round(item['amount'] / MILLION, 2),
