@@ -1079,6 +1079,24 @@ class Task(models.Model):
     def __str__(self): return self.title
 
 
+class ExecutiveFutureIdea(models.Model):
+    """Private notebook idea; no staff visibility until explicit task conversion."""
+    HORIZONS=[('unscheduled','بدون تاریخ'),('month','این ماه'),('quarter','این فصل'),('year','این سال')]
+    TOPICS=[('business','کسب‌وکار'),('personal','توسعه فردی'),('investment','سرمایه‌گذاری'),('other','سایر')]
+    owner=models.ForeignKey(User,on_delete=models.CASCADE,related_name='executive_future_ideas')
+    kind=models.CharField(max_length=8,choices=[('idea','ایده'),('note','یادداشت')],default='idea',db_index=True)
+    title=models.CharField(max_length=200)
+    private_details=models.TextField(blank=True,max_length=5000)
+    horizon=models.CharField(max_length=16,choices=HORIZONS,default='unscheduled')
+    topic=models.CharField(max_length=16,choices=TOPICS,default='business')
+    converted_task=models.OneToOneField(Task,null=True,blank=True,on_delete=models.PROTECT,related_name='executive_future_idea')
+    created_at=models.DateTimeField(auto_now_add=True)
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering=['-created_at','-pk']
+    def __str__(self): return self.title
+
+
 class MeetingMinute(models.Model):
     STATUS=[('open','باز'),('closed','بسته‌شده')]
     title=models.CharField(max_length=200)

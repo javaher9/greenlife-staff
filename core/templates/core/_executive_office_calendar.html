@@ -1,0 +1,6 @@
+{% load jalali_tags %}
+<section class="nb-section"><div class="nb-title"><h2>{{ office_month_label }}</h2><div><a class="nb-btn" href="?tab=calendar&amp;day={{ office_prev_month }}">ماه قبل</a> <a class="nb-btn" href="?tab=calendar&amp;day={{ office_next_month }}">ماه بعد</a></div></div>
+<div class="nb-legend"><span><i class="nb-dot task"></i>کار</span><span><i class="nb-dot meeting"></i>جلسه</span><span><i class="nb-dot payment"></i>پرداخت</span><span><i class="nb-dot overdue"></i>مانده</span></div>
+<div class="nb-month"><b>شنبه</b><b>یکشنبه</b><b>دوشنبه</b><b>سه‌شنبه</b><b>چهارشنبه</b><b>پنجشنبه</b><b>جمعه</b>
+{% for d in office_month_days %}{% if d %}<a href="?tab=calendar&amp;day={{ d.iso }}" class="nb-day{% if d.selected %} selected{% endif %}"><span>{{ d.day|stringformat:"02d" }}</span><small>{% for k in d.kinds %}<i class="nb-dot {{ k }}"></i>{% endfor %}</small></a>{% else %}<span></span>{% endif %}{% endfor %}</div>
+{% if can_manage_calendar %}<a class="nb-btn" href="{% url 'management_event_add' %}">＋ رویداد جدید</a>{% endif %}</section>

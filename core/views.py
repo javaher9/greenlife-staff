@@ -19,7 +19,7 @@ from .personnel_access import revoke_staff_sessions
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from .forms import ReportForm, TaskStatusForm, TaskForm, LeaveRequestForm, LeaveReviewForm, AnnouncementForm, BlackboardMessageForm, EmployeeCreateForm, EmployeeEditForm, AttendanceManualForm, KPIRecordForm, ScoreEventForm, WorkShiftForm, ShiftAssignmentForm, AttendanceCorrectionForm, AttendanceCorrectionReviewForm, EmployeeAvatarForm, EmployeeDocumentForm, ChecklistTemplateForm, ChecklistItemForm, PersonnelActionForm, PerformanceGoalForm, InternalRequestForm, ManagementEventForm, ManagerReportCommentForm, JobDutyTemplateForm, GuidelineForm, DeviceIssueForm, DeviceIssueReviewForm, ConsultantFinanceEntryForm, StaffLoginForm, StaffCredentialUpdateForm
 from .patient_ui import attach_patient_photos
 from .device_bundle_checkout import (
@@ -3900,7 +3900,9 @@ def action_center(request):
     })
 
 
+@never_cache
 @executive_required
+@require_http_methods(['GET','POST'])
 def executive_workspace(request):
     """Private application-level command center for the configured executive account.
 
@@ -3908,7 +3910,21 @@ def executive_workspace(request):
     in the assignee's existing Staff task cartable. This is UI/application isolation,
     not encryption against server/database administrators.
     """
+    profile = getattr(request.user, 'profile', None)
+    if (not request.user.is_active or (profile and not profile.is_active)
+            or request.session.get('impersonator_user_id')):
+        raise PermissionDenied('Executive workspace access denied.')
     today=timezone.localdate()
+
+    def valid_pk(value):
+        try:
+            ident = int(value)
+            if 0 < ident < 2**63:
+                return ident
+        except (TypeError, ValueError):
+            pass
+        from django.http import Http404
+        raise Http404
 
     def audit_exec(action,task,metadata=None):
         try:
@@ -3934,6 +3950,54 @@ def executive_workspace(request):
     if request.method=='POST':
         action=(request.POST.get('action') or '').strip()
 
+        if action in ('future_idea_create','future_note_create'):
+            from .models import ExecutiveFutureIdea
+            kind='note' if action=='future_note_create' else 'idea'
+            tab='notes' if kind=='note' else 'ideas'
+            title=(request.POST.get('title') or '').strip()
+            details=(request.POST.get('private_details') or '').strip()
+            horizon=request.POST.get('horizon','unscheduled');topic=request.POST.get('topic','business')
+            if not title or len(title)>200 or len(details)>5000 or horizon not in dict(ExecutiveFutureIdea.HORIZONS) or topic not in dict(ExecutiveFutureIdea.TOPICS):
+                messages.error(request,'اطلاعات ایده معتبر نیست.')
+            else:
+                idea=ExecutiveFutureIdea.objects.create(owner=request.user,title=title,kind=kind,private_details=details,horizon=horizon,topic=topic)
+                messages.success(request,'یادداشت در دفتر خصوصی شما ذخیره شد.' if kind=='note' else 'ایده در دفتر خصوصی شما ذخیره شد.')
+            return redirect(reverse('executive_workspace')+'?tab='+tab)
+
+        if action=='future_idea_convert':
+            from .models import ExecutiveFutureIdea
+            idea_id=valid_pk(request.POST.get('idea_id'))
+            assigned_raw=(request.POST.get('assigned_to') or 'self').strip()
+            assignee=request.user if assigned_raw=='self' else get_object_or_404(active_people.exclude(profile__role__in=("referrer","scan_station")),pk=valid_pk(assigned_raw))
+            # A personal title/note isn't automatically copied to a colleague.
+            title=(request.POST.get('shared_title') or '').strip()
+            description=(request.POST.get('shared_description') or '').strip()
+            if not title or len(title)>200 or len(description)>5000:
+                messages.error(request,'عنوان عمومی کار را برای تبدیل مشخص کنید.')
+                return redirect(reverse('executive_workspace')+'?tab=ideas')
+            due_raw=(request.POST.get('due_date') or '').strip()
+            due=None
+            if due_raw:
+                try:
+                    from .jalali import LATIN_DIGITS
+                    due=parse_jalali(due_raw)
+                    requested=tuple(map(int,due_raw.translate(LATIN_DIGITS).replace('-','/').replace('.','/').split('/')))
+                    if gregorian_to_jalali(due.year,due.month,due.day)!=requested:raise ValueError()
+                except (ValueError,TypeError,OverflowError):
+                    messages.error(request,'تاریخ مهلت معتبر نیست.')
+                    return redirect(reverse('executive_workspace')+'?tab=ideas')
+            with transaction.atomic():
+                idea=get_object_or_404(ExecutiveFutureIdea.objects.select_for_update(),pk=idea_id,owner=request.user,kind="idea")
+                if not idea.converted_task_id:
+                    t=Task.objects.create(title=title,description=description,assigned_to=assignee,created_by=request.user,due_date=due)
+                    idea.converted_task=t
+                    idea.save(update_fields=['converted_task','updated_at'])
+                    audit_exec('idea_convert',t,{'idea_id':idea.pk,'assignee_id':assignee.pk})
+                    if assignee!=request.user:
+                        StaffNotification.objects.create(user=assignee,title='وظیفه جدید از دفتر دکتر',message=title[:240],notification_type='task',related_date=due or today)
+                messages.success(request,'کار در دفتر قرار گرفت. ثبت دوباره انجام نشد.')
+            return redirect(reverse('executive_workspace')+'?tab=ideas')
+
         if action=='create':
             title=(request.POST.get('title') or '').strip()
             description=(request.POST.get('description') or '').strip()
@@ -3945,7 +4009,11 @@ def executive_workspace(request):
             due_raw=(request.POST.get('due_date') or '').strip()
             if due_raw:
                 try:
+                    from .jalali import LATIN_DIGITS
                     due_date=parse_jalali(due_raw)
+                    requested=tuple(map(int,due_raw.translate(LATIN_DIGITS).replace('-','/').replace('.','/').split('/')))
+                    if gregorian_to_jalali(due_date.year,due_date.month,due_date.day)!=requested:
+                        raise ValueError('Invalid Jalali calendar day')
                 except Exception:
                     messages.error(request,'تاریخ مهلت معتبر نیست. نمونه: ۱۴۰۵/۰۶/۱۳')
                     return redirect('executive_workspace')
@@ -3955,10 +4023,10 @@ def executive_workspace(request):
             assigned_to=request.user
             assigned_raw=(request.POST.get('assigned_to') or '').strip()
             if assigned_raw and assigned_raw!='self':
-                assigned_to=get_object_or_404(active_people,pk=assigned_raw)
+                assigned_to=get_object_or_404(active_people,pk=valid_pk(assigned_raw))
 
-            if not title:
-                messages.error(request,'عنوان کار را بنویسید.')
+            if not title or len(title)>Task._meta.get_field('title').max_length:
+                messages.error(request,'عنوان کار را وارد کنید (حداکثر ۲۰۰ نویسه).')
                 return redirect('executive_workspace')
 
             task=Task.objects.create(
@@ -3983,9 +4051,35 @@ def executive_workspace(request):
                 messages.success(request,'کار به دفتر من اضافه شد.')
             return redirect('executive_workspace')
 
+        if action=='reschedule':
+            task=get_object_or_404(Task,pk=valid_pk(request.POST.get('task_id')),
+                                   created_by=request.user,status__in=('todo','doing'),meeting_action__isnull=True)
+            due_raw=(request.POST.get('due_date') or '').strip()
+            due_date=None
+            if due_raw:
+                try:
+                    from .jalali import LATIN_DIGITS
+                    due_date=parse_jalali(due_raw)
+                    requested=tuple(map(int,due_raw.translate(LATIN_DIGITS).replace('-','/').replace('.','/').split('/')))
+                    if gregorian_to_jalali(due_date.year,due_date.month,due_date.day)!=requested:
+                        raise ValueError('Invalid Jalali calendar day')
+                except (ValueError,TypeError,OverflowError):
+                    messages.error(request,'تاریخ مهلت معتبر نیست. نمونه: ۱۴۰۵/۱۰/۱۳')
+                    return redirect('executive_workspace')
+            if task.due_date != due_date:
+                previous_due=task.due_date
+                task.due_date=due_date
+                task.save(update_fields=['due_date','updated_at'])
+                audit_exec('reschedule',task,{'previous_due_date':str(previous_due or ''),'due_date':str(due_date or '')})
+                if task.assigned_to_id and task.assigned_to_id!=request.user.pk:
+                    StaffNotification.objects.create(user_id=task.assigned_to_id,title='تغییر مهلت کار از دفتر دکتر',
+                        message=task.title[:240],notification_type='task',related_date=due_date or today)
+                messages.success(request,'مهلت کار تغییر کرد.')
+            return redirect('executive_workspace')
+
         if action=='delegate':
-            task=get_object_or_404(Task,pk=request.POST.get('task_id'),created_by=request.user)
-            assignee=get_object_or_404(active_people,pk=request.POST.get('assigned_to'))
+            task=get_object_or_404(Task,pk=valid_pk(request.POST.get('task_id')),created_by=request.user,meeting_action__isnull=True)
+            assignee=get_object_or_404(active_people,pk=valid_pk(request.POST.get('assigned_to')))
             task.assigned_to=assignee
             if task.status=='done':
                 task.status='todo'
@@ -4002,7 +4096,7 @@ def executive_workspace(request):
             return redirect('executive_workspace')
 
         if action=='reclaim':
-            task=get_object_or_404(Task,pk=request.POST.get('task_id'),created_by=request.user)
+            task=get_object_or_404(Task,pk=valid_pk(request.POST.get('task_id')),created_by=request.user,meeting_action__isnull=True)
             task.assigned_to=request.user
             if task.status=='done':
                 task.status='todo'
@@ -4012,7 +4106,7 @@ def executive_workspace(request):
             return redirect('executive_workspace')
 
         if action=='done':
-            task=get_object_or_404(Task,pk=request.POST.get('task_id'),created_by=request.user,assigned_to=request.user)
+            task=get_object_or_404(Task,pk=valid_pk(request.POST.get('task_id')),created_by=request.user,assigned_to=request.user,meeting_action__isnull=True)
             task.status='done'
             task.save(update_fields=['status','updated_at'])
             audit_exec('done',task)
@@ -4023,24 +4117,23 @@ def executive_workspace(request):
     own_open=list(Task.objects.filter(
         created_by=request.user,
         assigned_to=request.user,
-        status__in=('todo','doing'),
+        status__in=('todo','doing'),meeting_action__isnull=True,
     ).order_by('due_date','-priority','-updated_at'))
     delegated=list(Task.objects.filter(
         created_by=request.user,
-        status__in=('todo','doing'),
+        status__in=('todo','doing'),meeting_action__isnull=True,
     ).exclude(assigned_to=request.user).select_related('assigned_to','assigned_to__profile').order_by('due_date','-priority','-updated_at'))
 
-    today_tasks=[t for t in own_open if t.due_date and t.due_date<=today]
-    inbox_tasks=[t for t in own_open if not t.due_date]
-    later_tasks=[t for t in own_open if t.due_date and t.due_date>today]
+    def board_order(t):
+        return (t.due_date or date.max, {'high':0,'normal':1,'low':2}.get(t.priority,1),
+                -int(t.updated_at.timestamp()), t.pk)
 
-    def task_rank(t):
-        return ({'high':0,'normal':1,'low':2}.get(t.priority,1), t.due_date or date.max, -int(t.updated_at.timestamp()))
-
-    candidates=sorted(today_tasks+inbox_tasks,key=task_rank)
-    the_thing=candidates[0] if candidates else (sorted(later_tasks,key=task_rank)[0] if later_tasks else None)
-    would_be_nice=[t for t in candidates if not the_thing or t.pk!=the_thing.pk][:2]
-    on_fire=sorted(later_tasks,key=task_rank)[:3]
+    today_tasks=sorted((t for t in own_open if t.due_date and t.due_date<=today),key=board_order)
+    overdue_tasks=[t for t in today_tasks if t.due_date<today]
+    due_today_tasks=[t for t in today_tasks if t.due_date==today]
+    inbox_tasks=sorted((t for t in own_open if not t.due_date),key=board_order)
+    later_tasks=sorted((t for t in own_open if t.due_date and t.due_date>today),key=board_order)
+    delegated=sorted(delegated,key=board_order)
 
     delegated_overdue=sum(1 for t in delegated if t.due_date and t.due_date<today)
     done_today=Task.objects.filter(
@@ -4049,7 +4142,24 @@ def executive_workspace(request):
         updated_at__date=today,
     ).count()
 
+    # Reuse the executive payment queue's active records, not copied tasks.
+    # Read only the fields this private action card needs; no bank details,
+    # attachments, approval actions, or automatic assignments here.
+    from django.db.models import F
+    from payments.models import PaymentRequest
+    payment_queue=PaymentRequest.objects.filter(state='pending')
+    pending_payment_count=payment_queue.count()
+    pending_payments=list(payment_queue.order_by(F('due_date').asc(nulls_last=True),'created_at','pk')
+                          .values('pk','recipient_name','description','amount_toman','due_date')[:2])
+    for payment in pending_payments:
+        payment['amount_label']=f"{payment['amount_toman']:,}"
+
+    from .executive_office_context import office_context
+    notebook=office_context(request,today,own_open,delegated)
     return render(request,'core/executive_workspace.html',{
+        **notebook,
+        'pending_payments':pending_payments,
+        'pending_payment_count':pending_payment_count,
         'today':today,
         'followup_title': {
             'money': 'بررسی اسناد مالی معلق و موارد نیازمند اصلاح',
@@ -4060,16 +4170,16 @@ def executive_workspace(request):
             'device-issuesmanage': 'پیگیری خرابی‌های باز دستگاه',
             'tasks': 'بررسی مهلت وظایف باز',
         }.get(request.GET.get('focus'), ''),
-        'the_thing':the_thing,
-        'would_be_nice':would_be_nice,
-        'on_fire':on_fire,
+        'overdue_tasks':overdue_tasks,
+        'due_today_tasks':due_today_tasks,
         'today_tasks':today_tasks,
         'inbox_tasks':inbox_tasks,
         'later_tasks':later_tasks,
         'delegated':delegated,
         'delegated_overdue':delegated_overdue,
         'done_today':done_today,
-        'assignees':active_people.exclude(pk=request.user.pk),
+        'assignees':list(active_people.exclude(pk=request.user.pk)),
+        'future_assignees':list(active_people.exclude(pk=request.user.pk).exclude(profile__role__in=('referrer','scan_station'))),
     })
 
 @login_required

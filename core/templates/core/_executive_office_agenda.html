@@ -1,0 +1,4 @@
+{% load jalali_tags %}
+<section class="nb-section"><div class="nb-title"><h2>برنامه {{ office_selected_day|jdate }}</h2><small>{{ office_day_events|length }} مورد</small></div>
+{% for e in office_day_events %}<div class="nb-row"><i class="nb-dot {{ e.kind }}"></i><div class="nb-grow"><strong>{% if e.time %}<bdi>{{ e.time }}</bdi> · {% endif %}{{ e.title }}</strong><small>{{ e.detail }}</small></div><a class="nb-btn" href="{{ e.url }}">باز کردن ←</a></div>{% empty %}<p class="nb-empty">برنامه‌ای برای این تاریخ ثبت نشده.</p>{% endfor %}
+<form method="post" class="nb-form">{% csrf_token %}<input type="hidden" name="action" value="create"><input type="hidden" name="due_date" value="{{ office_selected_day|jdate }}"><label>کار جدید<input required maxlength="200" name="title" placeholder="عنوان کار"></label><button class="nb-btn primary">＋ ثبت کار برای همین روز</button></form></section>

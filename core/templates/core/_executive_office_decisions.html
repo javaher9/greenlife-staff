@@ -1,0 +1,6 @@
+{% load jalali_tags %}
+<section class="nb-section"><div class="nb-title"><h2>منتظر تصمیم شما</h2><a class="nb-btn" href="{% url 'payments_admin' %}#pending-payments">کارتابل پرداخت ←</a></div>
+{% if pending_payment_count %}<small>{{ pending_payment_count|stringformat:"d" }} درخواست منتظر تأیید</small>
+{% if office_tab != 'payments' %}{% for p in pending_payments %}<div class="nb-payment"><div><strong>{{ p.recipient_name|default:"درخواست پرداخت" }}</strong><small>{{ p.description|truncatechars:70 }} {% if p.due_date %}· {{ p.due_date|jdate }}{% endif %}</small></div><bdi>{{ p.amount_label }}</bdi><a href="{% url 'payments_admin' %}#approval-{{ p.pk|stringformat:'d' }}" class="nb-btn">بررسی و تعیین مسئول ←</a></div>{% endfor %}{% endif %}
+{% else %}<p class="nb-empty">درخواست پرداخت منتظر تأیید ندارید.</p>{% endif %}
+<div class="nb-total"><span>جمع منتظر تأیید</span><bdi>{{ office_payment_totals.pending.amount }} تومان</bdi></div></section>
