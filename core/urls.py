@@ -53,6 +53,7 @@ from . import lead_freshness_views
 from . import call_center_deposit_views
 from . import sales_target_views
 from .mcp import mcp_endpoint
+from .finance_readonly_api import finance_totals_readonly
 from . import animated_agents, instagram_room_receipt, franchise_views, agent_office, agent_campaigns, agent_acquisition
 
 from . import creative_ideas_views
@@ -240,7 +241,7 @@ path('camp/api/summary/',camp_views.camp_api_summary,name='camp_api_summary'),pa
 path('messages/',message_views.internal_messages,name='internal_messages'),path('messages/updates/',message_views.internal_message_updates,name='internal_message_updates'),path('messages/live/',message_views.internal_message_live_widget,name='internal_message_live_widget'),
 path('mcp/',mcp_endpoint,name='mcp_endpoint'),path('api/health/',views.health_check,name='health_check'),
 path('server-health/',server_health_views.server_health_dashboard,name='server_health'),path('api/server-health/',server_health_views.server_health_api,name='server_health_api'),path('api/attendance/today/',views.attendance_api_today,name='attendance_api_today'),
-path('api/management/attendance/summary/',views.management_attendance_summary_api,name='management_attendance_summary_api'),path('api/management/query/',views.management_query_api,name='management_query_api'),path('api/management/finance/summary/',views.management_finance_summary_api,name='management_finance_summary_api'),
+path('api/management/attendance/summary/',views.management_attendance_summary_api,name='management_attendance_summary_api'),path('api/management/query/',views.management_query_api,name='management_query_api'),path('api/management/finance/summary/',views.management_finance_summary_api,name='management_finance_summary_api'),path('api/management/finance/totals-readonly/',finance_totals_readonly,name='finance_totals_readonly'),
 
 path('api/management/employee/status/',views.management_employee_status_api,name='management_employee_status_api'),
 path('today/',views.executive_today,name='executive_today'),path('live/',views.branch_live_dashboard,name='branch_live_dashboard'),path('api/live/',views.branch_live_api,name='branch_live_api'),path('api/alerts/run/',views.smart_alerts_run,name='smart_alerts_run'),
