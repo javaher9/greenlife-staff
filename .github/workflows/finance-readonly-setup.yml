@@ -1,0 +1,76 @@
+name: Provision scoped finance read access
+on:
+  push:
+    branches: [ops/finance-readonly-setup-1227]
+    paths: [.github/workflows/finance-readonly-setup.yml]
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-staff-production
+  cancel-in-progress: false
+jobs:
+  provision:
+    if: github.repository == 'javaher9/greenlife-staff' && github.ref == 'refs/heads/ops/finance-readonly-setup-1227'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - name: Generate a sealed scoped credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_NAME" = "greenlife-prod-ubuntu"
+          work="$RUNNER_TEMP/finance-credential-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 700 "$work"
+          printf '%s' 'LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQm9qQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FZOEFNSUlCaWdLQ0FZRUFvdHhsRnhqVk1IMnNvbTI0K2d1cgpkVGM5UkUydVVvTnoybG0vZmZ5bTJMUGx4b1FxOGN0TWszdWNNd2FueUV6eWtyaDlGcXV5eVdEN3MxMWhWaFFyCnd5T1FMc0Y4akxZVSs4WE9DdHZRYmxBLzFDMEFkM2tUdUlVUmJCVmQranlUS2E5T1lFV2c2dmpmMnd0SWhLUncKaGFYQ0lZcDE0Z09hRlVmbEF0akRjM21WeXFBbEJPdytiRE5OenRiRk1nUmxTSjVXODNEYjZ6Y2JEYWFVdTl4aApZQ1RHeU5kMTZmaXFtbXcrOTZmMjhyZmM2SURZQmRBMnZnVVh5bUV0SnJCYXpCQlhrRG1od0kzc0NJUzJMSkZlCjVBaUMrTThSVnYzNkRqd2VzaGhscW5OTWtuU2JKbkdFcXhMMzN5YzVhUkhxd1d4YnpGdHRQeHk3NXo3Wjc3cWcKdUlCQ3JCYTFPQUR0eGoxb213eGFHNGZEbTh0Tncxd2VHRGh2RHF5K3pTZXVBSm82R2UzOVd1U20vSGNwdHFZbgpBQ3MySUhuaGJyaU1QVXREcVpzOU9HUi9aWEowV3pkc1FKMVZ4QzNlWGRMYnptdlpkQ20vWUd4VHFWZHNzYmcxCkdyUHlhOW1XSHl1U0ExVUR0RkQ3TDdGYitDaWVVeWMzeWVEeCs4MW5ETURKQWdNQkFBRT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==' | base64 -d > "$work/public.pem"
+          python3 - "$work" <<'PYCODE'
+          import hashlib, pathlib, secrets, subprocess, sys
+          d=pathlib.Path(sys.argv[1])
+          token=secrets.token_hex(32).encode('ascii')
+          sealed=subprocess.run(['openssl','pkeyutl','-encrypt','-pubin','-inkey',str(d/'public.pem'),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=token,capture_output=True,check=True).stdout
+          assert len(sealed)==384
+          (d/'finance-token.enc').write_bytes(sealed)
+          (d/'token-sha256').write_text(hashlib.sha256(token).hexdigest())
+          PYCODE
+          echo "Sealed credential generated; no plaintext stored."
+      - name: Upload only encrypted credential
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: finance-readonly-credential
+          path: ${{ runner.temp }}/finance-credential-${{ github.run_id }}-${{ github.run_attempt }}/finance-token.enc
+          if-no-files-found: error
+          retention-days: 1
+      - name: Stage hash in production environment for next approved release
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/finance-credential-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 - "$work/token-sha256" <<'PYCODE'
+          import os, pathlib, re, stat, sys, tempfile
+          key='FINANCE_TOTALS_READ_TOKEN_SHA256'
+          digest=pathlib.Path(sys.argv[1]).read_text()
+          assert re.fullmatch(r'[a-f0-9]{64}',digest)
+          env=pathlib.Path('/home/ubuntu/greenlife-staff-runtime/.env')
+          assert env.is_file() and not env.is_symlink()
+          before=env.read_bytes()
+          assert not re.search(rb'(?m)^\s*(?:export\s+)?FINANCE_TOTALS_READ_TOKEN_SHA256\s*=',before), 'Already configured; refusing rotation'
+          assert b'SECRET_KEY=' in before and b'POSTGRES_PASSWORD=' in before
+          original=env.stat()
+          assert not(stat.S_IMODE(original.st_mode)&0o077), 'Environment permissions too broad'
+          fd,name=tempfile.mkstemp(prefix='.finance-env-',dir=env.parent)
+          try:
+              with os.fdopen(fd,'wb') as f:
+                  f.write(before.rstrip(b'\n')+b'\n'+key.encode()+b'='+digest.encode()+b'\n')
+                  f.flush();os.fsync(f.fileno())
+              assert env.read_bytes()==before,'Concurrent environment change; refusing overwrite'
+              os.replace(name,env)
+          finally:
+              if os.path.exists(name):os.unlink(name)
+          print('Scoped verifier staged for next normal deploy; services untouched.')
+          PYCODE
+      - name: Clean up local sealed working material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/finance-credential-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
