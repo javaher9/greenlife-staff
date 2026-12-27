@@ -1,0 +1,14 @@
+[Unit]
+Description=GreenLife Banafshe desk phone manual one-click bridge
+After=greenlife-banafshe-desk.service
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/share/greenlife-desk-oneclick/bridge.py --config %h/.local/share/greenlife-desk-oneclick/private.json --socket %h/.local/share/greenlife-desk-oneclick/socket/control.sock
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+[Install]
+WantedBy=default.target

@@ -24,6 +24,7 @@ services:
     volumes:
       - media_data:/app/media
       - static_data:/app/staticfiles
+      - ${GREENLIFE_ONECLICK_SOCKET_DIR:-/run/greenlife-oneclick-disabled}:/run/greenlife-oneclick-2149:ro
     expose:
       - "8005"
 

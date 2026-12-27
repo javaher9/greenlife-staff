@@ -22,6 +22,10 @@ from .follow_up_agenda import clear_overdue_follow_up, previous_follow_up, recor
 from .jalali import format_jalali
 from django.urls import reverse
 from .models import AuditLog, LeadCallProfile, LeadCallSession, ReferralLead
+from .phone_oneclick import pilot_info, start_pilot, PilotError
+from django.views.decorators.http import require_POST
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.cache import never_cache
 
 
 def _access(user):
@@ -89,7 +93,9 @@ def _payload(lead, user, *, editable, restricted, profile=None):
     if editable and profile and profile.draft_id and profile.draft.actor_id == user.pk:
         draft = _session_payload(profile.draft)
     history = [_session_payload(item, restricted=restricted) for item in lead.call_sessions.filter(state='final').select_related('actor')[:30]]
+    pilot=pilot_info(user,lead) if editable else None
     return {
+        'oneclick': ({**pilot,'url':reverse('call_center_oneclick_pilot',args=[lead.pk])} if pilot else None),
         'server_now': timezone.now().isoformat(),
         'operational': {
             'result': lead.get_contact_result_display() if lead.contact_result else '',
@@ -247,3 +253,25 @@ def call_center_call_plaque(request, pk):
             return JsonResponse(payload)
     except IntegrityError:
         return JsonResponse({'ok': False, 'error': 'درخواست هم‌زمان ثبت شده است. سوابق را دوباره بارگذاری کنید.'}, status=409)
+
+
+@login_required
+@require_POST
+@csrf_protect
+@never_cache
+def call_center_oneclick_pilot(request,pk):
+    if request.session.get('impersonator_user_id'):
+        return JsonResponse({'ok':False,'error':'دسترسی مجاز نیست.'},status=403)
+    try:
+        if request.content_type!='application/json' or len(request.body)>1024:
+            raise ValueError()
+        data=json.loads(request.body)
+        if not isinstance(data,dict) or set(data)!={'phone','request_id'}:
+            raise ValueError()
+    except (TypeError,ValueError):
+        return JsonResponse({'ok':False,'error':'درخواست معتبر نیست.'},status=400)
+    try:
+        payload=start_pilot(request.user,pk,data['phone'],data['request_id'])
+    except PilotError as exc:
+        return JsonResponse({'ok':False,'code':exc.code,'error':exc.message},status=exc.status)
+    return JsonResponse(payload,status=202)
