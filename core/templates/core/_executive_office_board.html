@@ -1,0 +1,43 @@
+  <section class="office-card office-capture" aria-labelledby="office-capture-title">
+    <div class="office-card-head"><h2 id="office-capture-title">ثبت سریع کار</h2><small>پیش‌فرض: خودم</small></div>
+    {% if followup_title %}<p class="office-draft" role="status">پیش‌نویس «امروز چه خبر»: مسئول و مهلت را بررسی کنید؛ فقط با ثبت شما ایجاد می‌شود.</p>{% endif %}
+    <form method="post" class="office-capture-form">{% csrf_token %}<input type="hidden" name="action" value="create">
+      <div class="office-capture-main">
+        <label>عنوان کار<input name="title" value="{{ followup_title }}" required maxlength="200" autocomplete="off" placeholder="مثلاً پیگیری نتیجه جلسه"></label>
+        <div class="office-capture-actions"><button type="submit" name="bucket" value="today" class="office-button primary">+ برای امروز</button><button type="submit" name="bucket" value="inbox" class="office-button">ثبت کار</button></div>
+      </div>
+      <details class="office-capture-extra" {% if followup_title %}open{% endif %}><summary>مهلت، مسئول، اولویت و توضیح (اختیاری)</summary>
+        <div class="office-fields">
+          <label>مسئول<select name="assigned_to"><option value="self">خودم</option>{% for p in assignees %}<option value="{{ p.pk }}">{{ p.get_full_name|default:p.username }}</option>{% endfor %}</select></label>
+          <label>مهلت<input name="due_date" dir="ltr" inputmode="numeric" placeholder="1405/10/15" autocomplete="off"></label>
+          <label>اولویت<select name="priority"><option value="normal">معمولی</option><option value="high">مهم</option><option value="low">کم</option></select></label>
+          <label class="office-description-field">توضیح<textarea name="description" rows="2" placeholder="جزئیات کار (اختیاری)"></textarea></label>
+        </div>
+        <p class="office-note">مهلت واردشده بر انتخاب «برای امروز» مقدم است. «ثبت کار» بدون مهلت وارد صندوق می‌شود. کار واگذار‌شده فقط با ثبت شما به کارتابل همکار و اعلان او می‌رود.</p>
+      </details>
+    </form>
+  </section>
+
+  <div class="office-board">
+    <section class="office-card office-lane" id="office-today" aria-labelledby="office-today-title">
+      <div class="office-card-head"><div class="office-section-title"><h2 id="office-today-title">کارهای امروز و مانده</h2>{% if today_tasks %}<span class="office-count">{{ today_tasks|length }}</span>{% endif %}</div>{% if overdue_tasks %}<span class="office-count attention">{{ overdue_tasks|length }} عقب‌افتاده</span>{% endif %}</div>
+      {% if overdue_tasks %}<div class="office-subhead overdue">کارهای مانده</div>{% for t in overdue_tasks|slice:':5' %}{% include 'core/_executive_office_task.html' with t=t delegated_item=False %}{% endfor %}{% if overdue_tasks|length > 5 %}<details class="office-more-list"><summary>کارهای عقب‌افتاده بیشتر ←</summary><div class="office-lane">{% for t in overdue_tasks|slice:'5:' %}{% include 'core/_executive_office_task.html' with t=t delegated_item=False %}{% endfor %}</div></details>{% endif %}{% endif %}
+      {% if due_today_tasks %}<div class="office-subhead">کارهای امروز</div>{% for t in due_today_tasks|slice:':5' %}{% include 'core/_executive_office_task.html' with t=t delegated_item=False %}{% endfor %}{% if due_today_tasks|length > 5 %}<details class="office-more-list"><summary>کارهای امروز بیشتر ←</summary><div class="office-lane">{% for t in due_today_tasks|slice:'5:' %}{% include 'core/_executive_office_task.html' with t=t delegated_item=False %}{% endfor %}</div></details>{% endif %}{% endif %}
+      {% if not today_tasks %}<div class="office-empty">کار زمان‌دار یا عقب‌افتاده‌ای برای خودتان ندارید.</div>{% endif %}
+    </section>
+    <section class="office-card office-lane" id="office-delegated" aria-labelledby="office-delegated-title">
+      <div class="office-card-head"><div class="office-section-title"><h2 id="office-delegated-title">کارهای واگذارشده</h2>{% if delegated %}<span class="office-count">{{ delegated|length }}</span>{% endif %}</div>{% if delegated_overdue %}<span class="office-count attention">{{ delegated_overdue }} عقب‌افتاده</span>{% endif %}</div>
+      {% for t in delegated|slice:':5' %}{% include 'core/_executive_office_task.html' with t=t delegated_item=True %}{% empty %}<div class="office-empty">هنوز کار بازی به همکاران واگذار نکرده‌اید.</div>{% endfor %}{% if delegated|length > 5 %}<details class="office-more-list"><summary>واگذاری‌های بیشتر ←</summary><div class="office-lane">{% for t in delegated|slice:'5:' %}{% include 'core/_executive_office_task.html' with t=t delegated_item=True %}{% endfor %}</div></details>{% endif %}
+    </section>
+  </div>
+
+  <div class="office-later-board">
+    <details class="office-card office-collapsible" {% if inbox_tasks and not today_tasks %}open{% endif %}>
+      <summary>یادداشت کارها · بدون مهلت {% if inbox_tasks %}<span class="office-count">{{ inbox_tasks|length }}</span>{% endif %}</summary>
+      <div class="office-lane">{% for t in inbox_tasks %}{% include 'core/_executive_office_task.html' with t=t delegated_item=False %}{% empty %}<div class="office-empty">کار بدون مهلت ثبت نشده است.</div>{% endfor %}</div>
+    </details>
+    <details class="office-card office-collapsible" {% if later_tasks and not today_tasks %}open{% endif %}>
+      <summary>قرارها و کارهای آینده {% if later_tasks %}<span class="office-count">{{ later_tasks|length }}</span>{% endif %}</summary>
+      <div class="office-lane">{% for t in later_tasks %}{% include 'core/_executive_office_task.html' with t=t delegated_item=False %}{% empty %}<div class="office-empty">کار آینده ثبت نشده است.</div>{% endfor %}</div>
+    </details>
+  </div>

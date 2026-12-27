@@ -1,0 +1,31 @@
+{% load jalali_tags %}
+<article class="office-item{% if t.due_date and t.due_date < today %} is-overdue{% endif %}" data-office-task>
+  <div class="office-item-main">
+    <h3>{{ t.title }}</h3>
+    <div class="office-item-meta">
+      {% if delegated_item %}<span class="office-assignee">مسئول: {{ t.assigned_to.get_full_name|default:t.assigned_to.username }}</span>{% endif %}
+      {% if t.due_date %}<span class="office-due{% if t.due_date < today %} is-overdue{% elif t.due_date == today %} is-today{% endif %}">{% if t.due_date < today %}عقب‌افتاده{% elif t.due_date == today %}امروز{% else %}مهلت{% endif %} · {{ t.due_date|jdate }}</span>{% else %}<span class="office-due">بدون مهلت</span>{% endif %}
+      <span class="office-status {{ t.status }}">{{ t.get_status_display }}</span>
+      {% if t.priority == 'high' %}<span class="office-priority">اولویت زیاد</span>{% elif t.priority == 'low' %}<span>اولویت کم</span>{% endif %}
+    </div>
+    {% if t.description %}<details class="office-description"><summary>{{ t.description|truncatechars:90 }}</summary><div>{{ t.description|linebreaksbr }}</div></details>{% endif %}
+  </div>
+  <div class="office-item-actions">
+    {% if delegated_item %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reclaim"><input type="hidden" name="task_id" value="{{ t.pk }}"><button type="submit" class="office-button reclaim">بازگشت به من</button></form>
+    {% else %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="done"><input type="hidden" name="task_id" value="{{ t.pk }}"><button type="submit" class="office-button done">✓ انجام شد</button></form>
+    {% endif %}
+    <details class="office-delegate office-reschedule"><summary class="office-button quiet">تغییر مهلت</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="reschedule"><input type="hidden" name="task_id" value="{{ t.pk }}"><label for="office-due-{{ t.pk }}">مهلت جدید (شمسی)</label><input id="office-due-{{ t.pk }}" name="due_date" dir="ltr" inputmode="numeric" placeholder="1405/10/15" value="{% if t.due_date %}{{ t.due_date|jdate }}{% endif %}" autocomplete="off"><small>خالی = بدون مهلت</small><button type="submit" class="office-button primary">ثبت مهلت</button></form></details>
+    {% if assignees %}
+      <details class="office-delegate"><summary class="office-button quiet">{% if delegated_item %}تغییر مسئول{% else %}واگذاری{% endif %}</summary>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delegate"><input type="hidden" name="task_id" value="{{ t.pk }}">
+          <label for="office-assignee-{{ t.pk }}">انتخاب مسئول</label>
+          <select id="office-assignee-{{ t.pk }}" name="assigned_to" required><option value="">همکار را انتخاب کنید</option>{% for p in assignees %}<option value="{{ p.pk }}">{{ p.get_full_name|default:p.username }}</option>{% endfor %}</select>
+          <button class="office-button transfer" type="submit">تأیید واگذاری</button>
+          <small>کار در کارتابل همکار قرار می‌گیرد و اعلان ارسال می‌شود.</small>
+        </form>
+      </details>
+    {% endif %}
+  </div>
+</article>
