@@ -20,10 +20,13 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rec
 (async()=>{
 const browser=await chromium.launch({headless:true,...(process.env.WALL_CHROMIUM_EXECUTABLE?{executablePath:process.env.WALL_CHROMIUM_EXECUTABLE}:{})});
 try{
-for(const [label,width,height] of [['full-hd',1920,1080],['desk',1366,768],['phone',390,844]]){
+for(const [label,width,height] of [['wide-tv',2048,1152],['full-hd',1920,1080],['desk',1366,768],['phone',390,844]]){
 const page=await browser.newPage({viewport:{width,height}});
+await page.clock.install();
+let boardMessage='';
 await page.route('http://wall.test/**',async route=>{
 const target=new URL(route.request().url());
+if(target.pathname==='/call-center/display/message/')return route.fulfill({contentType:'application/json; charset=utf-8',body:JSON.stringify({text:boardMessage})});
 if(target.pathname.startsWith('/call-center/display/photo/'))return route.fulfill({contentType:'image/svg+xml',body:svg});
 if(target.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:fixture});
 return route.fulfill({status:404,body:''});
@@ -77,6 +80,42 @@ await page.screenshot({path:path.join(output,label+'.png'),fullPage:true});
 const size=await page.evaluate(()=>({sections:[...document.querySelectorAll('main>*,.top-row>*,.lower>*,.bottom-row>*')].map(e=>({class:e.className,h:e.getBoundingClientRect().height})),w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight,overflow:[...document.querySelectorAll('main *')].map(e=>({t:e.tagName,c:e.className,r:e.getBoundingClientRect().right})).filter(x=>x.r>innerWidth+2).slice(0,10)}));
 assert(size.w<=size.vw+2,label+' horizontal overflow '+JSON.stringify(size));
 if(label!=='phone')assert(size.h<=size.vh+10,label+' vertical overflow: '+JSON.stringify(size));
+
+// Live management message takes the center panel's unused space, not a new row.
+assert.equal(await page.locator('#wall-message').isVisible(),false);
+assert.equal(await page.locator('#wall-message-draft').count(),0);
+boardMessage='با هم امروز بهتر می‌شویم';
+await page.clock.runFor(5100);
+await page.locator('#wall-message').waitFor({state:'visible'});
+assert.equal(await page.locator('#wall-message-text').textContent(),boardMessage);
+const boardLayout=await page.evaluate(()=>{
+  const board=document.querySelector('#wall-message'), text=document.querySelector('#wall-message-text');
+  const panel=board.parentElement, gauges=panel.querySelector('#branches');
+  return {board:board.getBoundingClientRect().toJSON(),gauges:gauges.getBoundingClientRect().toJSON(),
+    font:parseFloat(getComputedStyle(text).fontSize)*(text.getBoundingClientRect().width/(text.offsetWidth||1)),
+    panel:panel.getBoundingClientRect().toJSON(),h:document.documentElement.scrollHeight,w:document.documentElement.scrollWidth,
+    vh:innerHeight,vw:innerWidth};
+});
+assert(boardLayout.board.top>=boardLayout.gauges.bottom-1,'message below center cards');
+assert(boardLayout.board.bottom<=boardLayout.panel.bottom+1,'message stays within center panel');
+assert(boardLayout.font>=20,'management message is large at actual scale '+JSON.stringify(boardLayout));
+assert(boardLayout.w<=boardLayout.vw+2,'message horizontal overflow '+JSON.stringify(boardLayout));
+if(label!=='phone')assert(boardLayout.h<=boardLayout.vh+10,label+' message vertical overflow '+JSON.stringify(boardLayout));
+await page.screenshot({path:path.join(output,label+'-management-message.png'),fullPage:true});
+boardMessage='همکاران عزیز لطفاً امروز با تمرکز کامل برای همراهی با یکدیگر تلاش کنید و موفق باشید';
+await page.clock.runFor(5100);
+await page.waitForFunction(t=>document.querySelector('#wall-message-text').textContent===t,boardMessage);
+const longLayout=await page.evaluate(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
+assert(longLayout.w<=longLayout.vw+2,'long message horizontal overflow '+JSON.stringify(longLayout));
+if(label!=='phone')assert(longLayout.h<=longLayout.vh+10,'long message vertical overflow '+JSON.stringify(longLayout));
+boardMessage='نمونه <img src=x onerror=alert(1)>';
+await page.clock.runFor(5100);
+await page.waitForFunction(t=>document.querySelector('#wall-message-text').textContent===t,boardMessage);
+assert.equal(await page.locator('#wall-message img').count(),0);
+boardMessage='';
+await page.clock.runFor(5100);
+await page.locator('#wall-message').waitFor({state:'hidden'});
+assert.equal(await page.locator('#wall-message-text').textContent(),'');
 await page.close();
 }
 }finally{await browser.close();}

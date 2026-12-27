@@ -3,9 +3,12 @@ from collections import defaultdict
 from datetime import datetime, timedelta, time
 from decimal import Decimal
 import ipaddress
+import unicodedata
 from io import BytesIO
 
+from django import forms
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Sum, Count, Q, Exists, OuterRef
 from types import SimpleNamespace
 from django.http import Http404, HttpResponse, JsonResponse
@@ -13,12 +16,14 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .call_center_identity import call_center_display_name, arghavan_profile
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
-from .models import EmployeeProfile, Branch, VisitAppointment, ReferralLead, LeadCallSession, LeadFollowUpLog, CallCenterDisplayPhotoPreference, AuditLog
+from .models import EmployeeProfile, Branch, VisitAppointment, ReferralLead, LeadCallSession, LeadFollowUpLog, CallCenterDisplayPhotoPreference, CallCenterDisplayMessage, AuditLog
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .sales_target_views import (_period_receipts, _deposit_filter, _attributed_flower_receipts,
                                  _verified_pilot, _call_center_gauge, _monthly_target_plans, _pending_flower_branch_sales)
@@ -270,6 +275,26 @@ def leaders(totals,profiles):
              'tone':('leading','following','following')[i]} for i,level in enumerate(vals)]
 
 
+def current_wall_message():
+    return CallCenterDisplayMessage.objects.filter(pk='main').values_list('text', flat=True).first() or ''
+
+
+class WallMessageForm(forms.Form):
+    text = forms.CharField(max_length=100, error_messages={
+        'required': 'برای نمایش، پیام کوتاهی وارد کنید؛ برای حذف، دکمه پاک کردن را بزنید.',
+        'max_length': 'پیام باید حداکثر ۱۰۰ نویسه باشد.',
+    })
+
+    def clean_text(self):
+        text = ' '.join(self.cleaned_data['text'].split())
+        if not text:
+            raise forms.ValidationError('پیام خالی است؛ برای حذف، دکمه پاک کردن را بزنید.')
+        if any(unicodedata.category(c).startswith('C') and c not in ('\u200c', '\u200d') for c in text):
+            raise forms.ValidationError('فقط متن معمولی و نویسه‌های مجاز را وارد کنید.')
+        return text
+
+
+
 def wall_payload(today=None, *, management=False):
     today=today or timezone.localdate()
     y,m,_=gregorian_to_jalali(today.year,today.month,today.day)
@@ -378,7 +403,7 @@ def wall_payload(today=None, *, management=False):
     branch_gauges.append({'name':'افسریه · کال‌سنتر','progress':step(cc_amount,cc_plan.target_one*Decimal('10000000') if cc_plan else None),
                          'percent':cc_dial['percent'],'dial':cc_dial,'photos':[p['photo'] for p in people.values() if p['photo']],
                          'caption':'بیعانه تأییدشده امروز' if cc_plan or not cc_amount else 'بیعانه ثبت شده؛ هدف تعیین نشده'})
-    return {'doctor_photo':photo_url(doctor_profile(), management),'flowers':flowers,'daily':leaders(daily,people),
+    return {'management_message':current_wall_message(),'doctor_photo':photo_url(doctor_profile(), management),'flowers':flowers,'daily':leaders(daily,people),
             'monthly':leaders(monthly,people),'branches':branch_gauges,'team':team,
             'team_pulse':wall_team_pulse(today,all_ids),'team_percent':percentage(team_value,team_target),'team_day':step(day_value,day_target),
             'team_day_percent':percentage(day_value,day_target),'curves':appointment_curves(start,end,branches),'today_marker':str(round(12+976*(today-start).days/max(1,(end-start).days-1),2)),
@@ -407,6 +432,13 @@ def display(request):
 def display_data(request):
     require_lan(request)
     return JsonResponse(wall_payload(),json_dumps_params={'ensure_ascii':False})
+
+
+@never_cache
+@require_GET
+def display_message(request):
+    require_lan(request)
+    return JsonResponse({'text': current_wall_message()}, json_dumps_params={'ensure_ascii':False})
 
 
 @never_cache
@@ -446,10 +478,26 @@ def require_management(request):
 
 @never_cache
 @require_http_methods(['GET','POST'])
+@csrf_protect
+@sensitive_post_parameters('text')
 def management_display(request):
     require_management(request)
     if request.method=='POST':
-        if request.POST.get('action')!='gandom_photo':
+        action = request.POST.get('action')
+        if action in {'wall_message_clear','wall_message_save'}:
+            message_form = WallMessageForm(request.POST)
+            if action == 'wall_message_clear' or message_form.is_valid():
+                text = '' if action == 'wall_message_clear' else message_form.cleaned_data['text']
+                with transaction.atomic():
+                    message, _ = CallCenterDisplayMessage.objects.update_or_create(
+                        key='main', defaults={'text':text, 'updated_by':request.user})
+                    AuditLog.objects.create(actor=request.user, action='wall_message_clear' if not text else 'wall_message_save',
+                        path=request.path, method='POST', object_type='CallCenterDisplayMessage', object_id=message.pk,
+                        summary='پاک کردن پیام نمایشگر' if not text else 'انتشار پیام نمایشگر')
+                return redirect('management_call_center_display')
+            # Keep the active message unchanged; let the executive correct the draft.
+            return _render_management_display(request, message_form=message_form, status=400)
+        if action != 'gandom_photo':
             raise Http404
         selected=request.POST.get('profile','')
         if selected:
@@ -463,9 +511,15 @@ def management_display(request):
         AuditLog.objects.create(actor=request.user,action='wall_photo_preference',path=request.path,method='POST',
             object_type='CallCenterDisplayPhotoPreference',object_id=pref.pk,summary='تغییر تصویر نمایشگر بدون تغییر فروش یا هویت')
         return redirect('management_call_center_display')
+    return _render_management_display(request)
+
+
+def _render_management_display(request, *, message_form=None, status=200):
     current=gandom_photo_profile()
-    return render(request,'core/call_center_display.html',{'payload':wall_payload(management=True),'management_mode':True,
-        'gandom_photo_candidates':gandom_photo_candidates(),'gandom_photo_selected':current.pk if current else None})
+    payload=wall_payload(management=True)
+    return render(request,'core/call_center_display.html',{'payload':payload,'management_mode':True, 'message_form':message_form,
+        'message_draft':message_form.data.get('text','')[:100] if message_form is not None else payload['management_message'],
+        'gandom_photo_candidates':gandom_photo_candidates(),'gandom_photo_selected':current.pk if current else None}, status=status)
 
 
 @never_cache
@@ -473,6 +527,13 @@ def management_display(request):
 def management_display_data(request):
     require_management(request)
     return JsonResponse(wall_payload(management=True),json_dumps_params={'ensure_ascii':False})
+
+
+@never_cache
+@require_GET
+def management_display_message(request):
+    require_management(request)
+    return JsonResponse({'text': current_wall_message()}, json_dumps_params={'ensure_ascii':False})
 
 
 @never_cache
