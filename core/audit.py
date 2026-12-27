@@ -7,6 +7,9 @@ def _safe_payload(request):
         return {}  # Keep intake answers and phone verification out of general audit records.
     if request.path.startswith(('/schools/', '/customer/family/', '/customer/schools/')):
         return {}  # School audit stores events; child medical data stays in its protected record.
+    if (getattr(getattr(request, 'resolver_match', None), 'url_name', None) == 'management_call_center_display'
+            and request.POST.get('action') in {'wall_message_save', 'wall_message_clear'}):
+        return {'action': request.POST.get('action')}  # Log the event, not historical message text.
     data={}
     try:
         for key in request.POST.keys():
