@@ -1,5 +1,7 @@
 {% extends "core/base.html" %}
+{% load static %}
 {% block content %}
+<link rel="stylesheet" href="{% static 'core/call-center-targets.css' %}?v=dual-status-20261226">
 <style>
 .my-target{direction:rtl;max-width:900px;margin:auto;padding:18px;color:#f0faff}
 .my-target .panel{border:1px solid #315674;background:linear-gradient(130deg,#19374f,#0d1c32);border-radius:18px;padding:20px;margin:14px 0}
@@ -10,7 +12,7 @@
 .my-target .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .my-target .stats>div{padding:12px;border-radius:12px;background:#12344c;text-align:center}
 .my-target .stats strong{display:block;font-size:20px;color:#f2faff}
-.my-target .ring{height:17px;border-radius:50px;display:flex;overflow:hidden;gap:3px;margin:16px 0}
+.my-target .cc-target-unit{background:#0b1f2b;border:1px solid #315674;--ink:#e7f5ee}.my-target .cc-target-label{color:#e7f5ee}.my-target .cc-target-dial{max-width:220px;margin:auto}.my-target .ring{height:17px;border-radius:50px;display:flex;overflow:hidden;gap:3px;margin:16px 0}
 .my-target .ring span{height:100%;min-width:2px}
 .my-target .notice{color:#e6faff;background:#153c4b;border:1px solid #2f8190;border-radius:12px;padding:12px;line-height:2}
 .my-target .name{display:flex;align-items:center;gap:10px}
@@ -27,14 +29,14 @@
    <section class="panel">
       <h2>تارگت امروز</h2><small>سهم امروز از تارگت اول ماه بر پایهٔ {{ days }} روز</small>
       <div class="value">{% if daily_target != None %}{{ daily_target|floatformat:2 }}{% else %}—{% endif %}</div><small>میلیون تومان</small>
-      <p>فروش ثبت‌شده امروز: <strong>{{ daily|floatformat:2 }}</strong> میلیون تومان</p>
+      {% include "core/call_center/_target_gauge.html" with gauge=day_gauge %}<p>فروش ثبت‌شده امروز: <strong>{{ daily|floatformat:2 }}</strong> میلیون تومان</p>
       <p>{% if not plan %}کف فروش این ماه هنوز توسط مدیریت تعیین نشده است.{% else %}این عدد فقط برای برنامه‌ریزی روزانه است؛ جریمه روزانه نداریم.{% endif %}</p>
    </section>
    <section class="panel">
       <h2>تارگت ماه</h2><small>وضعیت ماهانه: {{ row.status }}</small>
       <div class="value">{% if plan %}{{ plan.target_one|floatformat:2 }}{% else %}—{% endif %}</div><small>تارگت اول ماه (میلیون تومان)</small>
       <p>فروش ثبت‌شده ماه: <strong>{{ monthly|floatformat:2 }}</strong> میلیون تومان</p>
-      <div class="ring" aria-label="پنج سطح فروش؛ قرمز، زرد، سبز، آبی و بنفش">
+      {% include "core/call_center/_target_gauge.html" with gauge=month_gauge %}<div class="ring" aria-label="پنج سطح فروش؛ قرمز، زرد، سبز، آبی و بنفش">
        <span style="background:#f25370;flex:{{ segments.0|stringformat:'f' }}"></span>
        <span style="background:#f2be39;flex:{{ segments.1|stringformat:'f' }}"></span>
        <span style="background:#1fdbac;flex:{{ segments.2|stringformat:'f' }}"></span>
