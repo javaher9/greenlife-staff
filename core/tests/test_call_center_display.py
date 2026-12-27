@@ -79,6 +79,33 @@ class CallCenterDisplayTests(TestCase):
         self.assertEqual(old['comparison']['tone'],'unset')
         self.assertEqual(old['comparison']['previous'],'—')
 
+    def test_gandom_uses_authorized_existing_portrait_without_transferring_sales(self):
+        from core.models import CallCenterDisplayPhotoPreference
+        branch=Branch.objects.create(name='نیاوران نمونه دوم')
+        gandom,_=User.objects.get_or_create(username='flower-gandom')
+        EmployeeProfile.objects.filter(user=gandom).update(role='call_center',branch=branch,is_active=True,avatar='avatars/gandom-synthetic.webp')
+        consultant=User.objects.create_user('synthetic-photo-owner',last_name='نمونه')
+        EmployeeProfile.objects.filter(user=consultant).update(role='consultant',branch=branch,is_active=True,avatar='avatars/consultant-synthetic.webp')
+        gandom.refresh_from_db(); consultant.refresh_from_db()
+        self.assertFalse(CallCenterDisplayPhotoPreference.objects.exists())
+        self.assertEqual(next(x for x in wall_payload()['flowers'] if x['name']=='گندم')['photo'],reverse('call_center_display_photo',args=[gandom.profile.pk]))
+        url=reverse('management_call_center_display')
+        self.client.force_login(self.flower)
+        self.assertEqual(self.client.post(url,{'action':'gandom_photo','profile':consultant.profile.pk}).status_code,404)
+        admin=User.objects.get(username='drjavaherian')
+        self.client.force_login(admin)
+        self.assertEqual(self.client.post(url,{'action':'gandom_photo','profile':self.flower.profile.pk}).status_code,404)
+        self.assertEqual(self.client.post(url,{'action':'gandom_photo','profile':consultant.profile.pk}).status_code,302)
+        g=next(x for x in wall_payload()['flowers'] if x['name']=='گندم')
+        self.assertEqual(g['photo'],reverse('call_center_display_photo',args=[consultant.profile.pk]))
+        manager=next(x for x in wall_payload(management=True)['flowers'] if x['name']=='گندم')
+        self.assertEqual(manager['photo'],reverse('management_call_center_display_photo',args=[consultant.profile.pk]))
+        self.assertEqual(gandom.profile.role,'call_center')
+        self.assertEqual(consultant.profile.role,'consultant')
+        self.assertFalse(any(x['name']=='نمونه' for x in wall_payload()['flowers']))
+        self.assertEqual(self.client.post(url,{'action':'gandom_photo','profile':''}).status_code,302)
+        self.assertEqual(next(x for x in wall_payload()['flowers'] if x['name']=='گندم')['photo'],reverse('call_center_display_photo',args=[gandom.profile.pk]))
+
     def test_pending_proposal_only_moves_provisional_flower_marker(self):
         from core.models import FlowerAttributionDecision
         from core.verified_flower_sales import receipt_snapshot

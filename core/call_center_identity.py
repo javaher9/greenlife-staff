@@ -37,6 +37,32 @@ def arghavan_profile():
     return matches[0] if len(matches)==1 else None
 
 
+def finance_arghavan_id():
+    """Only the uniquely resolved, active Iranian Pounak profile is eligible."""
+    profile=arghavan_profile()
+    if profile and profile.country_id and profile.country.code=='IR':
+        return profile.user_id
+    return None
+
+
+def active_finance_flower_users():
+    from django.contrib.auth.models import User
+    from django.db.models import Q
+    arghavan_id=finance_arghavan_id()
+    eligible=Q(profile__role='call_center')
+    if arghavan_id is not None:
+        eligible |= Q(pk=arghavan_id)
+    return User.objects.filter(eligible,is_active=True,profile__is_active=True,
+                               profile__country__code='IR').order_by('username')
+
+
+def finance_flower_display_name(value):
+    user=getattr(value,'user',value)
+    if user is not None and getattr(user,'pk',None) is not None and user.pk==finance_arghavan_id():
+        return 'ارغوان'
+    return call_center_display_name(value)
+
+
 def call_center_display_name(value):
     """Return the flower alias for a call-center user/profile, with safe fallback."""
     if value is None:

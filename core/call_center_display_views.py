@@ -9,16 +9,16 @@ from django.conf import settings
 from django.db.models import Sum, Count, Q, Exists, OuterRef
 from types import SimpleNamespace
 from django.http import Http404, HttpResponse, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .call_center_identity import call_center_display_name, arghavan_profile
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
-from .models import EmployeeProfile, Branch, VisitAppointment, ReferralLead, LeadCallSession, LeadFollowUpLog
+from .models import EmployeeProfile, Branch, VisitAppointment, ReferralLead, LeadCallSession, LeadFollowUpLog, CallCenterDisplayPhotoPreference, AuditLog
 from .sales_target_models import SalesTargetBand, TargetPercentPolicy
 from .sales_target_views import (_period_receipts, _deposit_filter, _attributed_flower_receipts,
                                  _verified_pilot, _call_center_gauge, _monthly_target_plans, _pending_flower_branch_sales)
@@ -240,6 +240,18 @@ def wall_roster():
     return roster
 
 
+
+def gandom_photo_candidates():
+    # Only a photograph already eligible for the internal wallboard, from a
+    # consultant in the requested center. No staff name or id is in source.
+    return center_staff().filter(role='consultant',branch__name__icontains='نیاوران').select_related('user')
+
+
+def gandom_photo_profile():
+    selected=CallCenterDisplayPhotoPreference.objects.filter(alias='gandom').values_list('profile_id',flat=True).first()
+    return gandom_photo_candidates().filter(pk=selected).first() if selected else None
+
+
 def doctor_profile():
     # Never substitute an unrelated administrator's photo.
     return EmployeeProfile.objects.filter(user__username__iexact='drjavaherian',is_active=True,
@@ -270,7 +282,8 @@ def wall_payload(today=None, *, management=False):
     roster=wall_roster()
     if "ارغوان" in roster:
         all_ids.add(roster["ارغوان"].user_id)
-    people={p.user_id:{'name':name,'photo':photo_url(p,management)}
+    gandom_photo=gandom_photo_profile() if 'گندم' in roster else None
+    people={p.user_id:{'name':name,'photo':photo_url(gandom_photo if name=='گندم' and gandom_photo else p,management)}
             for name,p in roster.items()}
     monthly=defaultdict(lambda:ZERO); daily=defaultdict(lambda:ZERO); deposits=defaultdict(lambda:ZERO); daily_deposits=defaultdict(lambda:ZERO)
     active=_verified_pilot(start)
@@ -432,10 +445,27 @@ def require_management(request):
 
 
 @never_cache
-@require_GET
+@require_http_methods(['GET','POST'])
 def management_display(request):
     require_management(request)
-    return render(request,'core/call_center_display.html',{'payload':wall_payload(management=True),'management_mode':True})
+    if request.method=='POST':
+        if request.POST.get('action')!='gandom_photo':
+            raise Http404
+        selected=request.POST.get('profile','')
+        if selected:
+            if not selected.isascii() or not selected.isdigit() or len(selected)>18:
+                raise Http404
+            profile=gandom_photo_candidates().filter(pk=int(selected)).first()
+            if profile is None: raise Http404
+        else: profile=None
+        pref,_=CallCenterDisplayPhotoPreference.objects.update_or_create(
+            alias='gandom',defaults={'profile':profile,'updated_by':request.user})
+        AuditLog.objects.create(actor=request.user,action='wall_photo_preference',path=request.path,method='POST',
+            object_type='CallCenterDisplayPhotoPreference',object_id=pref.pk,summary='تغییر تصویر نمایشگر بدون تغییر فروش یا هویت')
+        return redirect('management_call_center_display')
+    current=gandom_photo_profile()
+    return render(request,'core/call_center_display.html',{'payload':wall_payload(management=True),'management_mode':True,
+        'gandom_photo_candidates':gandom_photo_candidates(),'gandom_photo_selected':current.pk if current else None})
 
 
 @never_cache

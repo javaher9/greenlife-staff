@@ -927,15 +927,13 @@ class ConsultantFinanceEntryForm(forms.ModelForm):
         super().__init__(*args,**kwargs)
         self.consultant_profile=consultant_profile
         from django.conf import settings
-        from .call_center_identity import call_center_display_name
+        from .call_center_identity import finance_flower_display_name, active_finance_flower_users
         self.show_flower_proposal=bool(settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED
             and consultant_profile and consultant_profile.is_active and consultant_profile.role=='consultant'
             and consultant_profile.branch_id and getattr(consultant_profile.branch.country,'code',None)=='IR')
         if self.show_flower_proposal:
-            self.fields['proposed_flower'].queryset=User.objects.filter(
-                is_active=True,profile__is_active=True,profile__role='call_center',
-                profile__country__code='IR').order_by('username')
-            self.fields['proposed_flower'].label_from_instance=call_center_display_name
+            self.fields['proposed_flower'].queryset=active_finance_flower_users()
+            self.fields['proposed_flower'].label_from_instance=finance_flower_display_name
         self.fields['entry_type'].initial='inc'
         self.fields['sale_origin'].initial='branch_walk_in'
         if consultant_profile and consultant_profile.branch_id:

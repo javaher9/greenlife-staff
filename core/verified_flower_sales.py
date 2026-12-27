@@ -7,7 +7,7 @@ import json
 from django.db.models import Q
 from django.utils import timezone
 
-from .call_center_identity import call_center_display_name
+from .call_center_identity import finance_flower_display_name, finance_arghavan_id
 from .models import FinancialTransaction, VisitAppointment, FlowerAttributionDecision, normalize_lead_phone
 
 ZERO = Decimal('0')
@@ -45,7 +45,10 @@ def receipt_snapshot(r, *, expected_approved=False):
 
 
 def is_flower(owner):
-    return getattr(getattr(owner, 'profile', None), 'role', None) == 'call_center'
+    if owner is None:
+        return False
+    return (getattr(getattr(owner, 'profile', None), 'role', None) == 'call_center'
+            or owner.pk == finance_arghavan_id())
 
 
 def decision_valid(decision, r):
@@ -144,7 +147,7 @@ def verified_flower_sales(receipts):
         if not owner:
             rejected.append((r, reason))
             continue
-        item = by_owner.setdefault(owner.pk, {'name':call_center_display_name(owner), 'amount':ZERO,
+        item = by_owner.setdefault(owner.pk, {'name':finance_flower_display_name(owner), 'amount':ZERO,
                                               'phones':set(), 'receipt_count':0})
         item['amount'] += r.amount
         if phone:
