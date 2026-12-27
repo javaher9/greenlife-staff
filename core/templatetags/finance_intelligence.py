@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django import template
 from django.conf import settings
 from core.verified_flower_sales import effective_owner_expression
+from core.call_center_identity import finance_arghavan_id
 from django.core.paginator import Paginator
 from django.db.models import Count, Sum, Max, Q, Case, When, Value, CharField, IntegerField
 from django.db.models.functions import Coalesce, Cast, TruncDate
@@ -668,8 +669,11 @@ def finance_intelligence(context):
         (r['effective_flower_id'], r['finance_branch_key']): _money(r['total'])
         for r in matrix_grouped
     }
+    eligible=Q(role='call_center')
+    arghavan_id=finance_arghavan_id() if scope_valid else None
+    if arghavan_id is not None: eligible |= Q(user_id=arghavan_id)
     active_flowers = list(EmployeeProfile.objects.filter(
-        role='call_center', is_active=True, user__is_active=True,
+        eligible, is_active=True, user__is_active=True,
     ).select_related('user').order_by('user__first_name', 'user__last_name')) if scope_valid else []
     grouped_owner_ids = {
         r['effective_flower_id'] for r in matrix_grouped
@@ -923,7 +927,7 @@ def finance_intelligence(context):
         'period': period, 'period_label': period_label, 'start': start, 'end': end,
         'branch': branch, 'flower_id': flower_id, 'source': source, 'service': service,
         'branches': Branch.objects.filter(is_active=True).order_by('name') if scope_valid else Branch.objects.none(),
-        'flowers': EmployeeProfile.objects.filter(role='call_center', is_active=True, user__is_active=True).select_related('user').order_by('user__first_name', 'user__last_name') if scope_valid else EmployeeProfile.objects.none(),
+        'flowers': active_flowers,
         'source_options': source_defs, 'service_options': FinancialTransaction.SALE_REASON,
         'total': total, 'count': count, 'avg_invoice': avg_invoice,
         'unapproved_total': summary_totals['unapproved_total'],

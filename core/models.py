@@ -2362,6 +2362,13 @@ from .daya_review_models import DayaVisitReview
 from .visit_preparation_models import VisitPreparation
 
 
+class CallCenterDisplayPhotoPreference(models.Model):
+    alias = models.CharField(max_length=30, primary_key=True)
+    profile = models.ForeignKey('EmployeeProfile', null=True, blank=True, on_delete=models.SET_NULL)
+    updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class PhoneVoiceSample(models.Model):
     assistant = models.SlugField(max_length=12, primary_key=True)
     contents = models.BinaryField(max_length=128 * 1024)

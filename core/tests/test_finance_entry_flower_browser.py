@@ -79,6 +79,9 @@ class FinanceEntryFlowerBrowserTests(StaticLiveServerTestCase):
         owner=User.objects.create_superuser('admin',email='',password='unused')
         a=User.objects.create_user('abbasi')
         b=User.objects.create_user('tavana')
+        pounak=Branch.objects.create(name='پونک نمونه')
+        arghavan=User.objects.create_user('synthetic-hosseini',last_name='حسینی')
+        EmployeeProfile.objects.filter(user=arghavan).update(role='consultant',branch=pounak,is_active=True)
         for u in (a,b):
             EmployeeProfile.objects.filter(user=u).update(role='call_center',branch=branch,is_active=True)
         receipt=FinancialTransaction.objects.create(source='manual',branch=branch,
@@ -95,13 +98,20 @@ class FinanceEntryFlowerBrowserTests(StaticLiveServerTestCase):
                     'value':client.cookies[settings.SESSION_COOKIE_NAME].value,'url':self.live_server_url}])
                 page.goto(target)
                 item=page.locator('[data-flower-inline]')
-                item.locator('summary').get_by_text('بدون انتصاب').click()
-                item.locator('select').select_option(str(a.pk))
+                summary=item.locator('summary')
+                self.assertTrue(summary.evaluate('e=>{const b=e.getBoundingClientRect(), c=e.closest("td").getBoundingClientRect();return b.left>=c.left+2 && b.right<=c.right-2}'))
+                # The icon-only shortcut stays aligned and borderless.
+                bulb=page.locator('.gl-idea-quick')
+                self.assertEqual(bulb.inner_text().strip(),'')
+                self.assertTrue(bulb.evaluate('e=>{const b=e.getBoundingClientRect(),a=e.parentElement.querySelector(".gl-alert-link").getBoundingClientRect(),s=getComputedStyle(e);return (Math.abs((b.top+b.bottom-a.top-a.bottom)/2)<3) && parseFloat(s.borderLeftWidth)===0 && b.width>=40}'))
+                summary.get_by_text('بدون انتصاب').click()
+                self.assertTrue(item.locator('select').evaluate('e=>{const b=e.getBoundingClientRect(),c=e.closest("td").getBoundingClientRect();return b.left>=c.left+2 && b.right<=c.right-2 && getComputedStyle(e).colorScheme.includes("dark")}'))
+                item.locator('select').select_option(str(arghavan.pk))
                 with page.expect_response(lambda r: '/inline/' in r.url and r.request.method=='POST') as result:
                     item.get_by_role('button',name='تأیید').click()
                 self.assertEqual(result.value.status,200)
                 page.wait_for_load_state('load')
-                item.locator('summary').get_by_text('لاله',exact=True).wait_for(state='visible')
+                item.locator('summary').get_by_text('ارغوان',exact=True).wait_for(state='visible')
                 self.assertEqual(page.url,target)
                 item.locator('summary').click()
                 item.locator('select').select_option(str(b.pk))

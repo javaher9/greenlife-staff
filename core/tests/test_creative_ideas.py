@@ -185,6 +185,9 @@ class CreativeIdeasTests(TestCase):
                 page=self.client.get(url)
                 self.assertEqual(page.status_code,200)
                 self.assertContains(page,'class="gl-idea-quick"')
+                self.assertContains(page,'class="gl-idea-bulb"')
+                self.assertContains(page,'aria-label="ایده من" title="ایده من"')
+                self.assertNotContains(page,'<span aria-hidden="true">💡</span><span>ایده من</span>')
                 self.assertContains(page,url)
         for outsider in (self.referrer,self.scan,self.inactive):
             self.client.force_login(outsider)

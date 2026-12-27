@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 from django.contrib.auth.models import User
-from .call_center_identity import call_center_display_name
+from .call_center_identity import finance_flower_display_name, active_finance_flower_users
 from .models import AuditLog, FinancialTransaction, FlowerAttributionDecision, normalize_lead_phone
 from .verified_flower_sales import monthly_classification, receipt_snapshot, REASONS, pilot_start
 
@@ -37,8 +37,7 @@ def is_consultant(user, receipt):
 
 
 def active_flowers():
-    return User.objects.filter(is_active=True, profile__is_active=True,
-        profile__role='call_center', profile__country__code='IR').order_by('username')
+    return active_finance_flower_users()
 
 
 def inline_version(receipt, decision):
@@ -61,14 +60,14 @@ def annotate_income_rows(entries, actor):
     entries=list(entries)
     classifications={}
     approver=is_approver(actor)
-    choices=[(u.pk,call_center_display_name(u)) for u in active_flowers()] if approver else []
+    choices=[(u.pk,finance_flower_display_name(u)) for u in active_flowers()] if approver else []
     decisions={d.receipt_id:d for d in FlowerAttributionDecision.objects.filter(
         receipt_id__in=[r.pk for r in entries]).select_related('flower','proposed_by')}
     for r in entries:
         # Keep historical accounting display unchanged. Only pilot receipts are actionable.
         if not settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED or r.occurred_at < pilot_start():
             owner=r.call_center_owner or (r.appointment.lead.first_appointment_by if r.appointment_id and r.appointment.lead_id else None)
-            r.flower_label=call_center_display_name(owner) if owner else ''
+            r.flower_label=finance_flower_display_name(owner) if owner else ''
             r.flower_state='انتساب قبلی' if owner else 'بدون انتساب'
             r.flower_action=r.flower_can_review=False
             continue
@@ -84,19 +83,19 @@ def annotate_income_rows(entries, actor):
         d=decisions.get(r.pk)
         owner=classified[1] if classified else None
         code=classified[3] if classified else ''
-        r.flower_label=call_center_display_name(owner) if owner else ''
+        r.flower_label=finance_flower_display_name(owner) if owner else ''
         r.flower_state=('خودکار' if code=='automatic' else 'تأیید مدیریت' if code=='manual'
                         else REASONS.get(code,'بدون انتساب'))
         r.flower_pending=bool(d and d.status=='pending' and r.review_status in ('pending','approved')
                               and d.receipt_snapshot==receipt_snapshot(r,expected_approved=True))
         if r.flower_pending and not owner:
             r.flower_state='در انتظار تأیید'
-            r.flower_label=call_center_display_name(d.flower)
+            r.flower_label=finance_flower_display_name(d.flower)
         if not classified:
             if r.review_status!='approved':
                 r.flower_state=('گل پیشنهادی؛ در انتظار تأیید مالی' if r.flower_pending else 'در انتظار تأیید مالی') if r.review_status=='pending' else 'فاقد اعتبار مالی'
             elif (r.raw_data or {}).get('payment_kind')=='call_center_deposit':
-                r.flower_label=call_center_display_name(r.call_center_owner) if r.call_center_owner_id else ''
+                r.flower_label=finance_flower_display_name(r.call_center_owner) if r.call_center_owner_id else ''
                 r.flower_state='بیعانه'
             else:
                 r.flower_state='خارج از انتساب فروش'
@@ -122,7 +121,7 @@ class ProposalForm(forms.Form):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.fields['flower'].queryset=active_flowers()
-        self.fields['flower'].label_from_instance=call_center_display_name
+        self.fields['flower'].label_from_instance=finance_flower_display_name
 
     def clean_phone(self):
         value=normalize_lead_phone(self.cleaned_data['phone'])
@@ -182,7 +181,7 @@ def flower_attribution(request, pk):
                 if action=='approve' and r.appointment_id and normalize_lead_phone(r.appointment.phone)!=d.phone:
                     messages.error(request,'شماره مراجعه‌کننده تغییر کرده است؛ ابتدا پیشنهاد را اصلاح کنید.')
                     return redirect('flower_attribution',pk=pk)
-                if action=='approve' and (not d.flower.is_active or not getattr(getattr(d.flower,'profile',None),'is_active',False) or d.flower.profile.role!='call_center'):
+                if action=='approve' and not active_flowers().filter(pk=d.flower_id).exists():
                     raise PermissionDenied
                 d.status='approved' if action=='approve' else 'rejected'
                 d.reviewed_by=request.user
@@ -264,7 +263,7 @@ def flower_attribution_inline(request, pk):
             proposed_by=d.proposed_by if keep_proposal else request.user,
             status='approved',reviewed_by=request.user,reviewed_at=timezone.now()))
         audit(request,r,'flower_attribution_inline',old,state(d))
-    return JsonResponse({'ok': True, 'flower': call_center_display_name(flower)})
+    return JsonResponse({'ok': True, 'flower': finance_flower_display_name(flower)})
 
 
 @never_cache

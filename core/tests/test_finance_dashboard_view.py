@@ -61,6 +61,38 @@ class FinanceDashboardViewTests(TestCase):
         self.assertContains(response, report["narrative"])
         self.assertEqual(FinancialTransaction.objects.count(), 3)
 
+    def test_call_center_deposit_without_appointment_has_channel_label_and_reconciles(self):
+        deposit = self.receipt("1405/09/11", "3000000", branch=None,
+                               person_name="بیعانه نمونه بدون نوبت", sale_origin="afsariyeh",
+                               raw_data={"payment_kind":"call_center_deposit"})
+        linked = self.receipt("1405/09/11", "2000000", branch=self.branch,
+                              person_name="بیعانه نمونه با نوبت", sale_origin="afsariyeh",
+                              raw_data={"payment_kind":"call_center_deposit"})
+        normal = self.receipt("1405/09/11", "10000000", person_name="فروش نمونه مرکز")
+        unknown = self.receipt("1405/09/11", "2000000", branch=None, person_name="فروش نامشخص نمونه")
+        pending = self.receipt("1405/09/11", "1000000", branch=None, person_name="بیعانه منتظر نمونه",
+                               review_status="pending", sale_origin="afsariyeh",
+                               raw_data={"payment_kind":"call_center_deposit"})
+        page = self.client.get("/finance/", {"date":"1405/09/11"})
+        self.assertEqual(page.status_code, 200)
+        for item in (deposit, linked, pending):
+            self.assertContains(page, f'<td><strong>{item.person_name}</strong></td><td>کال‌سنتر</td>')
+        self.assertContains(page, '<td><strong>فروش نمونه مرکز</strong></td><td>نیاوران</td>')
+        self.assertContains(page, '<td><strong>فروش نامشخص نمونه</strong></td><td>—</td>')
+        report = page.context["finance_report"]
+        self.assertEqual(report["total"], Decimal("17000000"))
+        channel = next(row for row in report["branch_rows"] if row["label"] == "افسریه")
+        self.assertEqual(channel["total"], Decimal("5000000"))
+        scoped = self.client.get("/finance/", {"date":"1405/09/11", "branch":"afsariyeh"})
+        self.assertEqual(scoped.context["finance_report"]["total"], Decimal("5000000"))
+        self.assertEqual(scoped.context["finance_report"]["pending_total"], Decimal("1000000"))
+        deposit.refresh_from_db(); linked.refresh_from_db(); normal.refresh_from_db(); unknown.refresh_from_db(); pending.refresh_from_db()
+        self.assertIsNone(deposit.branch_id)
+        self.assertEqual(linked.branch_id, self.branch.pk)
+        self.assertEqual(deposit.amount, Decimal("3000000"))
+        self.assertEqual(deposit.review_status, "approved")
+        self.assertEqual(pending.review_status, "pending")
+
     def test_sales_funnel_separates_activity_counts_from_receipt_values(self):
         self.receipt("1405/09/11", "1550000000", sale_reason="device_package")
         self.receipt("1405/09/11", "50000000", review_status="pending")

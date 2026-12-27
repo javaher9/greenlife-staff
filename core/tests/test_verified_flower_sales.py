@@ -312,6 +312,39 @@ class VerifiedFlowerSalesTests(TestCase):
         self.assertEqual(self._entry_form().status_code,200)
         self.assertEqual(FinancialTransaction.objects.count(),0)
 
+    def test_arghavan_unique_pounak_consultant_is_selectable_and_verified_without_role_change(self):
+        from core.flower_attribution_views import active_flowers, inline_version
+        pounak=Branch.objects.create(name='پونک نمونه')
+        arghavan=User.objects.create_user('synthetic-hosseini',last_name='حسینی')
+        EmployeeProfile.objects.filter(user=arghavan).update(role='consultant',branch=pounak,is_active=True)
+        self.assertTrue(active_flowers().filter(pk=arghavan.pk).exists())
+        self.assertFalse(active_flowers().filter(pk=self.consultant.pk).exists())
+        self.client.force_login(self.consultant)
+        entry=self.client.get(reverse('finance_entry'))
+        self.assertContains(entry, 'ارغوان')
+        r=self.receipt(appointment=None,call_center_owner=None)
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        self.client.force_login(owner)
+        page=self.client.get(reverse('finance_dashboard'))
+        row=next(x for x in page.context['finance_report']['entries'] if x.pk==r.pk)
+        self.assertIn((arghavan.pk,'ارغوان'),row.flower_inline_options)
+        resp=self.client.post(reverse('flower_attribution_inline',args=[r.pk]),{'version':row.flower_inline_version,'flower':arghavan.pk,'action':'save'})
+        self.assertEqual(resp.status_code,200)
+        self.assertEqual(resp.json()['flower'],'ارغوان')
+        self.assertEqual(self.report()['attributed_m'],20)
+        self.assertEqual(self.report()['flowers'][0]['name'],'ارغوان')
+        matrix=self.client.get(reverse('finance_dashboard'),{'flower':arghavan.pk}).context['finance_report']
+        self.assertEqual(matrix['total'],Decimal('200000000'))
+        self.assertEqual(next(x for x in matrix['matrix_rows'] if x['flower'].user_id==arghavan.pk)['total'],Decimal('200000000'))
+        r.refresh_from_db(); arghavan.profile.refresh_from_db()
+        self.assertIsNone(r.call_center_owner_id)
+        self.assertEqual(r.amount,Decimal('200000000'))
+        self.assertEqual(arghavan.profile.role,'consultant')
+        # A second equally matching consultant must not create a guessed choice.
+        other=User.objects.create_user('other-hosseini',last_name='حسینی')
+        EmployeeProfile.objects.filter(user=other).update(role='consultant',branch=pounak,is_active=True)
+        self.assertFalse(active_flowers().filter(pk__in=[arghavan.pk,other.pk]).exists())
+
     def test_inline_direct_assignment_without_phone_and_repeated_correction(self):
         from core.flower_attribution_views import inline_version
         from core.models import FlowerAttributionDecision, AuditLog
