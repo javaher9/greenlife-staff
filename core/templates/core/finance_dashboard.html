@@ -174,7 +174,7 @@ body.gl-page-finance_dashboard .msg.warning{
 .fin44 .flower-inline select:focus-visible,.fin44 .flower-inline summary:focus-visible{outline:2px solid #74bf9e;outline-offset:1px}
 .fin44 .flower-inline button{background:#194c3d!important;color:#d7f6e5!important;font-size:11px;line-height:1.5}
 </style>
-<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261205-fixed-zero">
+<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261229-titanium-console">
 <link rel="stylesheet" href="{% static 'core/css/finance_sales_funnel.css' %}?v=20261202-funnel">
 <link rel="stylesheet" href="{% static 'core/css/finance_source_ring.css' %}?v=20261202-glow">
 <link rel="stylesheet" href="{% static 'core/css/finance_branch_columns.css' %}?v=20261202-glow">
@@ -192,6 +192,40 @@ body.gl-page-finance_dashboard .msg.warning{
       <a class="fin48-button" href="#finance-ledger">مشاهده تراکنش‌ها</a>
     </div>
   </div>
+
+  <form method="get" class="fin44-filter fin-console" id="finance-report-filters" aria-label="انتخاب بازه و فیلتر مالی">
+    <div class="fin48-filter-main fin-console-main">
+      <div class="fin44-field"><label class="fin-console-sr" for="finance-date">تاریخ</label><input id="finance-date" title="تاریخ شمسی؛ Enter برای اعمال" name="date" value="{{ intel.date_value }}" dir="ltr" inputmode="numeric" placeholder="1405/09/11" autocomplete="off"></div>
+      <div class="fin44-field"><label class="fin-console-sr" for="finance-comparison">مقایسه با</label><select id="finance-comparison" name="compare">
+        <option value="none" {% if intel.comparison.mode == 'none' %}selected{% endif %}>بدون مقایسه</option><option value="same_month_days" {% if intel.comparison.mode == 'same_month_days' %}selected{% endif %}>روزهای مشابه ماه قبل</option><option value="previous_month" {% if intel.comparison.mode == 'previous_month' %}selected{% endif %}>ماه کامل قبل</option><option value="previous_period" {% if intel.comparison.mode == 'previous_period' %}selected{% endif %}>بازه هم‌طول قبلی</option><option value="custom" {% if intel.comparison.mode == 'custom' %}selected{% endif %}>بازه مستقل دلخواه</option>
+      </select></div>
+      <div class="fin44-field"><label class="fin-console-sr" for="finance-branch">شعبه</label><select id="finance-branch" name="branch" {% if user.profile.role == 'manager' %}disabled{% endif %}><option value="">همه شعب</option>{% if user.profile.role != 'manager' %}<option value="afsariyeh" {% if intel.afsariyeh_only %}selected{% endif %}>کال‌سنتر · افسریه</option>{% endif %}{% for b in intel.branches %}<option value="{{ b.id }}" {% if intel.branch.id == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>{% if user.profile.role == 'manager' %}<input type="hidden" name="branch" value="{{ intel.branch.id }}">{% endif %}</div>
+    </div>
+    <div class="fin48-date-panels">
+      <fieldset class="fin48-date-panel" id="finance-custom-range" {% if intel.period != 'custom' %}hidden{% endif %}><legend>بازه گزارش · A</legend><div class="fin44-field"><label for="finance-start">از تاریخ شمسی</label><input id="finance-start" name="start_date" value="{{ intel.query_values.start_date }}" dir="ltr" inputmode="numeric" placeholder="1405/09/01" autocomplete="off"></div><div class="fin44-field"><label for="finance-end">تا تاریخ شمسی · شامل این روز</label><input id="finance-end" name="end_date" value="{{ intel.query_values.end_date }}" dir="ltr" inputmode="numeric" placeholder="1405/09/11" autocomplete="off"></div></fieldset>
+      <fieldset class="fin48-date-panel" id="finance-comparison-range" {% if intel.comparison.mode != 'custom' %}hidden{% endif %}><legend>بازه مقایسه · B</legend><div class="fin44-field"><label for="finance-compare-start">از تاریخ شمسی</label><input id="finance-compare-start" name="compare_start" value="{{ intel.query_values.compare_start }}" dir="ltr" inputmode="numeric" placeholder="1405/08/01" autocomplete="off"></div><div class="fin44-field"><label for="finance-compare-end">تا تاریخ شمسی · شامل این روز</label><input id="finance-compare-end" name="compare_end" value="{{ intel.query_values.compare_end }}" dir="ltr" inputmode="numeric" placeholder="1405/08/11" autocomplete="off"></div></fieldset>
+      <button type="submit" class="fin48-button fin-console-custom-apply">اعمال گزارش</button>
+    </div>
+    <details class="fin48-dimensions fin-console-advanced" {% if intel.flower_id or intel.source or intel.service or request.GET.payment_method or intel.period == 'custom' or intel.period == 'week' or intel.period == 'month_to_date' or intel.period == 'previous_month' or intel.period == 'yesterday' %}open{% endif %}><summary title="فیلترهای بیشتر و بازه دلخواه" aria-label="فیلترهای بیشتر و بازه دلخواه"><span aria-hidden="true">···</span></summary><div class="fin48-filter-main">
+      <div class="fin44-field"><label for="finance-period">بازه دلخواه یا قدیمی</label><select id="finance-period" name="period">
+        <option value="today" {% if intel.period == 'today' %}selected{% endif %}>روز انتخابی</option><option value="yesterday" {% if intel.period == 'yesterday' %}selected{% endif %}>روز قبل</option><option value="week" {% if intel.period == 'week' %}selected{% endif %}>۷ روز منتهی به تاریخ مبنا</option><option value="month_to_date" {% if intel.period == 'month_to_date' %}selected{% endif %}>ابتدای ماه تا تاریخ مبنا</option><option value="month" {% if intel.period == 'month' %}selected{% endif %}>ماه کاملِ تاریخ مبنا</option><option value="previous_month" {% if intel.period == 'previous_month' %}selected{% endif %}>ماه قبلِ تاریخ مبنا</option><option value="year" {% if intel.period == 'year' %}selected{% endif %}>سالِ تاریخ مبنا</option><option value="custom" {% if intel.period == 'custom' %}selected{% endif %}>بازه دلخواه</option>
+      </select></div>
+
+      <div class="fin44-field"><label for="finance-flower">گل کال‌سنتر</label><select id="finance-flower" name="flower"><option value="">همه گل‌ها</option>{% for f in intel.flowers %}<option value="{{ f.user_id }}" {% if intel.flower_id == f.user_id %}selected{% endif %}>گل {{ f|finance_flower_name }}</option>{% endfor %}</select></div>
+      <div class="fin44-field"><label for="finance-source">منشأ لید</label><select id="finance-source" name="source"><option value="">همه منشأها</option>{% for code,label in intel.source_options %}<option value="{{ code }}" {% if intel.source == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="fin44-field"><label for="finance-service">خدمت</label><select id="finance-service" name="service"><option value="">همه خدمات</option>{% for code,label in intel.service_options %}<option value="{{ code }}" {% if intel.service == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="fin44-field"><label for="finance-payment">روش پرداخت</label><input id="finance-payment" name="payment_method" value="{{ request.GET.payment_method }}" placeholder="همه روش‌ها · مثال: POS-S" maxlength="60" dir="auto"></div>
+    </div><div class="fin-console-advanced-actions"><button class="fin48-button" type="submit">اعمال گزارش</button><a class="fin48-reset" href="?period=today">حذف فیلترها</a></div></details>
+    {% finance_period_navigation intel.date_value intel.period as nav %}
+    <div class="fin44-periods fin-console-periods" aria-label="بازه و جابه‌جایی زمانی">
+      <button type="submit" name="date" value="{{ nav.next }}" class="fin-console-arrow" aria-label="بازه بعد" title="بازه بعد" data-fin-step {% if not nav.next %}disabled{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3 21 12 6 21Z"/></svg></button>
+      <button type="submit" name="period" value="today" class="fin-console-key{% if intel.period == 'today' %} active{% endif %}" aria-pressed="{% if intel.period == 'today' %}true{% else %}false{% endif %}">روز</button>
+      <button type="submit" name="period" value="month" class="fin-console-key{% if intel.period == 'month' %} active{% endif %}" aria-pressed="{% if intel.period == 'month' %}true{% else %}false{% endif %}">ماه</button>
+      <button type="submit" name="period" value="year" class="fin-console-key{% if intel.period == 'year' %} active{% endif %}" aria-pressed="{% if intel.period == 'year' %}true{% else %}false{% endif %}">سال</button>
+      <button type="submit" name="date" value="{{ nav.previous }}" class="fin-console-arrow" aria-label="بازه قبل" title="بازه قبل" data-fin-step {% if not nav.previous %}disabled{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 3 3 12 18 21Z"/></svg></button>
+    </div>
+  </form>
+
 
   {% if intel.scope_valid %}
   <section class="fin49-live-summary" id="finance-live-summary" data-summary-url="{% url 'finance_dashboard_summary' %}" data-live-revision="{{ intel.live_revision }}" data-report-date="{{ intel.date_value }}" data-generated-at="{{ intel.generated_at|date:'c' }}" aria-label="خلاصه زنده مالی بازه انتخابی">
@@ -224,35 +258,11 @@ body.gl-page-finance_dashboard .msg.warning{
   </section>
   {% endif %}
 
-  <form method="get" class="fin44-filter" id="finance-report-filters" aria-label="انتخاب بازه و فیلتر مالی">
-    <div class="fin48-filter-main">
-      <div class="fin44-field"><label for="finance-date">تاریخ مبنا · شمسی</label><input id="finance-date" name="date" value="{{ intel.date_value }}" dir="ltr" inputmode="numeric" placeholder="1405/09/11" autocomplete="off"></div>
-      <div class="fin44-field"><label for="finance-period">بازه گزارش</label><select id="finance-period" name="period">
-        <option value="today" {% if intel.period == 'today' %}selected{% endif %}>روز انتخابی</option><option value="yesterday" {% if intel.period == 'yesterday' %}selected{% endif %}>روز قبل</option><option value="week" {% if intel.period == 'week' %}selected{% endif %}>۷ روز منتهی به تاریخ مبنا</option><option value="month_to_date" {% if intel.period == 'month_to_date' %}selected{% endif %}>ابتدای ماه تا تاریخ مبنا</option><option value="month" {% if intel.period == 'month' %}selected{% endif %}>ماه کاملِ تاریخ مبنا</option><option value="previous_month" {% if intel.period == 'previous_month' %}selected{% endif %}>ماه قبلِ تاریخ مبنا</option><option value="year" {% if intel.period == 'year' %}selected{% endif %}>سالِ تاریخ مبنا</option><option value="custom" {% if intel.period == 'custom' %}selected{% endif %}>بازه دلخواه</option>
-      </select></div>
-      <div class="fin44-field"><label for="finance-comparison">مقایسه با</label><select id="finance-comparison" name="compare">
-        <option value="none" {% if intel.comparison.mode == 'none' %}selected{% endif %}>بدون مقایسه</option><option value="same_month_days" {% if intel.comparison.mode == 'same_month_days' %}selected{% endif %}>روزهای مشابه ماه قبل</option><option value="previous_month" {% if intel.comparison.mode == 'previous_month' %}selected{% endif %}>ماه کامل قبل</option><option value="previous_period" {% if intel.comparison.mode == 'previous_period' %}selected{% endif %}>بازه هم‌طول قبلی</option><option value="custom" {% if intel.comparison.mode == 'custom' %}selected{% endif %}>بازه مستقل دلخواه</option>
-      </select></div>
-      <div class="fin44-field"><label for="finance-branch">شعبه</label><select id="finance-branch" name="branch" {% if user.profile.role == 'manager' %}disabled{% endif %}><option value="">همه شعب</option>{% if user.profile.role != 'manager' %}<option value="afsariyeh" {% if intel.afsariyeh_only %}selected{% endif %}>کال‌سنتر · افسریه</option>{% endif %}{% for b in intel.branches %}<option value="{{ b.id }}" {% if intel.branch.id == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>{% if user.profile.role == 'manager' %}<input type="hidden" name="branch" value="{{ intel.branch.id }}">{% endif %}</div>
-    </div>
-    <div class="fin48-date-panels">
-      <fieldset class="fin48-date-panel" id="finance-custom-range" {% if intel.period != 'custom' %}hidden{% endif %}><legend>بازه گزارش · A</legend><div class="fin44-field"><label for="finance-start">از تاریخ شمسی</label><input id="finance-start" name="start_date" value="{{ intel.query_values.start_date }}" dir="ltr" inputmode="numeric" placeholder="1405/09/01" autocomplete="off"></div><div class="fin44-field"><label for="finance-end">تا تاریخ شمسی · شامل این روز</label><input id="finance-end" name="end_date" value="{{ intel.query_values.end_date }}" dir="ltr" inputmode="numeric" placeholder="1405/09/11" autocomplete="off"></div></fieldset>
-      <fieldset class="fin48-date-panel" id="finance-comparison-range" {% if intel.comparison.mode != 'custom' %}hidden{% endif %}><legend>بازه مقایسه · B</legend><div class="fin44-field"><label for="finance-compare-start">از تاریخ شمسی</label><input id="finance-compare-start" name="compare_start" value="{{ intel.query_values.compare_start }}" dir="ltr" inputmode="numeric" placeholder="1405/08/01" autocomplete="off"></div><div class="fin44-field"><label for="finance-compare-end">تا تاریخ شمسی · شامل این روز</label><input id="finance-compare-end" name="compare_end" value="{{ intel.query_values.compare_end }}" dir="ltr" inputmode="numeric" placeholder="1405/08/11" autocomplete="off"></div></fieldset>
-    </div>
-    <details class="fin48-dimensions" {% if intel.flower_id or intel.source or intel.service or request.GET.payment_method %}open{% endif %}><summary title="گل کال‌سنتر، منشأ، خدمت و روش پرداخت">فیلترهای بیشتر</summary><div class="fin48-filter-main">
-      <div class="fin44-field"><label for="finance-flower">گل کال‌سنتر</label><select id="finance-flower" name="flower"><option value="">همه گل‌ها</option>{% for f in intel.flowers %}<option value="{{ f.user_id }}" {% if intel.flower_id == f.user_id %}selected{% endif %}>گل {{ f|finance_flower_name }}</option>{% endfor %}</select></div>
-      <div class="fin44-field"><label for="finance-source">منشأ لید</label><select id="finance-source" name="source"><option value="">همه منشأها</option>{% for code,label in intel.source_options %}<option value="{{ code }}" {% if intel.source == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-      <div class="fin44-field"><label for="finance-service">خدمت</label><select id="finance-service" name="service"><option value="">همه خدمات</option>{% for code,label in intel.service_options %}<option value="{{ code }}" {% if intel.service == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-      <div class="fin44-field"><label for="finance-payment">روش پرداخت</label><input id="finance-payment" name="payment_method" value="{{ request.GET.payment_method }}" placeholder="همه روش‌ها · مثال: POS-S" maxlength="60" dir="auto"></div>
-    </div></details>
-    <div class="fin44-periods"><button name="period" value="today" class="{% if intel.period == 'today' %}active{% endif %}">روز انتخابی</button><button name="period" value="month_to_date" class="{% if intel.period == 'month_to_date' %}active{% endif %}">ماه تا مبنا</button><button name="period" value="previous_month" class="{% if intel.period == 'previous_month' %}active{% endif %}">ماه قبل</button><button class="apply" type="submit">اعمال گزارش</button><a class="fin48-reset" href="?period=month_to_date">حذف فیلترها</a></div>
-  </form>
-
   {% if intel.report_errors %}<div class="fin48-errors" role="alert"><strong>گزارش نیاز به اصلاح فیلتر دارد</strong><ul>{% for error in intel.report_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
   {% if intel.scope_valid %}
 
 
-  {% if intel.has_future_days %}<div class="fin48-comparison-note fin48-future-note">بخشی از این بازه هنوز نگذشته است؛ روزهای آینده در نمودار خالی می‌مانند. <button type="submit" form="finance-report-filters" name="period" value="month_to_date">نمایش ماه تا تاریخ مبنا</button></div>{% endif %}
+  {% if intel.has_future_days %}<div class="fin48-comparison-note fin48-future-note">بخشی از این بازه هنوز نگذشته است؛ روزهای آینده در نمودار خالی می‌مانند.</div>{% endif %}
 
 
 
@@ -375,7 +385,7 @@ body.gl-page-finance_dashboard .msg.warning{
 
 
 
-<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261227-inline-flower"></script>
+<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261229-titanium-console"></script>
 
 <script>
 (function(){

@@ -21,10 +21,15 @@ from core.finance_payment_methods import (
     payment_channel_expression as _payment_channel,
     payment_method_q as _payment_q,
 )
-from core.finance_reporting import jalali_label, period_days, resolve_reporting_scope
+from core.finance_reporting import jalali_label, period_days, period_navigation, resolve_reporting_scope
 from core.models import Branch, EmployeeProfile, FinancialTransaction, ReferralLead, VisitAppointment
 
 register = template.Library()
+
+
+@register.simple_tag
+def finance_period_navigation(date_value, period):
+    return period_navigation(date_value, period)
 
 ZERO = Decimal('0')
 
