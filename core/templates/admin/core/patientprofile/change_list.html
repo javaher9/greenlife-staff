@@ -1,5 +1,6 @@
 {% extends "admin/change_list.html" %}
 {% block object-tools-items %}
+  {% if request.user.is_superuser or perms.core.view_financialtransaction %}<li><a href="{% url 'admin:core_farsicom_batch_preview' %}">بررسی یکپارچه فایل‌های CRM</a></li>{% endif %}
   <li><a href="{% url 'admin:core_farsicom_pilot' %}">انتقال مشتریان فارسیکام</a></li>
   <li><a href="{% url 'admin:core_farsicom_reconcile' %}">تطبیق پرونده، لید و رسید فارسیکام</a></li>
   <li><a href="{% url 'admin:core_farsicom_devices' %}">انتقال نوبت دستگاه فارسیکام</a></li>
