@@ -37,6 +37,44 @@ def strict_jalali_date(value):
     return converted
 
 
+
+def period_navigation(value, period):
+    """Adjacent full Jalali periods; clamp the day, never roll into another month.
+
+    Legacy/custom modes remain available, with no ambiguous arrow semantics.
+    Invalid anchors and the supported year boundary disable the relevant arrow.
+    """
+    result = {'previous': '', 'next': ''}
+    if period not in {'today', 'month', 'year'}:
+        return result
+    try:
+        day = strict_jalali_date(value)
+    except (ValueError, OverflowError):
+        return result
+    jy, jm, jd = gregorian_to_jalali(day.year, day.month, day.day)
+    for key, step in (('previous', -1), ('next', 1)):
+        if period == 'today':
+            candidate = day + timedelta(days=step)
+        else:
+            if period == 'month':
+                target_year, month_index = divmod(jy * 12 + jm - 1 + step, 12)
+                target_month = month_index + 1
+            else:
+                target_year, target_month = jy + step, jm
+            if not 1300 <= target_year <= 1600:
+                continue
+            month_start = date(*jalali_to_gregorian(target_year, target_month, 1))
+            _, month_end = month_edges(month_start)
+            candidate = month_start + timedelta(days=min(jd, (month_end - month_start).days) - 1)
+        candidate_value = jalali_label(candidate)
+        try:
+            strict_jalali_date(candidate_value)
+        except (ValueError, OverflowError):
+            continue
+        result[key] = candidate_value
+    return result
+
+
 def aware_start(day):
     return timezone.make_aware(datetime.combine(day, time.min))
 

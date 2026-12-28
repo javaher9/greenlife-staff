@@ -110,23 +110,47 @@
   if (form) {
     const period = document.getElementById('finance-period');
     const comparison = document.getElementById('finance-comparison');
-    const updateDates = function () {
+    const branch = document.getElementById('finance-branch');
+    const date = document.getElementById('finance-date');
+    const initialDate = date.value;
+    const initialPeriod = period.value;
+    const arrows = [...form.querySelectorAll('[data-fin-step]')];
+    function updateDates() {
       document.getElementById('finance-custom-range').hidden = period.value !== 'custom';
       document.getElementById('finance-comparison-range').hidden = comparison.value !== 'custom';
-    };
+      // Neighbour dates were calculated by the server from the visible
+      // report. Never use the old arrow if an unsaved anchor/period changed.
+      arrows.forEach(button => {
+        button.disabled = !button.value || date.value !== initialDate || period.value !== initialPeriod;
+      });
+    }
     period.addEventListener('change', updateDates);
-    comparison.addEventListener('change', updateDates);
+    date.addEventListener('input', updateDates);
+    date.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); form.requestSubmit(); }
+    });
+    comparison.addEventListener('change', () => {
+      updateDates();
+      if (comparison.value !== 'custom' && period.value !== 'custom') form.requestSubmit();
+    });
+    branch.addEventListener('change', () => {
+      if (comparison.value !== 'custom' && period.value !== 'custom') form.requestSubmit();
+    });
     form.addEventListener('submit', function (event) {
-      // Quick-period buttons share a name with the select for no-JS support.
-      // Keep both values consistent without mutating a button across Back/Forward.
       const button = event.submitter;
-      if (button && button.name === 'period') {
-        period.value = button.value;
+      if (button && button.name === 'period') period.value = button.value;
+      if (button && button.matches('[data-fin-step]')) {
+        if (button.disabled || !button.value || date.value !== initialDate || period.value !== initialPeriod) {
+          event.preventDefault(); return;
+        }
+        date.value = button.value;
       }
       updateDates();
     });
     form.addEventListener('formdata', function (event) {
+      // There is exactly one authoritative date and period in the GET URL.
       event.formData.set('period', period.value);
+      event.formData.set('date', date.value);
     });
     updateDates();
   }
