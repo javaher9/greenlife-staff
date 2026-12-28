@@ -79,10 +79,30 @@ class PatientProfileAdmin(admin.ModelAdmin):
     def get_urls(self):
         from .farsicom_reconcile import reconcile_view
         from .farsicom_device import device_import_view
-        return [path('farsicom/devices/', self.admin_site.admin_view(device_import_view), name='core_farsicom_devices'),
+        return [path('farsicom/batch-preview/', self.admin_site.admin_view(self.batch_preview_view), name='core_farsicom_batch_preview'),
+                path('farsicom/devices/', self.admin_site.admin_view(device_import_view), name='core_farsicom_devices'),
                 path('farsicom/reconcile/', self.admin_site.admin_view(reconcile_view), name='core_farsicom_reconcile'),
                 path('farsicom/', self.admin_site.admin_view(self.import_view), name='core_farsicom_pilot'),
                 *super().get_urls()]
+
+    def batch_preview_view(self, request):
+        from .crm_batch_preview import build_preview, MAX_FILE
+        user=request.user
+        allowed=user.is_active and user.is_staff and (
+            user.is_superuser or user.groups.filter(name='crm_import_preview').exists()
+            or (may_manage_patients(user) and user.has_perm('core.view_financialtransaction')))
+        if not allowed or request.session.get('impersonator_user_id'):
+            raise PermissionDenied
+        context={**self.admin_site.each_context(request), 'title':'مرکز بررسی فایل‌های CRM', 'opts':PatientProfile._meta}
+        if request.method == 'POST':
+            if request.POST.get('action') != 'preview' or set(request.FILES)!= {'profiles','finance'} or any(len(request.FILES.getlist(k))!=1 for k in request.FILES):
+                context['error']='فقط پیش‌نمایش دو فایل مجاز است؛ ثبت نهایی در این صفحه وجود ندارد.'
+            else:
+                try:
+                    context['report']=build_preview(request.FILES['profiles'].read(MAX_FILE+1),request.FILES['finance'].read(MAX_FILE+1))
+                except ValueError:
+                    context['error']='ساختار، ستون‌ها، شیت‌ها یا اندازه فایل معتبر نیست؛ فایل‌های اصلی XLSX مورد انتظار را بررسی کنید.'
+        return TemplateResponse(request,'admin/core/patientprofile/batch_preview.html',context, status=400 if 'error' in context else 200)
 
     def import_view(self, request):
         if not may_manage_patients(request.user):
