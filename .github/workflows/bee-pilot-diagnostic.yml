@@ -1,0 +1,52 @@
+name: Private pilot fail-closed read-only diagnostics
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-diagnostic.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  read-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Check only exact PBX prerequisites and route state
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import os,pathlib as P,subprocess as S,re
+          home=P.Path.home()
+          root=home/'.local/greenlife-voip-native-20261222'
+          w=home/'.local/greenlife-sip-service-20261222'
+          pid=S.check_output(['systemctl','--user','show','greenlife-sip.service','-p','MainPID','--value'],text=True).strip()
+          raw=P.Path('/proc',pid,'environ').read_bytes().split(b'\0')
+          lib=next((x.split(b'=',1)[1] for x in raw if x.startswith(b'LD_LIBRARY_PATH=')),b'').decode()
+          env={**os.environ,'LD_LIBRARY_PATH':lib}
+          def cli(cmd):
+              x=S.run([str(root/'usr/sbin/asterisk'),'-C',str(w/'etc/asterisk.conf'),'-rx',cmd],env=env,capture_output=True,text=True,timeout=6)
+              error=bool(re.search(r'No such command|Unable to connect|Command .* failed',x.stdout,re.I))
+              print(cmd,'rc',x.returncode,'error_pattern',error,'syntax','Syntax' in x.stdout,'stdout_bytes',len(x.stdout),'stderr_bytes',len(x.stderr))
+              if x.returncode or error:
+                  print('connection_error',bool(re.search(r'Unable to connect|Permission denied|Connection refused',x.stdout+x.stderr,re.I)))
+              return x.stdout
+          regs=cli('pjsip show registrations')
+          print('REGISTERED',*[any(f'reg-{n}/' in l and re.search(r'\bRegistered\b',l) for l in regs.splitlines()) for n in ('2149','2175','2184')])
+          print('IDLE',bool(re.search(r'(?m)^\s*0 active channels\s*$',cli('core show channels count'))))
+          for n in ('2175','2184'):
+              s=cli('pjsip show endpoint endpoint-'+n)
+              m=re.search(r'(?m)^\s*context\s*:\s*([^\s]+)',s)
+              print('CONTEXT',n,m.group(1) if m else 'missing')
+          for app in ('Playback','Read','GotoIf'):
+              cli('core show application '+app)
+          ext=(w/'etc/extensions.conf').read_text()
+          print('PILOT_INCLUDE_FILE', 'greenlife-bees-owner-did' in ext)
+          print('PILOT_STATE_EXISTS',(home/'.local/share/greenlife-bees-owner-pilot-20261229').exists())
+          print('PILOT_INCLUDE_LIVE','greenlife-bees-owner-did' in cli('dialplan show greenlife-sip-no-inbound'))
+          PY
