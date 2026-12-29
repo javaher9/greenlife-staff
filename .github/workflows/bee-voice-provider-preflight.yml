@@ -50,4 +50,10 @@ jobs:
               socket.getaddrinfo("api.openai.com",443)
               print("HOST_OPENAI_DNS_RESOLVED",True)
           except Exception as e:print("HOST_OPENAI_DNS_RESOLVED",False,type(e).__name__)
+          import urllib.request,urllib.error
+          try:
+              with urllib.request.urlopen('https://api.openai.com/v1/models',timeout=10) as r:print('HOST_OPENAI_HTTP',r.status)
+          except urllib.error.HTTPError as e:print('HOST_OPENAI_HTTP',e.code)
+          except urllib.error.URLError as e:print('HOST_OPENAI_NETWORK_UNAVAILABLE',type(e.reason).__name__)
+          except Exception as e:print('HOST_OPENAI_NETWORK_UNAVAILABLE',type(e).__name__)
           PY
