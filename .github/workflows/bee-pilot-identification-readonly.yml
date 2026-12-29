@@ -1,0 +1,55 @@
+name: Inspect SIP endpoint identification capabilities without changing service
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-identification-readonly.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  diagnose-2184:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read-only registration identity and scoped provider signaling summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import importlib.util, pathlib as P, re, subprocess as S, collections
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          pid,env=pilot.get_env()
+          def cli(cmd):
+              try:return pilot.cli(cmd,env)
+              except Exception:return ''
+          for module in ('res_pjsip_endpoint_identifier_ip.so','res_pjsip_endpoint_identifier_user.so','res_pjsip_outbound_registration.so'):
+              q=cli('module show like '+module)
+              print('MODULE',module,'RUNNING' if module in q and 'Running' in q else 'NOT_CONFIRMED')
+          for field in ('match_request_uri','match_header','match','endpoint'):
+              q=cli('config show help res_pjsip_endpoint_identifier_ip identify '+field)
+              print('IDENTIFY_FIELD',field, bool(q and 'No such' not in q and field in q))
+          for n in ('2149','2175','2184'):
+              q=cli('pjsip show registration reg-'+n)
+              print('REG_FIELD',n,'CONTACT_USER_SET',bool(re.search(r'(?m)^\s*contact_user\s*:\s*\S+',q)),'LINE_TRUE',bool(re.search(r'(?m)^\s*line\s*:\s*true',q)))
+          q=cli('pjsip show identifies')
+          print('IDENTIFY_LIST_AVAILABLE',bool(q),'IDENTIFY_OBJECT_COUNT',len(re.findall(r'(?m)^\s*Identify:',q)))
+          # Inspect only whether recent rejected INVITEs came from the configured provider, never print caller data.
+          cfg=pilot.checked_file(pilot.PJS).decode()
+          section=re.search(r'(?ms)^\[reg-2184\]\s*\n(.*?)(?=^\[|\Z)',cfg)
+          server=re.search(r'(?m)^\s*server_uri\s*=\s*sip:([^\s;:]+)',section.group(1)) if section else None
+          j=S.run(['journalctl','--user','-u','greenlife-sip.service','--since','15 minutes ago','--no-pager','-o','cat'],capture_output=True,text=True,timeout=10).stdout
+          counts=collections.Counter()
+          for line in j.splitlines():
+              if 'No matching endpoint' in line and 'INVITE' in line:
+                  counts['rejected_invites']+=1
+                  if server and re.search(r"failed for ['\x22]"+re.escape(server.group(1))+r'(?::|[\x22\x27])',line):counts['from_registered_provider']+=1
+                  if '2184' in line:counts['contains_2184']+=1
+          print('INVITE_SUMMARY',dict(counts))
+          print('ALL_REGISTERED',pilot.registrations(env))
+          PY
