@@ -111,8 +111,13 @@ jobs:
               wrapper=d/'run-eagi.sh'
               # No credentials or number in script. Invocation is confined to the private route and single claim.
               script=f'#!/bin/bash\nset -euo pipefail\numask 077\nset -C\n: > "{d}/entered.claim"\nexec "{venv}" "{d}/eagi_rose.py" --bank-root "{bank.parent}" --asr-model "{model}" --expires {expiry}\n'
-              pilot.write_private(wrapper,script.encode());wrapper.chmod(0o700)
-              route=f'\n[{ctx}]\nexten => s,1,NoOp(Private Rose spoken test)\n same => n,GotoIf($["${CHANNEL(name):0:20}" != "PJSIP/endpoint-2175-"]?done)\n same => n,GotoIf($[${EPOCH} > {expiry}]?done)\n same => n,Set(TIMEOUT(absolute)=115)\n same => n,Set(EAGI_AUDIO_FORMAT=slin)\n same => n,EAGI({wrapper})\n same => n(done),Hangup()\n'
+              if wrapper.exists():
+                  previous=pilot.checked_file(wrapper).decode()
+                  if previous.split('--expires ')[0]!=script.split('--expires ')[0]:raise SystemExit('Existing wrapper differs; no call')
+                  pilot.replace(wrapper,script.encode())
+              else:pilot.write_private(wrapper,script.encode())
+              wrapper.chmod(0o700)
+              route=f'\n[{ctx}]\nexten => s,1,NoOp(Private Rose spoken test)\n same => n,GotoIf($["${{CHANNEL(name):0:20}}" != "PJSIP/endpoint-2175-"]?done)\n same => n,GotoIf($[${{EPOCH}} > {expiry}]?done)\n same => n,Set(TIMEOUT(absolute)=115)\n same => n,Set(EAGI_AUDIO_FORMAT=slin)\n same => n,EAGI({wrapper})\n same => n(done),Hangup()\n'
               new=olde+route.encode()
               state['ext_after']=pilot.digest(new)
               try:
