@@ -209,7 +209,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
             | (Q(patient_ref=patient.crm_id) if patient.crm_id else Q(pk__in=[]))))
     )
     payment_summary=patient_receipt_totals(payment_qs.values(*RECEIPT_FIELDS))
-    latest_payment=payment_qs.filter(pk__in=payment_summary['included_ids']).order_by('-occurred_at','-id').first()
+    latest_payment=payment_qs.filter(pk__in=payment_summary['confirmed_ids']).order_by('-occurred_at','-id').first()
     approved_total=payment_summary['approved']
     latest_plan=(
         ConsultationPlan.objects.filter(appointment_id__in=appointment_ids)
@@ -246,6 +246,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
             'rating':round(float(rating_stats['overall']),1) if rating_stats['overall'] is not None else None,
             'approved_total':str(approved_total),
             'crm_archive_unmatched':str(payment_summary['crm_archive_unmatched']),
+            'historical_gross_approved':str(payment_summary['historical_gross_approved']),
             'last_call':last_call or '—',
             'latest_note':latest_staff_note.body[:260] if latest_staff_note else '',
             'latest_payment':{
@@ -544,6 +545,8 @@ def patient_360(request, pk):
         'deposit_credit':deposit_credit,
         'approved_paid':approved_paid,
         'crm_archive_unmatched_toman':payment_summary['crm_archive_unmatched']/10,
+        'crm_archive_unmatched_pending_toman':payment_summary['crm_archive_unmatched_pending']/10,
+        'historical_gross_approved_toman':payment_summary['historical_gross_approved']/10,
         'approved_paid_toman':approved_paid / 10,
         'pending_paid':pending_paid,
         'pending_paid_toman':pending_paid / 10,

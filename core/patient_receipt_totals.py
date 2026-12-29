@@ -1,7 +1,7 @@
 """Patient payment history is not the current-period revenue ledger.
 
-Keep unmatched CRM history in patient-level approved payments; it is still
-excluded from current revenue by crm_income_archive. Never infer a duplicate
+Keep unmatched CRM history separate from confirmed/payable payment totals;
+it remains outside current revenue by crm_income_archive. Never infer a duplicate
 from equal amounts, names or dates alone. Reconcile only an unambiguous exact
 tracking number, same linked patient (caller groups before invoking), branch,
 amount, Tehran date and review status across sources.
@@ -43,7 +43,9 @@ def patient_receipt_totals(entries):
     included=[r for r in rows if r['id'] not in duplicate_ids]
     def total(items,status):
         return sum((r['amount'] for r in items if r['review_status']==status),Decimal(0))
-    return {'approved':total(included,'approved'),'pending':total(included,'pending'),
-            'included_ids':{r['id'] for r in included},'duplicate_ids':duplicate_ids,
+    return {'approved':total(active,'approved'),'pending':total(active,'pending'),
+            'historical_gross_approved':total(included,'approved'),'historical_gross_pending':total(included,'pending'),
+            'included_ids':{r['id'] for r in included},'confirmed_ids':{r['id'] for r in active},'duplicate_ids':duplicate_ids,
             'crm_archive_approved':total(archive,'approved'),
-            'crm_archive_unmatched':total([r for r in archive if r['id'] not in duplicate_ids],'approved')}
+            'crm_archive_unmatched':total([r for r in archive if r['id'] not in duplicate_ids],'approved'),
+            'crm_archive_unmatched_pending':total([r for r in archive if r['id'] not in duplicate_ids],'pending')}

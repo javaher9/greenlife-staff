@@ -137,6 +137,7 @@ def attach_payments(user, rows):
     for m in rows:
         summary=patient_receipt_totals(by_member[m.pk])
         m.paid_total=summary['approved']
+        m.payment_history_gross=summary['historical_gross_approved']
         m.crm_archive_unmatched=summary['crm_archive_unmatched']
         m.crm_archive_total=summary['crm_archive_approved']
 

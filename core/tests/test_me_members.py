@@ -72,7 +72,8 @@ class MemberTests(TestCase):
   receipt(100000000,review_status='cancelled')
   receipt(100000000,entry_type='exp')
   PatientProfile.objects.create(full_name='آزمون',phone=self.m.phone,crm_id='MEMBER-CRM')
-  FinancialTransaction.objects.create(amount=100000000,occurred_at=timezone.now(),patient_ref='MEMBER-CRM')
+  from core.crm_income_archive import CRM_INCOME_CUTOVER
+  FinancialTransaction.objects.create(source='crm',amount=100000000,occurred_at=CRM_INCOME_CUTOVER-timedelta(seconds=1),patient_ref='MEMBER-CRM')
   r=self.client.get('/greenlife-me/members/');row=next(x for x in r.context['rows'] if x.pk==self.m.pk)
   self.assertEqual(row.paid_total,Decimal('300000000'));self.assertContains(r,'>30</strong>');self.assertContains(r,'میلیون تومان')
   self.assertEqual(next(x for x in r.context['rows'] if x.pk==self.other.pk).paid_total,0)
@@ -82,7 +83,7 @@ class MemberTests(TestCase):
   from core.models import Branch,VisitAppointment,FinancialTransaction
   b=Branch.objects.create(name='آزمون مالی')
   a=VisitAppointment.objects.create(branch=b,full_name='آزمون',phone=self.other.phone,appointment_date=timezone.localdate(),appointment_time=time(10))
-  FinancialTransaction.objects.create(amount=300000000,occurred_at=timezone.now(),patient_ref=self.m.phone,appointment=a)
+  FinancialTransaction.objects.create(source='manual',amount=300000000,occurred_at=timezone.now(),patient_ref=self.m.phone,appointment=a)
   r=self.client.get('/greenlife-me/members/');paid={x.pk:x.paid_total for x in r.context['rows']}
   self.assertEqual(paid[self.m.pk],0);self.assertEqual(paid[self.other.pk],300000000)
   u=User.objects.create_user('limited-finance');u.profile.role='internal_manager';u.profile.save();self.client.force_login(u)
@@ -107,11 +108,13 @@ class MemberTests(TestCase):
   previous=receipt('crm',50000000,'previous-month',occurred_at=CRM_INCOME_CUTOVER-timedelta(seconds=1))
   page=self.client.get('/greenlife-me/members/')
   row=next(x for x in page.context['rows'] if x.pk==self.m.pk)
-  self.assertEqual(row.paid_total,Decimal('1050000000'))
+  self.assertEqual(row.paid_total,Decimal('650000000'))
+  self.assertEqual(row.payment_history_gross,Decimal('1050000000'))
   self.assertEqual(row.crm_archive_unmatched,Decimal('400000000'))
   self.assertEqual(row.crm_archive_total,Decimal('600000000'))
-  self.assertContains(page,'سابقه CRM؛ نیازمند تطبیق')
-  self.assertContains(self.client.get(self.url),'سابقه CRM؛ نیازمند تطبیق')
+  self.assertContains(page,'سابقه CRM؛ خارج از جمع تأییدشده، نیازمند تطبیق')
+  self.assertContains(page,'مجموع اسناد تاریخی:')
+  self.assertContains(self.client.get(self.url),'سابقه CRM؛ خارج از جمع تأییدشده، نیازمند تطبیق')
   # Current finance totals are still manual only after the cutover.
   from core.crm_income_archive import reportable_income_rows
   self.assertEqual(set(reportable_income_rows(FinancialTransaction.objects.all()).values_list('source',flat=True)),{'manual','crm'})

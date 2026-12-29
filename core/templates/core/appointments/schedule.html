@@ -681,7 +681,7 @@ body.gl-page-appointment_schedule .schedule7.schedule7--dark :is(a,button,input,
           '<div class="s7-profile-stat green"><span>تعداد نوبت</span><b>'+esc(p.appointment_count)+'</b></div>'+
           '<div class="s7-profile-stat purple"><span>امتیاز تیم</span><b>'+(p.rating==null?'—':esc(p.rating)+'/5')+'</b></div>'+
           '<div class="s7-profile-stat blue"><span>آخرین تماس</span><b>'+esc(p.last_call||'—')+'</b></div>'+
-          '<div class="s7-profile-stat amber"><span>مجموع پرداخت تأییدشده</span><b>'+money(p.approved_total)+'</b></div>'+(Number(p.crm_archive_unmatched)>0?'<div class="s7-profile-note">شامل '+money(p.crm_archive_unmatched)+' سابقه CRM؛ نیازمند تطبیق</div>':'')+
+          '<div class="s7-profile-stat amber"><span>مجموع پرداخت تأییدشده</span><b>'+money(p.approved_total)+'</b></div>'+(Number(p.crm_archive_unmatched)>0?'<div class="s7-profile-note">جداگانه: '+money(p.crm_archive_unmatched)+' سابقه CRM؛ خارج از جمع تأییدشده، نیازمند تطبیق. مجموع اسناد تاریخی: '+money(p.historical_gross_approved)+'؛ قابل استناد برای تسویه نیست.</div>':'')+
         '</div>'+
       '</section>'+
       '<section class="s7-profile-section"><h3>پکیج و آخرین پرداخت</h3><div class="s7-profile-note">پکیج: '+packageText+'<br>آخرین پرداخت: '+paymentText+'</div></section>'+
