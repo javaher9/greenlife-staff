@@ -1,0 +1,40 @@
+name: Assess local speech capacity without changes
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/local-voice-capacity-readonly.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  assess:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read capacity and local runtime capability only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          python3 - <<'PY'
+          import json,os,shutil,subprocess,pathlib
+          data={}
+          with open('/proc/meminfo') as f:
+              for line in f:
+                  k,v=line.split(':',1)
+                  if k in ('MemTotal','MemAvailable'): data[k+'_GiB']=round(int(v.split()[0])/1048576,1)
+          data['logical_cpu']=len(os.sched_getaffinity(0))
+          data['gpu_runtime']=bool(shutil.which('nvidia-smi'))
+          if data['gpu_runtime']:
+              try:
+                  r=subprocess.run(['nvidia-smi','--query-gpu=memory.total,memory.free','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=5)
+                  if r.returncode==0:data['gpu_vram_MiB']=[[int(v.strip()) for v in x.split(',')] for x in r.stdout.strip().splitlines() if x.strip()]
+              except Exception:pass
+          data['local_llm_runtime']={n:bool(shutil.which(n)) for n in ('ollama','llama-cli','llama-server')}
+          base=pathlib.Path.home()/'.local/share/greenlife-voice-pilot/asr-20261223'
+          data['existing_fa_asr']=bool((base/'vosk-model-small-fa-0.42').is_dir() and (base/'venv/bin/python').is_file())
+          data['local_model_dir_present']=bool((pathlib.Path.home()/'.ollama/models').is_dir())
+          print('LOCAL_CAPACITY '+json.dumps(data,sort_keys=True))
+          PY
