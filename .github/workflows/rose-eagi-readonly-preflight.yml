@@ -1,0 +1,40 @@
+name: Read-only Rose hearing engine preflight
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-eagi-readonly-preflight.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Verify native EAGI and historical offline Persian speech engine without calls
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import importlib.util,pathlib as P,subprocess as S
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          pid,env=pilot.get_env()
+          try:q=pilot.cli('core show application EAGI',env)
+          except Exception:q=''
+          print('EAGI_APP_READY', 'Syntax' in q and 'EAGI(' in q)
+          root=P.Path.home()/'.local/share/greenlife-voice-pilot'
+          python=root/'asr-20261223/venv/bin/python';model=root/'asr-20261223/vosk-model-small-fa-0.42'
+          print('VOSK_PYTHON_EXISTS',python.is_file(),'MODEL_EXISTS',model.is_dir())
+          print('FAQ_SYNTHETIC_ASSETS_READY',all((root/'faq-no-record-synthetic-assets-20261223'/n).is_file() for n in ('caller_hello.wav','caller_yes.wav','caller_no.wav','hello.wav','handoff.wav')))
+          print('ALL_REGISTERED',pilot.registrations(env))
+          if python.is_file() and model.is_dir():
+              script='import vosk;vosk.SetLogLevel(-1);vosk.Model(str(__import__("sys").argv[1]));print("VOSK_MODEL_CONSTRUCTED")'
+              r=S.run([str(python),'-c',script,str(model)],capture_output=True,text=True,timeout=40)
+              print('OFFLINE_MODEL_LOAD',r.returncode==0 and 'VOSK_MODEL_CONSTRUCTED' in r.stdout)
+          PY
