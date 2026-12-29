@@ -42,7 +42,17 @@ jobs:
               identity=json.loads(pilot.checked_file(folder/'identity-repair-digests.json'))
               if time.time()>state['expiry'] or state.get('access')!='open-test-only':raise SystemExit('Pilot expired; no change')
               if pilot.digest(pilot.checked_file(pilot.PJS))!=identity['after'] or pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after'] or not pilot.registrations(env):raise SystemExit('Pilot config differs; no change')
-              if not pilot.idle(env):raise SystemExit('Call active; retry only when idle')
+              for _ in range(45):
+                  if pilot.idle(env):break
+                  time.sleep(1)
+              else:raise SystemExit('Call remains active; no change')
+              if time.time()>state['expiry']:raise SystemExit('Pilot expired; no change')
+              q=pilot.cli('dialplan show 2@greenlife-bees-owner-pilot-menu',env)
+              if not ('Playback' in q and 'farangiz' in q and 'greenlife-bees-owner-pilot-offer' in q):raise SystemExit('Farangiz route is incomplete; no change')
+              print('FARANGIZ_KEY_ROUTE_VERIFIED')
+              for n in ('farangiz.wav','demo_intro.wav','demo_slot.wav'):
+                  with wave.open(io.BytesIO(pilot.checked_file(assets/n)),'rb') as f:
+                      if (f.getframerate(),f.getnchannels(),f.getsampwidth())!=(8000,1,2):raise SystemExit('Farangiz prompt format invalid')
               previous={n:pilot.checked_file(assets/n) for n in old}
               if any(pilot.digest(previous[n])!=old[n] for n in old):raise SystemExit('Unexpected audio version; no overwrite')
               result=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(key),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=base64.b64decode('O0mTUzplZpfXletSknGws8Muht+Sfq/tIqdoPapi5z0rHQ6LLMa3HFv3b9YE2wQY7p/cUTuKxqCBOwJuJWlTXJ69DNVfQAtRaUeLkMhf4UOHnKOJsCRxePtmpaxyj+Wi3WDH9R+H5OIoj0avQPnkvLlsmn3Eu48/MT4w2FJOlI56A6Sq3qvgfQ4hZdIFI/95wJUomol2LSEvR9HjWE2VjLSGkeo2wmCWZBss7tU/pw8iMzpzLOGz5cqYC1nv9rXZE9X8CCgA8MDNOCO7ZDAvqLgEUwW1TwsHizntm9KZEvGoSUloI5hsF4brSLqLbR40zQ5Dapu7HHRhhkc4AMWUOw=='),capture_output=True,timeout=10)
