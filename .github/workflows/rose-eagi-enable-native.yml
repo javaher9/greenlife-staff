@@ -1,0 +1,58 @@
+name: Enable known native EAGI utility for private Rose test
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-eagi-enable-native.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  enable-no-call:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Load only existing local speech and AGI utility modules, no routing or call
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import fcntl,importlib.util,pathlib as P,json,time
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          with (pilot.STATE.parent/'greenlife-bees-owner-pilot.lock').open('a') as lock:
+              fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state();pid,env=pilot.get_env();identity=json.loads(pilot.checked_file(pilot.STATE/'identity-repair-digests.json'))
+              if pilot.digest(pilot.checked_file(pilot.PJS))!=identity['after'] or pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after'] or not pilot.registrations(env):raise SystemExit('Config or registrations differ; no change')
+              for i in range(30):
+                  if pilot.idle(env):break
+                  time.sleep(1)
+              else:raise SystemExit('Active call; no change')
+              base=P.Path.home()/'.local/greenlife-voip-native-20261222'
+              modules=('res_speech.so','res_agi.so')
+              for mod in modules:
+                  matches=[p for p in base.glob('usr/lib/**/'+mod) if p.is_file() and p.resolve().is_relative_to(base.resolve())]
+                  if len(matches)!=1:raise SystemExit('Native dependency absent; no change')
+              loaded=[]
+              try:
+                  for mod in modules:
+                      q=pilot.cli('module show like '+mod,env)
+                      if mod not in q or 'Running' not in q:
+                          if not pilot.idle(env):raise RuntimeError('Active call; no module load')
+                          pilot.cli('module load '+mod,env)
+                          loaded.append(mod)
+                      q=pilot.cli('module show like '+mod,env)
+                      if mod not in q or 'Running' not in q:raise RuntimeError('Native utility unavailable')
+                  q=pilot.cli('core show application EAGI',env)
+                  if 'Syntax' not in q or 'EAGI(' not in q:raise RuntimeError('EAGI not verified')
+                  if not pilot.registrations(env) or pilot.digest(pilot.checked_file(pilot.PJS))!=identity['after'] or pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after']:raise RuntimeError('Verification failed')
+              except BaseException:
+                  if pilot.idle(env):
+                      for mod in reversed(loaded):pilot.cli('module unload '+mod,env)
+                  raise
+              print('EAGI_NATIVE_READY; 3 registrations, no route change, no call or restart')
+          PY
