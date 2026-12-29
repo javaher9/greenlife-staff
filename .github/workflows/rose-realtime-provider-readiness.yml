@@ -1,0 +1,47 @@
+name: Recheck permitted OpenAI credential and egress for synthetic voice trial
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-realtime-provider-readiness.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  readiness:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Confirm provider readiness without extracting keys or changing network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          python3 - <<'PY'
+          import os,socket,urllib.request,urllib.error,importlib.util
+          key=os.getenv("OPENAI_API_KEY","").strip()
+          print("HOST_OPENAI_KEY_PRESENT",bool(key))
+          print("HOST_WEBSOCKETS_PRESENT",bool(importlib.util.find_spec("websockets") or importlib.util.find_spec("websocket")))
+          try:
+              socket.getaddrinfo('api.openai.com',443);print("HOST_DNS",True)
+              if key:
+                  request=urllib.request.Request('https://api.openai.com/v1/models',headers={'Authorization':'Bearer '+key})
+                  with urllib.request.urlopen(request,timeout=10) as r:print("HOST_AUTH_HTTP",r.status)
+          except urllib.error.HTTPError as e:print("HOST_AUTH_HTTP",e.code)
+          except Exception as e:print("HOST_NETWORK_ERROR",type(e).__name__)
+          PY
+          container=greenlife-staff-runtime-web-1
+          docker exec -i "$container" python3 - <<'PY'
+          import os,socket,urllib.request,urllib.error,importlib.util
+          key=os.getenv("OPENAI_API_KEY","").strip()
+          print("STAFF_OPENAI_KEY_PRESENT",bool(key))
+          print("STAFF_WEBSOCKETS_PRESENT",bool(importlib.util.find_spec("websockets") or importlib.util.find_spec("websocket")))
+          try:
+              socket.getaddrinfo('api.openai.com',443);print("STAFF_DNS",True)
+              if key:
+                  request=urllib.request.Request('https://api.openai.com/v1/models',headers={'Authorization':'Bearer '+key})
+                  with urllib.request.urlopen(request,timeout=10) as r:print("STAFF_AUTH_HTTP",r.status)
+          except urllib.error.HTTPError as e:print("STAFF_AUTH_HTTP",e.code)
+          except Exception as e:print("STAFF_NETWORK_ERROR",type(e).__name__)
+          PY
