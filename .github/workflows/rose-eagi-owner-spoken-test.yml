@@ -117,7 +117,8 @@ jobs:
                   pilot.replace(wrapper,script.encode())
               else:pilot.write_private(wrapper,script.encode())
               wrapper.chmod(0o700)
-              route=f'\n[{ctx}]\nexten => s,1,NoOp(Private Rose spoken test)\n same => n,GotoIf($["${{CHANNEL(name):0:20}}" != "PJSIP/endpoint-2175-"]?done)\n same => n,GotoIf($[${{EPOCH}} > {expiry}]?done)\n same => n,Set(TIMEOUT(absolute)=115)\n same => n,Set(EAGI_AUDIO_FORMAT=slin)\n same => n,EAGI({wrapper})\n same => n(done),Hangup()\n'
+              channel_expr=chr(36)+'{CHANNEL(name):0:20}';epoch_expr=chr(36)+'{EPOCH}'
+              route=f'\n[{ctx}]\nexten => s,1,NoOp(Private Rose spoken test)\n same => n,GotoIf($["{channel_expr}" != "PJSIP/endpoint-2175-"]?done)\n same => n,GotoIf($[{epoch_expr} > {expiry}]?done)\n same => n,Set(TIMEOUT(absolute)=115)\n same => n,Set(EAGI_AUDIO_FORMAT=slin)\n same => n,EAGI({wrapper})\n same => n(done),Hangup()\n'
               new=olde+route.encode()
               state['ext_after']=pilot.digest(new)
               try:
