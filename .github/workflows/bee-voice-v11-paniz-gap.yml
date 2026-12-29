@@ -1,0 +1,58 @@
+name: Shorten verified silent gap inside Paniz option only
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-voice-v11-paniz-gap.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  audio-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Remove 0.87 seconds of verified near-silence from existing menu
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          python3 - <<'PY'
+          import fcntl,importlib.util,pathlib as P,time,json,io,wave,struct,math
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          folder=pilot.STATE;asset=folder/'assets/menu.wav'
+          with (folder.parent/'greenlife-bees-owner-pilot.lock').open('a') as lock:
+              fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state();pid,env=pilot.get_env();identity=json.loads(pilot.checked_file(folder/'identity-repair-digests.json'))
+              if time.time()>state['expiry'] or state.get('access')!='owner-only-reopened':raise SystemExit('Not active private test; no change')
+              if pilot.digest(pilot.checked_file(pilot.PJS))!=identity['after'] or pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after'] or not pilot.registrations(env):raise SystemExit('Config differs; no change')
+              for i in range(40):
+                  if pilot.idle(env):break
+                  time.sleep(1)
+              else:raise SystemExit('Active call; no change')
+              old=pilot.checked_file(asset)
+              if pilot.digest(old)!='9d89817164acd9ca3d23b736c0ceb2e9701a5b29ecf35416657f85c09dac61e1':raise SystemExit('Menu source differs; no change')
+              with wave.open(io.BytesIO(old),'rb') as w:params=w.getparams();raw=w.readframes(w.getnframes())
+              if (params.framerate,params.nchannels,params.sampwidth)!=(8000,1,2):raise SystemExit('Unexpected format')
+              start,end=63280,70240;removed=raw[start*2:end*2]
+              rms=math.sqrt(sum(v[0]**2 for v in struct.iter_unpack('<h',removed))/(len(removed)//2))
+              if rms>1 or len(removed)!=13920:raise SystemExit('Not the expected near-silence')
+              out=io.BytesIO()
+              with wave.open(out,'wb') as w:w.setparams(params);w.writeframes(raw[:start*2]+raw[end*2:])
+              new=out.getvalue()
+              if pilot.digest(new)!='48d240bc4b23450e9c134ceda9568fefd4a7bdf226ecd82e468268bb7a11c076':raise SystemExit('Result differs; no change')
+              if not pilot.idle(env) or time.time()>state['expiry']:raise SystemExit('Active/expired; no change')
+              pilot.write_private(folder/'menu-before-v11.wav',old)
+              pilot.replace(asset,new)
+              try:
+                  if pilot.digest(pilot.checked_file(asset))!=pilot.digest(new) or not pilot.registrations(env):raise RuntimeError('Verification failed')
+              except BaseException:
+                  if pilot.checked_file(asset)==new:pilot.replace(asset,old)
+                  raise
+              print('AUDIO_V11_READY; 0.87s silent gap removed; menu 12.07s; all 3 registrations verified; no reload or call')
+          PY
