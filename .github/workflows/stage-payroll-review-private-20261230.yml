@@ -1,0 +1,93 @@
+name: Stage approved private payroll review settings
+on:
+  push:
+    branches: [private-assistant-voice-samples]
+    paths: [.github/workflows/stage-payroll-review-private-20261230.yml]
+permissions:
+  contents: read
+jobs:
+  stage-payroll-review:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Stage validated configuration without restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          umask 077
+          [[ "$RUNNER_NAME" == greenlife-prod-ubuntu ]]
+          for service in greenlife-staff-runtime-web-1 greenlife-staff-runtime-web_lan-1; do
+            [[ "$(docker inspect -f '{{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$service")" == "true b9f4ce2b20a8664b60f1adee60254669ce0967ef" ]]
+          done
+          python3 - <<'PYCODE'
+          import base64, hashlib, json, os, pathlib, re, stat, subprocess, tempfile
+          
+          KEYS = {'DEVICE_SESSION_SURVEY_ENABLED','DEVICE_SURVEY_OPERATOR_JOB_TITLES_JSON','PAYROLL_CLINICAL_RATE_POLICY_JSON','PAYROLL_VIEW_USERNAMES','PAYROLL_MANAGE_USERNAMES'}
+          BLOCKED = {'PAYROLL_OWNER_USERNAMES','PAYROLL_BANK_EXPORT_USERNAMES','PAYROLL_FINALIZE_USERNAMES','CRM_APPROVED_BATCH_APPLY_USERNAMES'}
+          def require(condition, label):
+              if not condition: raise RuntimeError(label)
+          
+          def prepare(original, payload):
+              require(isinstance(payload,dict) and set(payload)=={'values','expect_empty'},'invalid envelope')
+              values=payload['values']; require(isinstance(values,dict) and set(values)==KEYS and set(payload['expect_empty'])==KEYS,'invalid key set')
+              require(all(isinstance(v,str) and v and not any(c in v for c in "\r\n\x00'") for v in values.values()), 'unsafe value')
+              require(values['DEVICE_SESSION_SURVEY_ENABLED']=='1','invalid survey flag')
+              ops=json.loads(values['DEVICE_SURVEY_OPERATOR_JOB_TITLES_JSON']); require(isinstance(ops,list) and len(ops)==2 and len(set(ops))==2 and all(isinstance(s,str) and s.strip()==s and s for s in ops),'invalid operator policy')
+              policies=json.loads(values['PAYROLL_CLINICAL_RATE_POLICY_JSON']); require(isinstance(policies,list) and len(policies)==1,'invalid policy list')
+              p=policies[0]; require(set(p)=={'effective_from','approved','survey_toman','injection_toman','injection_eligible_protocols'} and p['approved'] is True and re.fullmatch(r'\d{4}-\d{2}-\d{2}',p['effective_from']) is not None,'invalid policy')
+              r=p['survey_toman']; require(isinstance(r,dict) and set(r)==set('12345') and all(type(v) is int for v in r.values()) and r['1']<=r['2']<=r['3']==0<=r['4']<=r['5'],'invalid survey amounts')
+              require(type(p['injection_toman']) is int and p['injection_toman']>0,'invalid injection amount')
+              q=p['injection_eligible_protocols']; require(isinstance(q,list) and len(q)==9 and len(set(q))==9 and all(isinstance(s,str) and s.strip() for s in q),'invalid eligible protocols')
+              for key,count in [('PAYROLL_VIEW_USERNAMES',2),('PAYROLL_MANAGE_USERNAMES',1)]:
+                  users=values[key].split(','); require(len(users)==count and all(re.fullmatch(r'[A-Za-z0-9_.@-]+',s) for s in users) and len(set(s.casefold() for s in users))==count,'invalid user list')
+              require(set(s.casefold() for s in values['PAYROLL_VIEW_USERNAMES'].split(',')).isdisjoint({values['PAYROLL_MANAGE_USERNAMES'].casefold()}),'overlapping user policy')
+              # Preserve bytes of every unrelated line and reject ambiguous assignments.
+              raw=original.decode('utf-8'); require('\x00' not in raw,'invalid env file')
+              linebreak='\r\n' if '\r\n' in raw else '\n'; require(raw.count('\r\n')==raw.count('\n') or '\r\n' not in raw,'mixed line endings')
+              seen={}; output=[]
+              for line in raw.splitlines(keepends=True):
+                  m=re.match(r'^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*(?:\r?\n)?$',line)
+                  if m and m.group(1) in KEYS|BLOCKED|{'CRM_APPROVED_BATCH_APPLY_ENABLED'}:
+                      k,v=m.groups(); require(k not in seen,'duplicate sensitive key'); seen[k]=v
+                      if k in KEYS:
+                          permitted={'',"''",'""'} | ({'0',"'0'",'"0"','false','False'} if k=='DEVICE_SESSION_SURVEY_ENABLED' else set())
+                          require(v in permitted,'runtime already configured'); continue
+                      if k=='CRM_APPROVED_BATCH_APPLY_ENABLED': require(v in {'',"''",'""','0',"'0'",'"0"','false','False'},'CRM import unexpectedly enabled')
+                      else: require(v in {'',"''",'""'},'unexpected privileged configuration')
+                  output.append(line)
+              if output and not output[-1].endswith(('\n','\r')): output.append(linebreak)
+              for k in sorted(KEYS): output.append(k+"='"+values[k]+"'"+linebreak)
+              return ''.join(output).encode('utf-8')
+          
+          def run(ciphertext, expected):
+              require(hashlib.sha256(ciphertext).hexdigest()==expected,'cipher integrity')
+              root=pathlib.Path.home()/'.local/share/greenlife-payroll-private-admin-review-20261230'
+              require(root.is_dir() and not root.is_symlink() and root.stat().st_mode & 0o077==0,'private directory invalid')
+              key=root/'config-recipient-key.pem'; cert=root/'config-recipient-cert.pem'; require(key.is_file() and not key.is_symlink() and key.stat().st_mode & 0o077==0 and cert.is_file() and not cert.is_symlink(),'private recipient invalid')
+              env=pathlib.Path.home()/'greenlife-staff-runtime'/'.env'
+              st=env.lstat(); require(stat.S_ISREG(st.st_mode) and not env.is_symlink() and st.st_size<1024*1024 and st.st_mode & 0o002==0,'runtime env invalid')
+              result=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(key),'-recip',str(cert)],input=ciphertext,capture_output=True,timeout=30,check=False)
+              require(result.returncode==0,'private decryption failed')
+              payload=json.loads(result.stdout); before=env.read_bytes(); after=prepare(before,payload)
+              backup=root/'runtime-env-before-payroll-review.env'; require(not backup.exists() and not backup.is_symlink(),'backup already exists; stop')
+              fd=os.open(backup,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+              with os.fdopen(fd,'wb') as f: f.write(before); f.flush(); os.fsync(f.fileno())
+              require(backup.read_bytes()==before,'backup verification failed')
+              fd,tmp=tempfile.mkstemp(prefix='.payroll-stage-',dir=env.parent)
+              try:
+                  with os.fdopen(fd,'wb') as f:
+                      f.write(after); f.flush(); os.fchmod(f.fileno(),stat.S_IMODE(st.st_mode)); os.fchown(f.fileno(),st.st_uid,st.st_gid); os.fsync(f.fileno())
+                  require(env.read_bytes()==before and env.lstat().st_ino==st.st_ino,'concurrent config write')
+                  os.replace(tmp,env)
+                  require(env.read_bytes()==after,'stage readback mismatch')
+              finally:
+                  if os.path.exists(tmp): os.unlink(tmp)
+              print('Private runtime configuration staged; no container restart; 5 authorized settings; bank/finalize/CRM import remain denied.')
+              print('before SHA256:',hashlib.sha256(before).hexdigest(),'after SHA256:',hashlib.sha256(after).hexdigest())
+          
+          try:
+              run(base64.b64decode('MIIFPwYLKoZIhvcNAQkQARegggUuMIIFKgIBADGCAWQwggFgAgEAMEgwMDEuMCwGA1UEAwwlUGF5cm9sbCBwcml2YXRlIHJ1bnRpbWUgY29uZmlndXJhdGlvbgIUObM7MmRNtoUMX+iUqB+u7ZvrJfwwDQYJKoZIhvcNAQEBBQAEggEAanD4Fdy5zfXhTUEVBjhV53xaO5EOHalTxZ0NqfZICgtE5FEHZVhcRsK0z0JC9mElNpnEYEdLjb9AJFE7jRlyNdfXkB17FWALQxkoIzbCfFrCo9AsZCuNvBMU6rQHbop8De1UuAFFtHXwrIDI4smhUJHK3Fb64OomNvWLdibLiaC6zo/e33fidHx64TyG7ny8HW4iPOr5B3t/AC/D5Fg9uXmaQ7bAJNwfVC8Y7cj81N5xpbty++kBknzmRvZ7QzHTtgoRLztOYGjTO/bZXocMDlCOye0lMR52iCHeSxOGpvS7sOTY/8dCKXdPJkgoyCczZAQy+t/34stLtjJ/h6JJ5TCCA6kGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMmFnl68WzsanB30myAgEQgIIDepdms4bOYVGjbiFxWil+gS2fKMk5yhCKGKWukPFIt+vO6vzW6OxB+FD4XtXg7C4KXEqiPnSpUMqjgQ4PU79KIBzo+q4wENSfIRJ8rXe8JI/8A+6sxDi0Fas4kSkADRnXg6KYufvwBBeK/aSvHPCm9jE5ryo6eE06WJmwUlP1tdehTWHAe+rfonSwPfD5+vKXb1c81ikIsTbPwycjsF5NbrmxV37SDeT6bjKw/OP5VupgFw9/XaZ2Z0mqKsL6J35KmFNritegVuzj1F2vc5yHDNLwNqovwuqjqg7NEpCYXylnruWWtZwK6kr8+IKtEKEmMoA+djQzzcM8HJCD3jwOzy4512sAu2vaLjvwfONXQj/VeRs6V+EiVRbjMxWSMUluBk5s2c5WHEo3fL/YMxTKuL4ambESRfgUoP/bC9qXXFObThfEqK0QODoBxNdrpHWE06JgXXfP/phhfdEO+yZtKopRfn/PBgtHXAdKluHBEoEC5MsR7dhofznGTcMnqXRngMPbgfSUGYm6RRO8EZJmBYWVsuuK2bdmptZOXoBZYdJmzAWOV1v2whFJQ+BYQbeYY+HOFN68GgLPLOw4E/fOHEY8LWJujMrMP6UUTS0wu9sn7HxCtulHbAeQ+5m6/wCblZnvYpLTY/i40ltT2CXxGGosoFQlj1d75truqlKDvAwogofBDiemHfVKHv5b1WF6FeISZNcYP+lQTCHA7+ltMiSs2SOvZgFg4sBU8kYGRxncSIMORQA6ZEA0PwNUBeodqMZTXDr50LzOBQRq2b5XkQYwTBZASfygxQgqe747wT237hfKTHQHmDy4hqj0MGDUL4O75Lpkam69GdF/fbuIPIbiRzy7J4Ozsf8ImDbRz5SVC7pSN5hjU3Xfa/Pw2FIFls33j1me5gX6FlZ0j/Na/xufjNcMzWl2hgfoKJou41qqx4HkaLpOtNWsE1Kl2Gy2IN+rXFFZtQf9ytBK0V1O0DtUg/Wj5iDO/fdTe2NGRe1Fc+gt6TT0yu6AZo/mgWRzd33AuP1TB9avtmMXyj4wL87U8jm3iWhA949SMsrph3RaMqrv3Gpm4YCKcWCE5JNjTDXH1ey5cSg8baW7vPoKcE10wBJRPy7jNL6tsvK2ksoILwvImtzF2ifNTdRVquozSuAGhJZmhUIPBxCRyt18fUnLD5m/npWjw5WNBBAkvcvUJgWtKw20G3UkbJoj',validate=True),'627f282255cc4d6e623884e1096a73e6c0a8d1ea5484527c45f23b68b5d5ef66')
+          except Exception:
+              raise SystemExit('Private staging halted; no decrypted values emitted. Review backup state privately.')
+          PYCODE
