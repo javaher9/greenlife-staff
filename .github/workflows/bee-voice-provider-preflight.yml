@@ -21,7 +21,7 @@ jobs:
           container=greenlife-staff-runtime-web-1
           docker inspect --format '{{.State.Running}}' "$container" | grep -qx true
           docker exec -i "$container" python3 - <<'PY'
-          import os, urllib.request, urllib.error
+          import os, urllib.request, urllib.error, socket, ssl
           key=os.getenv("OPENAI_API_KEY","").strip()
           speech_key=any(os.getenv(k,"").strip() for k in ("AZURE_SPEECH_KEY","SPEECH_KEY","AZURE_AI_SPEECH_KEY"))
           speech_region=any(os.getenv(k,"").strip() for k in ("AZURE_SPEECH_REGION","SPEECH_REGION"))
@@ -33,9 +33,21 @@ jobs:
                   with urllib.request.urlopen(request,timeout=10) as response:
                       print("OPENAI_MODEL_LIST_AUTH",response.status==200)
               except urllib.error.HTTPError as e: print("OPENAI_MODEL_LIST_AUTH_HTTP",e.code)
-              except Exception: print("OPENAI_MODEL_LIST_AUTH_UNAVAILABLE")
+              except urllib.error.URLError as e:
+                  why=e.reason
+                  print("OPENAI_MODEL_LIST_AUTH_UNAVAILABLE",type(why).__name__)
+              except Exception as e: print("OPENAI_MODEL_LIST_AUTH_UNAVAILABLE",type(e).__name__)
+          try:
+              socket.getaddrinfo("api.openai.com",443)
+              print("OPENAI_DNS_RESOLVED",True)
+          except Exception as e:print("OPENAI_DNS_RESOLVED",False,type(e).__name__)
           PY
           python3 - <<'PY'
           import os
           print("HOST_AZURE_SPEECH_CONFIGURED",bool(os.getenv("AZURE_SPEECH_KEY") and os.getenv("AZURE_SPEECH_REGION")))
+          import socket
+          try:
+              socket.getaddrinfo("api.openai.com",443)
+              print("HOST_OPENAI_DNS_RESOLVED",True)
+          except Exception as e:print("HOST_OPENAI_DNS_RESOLVED",False,type(e).__name__)
           PY
