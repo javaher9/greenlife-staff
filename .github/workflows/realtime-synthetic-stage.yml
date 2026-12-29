@@ -1,0 +1,59 @@
+name: Stage bounded synthetic OpenAI realtime test privately
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/realtime-synthetic-stage.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Decrypt and verify test fixtures only; no provider calls
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          umask 077
+          python3 - <<'PY'
+          import base64,hashlib,io,pathlib as P,re,subprocess as S,tempfile,wave,zipfile,sys
+          root=P.Path.home()/'.local/share'
+          key=root/'greenlife-realtime-synthetic-20261229-envelope/key.pem'
+          if key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:raise SystemExit('Private recipient unavailable')
+          enc=b''.join(P.Path('ops/realtime-synthetic-encrypted/part-%02d'%i).read_bytes() for i in range(4))
+          if hashlib.sha256(enc).hexdigest()!='ccfc8aa073c7f4111e7eec0de6579a6761afcec92e74549737746d5ee44c4c5a':raise SystemExit('Encrypted package digest mismatch')
+          result=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(key),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=base64.b64decode('dbCHj+5RkQ6im+M9xDnqihIh+VApLejVW6MLvvSHXlhQBfpWmYnTybXfm4RkEJogztpeWDBeFf+L3G7694QFFZpFTveUtE64NXIUrFWWMjusGL9VEue+FdFftRI/PNiP2tD87TVWY8EmjEFjgPQkoxN+ZabGtsNdTMu0me5ildHo1wPGF63RBfntT4cwDEOxDkJwc0YcI7vjHUosvEGhmD9S10O9pCf9MUnD9szbzjzkkk+8YvW/G0zkse5EdXNibUUL1ZYlkqoqGhc53rlichCpQgCUzobc+C0dr0PVYn9aoP40lqSSa0M4xRzKXUUv8FF1Pwa54SlX01lWhyso9A=='),capture_output=True,timeout=10)
+          if result.returncode or not re.fullmatch(rb'[a-f0-9]{64}\n',result.stdout):raise SystemExit('Recipient decryption failed')
+          with tempfile.TemporaryDirectory(dir=root) as td:
+              f=P.Path(td)/'stage.enc';f.write_bytes(enc)
+              dec=S.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-iter','200000','-in',str(f),'-pass','stdin'],input=result.stdout,capture_output=True,timeout=15)
+              if dec.returncode or hashlib.sha256(dec.stdout).hexdigest()!='7b39b2643aa70f57ad734bf237f95ba12ec0767abf6022e9a016186eed4bdc57':raise SystemExit('Archive check failed')
+              expected={'trial.py','test_trial.py','qa-tests.txt','turn1.wav','turn2.wav','turn3.wav'}
+              with zipfile.ZipFile(io.BytesIO(dec.stdout)) as z:
+                  if len(z.namelist())!=len(expected) or set(z.namelist())!=expected:raise SystemExit('Unexpected archive list')
+                  data={n:z.read(n) for n in expected}
+              total=0
+              for n in ('turn1.wav','turn2.wav','turn3.wav'):
+                  with wave.open(io.BytesIO(data[n]),'rb') as w:
+                      if (w.getframerate(),w.getnchannels(),w.getsampwidth())!=(8000,1,2):raise SystemExit('Invalid synthetic format')
+                      total+=w.getnframes()/8000
+              if not 0<total<=20:raise SystemExit('Synthetic duration exceeds limit')
+              d=root/'greenlife-realtime-synthetic-20261229';d.mkdir(mode=0o700)
+              for n,v in data.items():
+                  p=d/n
+                  with p.open('xb') as f:f.write(v)
+                  p.chmod(0o600)
+              r=S.run([sys.executable,'-m','unittest','test_trial'],cwd=d,capture_output=True,text=True,timeout=20)
+              if r.returncode:raise SystemExit('Mock protocol validation failed')
+              key.unlink()
+              print('REALTIME_SYNTHETIC_STAGE_READY; 3 synthetic turns, 2 mock protocol tests; no provider access, charge, or call')
+          PY
