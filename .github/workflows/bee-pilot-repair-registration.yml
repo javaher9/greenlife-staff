@@ -1,0 +1,96 @@
+name: Repair only 2184 registration identity for temporary Bees pilot
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-repair-registration.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  repair-2184:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Back up and repair only the 2184 registration association
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          dest="$HOME/.local/share/greenlife-bees-owner-pilot-20261229/identity-repair.py"
+          test ! -e "$dest"
+          cat >"$dest" <<'PY'
+          import fcntl, hashlib, importlib.util, json, os, pathlib as P, re, sys, time
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          folder=pilot.STATE
+          backup=folder/'identity-original-pjsip.private'
+          meta=folder/'identity-repair-digests.json'
+          def secured_write(path,data):
+              fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+              with os.fdopen(fd,'wb') as f:f.write(data)
+          def reg_matches(env,want):
+              q=pilot.cli('pjsip show registration reg-2184',env)
+              line=re.search(r'(?m)^\s*line\s*:\s*(true|false)',q)
+              endpoint=re.search(r'(?m)^\s*endpoint\s*:\s*(\S*)',q)
+              return bool(line and (line.group(1)=='true')==want and (not want or endpoint and endpoint.group(1)=='endpoint-2184'))
+          def reload_check(env,want):
+              pilot.cli('module reload res_pjsip_outbound_registration.so',env)
+              for i in range(25):
+                  try:
+                      if reg_matches(env,want) and pilot.registrations(env):return
+                  except Exception:pass
+                  time.sleep(1)
+              raise RuntimeError('Registration association or three registrations not verified')
+          with (folder.parent/'greenlife-bees-owner-pilot.lock').open('a') as lock:
+              fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state(); pid,env=pilot.get_env()
+              current=pilot.checked_file(pilot.PJS)
+              if not pilot.idle(env):raise SystemExit('Active call; no change')
+              if pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after']:raise SystemExit('Dialplan changed; no change')
+              if len(sys.argv)!=2:raise SystemExit('Expected apply or restore')
+              if sys.argv[1]=='restore':
+                  if not meta.exists():
+                      if pilot.digest(current)==state['pjs_after']:print('IDENTITY_ALREADY_ORIGINAL');sys.exit(0)
+                      raise SystemExit('Missing identity metadata')
+                  m=json.loads(pilot.checked_file(meta));original=pilot.checked_file(backup)
+                  if pilot.digest(original)!=m['before'] or m['before']!=state['pjs_after']:raise SystemExit('Backup differs; no change')
+                  if pilot.digest(current)==m['before']:
+                      print('IDENTITY_ALREADY_ORIGINAL');sys.exit(0)
+                  if pilot.digest(current)!=m['after']:raise SystemExit('PJSIP changed; no overwrite')
+                  pilot.replace(pilot.PJS,original)
+                  reload_check(env,False)
+                  print('IDENTITY_RESTORED; all three registrations verified')
+                  sys.exit(0)
+              if sys.argv[1]!='apply':raise SystemExit('Unknown operation')
+              if time.time()>state['expiry'] or state.get('access')!='open-test-only':raise SystemExit('Pilot not active/open')
+              if pilot.digest(current)!=state['pjs_after'] or not pilot.registrations(env):raise SystemExit('Existing state changed; no change')
+              raw=current.decode()
+              m=re.search(r'(?ms)^\[reg-2184\][ \t]*\n(.*?)(?=^\[|\Z)',raw)
+              if not m:raise SystemExit('Exact registration section absent')
+              old=m.group(1)
+              if not re.search(r'(?m)^\s*type\s*=\s*registration\s*$',old):raise SystemExit('Wrong section type')
+              line=re.findall(r'(?m)^\s*line\s*=\s*([^;\n]+)',old)
+              ep=re.findall(r'(?m)^\s*endpoint\s*=\s*([^;\n]*)',old)
+              if len(line)>1 or line and line[0].strip().lower() not in ('no','false','0') or len(ep)>1 or ep and ep[0].strip() not in ('','endpoint-2184'):raise SystemExit('Unexpected identity settings')
+              new=re.sub(r'(?m)^[ \t]*(line|endpoint)[ \t]*=[^\n]*\n','',old).rstrip()+'\nline=yes\nendpoint=endpoint-2184\n\n'
+              proposed=(raw[:m.start(1)]+new+raw[m.end(1):]).encode()
+              secured_write(backup,current)
+              secured_write(meta,json.dumps({'before':pilot.digest(current),'after':pilot.digest(proposed)}).encode())
+              try:
+                  pilot.replace(pilot.PJS,proposed)
+                  reload_check(env,True)
+              except BaseException:
+                  if pilot.checked_file(pilot.PJS)==proposed:
+                      pilot.replace(pilot.PJS,current)
+                      reload_check(env,False)
+                      print('IDENTITY_REPAIR_REVERTED; all three registrations verified')
+                  raise
+              print('IDENTITY_READY; exact 2184 association active; three registrations verified; no call placed')
+          PY
+          chmod 600 "$dest"
+          python3 "$dest" apply
