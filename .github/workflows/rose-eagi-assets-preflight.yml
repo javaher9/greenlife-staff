@@ -1,0 +1,41 @@
+name: Inspect existing Rose EAGI module and reviewed prompt bank
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-eagi-assets-preflight.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read-only check module and bank metadata; never display private content
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import importlib.util,pathlib as P,json,hashlib
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          pid,env=pilot.get_env()
+          try:q=pilot.cli('module show like res_agi.so',env)
+          except Exception:q=''
+          print('RES_AGI_RUNNING', 'res_agi.so' in q and 'Running' in q)
+          base=P.Path.home()/'.local/greenlife-voip-native-20261222'
+          paths=[p for p in base.glob('usr/lib/**/res_agi.so') if p.is_file() and p.resolve().is_relative_to(base.resolve())]
+          print('RES_AGI_NATIVE_AVAILABLE',len(paths)==1)
+          print('IDLE',pilot.idle(env))
+          bank=P.Path.home()/'.local/share/greenlife-voice-media-receiver/reviewed-prompts/rose'
+          if (bank/'manifest.json').is_file():
+              m=json.loads((bank/'manifest.json').read_bytes());p=m.get('prompts',{})
+              print('BANK_PRESENT',True,'OWNER_REVIEWED',m.get('owner_reviewed') is True,'PROMPT_COUNT',len(p))
+              print('BANK_HASHES_MATCH',all((bank/(k+'.wav')).is_file() and hashlib.sha256((bank/(k+'.wav')).read_bytes()).hexdigest()==v.get('sha256') for k,v in p.items()))
+          else:print('BANK_PRESENT',False)
+          PY
