@@ -21,6 +21,8 @@ jobs:
           test "$(id -un)" = ubuntu
           test "${RUNNER_NAME}" = greenlife-prod-ubuntu
           test -x "$HOME/.local/greenlife-voip-native-20261222/usr/sbin/asterisk"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           systemctl --user is-active --quiet greenlife-sip.service
           d="$HOME/.local/share/greenlife-bee-owner-envelope-20261229"
           mkdir -m 700 "$d"
