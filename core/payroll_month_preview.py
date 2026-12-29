@@ -115,6 +115,18 @@ def preview(profile,start,end,global_version,individual_version):
         c.issue('پوشش انتساب گل با ثبت‌نام و بازگشت وجه باید تطبیق داده شود')
     else:receipts=[]
     facts=current_facts(profile,start,end)
+    # The personal switch is deliberately all-or-none. A configured personal ON
+    # is the explicit exception to the general call-center penalty setting.
+    # Do not apply partial color policies while any required rate is unknown.
+    target_rates=None
+    if p.get('daily_target')=='on':
+        prefix={'call_center':'target_cc_','consultant':'target_consultant_'}.get(role)
+        if not prefix:
+            c.issue('سمت تارگت نامعتبر')
+        else:
+            proposed={color:rate(cfg,prefix+color,c) for color in ('zero','red','blue','endblue')}
+            if all(value is not None for value in proposed.values()):target_rates=proposed
+            else:c.issue('تعرفه کامل پاداش و جریمه تارگت روزانه لازم است')
     super_refs={f.source_ref:f for f in facts if f.kind=='super_payment'}
     for r in receipts:
         # Store only source PK, no patient name or identity in payroll.
@@ -189,14 +201,10 @@ def preview(profile,start,end,global_version,individual_version):
             if v is not None:c.add('holiday',v,source)
         elif f.kind=='target' and p.get('daily_target')=='on':
             if f.value=='normal':continue
-            prefix='target_cc_' if role=='call_center' else 'target_consultant_' if role=='consultant' else ''
-            if not prefix:c.issue('سمت تارگت نامعتبر');continue
-            # Negative call-center target amounts require explicitly configured private policy.
-            if role=='call_center' and f.value in ('zero','red'):
-                if cfg.get('target_cc_penalty_enabled')=='no':continue
-                if cfg.get('target_cc_penalty_enabled')!='yes':c.issue('حالت کسر تارگت کال‌سنتر هنوز تعیین نشده');continue
-            v=rate(cfg,prefix+f.value,c)
-            if v is not None:c.add('target',-v if f.value in ('zero','red') else v,source)
+            if target_rates is None:continue
+            if f.value not in target_rates:c.issue('رنگ تارگت نامعتبر');continue
+            v=target_rates[f.value]
+            c.add('target',-v if f.value in ('zero','red') else v,source)
         elif f.kind=='salary_paid':c.add('paid_known',D(f.value)*10,source)
         elif f.kind=='bonus':c.add('bonus',D(f.value)*10,source)
         elif f.kind=='deduction':c.add('deduction',-D(f.value)*10,source)

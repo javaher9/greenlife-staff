@@ -54,7 +54,7 @@ GROUPS = [
   ('target_consultant_red','جریمه قرمز مشاور','','money'),
   ('target_consultant_blue','پاداش آبی مشاور','','money'),
   ('target_consultant_endblue','پاداش انتهای آبی مشاور','','money'),
-  ('target_cc_penalty_enabled','فعال بودن کسر تارگت کال‌سنتر','','switch'),
+  ('target_cc_penalty_enabled','کسر عمومی تارگت کال‌سنتر (تنظیم پایه؛ تارگت روزانه فعال فرد استثناست)','','switch'),
   ('target_cc_zero','جریمه صفر کال‌سنتر','','money'),
   ('target_cc_red','جریمه قرمز کال‌سنتر','','money'),
   ('target_cc_blue','پاداش آبی کال‌سنتر','','money'),
@@ -113,7 +113,7 @@ class EmployeeForm(MonthForm):
     shift_minutes=forms.IntegerField(label='مدت شیفت برنامه روزانه (دقیقه، مستقل از ساعت پایه)',required=False,min_value=0,max_value=1440)
     optional_overtime=forms.ChoiceField(label='محاسبه خودکار اضافه‌کاری اختیاری',choices=[('off','غیرفعال / بررسی دستی'),('on','فعال')])
     attendance_deduction=forms.ChoiceField(label='کسر خودکار حضور و غیاب',choices=[('off','غیرفعال / بررسی دستی'),('on','فعال')])
-    daily_target=forms.ChoiceField(label='تارگت روزانه (پاداش و جریمه با هم)',choices=[('off','غیرفعال'),('on','فعال')])
+    daily_target=forms.ChoiceField(label='تارگت روزانه (فعال = پاداش و جریمه با هم، مستقل از تنظیم پایه)',choices=[('off','غیرفعال'),('on','فعال')])
     memo=forms.CharField(label='یادداشت قرارداد (بدون اطلاعات بانکی)',required=False,max_length=500,widget=forms.Textarea(attrs={'rows':2}))
     def clean(self):
         data=super().clean()
