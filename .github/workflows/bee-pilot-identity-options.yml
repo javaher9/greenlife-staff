@@ -1,0 +1,44 @@
+name: Verify isolated 2184 identification options
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-identity-options.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  diagnose-2184:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Inspect exact existing identity and registration reload capability
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import importlib.util, pathlib as P, re
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          pid,env=pilot.get_env()
+          cfg=pilot.checked_file(pilot.PJS).decode()
+          sections=re.split(r'(?m)^\[([^\]]+)\]\s*$',cfg)
+          for n,body in zip(sections[1::2],sections[2::2]):
+              if re.search(r'(?m)^\s*type\s*=\s*identify\s*$',body):
+                  ep=re.search(r'(?m)^\s*endpoint\s*=\s*(\S+)',body)
+                  print('EXISTING_IDENTIFY',ep.group(1) if ep and ep.group(1) in ('endpoint-2149','endpoint-2175','endpoint-2184') else 'OTHER', 'IP_MATCH',bool(re.search(r'(?m)^\s*match\s*=',body)), 'HEADER_MATCH',bool(re.search(r'(?m)^\s*match_header\s*=',body)))
+          for cmd in ('pjsip show identifiers','pjsip show settings','core show help pjsip send register','core show help pjsip send unregister'):
+              try:q=pilot.cli(cmd,env)
+              except Exception:q=''
+              if cmd=='pjsip show identifiers':
+                  print('IDENTIFIERS',','.join(sorted(set(re.findall(r'(?m)^\s*(ip|username|header|request_uri|line|auth_username|anonymous)\s*$',q)))))
+              elif cmd=='pjsip show settings':
+                  m=re.search(r'(?m)^\s*endpoint_identifier_order\s*:\s*([a-z_,]+)',q)
+                  print('IDENTIFIER_ORDER',m.group(1) if m else 'UNAVAILABLE')
+              else:print('COMMAND_AVAILABLE',cmd,bool(q and 'No such' not in q))
+          print('IDLE',pilot.idle(env))
+          PY
