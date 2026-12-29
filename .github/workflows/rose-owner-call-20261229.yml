@@ -1,0 +1,49 @@
+name: One explicitly requested Rose test call to verified owner
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-owner-call-20261229.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  owner-call-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: One call from 2175 to the previously confirmed private owner number
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          python3 - <<'PY'
+          import fcntl,importlib.util,json,pathlib as P,re,time,hashlib
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          with (pilot.STATE.parent/'greenlife-bees-owner-pilot.lock').open('a') as lock:
+              fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state();owner=state['owner'];pid,env=pilot.get_env()
+              # The destination was confirmed by the owner and kept solely in the private live pilot state.
+              if not re.fullmatch(r'09[0-9]{9}',owner) or time.time()>state['expiry']:raise SystemExit('Expired/invalid private authorization; no call')
+              pilot.preflight(env,pilot.OLD)
+              identity=json.loads(pilot.checked_file(pilot.STATE/'identity-repair-digests.json'))
+              if identity['before']!=state['pjs_after'] or pilot.digest(pilot.checked_file(pilot.PJS))!=identity['after'] or pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after']:raise SystemExit('Configuration changed; no call')
+              q=pilot.cli('dialplan show '+pilot.ROSE,env)
+              if pilot.ROSE not in q or 'rose_intro' not in q or 'Goto' not in q:raise SystemExit('Rose test context missing; no call')
+              for n in ('rose_intro.wav','rose_offer.wav'):
+                  pilot.checked_file(pilot.STATE/'assets'/n)
+              if not pilot.idle(env) or time.time()>state['expiry']:raise SystemExit('Line busy/expired; no call')
+              pilot.write_private(pilot.STATE/'rose-once.claim',str(int(time.time())).encode())
+              # Do not log number, audio, details, or raw CLI output. One attempt only, never retry automatically.
+              try:
+                  pilot.cli(f'channel originate PJSIP/{owner}@endpoint-2175 extension s@{pilot.ROSE}',env,timeout=10)
+              except Exception:
+                  print('ROSE_TEST_ATTEMPT_OUTCOME_UNCERTAIN; no automatic retry')
+                  raise SystemExit(1)
+              print('ROSE_TEST_REQUESTED; one call attempt from 2175; no real appointment, recording or SMS')
+          PY
