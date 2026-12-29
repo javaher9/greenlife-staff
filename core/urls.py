@@ -316,3 +316,16 @@ urlpatterns += [
     path('my-office/telephone-bills/new/', telephone_inventory_views.bill_form, name='telephone_bill_new'),
     path('my-office/telephone-bills/<int:pk>/', telephone_inventory_views.bill_form, name='telephone_bill_edit'),
 ]
+
+from . import payroll_review_views
+urlpatterns += [
+    path('payroll/review/',payroll_review_views.payroll_review,name='payroll_review'),
+    path('payroll/review/export/<str:kind>/',payroll_review_views.payroll_review_export,name='payroll_review_export'),
+    path('payroll/review/employee/<int:pk>/',payroll_review_views.payroll_review_employee,name='payroll_review_employee'),
+]
+
+from . import payroll_mission_views
+urlpatterns += [
+    path('requests/mission-completed/',payroll_mission_views.mission_workspace,name='payroll_mission_workspace'),
+    path('requests/mission-completed/<int:pk>/review/',payroll_mission_views.mission_review,name='payroll_mission_review'),
+]

@@ -33,6 +33,16 @@ def can_view_payroll(user):
     from django.conf import settings
     return bool(_account_active(user) and (can_manage_global(user) or user.username.lower() in settings.PAYROLL_VIEW_USERNAMES))
 
+def can_export_bank_instruction(user):
+    from django.conf import settings
+    return bool(can_manage_global(user) and user.username.lower() in getattr(settings,'PAYROLL_BANK_EXPORT_USERNAMES',set()))
+
+
+def can_finalize_payroll(user):
+    from django.conf import settings
+    return bool(can_manage_global(user) and user.username.lower() in getattr(settings,'PAYROLL_FINALIZE_USERNAMES',set()))
+
+
 def family_allowance(profile,month,adjustment=None):
     # Unknown is distinct from confirmed zero, no eligibility inferred from marital status.
     if month<START:return dict(marriage=ZERO,child=ZERO,total=ZERO,needs_review=False,status='not_applicable',children=None)

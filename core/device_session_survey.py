@@ -1,4 +1,7 @@
 """Device-session customer feedback: eligibility and immutable survey facts."""
+import json
+import unicodedata
+
 from django.conf import settings
 from django.db.models import F,Q
 from django.utils import timezone
@@ -6,9 +9,27 @@ from django.contrib.auth.models import User
 from .models import CustomerPortalMember, CustomerServiceRequest, DeviceSessionSurvey, normalize_lead_phone
 
 from .private_payroll_policy import survey_toman
-# Roles do not distinguish device operators in current Staff. Offer only an
-# existing explicit device-specific job title at that branch; never generic staff.
-DEVICE_JOB_TITLES=('اپراتور دستگاه','اپراتور دستگاه لاغری','اپراتور لاغری','device operator')
+# Employee roles alone do not prove device-operator eligibility. Only exact
+# normalized titles explicitly approved in private server configuration qualify.
+def _normalize_title(value):
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def configured_operator_titles():
+    raw = getattr(settings, "DEVICE_SURVEY_OPERATOR_JOB_TITLES_JSON", "")
+    try:
+        values = json.loads(raw)
+    except (TypeError, ValueError):
+        return frozenset()
+    if not isinstance(values, list) or not values:
+        return frozenset()
+    if any(not isinstance(value, str) or not _normalize_title(value) for value in values):
+        return frozenset()
+    return frozenset(_normalize_title(value) for value in values)
+
+
+def operator_title_allowed(value):
+    return isinstance(value, str) and _normalize_title(value) in configured_operator_titles()
 
 
 def enabled():
@@ -16,8 +37,18 @@ def enabled():
 
 
 def eligible_operators(branch_id):
-    return User.objects.filter(is_active=True,profile__is_active=True,profile__branch_id=branch_id,
-                               profile__role='employee',profile__job_title__in=DEVICE_JOB_TITLES).order_by('first_name','last_name','pk')
+    titles = configured_operator_titles()
+    if not branch_id or not titles:
+        return User.objects.none()
+    active = User.objects.filter(is_active=True, profile__is_active=True,
+                                 profile__branch_id=branch_id, profile__role='employee')
+    # Evaluate only the branch-scoped active employees. Return a re-filtered
+    # queryset so the existing POST lookup cannot select unrelated accounts.
+    matching_titles = {
+        job_title for job_title in active.values_list('profile__job_title', flat=True).distinct()
+        if job_title and _normalize_title(job_title) in titles
+    }
+    return active.filter(profile__job_title__in=matching_titles).order_by('first_name','last_name','pk')
 
 
 def _valid_phone(phone):

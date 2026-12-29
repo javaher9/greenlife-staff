@@ -19,6 +19,7 @@
 </style>
 <section class="leave-page">
   <header class="leave-head"><div><h1>درخواست‌های من</h1><p>مرخصی و مأموریت‌های ثبت‌شده</p></div><a class="leave-new" href="{% url 'leave_create' %}">＋ درخواست جدید</a></header>
+  <a class="leave-new" href="{% url 'payroll_mission_workspace' %}">ثبت و تأیید انجام روزهای مأموریت</a>
   <div class="leave-list">
     {% for r in requests %}
     <article class="leave-item">

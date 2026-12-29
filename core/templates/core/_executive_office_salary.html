@@ -1,5 +1,5 @@
 {% if office_payroll_allowed %}
-<section class="nb-section"><div class="nb-title"><h2>حقوق و پرداخت ماه</h2><a class="nb-btn" href="{% url 'payroll_dashboard' %}">لیست حقوق ←</a></div><small>{{ office_salary.month }}</small>
+<section class="nb-section"><div class="nb-title"><h2>حقوق و پرداخت ماه</h2><a class="nb-btn" href="{% url 'payroll_review' %}">لیست حقوق ←</a></div><small>{{ office_salary.month }}</small>
 {% if office_salary.closed %}<div class="nb-total"><span>حقوق خالص بسته‌شده ({{ office_salary.count }} نفر)</span><bdi>{{ office_salary.net }} تومان</bdi></div>{% else %}<div class="nb-empty">لیست حقوق این ماه هنوز بسته نشده؛ مبلغ قطعی در دسترس نیست.</div>{% endif %}
 <div class="nb-row"><span>پرداخت حقوق با رسید</span><strong>تطبیق نشده</strong></div><div class="nb-row"><span>مانده قابل پرداخت</span><strong>تطبیق نشده</strong></div><small>حقوق بسته‌شده معادل پرداخت نیست؛ تا اتصال رسیدهای معتبر، این مبالغ نمایش داده نمی‌شوند.</small>
 {% if office_tab == 'salary' and office_salary.closed %}<h3>تفکیک شعب</h3>{% for r in office_salary.branch_rows %}<div class="nb-row"><span>{{ r.branch }} · {{ r.count }} نفر</span><bdi>{{ r.net }} تومان</bdi></div>{% endfor %}{% endif %}</section>

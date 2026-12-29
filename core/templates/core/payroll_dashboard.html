@@ -1,4 +1,5 @@
 {% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+<p><a class="pay-btn" href="{% url 'payroll_review' %}?jy={{jy}}&jm={{jm}}">تنظیمات حقوق و بررسی پرسنل</a></p>
 <p><a href="{% url 'lipolytic_session_queue' %}?review=1">بررسی نامزد حقوق جلسات لیپولیتیک</a></p>
 <style>
 body.gl-page-payroll_dashboard{background:#e9efed!important;color:#26364a!important;color-scheme:light}
@@ -852,10 +853,10 @@ html.gl-payroll-theme-light body.gl-authenticated.gl-page-payroll_dashboard .top
     <div class="pay-hero-actions"><button type="button" class="pay-btn" id="payroll-theme-toggle" aria-pressed="true" onclick="glPayrollToggle()">روشن / تیره</button>
       {% if is_closed %}
       <span class="pay-status closed">ماه بسته شده</span>
-      {% if can_manage_global and family_reopen_allowed %}<form method="post" onsubmit="return confirm('ماه باز شود و محاسبات دوباره زنده شوند؟')">{% csrf_token %}<input type="hidden" name="action" value="reopen_month"><input type="hidden" name="jy" value="{{ jy }}"><input type="hidden" name="jm" value="{{ jm }}"><input type="hidden" name="branch" value="{{ selected_branch }}"><button class="pay-btn is-danger" type="submit">بازگشایی ماه</button></form>{% endif %}
+      {% if can_finalize and family_reopen_allowed %}<form method="post" onsubmit="return confirm('ماه باز شود و محاسبات دوباره زنده شوند؟')">{% csrf_token %}<input type="hidden" name="action" value="reopen_month"><input type="hidden" name="jy" value="{{ jy }}"><input type="hidden" name="jm" value="{{ jm }}"><input type="hidden" name="branch" value="{{ selected_branch }}"><button class="pay-btn is-danger" type="submit">بازگشایی ماه</button></form>{% endif %}
       {% else %}
       <span class="pay-status">محاسبه زنده</span>
-      {% if can_manage_global %}<form method="post" onsubmit="return confirm('حقوق این ماه برای همه پرسنل بسته و ثابت شود؟')">{% csrf_token %}<input type="hidden" name="action" value="close_month"><input type="hidden" name="jy" value="{{ jy }}"><input type="hidden" name="jm" value="{{ jm }}"><input type="hidden" name="branch" value="{{ selected_branch }}"><button class="pay-btn is-primary" type="submit">بستن حقوق ماه</button></form>{% endif %}
+      {% if can_finalize %}<form method="post" onsubmit="return confirm('حقوق این ماه برای همه پرسنل بسته و ثابت شود؟')">{% csrf_token %}<input type="hidden" name="action" value="close_month"><input type="hidden" name="jy" value="{{ jy }}"><input type="hidden" name="jm" value="{{ jm }}"><input type="hidden" name="branch" value="{{ selected_branch }}"><button class="pay-btn is-primary" type="submit">بستن حقوق ماه</button></form>{% endif %}
       {% endif %}
     </div>
   </section>
