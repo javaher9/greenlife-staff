@@ -18,7 +18,8 @@ from .call_center_identity import finance_flower_display_name, active_finance_fl
 from .models import AuditLog, FinancialTransaction, FlowerAttributionDecision, normalize_lead_phone
 from .verified_flower_sales import monthly_classification, receipt_snapshot, REASONS, pilot_start
 
-BLOCKED = {'duplicate', 'chronology', 'visit'}
+from .crm_dey_attribution import crm_month_rows, source_flower, source_users
+BLOCKED = {'duplicate', 'chronology', 'visit', 'crm_inconsistent', 'crm_duplicate'}
 PROPOSABLE = {'direct', 'missing'}
 
 
@@ -52,7 +53,9 @@ def classify(row):
             or row.occurred_at < pilot_start() or not row.branch_id
             or not row.branch.country_id or row.branch.country.code != 'IR'):
         return None
-    return monthly_classification(timezone.localtime(row.occurred_at).date()).get(row.pk)
+    day=timezone.localtime(row.occurred_at).date()
+    if row.source=='crm': return crm_month_rows(day).get(row.pk)
+    return monthly_classification(day).get(row.pk)
 
 
 def annotate_income_rows(entries, actor):
@@ -60,7 +63,13 @@ def annotate_income_rows(entries, actor):
     entries=list(entries)
     classifications={}
     approver=is_approver(actor)
-    choices=[(u.pk,finance_flower_display_name(u)) for u in active_flowers()] if approver else []
+    active=list(active_flowers()) if approver else []
+    choices=[(u.pk,finance_flower_display_name(u)) for u in active]
+    historical=[]; crm_labels={}
+    if approver and any(r.source=='crm' for r in entries):
+        from .crm_dey_attribution import norm
+        historical=list(User.objects.filter(profile__role='call_center',profile__country__code='IR').select_related('profile'))
+        crm_labels={u.pk:norm(finance_flower_display_name(u)) for u in historical+active}
     decisions={d.receipt_id:d for d in FlowerAttributionDecision.objects.filter(
         receipt_id__in=[r.pk for r in entries]).select_related('flower','proposed_by')}
     for r in entries:
@@ -77,6 +86,7 @@ def annotate_income_rows(entries, actor):
             month=gregorian_to_jalali(day.year,day.month,day.day)[:2]
             if month not in classifications:
                 classifications[month]=monthly_classification(day)
+                classifications[month].update(crm_month_rows(day))
             classified=classifications[month].get(r.pk)
         else:
             classified=None
@@ -86,6 +96,20 @@ def annotate_income_rows(entries, actor):
         r.flower_label=finance_flower_display_name(owner) if owner else ''
         r.flower_state=('خودکار' if code=='automatic' else 'تأیید مدیریت' if code=='manual'
                         else REASONS.get(code,'بدون انتساب'))
+        row_choices=choices
+        crm_match=None
+        if r.source=='crm' and classified:
+            r.flower_crm_source=source_flower(r)
+            r.flower_state={
+                'crm_source':'پیشنهاد از CRM؛ منتظر تأیید مدیریت',
+                'crm_approved':'انتساب CRM تأیید مدیریت؛ خارج از تارگت مستند',
+                'crm_inconsistent':'مغایرت مبلغ یا تاریخ با CRM؛ نیازمند بررسی',
+                'crm_duplicate':'احتمال ثبت تکراری با ثبت اپ؛ نیازمند تطبیق مالی',
+            }.get(code,r.flower_state)
+            if approver and code not in BLOCKED:
+                crm_users,crm_match=source_users(r,active,historical,crm_labels)
+                row_choices=[(u.pk,crm_labels[u.pk]) for u in crm_users]
+
         r.flower_pending=bool(d and d.status=='pending' and r.review_status in ('pending','approved')
                               and d.receipt_snapshot==receipt_snapshot(r,expected_approved=True))
         if r.flower_pending and not owner:
@@ -102,10 +126,10 @@ def annotate_income_rows(entries, actor):
         r.flower_action=bool(classified and ((is_approver(actor) and code not in BLOCKED) or
             (is_consultant(actor,r) and code in PROPOSABLE and not d)))
         r.flower_can_review=bool(r.flower_pending and is_approver(actor) and classified and code not in BLOCKED)
-        r.flower_inline=bool(approver and r.flower_action and choices)
+        r.flower_inline=bool(approver and r.flower_action and row_choices)
         if r.flower_inline:
-            r.flower_inline_options=choices
-            r.flower_inline_selected=(d.flower_id if r.flower_pending else owner.pk if owner else None)
+            r.flower_inline_options=row_choices
+            r.flower_inline_selected=(d.flower_id if r.flower_pending else owner.pk if owner else crm_match.pk if crm_match else None)
             r.flower_inline_version=inline_version(r,d)
         r.flower_evidence=d.evidence if r.flower_can_review else ''
         r.flower_proposer=d.proposed_by.get_full_name() or d.proposed_by.username if r.flower_can_review else ''
@@ -150,6 +174,7 @@ def state(d):
 def flower_attribution(request, pk):
     r=get_object_or_404(FinancialTransaction.objects.select_related('branch__country','appointment'),pk=pk)
     approver=is_approver(request.user)
+    if r.source=='crm': raise PermissionDenied
     if not (approver or is_consultant(request.user,r)):
         raise PermissionDenied
     classified=classify(r)
@@ -242,7 +267,11 @@ def flower_attribution_inline(request, pk):
         selected=request.POST.get('flower','')
         if not selected.isascii() or not selected.isdigit() or len(selected)>18:
             return error('یک گل را انتخاب کنید.')
-        flower=active_flowers().filter(pk=int(selected)).first()
+        if r.source=='crm':
+            eligible,source_match=source_users(r)
+            flower=next((u for u in eligible if u.pk==int(selected)),None)
+        else:
+            flower=active_flowers().filter(pk=int(selected)).first()
         if not flower:
             return error('این گل فعال نیست.', 409)
         old=state(d)
@@ -253,6 +282,10 @@ def flower_attribution_inline(request, pk):
         valid_previous=bool(d and d.receipt_snapshot==snapshot)
         phone=linked_phone or (d.phone if valid_previous else '')
         evidence='انتخاب مستقیم گل توسط مدیریت در گزارش درآمد'
+        if r.source=='crm':
+            evidence=('منبع CRM: '+(source_flower(r) or 'بدون گل در منبع')+
+                '؛ '+('تأیید گل مطابق منبع توسط مدیریت' if source_match and flower.pk==source_match.pk
+                      else 'اصلاح دستی با مسئولیت مدیریت'))
         keep_proposal=(valid_previous and d.flower_id==flower.pk
                        and (not linked_phone or linked_phone==d.phone))
         if keep_proposal:
