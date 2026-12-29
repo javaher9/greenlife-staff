@@ -1,0 +1,37 @@
+name: Diagnose permitted Staff container network path for approved synthetic trial
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-realtime-network-readonly.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  network-readonly:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Determine whether Staff network is intentionally internal
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          python3 - <<'PY'
+          import json,subprocess as S
+          c='greenlife-staff-runtime-web-1'
+          # Only explicit Docker network flags and booleans. Never print container Inspect, env or credentials.
+          obj=json.loads(S.check_output(['docker','inspect','--format','{{json .NetworkSettings.Networks}}',c],text=True))
+          print('NETWORK_COUNT',len(obj))
+          for n in obj:
+              internal=S.check_output(['docker','network','inspect','--format','{{.Internal}}',n],text=True).strip()
+              driver=S.check_output(['docker','network','inspect','--format','{{.Driver}}',n],text=True).strip()
+              print('NETWORK_INTERNAL',internal=='true','BRIDGE_DRIVER',driver=='bridge')
+          PY
+          docker exec -i greenlife-staff-runtime-web-1 python3 - <<'PY'
+          import socket
+          for host in ('api.openai.com','example.com'):
+              try:socket.getaddrinfo(host,443);print('DNS',host,True)
+              except Exception as e:print('DNS',host,False,type(e).__name__)
+          PY
