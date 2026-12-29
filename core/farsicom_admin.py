@@ -79,7 +79,9 @@ class PatientProfileAdmin(admin.ModelAdmin):
     def get_urls(self):
         from .farsicom_reconcile import reconcile_view
         from .farsicom_device import device_import_view
-        return [path('farsicom/batch-preview/', self.admin_site.admin_view(self.batch_preview_view), name='core_farsicom_batch_preview'),
+        from .farsicom_approved_batch_admin import approved_batch_view
+        return [path('farsicom/approved-batch/', self.admin_site.admin_view(approved_batch_view), name='core_farsicom_approved_batch'),
+                path('farsicom/batch-preview/', self.admin_site.admin_view(self.batch_preview_view), name='core_farsicom_batch_preview'),
                 path('farsicom/devices/', self.admin_site.admin_view(device_import_view), name='core_farsicom_devices'),
                 path('farsicom/reconcile/', self.admin_site.admin_view(reconcile_view), name='core_farsicom_reconcile'),
                 path('farsicom/', self.admin_site.admin_view(self.import_view), name='core_farsicom_pilot'),
