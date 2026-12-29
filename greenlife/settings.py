@@ -7,7 +7,9 @@ EXECUTIVE_USERNAMES = {x.strip().lower() for x in os.getenv('EXECUTIVE_USERNAMES
 # Confirmed executive account for the finance pilot; retain env-provided usernames.
 EXECUTIVE_USERNAMES.add('admin')
 # Explicit account grants only, do not infer from title/role or superuser status.
-PAYROLL_OWNER_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_OWNER_USERNAMES','drjavaherian').split(',') if x.strip()}
+PAYROLL_OWNER_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_OWNER_USERNAMES','').split(',') if x.strip()}
+# Private externally managed effective-dated clinical candidate policy; no source defaults.
+PAYROLL_CLINICAL_RATE_POLICY_JSON=os.getenv('PAYROLL_CLINICAL_RATE_POLICY_JSON','')
 PAYROLL_VIEW_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_VIEW_USERNAMES','').split(',') if x.strip()}
 PAYROLL_MANAGE_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_MANAGE_USERNAMES','').split(',') if x.strip()}
 SMS_SHORT_BASE_URL = os.getenv('SMS_SHORT_BASE_URL', '').rstrip('/')

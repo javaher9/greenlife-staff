@@ -42,7 +42,7 @@ def family_allowance(profile,month,adjustment=None):
     fact=EmployeeFamilyBenefit.objects.filter(profile=profile,effective_month__lte=month).first()
     rate=FamilyBenefitRate.objects.filter(effective_month__lte=month).first()
     marital=None;child=None
-    if country=='IR' and fact and rate and fact.separate_from_base:
+    if country=='IR' and fact and rate and rate.approved_by_id and fact.separate_from_base:
         if fact.marriage_eligible is False:marital=ZERO
         elif fact.marriage_eligible is True and fact.marital_status=='married':marital=Decimal(rate.marriage_rial)/10
         if fact.eligible_children is not None:child=Decimal(rate.child_rial)*fact.eligible_children/10

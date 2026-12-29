@@ -8,7 +8,7 @@ from core.models import (AuditLog, Branch, FinancialTransaction, LipolyticPerfor
 from core.lipolytic_session_views import candidate_toman
 
 
-@override_settings(PAYROLL_MANAGE_USERNAMES={'internal_manager'},PAYROLL_VIEW_USERNAMES=set(),PAYROLL_OWNER_USERNAMES=set())
+@override_settings(PAYROLL_MANAGE_USERNAMES={'internal_manager'},PAYROLL_VIEW_USERNAMES=set(),PAYROLL_OWNER_USERNAMES=set(),PAYROLL_CLINICAL_RATE_POLICY_JSON='[{"effective_from": "2000-01-01", "approved": true, "injection_toman": 2713, "injection_eligible_protocols": ["Synthetic approved protocol"]}]')
 class LipolyticSessionTests(TestCase):
     def setUp(self):
         self.branch=Branch.objects.create(name='Synthetic branch')
@@ -19,11 +19,12 @@ class LipolyticSessionTests(TestCase):
         self.prescriber=self.user('doctor2',self.branch,'doctor')
         self.other_doctor=self.user('doctor3',self.other_branch,'doctor')
         self.reviewer=self.user('internal_manager',self.branch)
-        self.patient=PatientProfile.objects.create(full_name='Synthetic patient',phone='09120000123',home_branch=self.branch)
+        self.patient=PatientProfile.objects.create(full_name='Synthetic patient',phone='09009999003',home_branch=self.branch)
         self.visit=VisitAppointment.objects.create(branch=self.branch,full_name=self.patient.full_name,
             phone=self.patient.phone,appointment_date=timezone.localdate(),appointment_time=time(10),status='arrived')
         self.program=PatientLipolyticProgram.objects.create(patient=self.patient,appointment=self.visit,
-            protocol_name='مزو متا پیور',prescribed_by=self.prescriber,sessions_prescribed=2,sessions_completed=1)
+            protocol_name='Synthetic approved protocol',prescribed_by=self.prescriber,sessions_prescribed=2,sessions_completed=1)
+        TreatmentCatalogItem.objects.create(category='lipolytic',name='Synthetic approved protocol',branch=self.branch)
         self.url=reverse('patient_lipolytic_sessions',args=[self.patient.pk])
         self.queue=reverse('lipolytic_session_queue')
         self.data={'appointment':self.visit.pk,'program':self.program.pk,'performer':self.performer.pk}
@@ -58,13 +59,13 @@ class LipolyticSessionTests(TestCase):
         self.assertEqual(self.act(self.consultant,'confirm').status_code,403)
         self.client.force_login(self.performer)
         self.assertContains(self.client.get(self.queue),'تأیید انجام توسط من')
-        self.assertNotContains(self.client.get(self.queue),'450,000')
+        self.assertNotContains(self.client.get(self.queue),'2,713')
         self.assertEqual(self.act(self.performer,'confirm').status_code,302)
         self.assertEqual(self.act(self.performer,'confirm').status_code,302)
         row.refresh_from_db();self.program.refresh_from_db()
         self.assertEqual(self.program.sessions_completed,2)
         self.assertEqual(self.program.status,'completed')
-        self.assertEqual(candidate_toman(row),450000)
+        self.assertEqual(candidate_toman(row),2713)
         self.assertEqual(row.review_status,'pending')
         self.assertEqual(self.act(self.performer,'approve_pay').status_code,403)
         self.client.force_login(self.reviewer)
@@ -115,7 +116,7 @@ class LipolyticSessionTests(TestCase):
         self.assertFalse(LipolyticPerformedSession.objects.exists())
 
     def test_no_unknown_excluded_pay_and_no_backfill(self):
-        for protocol in ('Lopac','Theo','لوپاک','تئو','Unknown protocol'):
+        for protocol in ('Synthetic excluded A','Synthetic excluded B','Synthetic excluded C','Synthetic excluded D','Unknown protocol'):
             with self.subTest(protocol=protocol):
                 self.program.protocol_name=protocol;self.program.save()
                 # A catalog label must not override explicit exclusions.
@@ -172,7 +173,7 @@ class LipolyticSessionTests(TestCase):
         self.client.force_login(manager)
         self.assertEqual(self.client.get(reverse('payroll_dashboard')).status_code,403)
         self.assertContains(self.client.get(self.queue),self.patient.full_name)
-        self.assertNotContains(self.client.get(self.queue),'450,000')
+        self.assertNotContains(self.client.get(self.queue),'2,713')
         self.assertNotContains(self.client.get(self.queue),'تأیید نامزد حقوق')
         self.assertEqual(self.act(outsider,'approve_pay').status_code,403)
         self.assertEqual(self.act(manager,'approve_pay').status_code,403)

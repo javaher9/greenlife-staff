@@ -19,9 +19,9 @@ class FamilyBenefitsTests(TestCase):
         self.employee=self.person('synthetic-family-employee','employee',self.branch)
         self.outside=self.person('synthetic-family-outside','employee',self.other)
         self.p=self.employee.profile
-        PayrollRule.objects.create(profile=self.p,base_salary_toman=10000000)
+        PayrollRule.objects.create(profile=self.p,base_salary_toman=12345)
         self.client.force_login(self.admin)
-        self.rate,_=FamilyBenefitRate.objects.get_or_create(effective_month=START,defaults={'marriage_rial':5000000,'child_rial':16625549,'note':'synthetic fixture'})
+        self.rate,_=FamilyBenefitRate.objects.get_or_create(effective_month=START,defaults={'marriage_rial':27130,'child_rial':9817,'approved_by':self.admin,'note':'synthetic fixture'})
     def capture(self,name,response):
         import os
         from pathlib import Path
@@ -36,8 +36,8 @@ class FamilyBenefitsTests(TestCase):
     def post(self,profile=None,**kw):
         return self.client.post(reverse('employee_family_benefit',args=[(profile or self.p).pk]),dict(dict(effective_month='1405/10/01',marital_status='married',marriage_eligible='yes',eligible_children='2',separate_from_base='on'),**kw))
     def test_seed_exact(self):
-        self.assertEqual(self.rate.child_rial,16625549)
-        self.assertEqual(self.rate.marriage_rial,5000000)
+        self.assertEqual(self.rate.child_rial,9817)
+        self.assertEqual(self.rate.marriage_rial,27130)
     def test_form_round_trip_and_exact_net(self):
         r=self.client.get(reverse('employee_family_benefit',args=[self.p.pk]))
         self.assertContains(r,'تعداد فرزندان')
@@ -46,12 +46,12 @@ class FamilyBenefitsTests(TestCase):
         f=EmployeeFamilyBenefit.objects.get(profile=self.p)
         self.assertEqual(f.eligible_children,2);self.assertEqual(f.verified_by,self.admin)
         a=_live_payroll_row(self.p,START,END)
-        self.assertEqual(a['family_child'],Decimal('3325109.8'))
-        self.assertEqual(a['family_marriage'],Decimal(500000))
-        self.assertEqual(a['net'],Decimal('13825109.8'))
+        self.assertEqual(a['family_child'],Decimal('1963.4'))
+        self.assertEqual(a['family_marriage'],Decimal(2713))
+        self.assertEqual(a['net'],Decimal('17021.4'))
     def test_single_parent(self):
         self.fact(marital_status='single',marriage_eligible=False,eligible_children=1)
-        a=family_allowance(self.p,START);self.assertEqual(a['marriage'],0);self.assertEqual(a['child'],Decimal('1662554.9'))
+        a=family_allowance(self.p,START);self.assertEqual(a['marriage'],0);self.assertEqual(a['child'],Decimal('981.7'))
     def test_unknown_not_zero(self):
         a=family_allowance(self.p,START);self.assertIsNone(a['child']);self.assertIsNone(a['marriage']);self.assertTrue(a['needs_review'])
         self.fact(eligible_children=None,marriage_eligible=False)
@@ -83,7 +83,7 @@ class FamilyBenefitsTests(TestCase):
         self.client.force_login(self.admin)
         r=self.client.get(reverse('payroll_dashboard'),{'jy':1405,'jm':10,'employee':self.p.pk})
         self.capture('payroll-owner.html',r)
-        self.assertContains(r,'حق اولاد');self.assertContains(r,'3,325,109.8')
+        self.assertContains(r,'حق اولاد');self.assertContains(r,'1,963.4')
         self.client.force_login(self.manager)
         self.assertEqual(self.client.get(reverse('payroll_dashboard')).status_code,403)
         viewer=self.person('synthetic-family-viewer','internal_manager',self.branch)
@@ -99,9 +99,9 @@ class FamilyBenefitsTests(TestCase):
     def test_rate_effective_date(self):
         self.fact()
         new=date(2027,1,21)
-        FamilyBenefitRate.objects.create(effective_month=new,marriage_rial=6000000,child_rial=10000000,note='synthetic approved',approved_by=self.admin)
-        self.assertEqual(family_allowance(self.p,START)['child'],Decimal('3325109.8'))
-        self.assertEqual(family_allowance(self.p,new)['child'],Decimal(2000000))
+        FamilyBenefitRate.objects.create(effective_month=new,marriage_rial=31790,child_rial=85230,note='synthetic approved',approved_by=self.admin)
+        self.assertEqual(family_allowance(self.p,START)['child'],Decimal('1963.4'))
+        self.assertEqual(family_allowance(self.p,new)['child'],Decimal(17046))
 
     def test_notebook_salary_privacy(self):
         from django.test import RequestFactory
@@ -114,3 +114,10 @@ class FamilyBenefitsTests(TestCase):
         self.assertFalse(c['office_payroll_allowed']);self.assertEqual(c['office_tab'],'today');self.assertFalse(c['office_salary']['people'])
         req.user=self.admin;c=office_context(req,timezone.localdate(),Task.objects.none(),Task.objects.none())
         self.assertTrue(c['office_payroll_allowed']);self.assertEqual(c['office_salary']['people'][0]['net'],'987,654')
+    def test_missing_or_unapproved_rate_does_not_calculate(self):
+        self.fact()
+        self.rate.approved_by=None;self.rate.save()
+        self.assertTrue(family_allowance(self.p,START)['needs_review'])
+        self.assertIsNone(family_allowance(self.p,START)['child'])
+        self.rate.delete()
+        self.assertIsNone(family_allowance(self.p,START)['marriage'])

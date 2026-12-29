@@ -9,7 +9,7 @@ from core.models import (Branch,CustomerPortalMember,CustomerServiceRequest,Pati
 from core.device_session_survey import candidate_amount_toman
 
 
-@override_settings(DEVICE_SESSION_SURVEY_ENABLED=True)
+@override_settings(DEVICE_SESSION_SURVEY_ENABLED=True,PAYROLL_CLINICAL_RATE_POLICY_JSON='[{"effective_from": "2000-01-01", "approved": true, "survey_toman": {"1": -113, "2": -71, "3": 0, "4": 71, "5": 113}}]')
 class DeviceSessionSurveyTests(TestCase):
     def setUp(self):
         self.branch=Branch.objects.create(name='Synthetic survey branch')
@@ -72,7 +72,7 @@ class DeviceSessionSurveyTests(TestCase):
         self.assertEqual(self.rate(protected,survey,5).status_code,403)
         token=protected.cookies['csrftoken'].value
         self.assertEqual(self.rate(protected,survey,5,HTTP_X_CSRFTOKEN=token).status_code,302)
-        survey.refresh_from_db();self.assertEqual(survey.score,5);self.assertEqual(candidate_amount_toman(survey),50000)
+        survey.refresh_from_db();self.assertEqual(survey.score,5);self.assertEqual(candidate_amount_toman(survey),113)
         submitted=survey.submitted_at
         self.assertEqual(self.rate(protected,survey,5,HTTP_X_CSRFTOKEN=token).status_code,302)
         self.assertEqual(self.rate(protected,survey,1,HTTP_X_CSRFTOKEN=token).status_code,409)
@@ -109,7 +109,7 @@ class DeviceSessionSurveyTests(TestCase):
     def test_reopened_void_keeps_history_and_no_second_survey(self):
         b=self.booking();self.complete(b);s=DeviceSessionSurvey.objects.get(booking=b)
         self.assertEqual(self.rate(self.member_client,s,2).status_code,302)
-        s.refresh_from_db();self.assertEqual(candidate_amount_toman(s),-30000)
+        s.refresh_from_db();self.assertEqual(candidate_amount_toman(s),-71)
         self.assertEqual(self.staff_client.post(reverse('device_booking_status',args=[b.pk,'booked'])).status_code,302)
         s.refresh_from_db();self.assertIsNotNone(s.voided_at);self.assertEqual(s.score,2)
         self.assertEqual(candidate_amount_toman(s),0);self.assertEqual(self.rate(self.member_client,s,2).status_code,404)
@@ -148,7 +148,7 @@ class DeviceSessionSurveyTests(TestCase):
         from datetime import datetime
         from core.jalali import format_jalali
         start=timezone.make_aware(datetime.combine(timezone.localdate(),time(10)))
-        expected={1:-50000,2:-30000,3:0,4:30000,5:50000}
+        expected={1:-113,2:-71,3:0,4:71,5:113}
         bookings=[]
         for i,score in enumerate((1,2,3,4,5,None)):
             at=start+timedelta(minutes=40*i)

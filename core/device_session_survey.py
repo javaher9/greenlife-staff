@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.contrib.auth.models import User
 from .models import CustomerPortalMember, CustomerServiceRequest, DeviceSessionSurvey, normalize_lead_phone
 
-VALID_TOMAN={1:-50_000,2:-30_000,3:0,4:30_000,5:50_000}
+from .private_payroll_policy import survey_toman
 # Roles do not distinguish device operators in current Staff. Offer only an
 # existing explicit device-specific job title at that branch; never generic staff.
 DEVICE_JOB_TITLES=('اپراتور دستگاه','اپراتور دستگاه لاغری','اپراتور لاغری','device operator')
@@ -84,7 +84,8 @@ def candidate_amount_toman(survey):
     if not enabled():return 0
     current=DeviceSessionSurvey.objects.select_related('member','booking__appointment','booking__patient').filter(pk=survey.pk).first()
     if current is None or not validate_snapshot(current,current.booking):return 0
-    return VALID_TOMAN.get(current.score,0)
+    if current.score is None:return 0
+    return survey_toman(timezone.localtime(current.completed_at).date(),current.score)
 
 
 def branch_day_summary(bookings, *, include_candidate=False):
@@ -103,5 +104,7 @@ def branch_day_summary(bookings, *, include_candidate=False):
         if s.score is None:row['unanswered']+=1
         else:
             row['rated']+=1
-            if include_candidate:row['candidate_toman']+=VALID_TOMAN.get(s.score,0)
+            if include_candidate:
+                value=survey_toman(timezone.localtime(s.completed_at).date(),s.score)
+                row['candidate_toman']=None if row['candidate_toman'] is None or value is None else row['candidate_toman']+value
     return {'operators':list(rows.values()),'missing_operator':missing}

@@ -1459,7 +1459,7 @@
     <p>اپراتور نامشخص: {{ device_survey_manager_summary.missing_operator }} جلسه تکمیل‌شده. برای این جلسات امتیازی منظور نشده است.</p>
     <p>بدون پاسخ امتیاز منفی ندارد؛ مبالغ پیشنهادی تومان هستند و به حقوق اعمال نشده‌اند.</p>
     {% for row in device_survey_manager_summary.operators %}
-      <div class="db-row"><b>{{ row.operator }}</b><span>پاسخ: {{ row.rated }} · بی‌پاسخ: {{ row.unanswered }}</span>{% if device_survey_payroll_access %}<span>{{ row.candidate_toman }} تومان</span>{% endif %}</div>
+      <div class="db-row"><b>{{ row.operator }}</b><span>پاسخ: {{ row.rated }} · بی‌پاسخ: {{ row.unanswered }}</span>{% if device_survey_payroll_access %}<span>{% if row.candidate_toman == None %}تعرفه نامشخص{% else %}{{ row.candidate_toman }} تومان{% endif %}</span>{% endif %}</div>
     {% empty %}<p>بازخورد واجد شرایطی ثبت نشده است.</p>{% endfor %}
   </section>
   {% endif %}

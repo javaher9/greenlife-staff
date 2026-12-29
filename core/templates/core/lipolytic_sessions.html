@@ -13,14 +13,14 @@
 <button type="submit">ثبت انجام جلسه برای تأیید پزشک</button>
 </form>
 {% endif %}
-{% if role == 'reviewer' and payroll_access %}<p>تأیید مدیریت فقط برای نامزد محاسبه حقوق است؛ این صفحه هیچ مبلغی پرداخت یا ثبت حقوق نمی‌کند. نرخ هر جلسه واجد شرایط 450,000 تومان است، نه به‌ازای ویال.</p><a href="{% url 'lipolytic_session_queue' %}?review=1">صف بررسی مدیریت</a> · <a href="{% url 'lipolytic_session_queue' %}?review=1&amp;history=1">همه تصمیم‌ها</a>{% endif %}
+{% if role == 'reviewer' and payroll_access %}<p>تأیید مدیریت فقط برای نامزد محاسبه حقوق است؛ این صفحه هیچ مبلغی پرداخت یا ثبت حقوق نمی‌کند. نرخ هر جلسه واجد شرایط از تعرفه خصوصیِ مؤثر بر تاریخ انجام خوانده می‌شود، نه به‌ازای ویال.</p><a href="{% url 'lipolytic_session_queue' %}?review=1">صف بررسی مدیریت</a> · <a href="{% url 'lipolytic_session_queue' %}?review=1&amp;history=1">همه تصمیم‌ها</a>{% endif %}
 {% if role == 'doctor' %}<p>فقط جلسه‌ای را تأیید کنید که خودتان انجام داده‌اید.</p><a href="{% url 'lipolytic_session_queue' %}">صف تأیید پزشک</a>{% endif %}
 {% for row in rows %}
 <article style="border-top:1px solid #dce8df;padding:14px 0;margin-top:8px">
 <strong>{% if not hide_patient %}{{ row.patient.full_name }} · {{ row.protocol_snapshot }} · {{ row.area_snapshot }} · {% else %}جلسه {{row.pk}} · {% endif %}{{ row.performed_on|jdate }}</strong>
 <p>{{ row.branch.name }} · پزشک انجام‌دهنده: {{ row.performer.get_full_name|default:row.performer.username }} · ثبت مشاور: {{ row.recorded_by.get_full_name|default:row.recorded_by.username }} · {{ row.get_status_display }}</p>
 {% if role == 'reviewer' and payroll_access %}
-<p>{{ row.get_review_status_display }} · نامزد معتبر: {{ row.current_candidate|default:0 }} تومان</p>
+<p>{{ row.get_review_status_display }} · نامزد معتبر: {% if row.current_candidate %}{{ row.current_candidate }} تومان{% else %}تعرفه یا استحقاق تأیید نشده{% endif %}</p>
 {% endif %}
 <form method="post" action="{% url 'lipolytic_session_action' row.pk %}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">{% csrf_token %}
 {% if role == 'doctor' and row.status == 'proposed' %}

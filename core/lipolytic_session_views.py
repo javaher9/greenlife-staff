@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django.views.decorators.csrf import csrf_protect
 
 from .family_benefits import can_view_payroll, can_manage_global
+from .private_payroll_policy import injection_toman
 from .models import (AuditLog, LipolyticPerformedSession, PatientLipolyticProgram,
                      PatientProfile, TreatmentCatalogItem, VisitAppointment,
                      lead_phone_variants, normalize_lead_phone)
@@ -63,17 +64,15 @@ def _doctors(branch_id):
                                profile__role='doctor', profile__branch_id=branch_id).order_by('first_name','last_name','username')
 
 
-def _rate(program, branch_id):
+def _rate(program, branch_id, performed_on):
     name = program.protocol_name.strip()
-    normalized = ''.join(c for c in name.casefold().replace('ي','ی').replace('ك','ک') if c.isalnum())
-    if any(x in normalized for x in ('lopac','theo','لوپاک','تئو','تیو','تئوفیلین')):
-        return 0
-    # Existing shared catalog only; legacy generic/unknown labels remain clinical facts,
-    # never silently qualify for compensation.
+    # Existing shared catalog and an explicitly approved private eligible-protocol
+    # list are both required; unknown or unconfigured policy cannot pay.
     catalog = TreatmentCatalogItem.objects.filter(category='lipolytic', name__iexact=name)
     local = catalog.filter(branch_id=branch_id).first()
     known = local if local else catalog.filter(branch__isnull=True).first()
-    return 450000 if known and known.is_active else 0
+    rate=injection_toman(performed_on,name)
+    return rate if known and known.is_active and rate is not None else 0
 
 
 def _still_valid(row):
@@ -86,7 +85,9 @@ def _still_valid(row):
 
 def candidate_toman(row):
     """Read-only candidate, manager decision and payment are separate concepts."""
-    return row.candidate_rate_toman if row.status == 'confirmed' and row.review_status != 'rejected' and _still_valid(row) else 0
+    if row.status!='confirmed' or row.review_status=='rejected' or not _still_valid(row):return 0
+    if row.review_status=='approved':return row.candidate_rate_toman
+    return _rate(row.program,row.branch_id,row.performed_on)
 
 
 def approved_candidate_toman(row):
@@ -165,7 +166,7 @@ def patient_lipolytic_sessions(request, patient_id):
             row.review_status = 'pending'
             row.reviewed_by = None
             row.reviewed_at = None
-            row.candidate_rate_toman = _rate(program,profile.branch_id)
+            row.candidate_rate_toman = _rate(program,profile.branch_id,visit.appointment_date)
             row.save()
             _audit(request,row,'reopen' if existing else 'propose',before,request.POST.get('reason','').strip()[:250])
         return redirect('patient_lipolytic_sessions',patient_id=patient.pk)
@@ -256,12 +257,13 @@ def lipolytic_session_action(request, pk):
             if role!='reviewer' or request.user.pk in (row.performer_id,row.recorded_by_id):
                 raise PermissionDenied
             target = 'approved' if action=='approve_pay' else 'rejected'
-            if row.status != 'confirmed' or (action=='approve_pay' and (not _still_valid(row) or not row.candidate_rate_toman)):
+            if row.status != 'confirmed' or (action=='approve_pay' and (not _still_valid(row) or not candidate_toman(row))):
                 return HttpResponseBadRequest('نامزد قابل تأیید نیست.')
             if row.review_status == target:
                 return redirect('lipolytic_session_queue')
             if row.review_status!='pending' or (action=='reject_pay' and not reason):
                 return HttpResponseBadRequest('برای بررسی مجدد ابتدا تصمیم قبلی را بازگشایی کنید.')
+            if target=='approved':row.candidate_rate_toman=candidate_toman(row)
             row.review_status = target
             row.reviewed_by = request.user
             row.reviewed_at = timezone.now()
