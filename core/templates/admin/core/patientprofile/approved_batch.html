@@ -1,0 +1,26 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div dir="rtl" style="max-width:950px">
+<p>فقط مدیر مجاز پس از تطبیق رسمی شناسه یکتای فیش، هویت، شعبه و روش پرداخت، می‌تواند همان بسته را تأیید کند. هیچ رسید، نوبت، پیامک یا انتسابی از داده ناقص ساخته نمی‌شود. ابتدا پیش‌نمایش دو فایل اصلی و مانیفست بررسی‌شده را بگیرید؛ صفحه قدیمی <a href="{% url 'admin:core_farsicom_batch_preview' %}">فقط بررسی</a> باقی مانده است.</p>
+{% if not apply_enabled %}<p role="status">حالت پیش‌نمایش فعال است؛ ثبت واقعی تا فعال‌سازی جداگانه مدیریت غیرفعال است.</p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if applied %}<h2>نتیجه ثبت همان بسته</h2><ul>{% for k,v in applied.items %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul>{% endif %}
+{% if summary %}<h2>پیش‌نمایش بدون ثبت</h2><p>جمع فیش‌های واجد مبلغ در منبع انتخابی: {{ summary.source_selected_toman }} تومان؛ قابل ایجاد: {{ summary.create_toman }}؛ از قبل موجود: {{ summary.unchanged_toman }}؛ مبلغ متوقف: {{ summary.held_toman }}. جمع ردیف‌های قابل بررسی قبل از دی: {{ summary.before_cutover_toman }}؛ آرشیو از دی: {{ summary.archived_from_cutover_toman }}؛ موارد توقف: {{ summary.blocked }}.</p>
+<p>مشتری انتخابی {{ summary.selected_profiles }}؛ نتیجه مشتری: {{ summary.profiles }}؛ نتیجه فیش: {{ summary.receipts }}؛ مشتری متوقف {{ summary.held_profiles }}؛ فیش متوقف {{ summary.held_receipt_rows }}.</p>
+<p>اثر انگشت بسته: <code>{{ digest }}</code></p>
+{% endif %}
+{% if issues %}<h3>مغایرت‌ها (شماره سطر فایل)</h3><ul>{% for i in issues %}<li>{{ i.type }} · سطر {{ i.row }}: {{ i.reason }}</li>{% endfor %}</ul>{% endif %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<p><label>فایل مشتری (XLSX) <input name="profiles" type="file" accept=".xlsx" required></label></p>
+<p><label>فایل فیش (XLSX) <input name="finance" type="file" accept=".xlsx" required></label></p>
+<p><label>مانیفست رسمی تأییدشده (JSON) <input name="manifest" type="file" accept=".json" required></label></p>
+<button name="action" value="preview">فقط پیش‌نمایش</button>
+{% if review_token %}
+<input type="hidden" name="review_token" value="{{ review_token }}">
+<p>برای ذخیره باید دقیقاً همان سه فایل را دوباره انتخاب کنید. نتیجه از پایگاه مجدداً بررسی می‌شود؛ هر اختلاف ثبت را متوقف می‌کند.</p>
+<label><input name="confirm" type="checkbox" value="approve-exact-batch"> همین بسته و اثر انگشت را پس از تطبیق منبع و مبلغ تأیید می‌کنم.</label>
+<button name="action" value="apply">ثبت همان بسته تأییدشده</button>
+{% endif %}
+</form>
+</div>
+{% endblock %}
