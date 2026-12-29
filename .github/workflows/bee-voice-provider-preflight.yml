@@ -1,0 +1,41 @@
+name: Private voice provider capability preflight
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-voice-provider-preflight.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  provider-read-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Check existing configured capabilities without exposing keys or sending caller data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          container=greenlife-staff-runtime-web-1
+          docker inspect --format '{{.State.Running}}' "$container" | grep -qx true
+          docker exec -i "$container" python3 - <<'PY'
+          import os, urllib.request, urllib.error
+          key=os.getenv("OPENAI_API_KEY","").strip()
+          speech_key=any(os.getenv(k,"").strip() for k in ("AZURE_SPEECH_KEY","SPEECH_KEY","AZURE_AI_SPEECH_KEY"))
+          speech_region=any(os.getenv(k,"").strip() for k in ("AZURE_SPEECH_REGION","SPEECH_REGION"))
+          print("OPENAI_EXISTING_CONFIGURED",bool(key))
+          print("AZURE_SPEECH_EXISTING_CONFIGURED",speech_key and speech_region)
+          if key:
+              try:
+                  request=urllib.request.Request("https://api.openai.com/v1/models",headers={"Authorization":"Bearer "+key})
+                  with urllib.request.urlopen(request,timeout=10) as response:
+                      print("OPENAI_MODEL_LIST_AUTH",response.status==200)
+              except urllib.error.HTTPError as e: print("OPENAI_MODEL_LIST_AUTH_HTTP",e.code)
+              except Exception: print("OPENAI_MODEL_LIST_AUTH_UNAVAILABLE")
+          PY
+          python3 - <<'PY'
+          import os
+          print("HOST_AZURE_SPEECH_CONFIGURED",bool(os.getenv("AZURE_SPEECH_KEY") and os.getenv("AZURE_SPEECH_REGION")))
+          PY
