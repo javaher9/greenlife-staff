@@ -1,0 +1,33 @@
+name: Private owner test key preparation
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-key.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  prepare-key:
+    if: github.ref == 'refs/heads/ops/bee-owner-pilot-20261229'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Create expiring one-time local delivery key
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          test -x "$HOME/.local/greenlife-voip-native-20261222/usr/sbin/asterisk"
+          systemctl --user is-active --quiet greenlife-sip.service
+          d="$HOME/.local/share/greenlife-bee-owner-envelope-20261229"
+          mkdir -m 700 "$d"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$d/key.pem" 2>/dev/null
+          chmod 600 "$d/key.pem"
+          echo "$(( $(date +%s) + 2700 ))" > "$d/expires"
+          echo PUBLIC_KEY_BEGIN
+          openssl pkey -in "$d/key.pem" -pubout
+          echo PUBLIC_KEY_END
+          echo "Private recipient channel prepared, no call or PBX change."
