@@ -178,3 +178,29 @@ class LipolyticSessionTests(TestCase):
         self.assertEqual(self.act(outsider,'approve_pay').status_code,403)
         self.assertEqual(self.act(manager,'approve_pay').status_code,403)
         self.assertEqual(self.act(self.reviewer,'approve_pay').status_code,302)
+
+    def test_payroll_preview_requires_matching_reviewed_injection_and_effective_policy(self):
+        from datetime import date
+        from decimal import Decimal as D
+        from core.models import PayrollSnapshot
+        from core.payroll_review_models import PayrollReviewVersion
+        from core.payroll_month_preview import preview
+        start=date(2026,12,22);end=date(2027,1,21)
+        self.visit.appointment_date=start;self.visit.save(update_fields=['appointment_date'])
+        self.assertEqual(self.propose().status_code,302)
+        self.assertEqual(self.act(self.performer,'confirm').status_code,302)
+        self.assertEqual(self.act(self.reviewer,'approve_pay').status_code,302)
+        row=LipolyticPerformedSession.objects.get();self.assertEqual(row.candidate_rate_toman,2713)
+        employee=PayrollReviewVersion.objects.create(profile=self.performer.profile,effective_month=start,values={'base_mode':'fixed','fixed':'12345','sales_mode':'none','insured':'no'},created_by=self.reviewer)
+        historic=PayrollSnapshot.objects.create(profile=self.performer.profile,month_start=date(2026,11,22),net_salary_toman=1234,closed_by=self.reviewer)
+        def candidate(raw):
+            v=PayrollReviewVersion.objects.create(effective_month=start,values={'injection':raw},created_by=self.reviewer)
+            return preview(self.performer.profile,start,end,v,employee)
+        self.assertEqual(candidate('2713').amounts['injection'],D(27130))
+        for raw in ('2714',''):
+            c=candidate(raw);self.assertIsNone(c.amounts['injection']);self.assertTrue(any('تعرفه تزریق جلسه' in x for x in c.blockers))
+        for policy in ('','[{"effective_from":"2000-01-01","approved":true,"injection_toman":2714,"injection_eligible_protocols":["Synthetic approved protocol"]}]'):
+            with override_settings(PAYROLL_CLINICAL_RATE_POLICY_JSON=policy):
+                c=candidate('2713');self.assertIsNone(c.amounts['injection']);self.assertTrue(any('تعرفه تزریق جلسه' in x for x in c.blockers))
+        row.refresh_from_db();self.assertEqual(row.candidate_rate_toman,2713);self.assertEqual(row.review_status,'approved')
+        historic.refresh_from_db();self.assertEqual(historic.net_salary_toman,1234);self.assertEqual(PayrollSnapshot.objects.filter(profile=self.performer.profile).count(),1)

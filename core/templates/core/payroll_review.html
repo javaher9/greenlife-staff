@@ -8,6 +8,7 @@
 <form method="post">{% csrf_token %}{{form.non_field_errors}}
 <label>{{form.effective_month.label}}</label>{{form.effective_month}}{{form.effective_month.errors}}
 {% for title,fields in form.grouped %}<fieldset><legend>{{title}}</legend><div class="grid">{% for field in fields %}<div>{{field.label_tag}}{{field}}{{field.errors}}</div>{% endfor %}</div></fieldset>{% endfor %}
+<p class="muted">نرخ نظرسنجی و تزریق در این فرم بر مبنای نسخه تاریخ‌دار حقوق ثبت می‌شود. برای هر جلسه، تعرفه بالینی خصوصیِ مؤثر بر تاریخ انجام و در تزریق، مبلغ نامزد تأییدشده نیز باید دقیقاً یکسان باشند؛ مغایرت یا نرخ نامشخص وارد جمع حقوق نمی‌شود و نیازمند بررسی است. نرخ جدید را با تاریخ اثر مجزا ثبت و ابتدا با تعرفه بالینی تطبیق دهید؛ فیش قطعی گذشته تغییر نمی‌کند.</p>
 <p class="muted">حق اولاد/تأهل تنها در صورت تأیید صریح بررسی قانونی همین فرم وارد نرخ محاسبه می‌شود؛ داده واجد شرایط در پرونده خانواده جدا بررسی می‌شود. مالیات خودکار تا بررسی قانونی اعمال نمی‌شود. نرخ و ساعات هر دستگاه باید جداگانه تأیید شوند.</p>
 {{form.family_rates_confirmed.label_tag}}{{form.family_rates_confirmed}}{{form.family_rates_confirmed.errors}}{% if can_edit %}<button type="submit">ذخیره نسخه تنظیمات پیش‌نمایش</button>{% else %}<p>دسترسی فقط مشاهده است</p>{% endif %}</form>
 </details>

@@ -187,6 +187,22 @@ class PayrollMissionReviewTests(TestCase):
         self.assertEqual(self.client.get(reverse('payroll_review')).status_code,403)
         self.assertEqual(self.client.get(reverse('payroll_review_employee',args=[self.profile.pk])).status_code,403)
         self.assertEqual(self.client.get(reverse('payroll_mission_workspace')).status_code,200)
+    def test_payroll_route_light_for_default_theme_only_on_payroll(self):
+        from django.test import override_settings
+        from django.urls import reverse
+        self.manager.profile.preferred_theme='default';self.manager.profile.save(update_fields=['preferred_theme'])
+        self.client.force_login(self.manager)
+        with override_settings(PAYROLL_MANAGE_USERNAMES={self.manager.username}):
+            for name,args in [('payroll_review',[]),('payroll_review_employee',[self.profile.pk]),('payroll_dashboard',[])]:
+                r=self.client.get(reverse(name,args=args)+'?jy=1405&jm=10')
+                self.assertContains(r,'id="gl-account-light"')
+                self.assertContains(r,'core/account-light.css?v=2')
+            unrelated=self.client.get(reverse('profile'))
+            self.assertNotContains(unrelated,'id="gl-account-light"')
+            self.assertNotContains(unrelated,'core/account-light.css?v=2')
+            self.manager.profile.refresh_from_db()
+            self.assertEqual(self.manager.profile.preferred_theme,'default')
+
     def test_owner_review_pages_render(self):
         from django.urls import reverse
         from django.test import override_settings
@@ -331,3 +347,60 @@ class PayrollMissionReviewTests(TestCase):
             for name,_,_,_ in fields:self.assertEqual(f.fields[name].initial,'',name)
         self.assertEqual(MATERIAL_SLOTS[0],'material_1')
         self.assertEqual(MATERIAL_SLOTS[-1],'material_8')
+
+class PayrollPersonalDailyTargetTests(TestCase):
+    """The personal switch, not a generic role setting, authorizes both signs."""
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from core.models import EmployeeProfile,Branch,PayrollSnapshot
+        U=get_user_model()
+        self.reviewer=U.objects.create(username='synthetic-target-reviewer')
+        self.user=U.objects.create(username='synthetic-target-employee')
+        self.profile,_=EmployeeProfile.objects.get_or_create(user=self.user)
+        self.profile.role='call_center'
+        self.profile.branch=Branch.objects.create(name='Synthetic target branch')
+        self.profile.save()
+        self.start=date(2026,12,22);self.end=date(2027,1,21)
+        self.snapshot=PayrollSnapshot.objects.create(profile=self.profile,month_start=date(2026,11,22),net_salary_toman=1234,closed_by=self.reviewer)
+        self.cfg={'target_cc_penalty_enabled':'no'}
+        for prefix in ('target_cc_','target_consultant_'):
+            self.cfg.update({prefix+key:value for key,value in [('zero','17'),('red','11'),('blue','13'),('endblue','19')]})
+
+    def candidate(self,role='call_center',enabled='on',changes=None):
+        from datetime import timedelta
+        from .payroll_month_preview import preview
+        from .payroll_review_models import PayrollEvidenceReview,PayrollReviewVersion
+        from core.models import PayrollSnapshot
+        self.profile.role=role;self.profile.save(update_fields=['role'])
+        for offset,color in enumerate(('zero','red','normal','blue','endblue')):
+            PayrollEvidenceReview.objects.create(profile=self.profile,event_date=self.start+timedelta(days=offset),kind='target',value=color,decision='approved',source_ref='synthetic-target-'+color,note='synthetic',reviewed_by=self.reviewer)
+        config=dict(self.cfg);config.update(changes or {})
+        global_version=PayrollReviewVersion.objects.create(effective_month=self.start,values=config,created_by=self.reviewer)
+        employee_version=PayrollReviewVersion.objects.create(profile=self.profile,effective_month=self.start,values={'base_mode':'fixed','fixed':'12345','sales_mode':'none','insured':'no','daily_target':enabled},created_by=self.reviewer)
+        c=preview(self.profile,self.start,self.end,global_version,employee_version)
+        self.snapshot.refresh_from_db()
+        self.assertEqual(self.snapshot.net_salary_toman,1234)
+        self.assertEqual(PayrollSnapshot.objects.filter(profile=self.profile).count(),1)
+        return c
+
+    def test_cc_on_overrides_general_no_all_four_colors(self):
+        c=self.candidate();self.assertEqual(c.amounts['target'],40)
+        self.assertEqual(sorted(line['rial'] for line in c.lines if line['component']=='target'),[-170,-110,130,190])
+
+    def test_cc_off_never_applies_any_color(self):
+        c=self.candidate(enabled='off',changes={'target_cc_penalty_enabled':'yes'})
+        self.assertIsNone(c.amounts['target']);self.assertFalse(any(line['component']=='target' for line in c.lines))
+
+    def test_consultant_on_applies_both_signs(self):
+        c=self.candidate(role='consultant');self.assertEqual(c.amounts['target'],40)
+        self.assertEqual(sorted(line['rial'] for line in c.lines if line['component']=='target'),[-170,-110,130,190])
+
+    def test_missing_one_rate_blocks_whole_target_policy(self):
+        c=self.candidate(changes={'target_cc_red':''})
+        self.assertIsNone(c.amounts['target']);self.assertFalse(any(line['component']=='target' for line in c.lines))
+        self.assertTrue(any('target_cc_red' in issue for issue in c.blockers))
+        self.assertTrue(any('تعرفه کامل' in issue for issue in c.blockers))
+
+    def test_invalid_role_on_blocks(self):
+        c=self.candidate(role='employee');self.assertIsNone(c.amounts['target'])
+        self.assertIn('سمت تارگت نامعتبر',c.blockers)

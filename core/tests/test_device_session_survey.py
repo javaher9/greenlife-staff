@@ -222,3 +222,29 @@ class DeviceSessionSurveyTests(TestCase):
         b=self.booking();self.complete(b)
         self.assertEqual(DeviceSessionSurvey.objects.count(),0)
         self.assertContains(self.member_client.get(self.url),'این بخش هنوز فعال نشده است.')
+
+    def test_payroll_preview_requires_matching_effective_survey_rates(self):
+        from datetime import date,datetime
+        from zoneinfo import ZoneInfo
+        from decimal import Decimal as D
+        from core.models import PayrollSnapshot
+        from core.payroll_review_models import PayrollReviewVersion
+        from core.payroll_month_preview import preview
+        start=date(2026,12,22);end=date(2027,1,21)
+        slot=datetime(2026,12,23,10,tzinfo=ZoneInfo('Asia/Tehran'))
+        b=self.booking(status='completed',starts_at=slot,treatment_ends_at=slot+timedelta(minutes=30),blocked_until=slot+timedelta(minutes=40))
+        s=DeviceSessionSurvey.objects.create(booking=b,member=self.member,owner_phone=self.member.phone,operator=self.operator,branch=self.branch,completed_at=slot,score=2,submitted_at=slot)
+        DeviceSessionSurvey.objects.filter(pk=s.pk).update(completed_at=slot,submitted_at=slot)
+        employee=PayrollReviewVersion.objects.create(profile=self.operator.profile,effective_month=start,values={'base_mode':'fixed','fixed':'12345','sales_mode':'none','insured':'no'},created_by=self.staff)
+        historic=PayrollSnapshot.objects.create(profile=self.operator.profile,month_start=date(2026,11,22),net_salary_toman=1234,closed_by=self.staff)
+        def candidate(raw):
+            v=PayrollReviewVersion.objects.create(effective_month=start,values={'survey2':raw},created_by=self.staff)
+            return preview(self.operator.profile,start,end,v,employee)
+        self.assertEqual(candidate('71').amounts['survey'],-D(710))
+        for raw in ('72',''):
+            c=candidate(raw);self.assertIsNone(c.amounts['survey']);self.assertTrue(any('تعرفه نظرسنجی جلسه' in x for x in c.blockers))
+        with override_settings(PAYROLL_CLINICAL_RATE_POLICY_JSON=''):
+            c=candidate('71');self.assertIsNone(c.amounts['survey']);self.assertTrue(any('تعرفه نظرسنجی جلسه' in x for x in c.blockers))
+        with override_settings(PAYROLL_CLINICAL_RATE_POLICY_JSON='[{"effective_from":"2000-01-01","approved":true,"survey_toman":{"1":-113,"2":-71,"3":0,"4":71,"5":113}},{"effective_from":"2026-12-23","approved":true,"survey_toman":{"1":-113,"2":-72,"3":0,"4":71,"5":113}}]'):
+            self.assertIsNone(candidate('71').amounts['survey']);self.assertEqual(candidate('72').amounts['survey'],-D(720))
+        historic.refresh_from_db();self.assertEqual(historic.net_salary_toman,1234);self.assertEqual(PayrollSnapshot.objects.filter(profile=self.operator.profile).count(),1)

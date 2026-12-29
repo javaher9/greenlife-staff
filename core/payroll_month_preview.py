@@ -10,6 +10,7 @@ from .doctor_receipt_attribution import own_patient_candidate, decision_valid
 from .crm_income_archive import reportable_income_rows
 from .device_session_survey import validate_snapshot,operator_title_allowed,configured_operator_titles
 from .lipolytic_session_views import approved_candidate_toman
+from .private_payroll_policy import survey_toman as private_survey_toman, injection_toman as private_injection_toman
 from .family_benefits import family_allowance, START
 from .payroll_attendance_review import attendance_review_rows,attendance_evidence
 
@@ -115,6 +116,18 @@ def preview(profile,start,end,global_version,individual_version):
         c.issue('پوشش انتساب گل با ثبت‌نام و بازگشت وجه باید تطبیق داده شود')
     else:receipts=[]
     facts=current_facts(profile,start,end)
+    # The personal switch is deliberately all-or-none. A configured personal ON
+    # is the explicit exception to the general call-center penalty setting.
+    # Do not apply partial color policies while any required rate is unknown.
+    target_rates=None
+    if p.get('daily_target')=='on':
+        prefix={'call_center':'target_cc_','consultant':'target_consultant_'}.get(role)
+        if not prefix:
+            c.issue('سمت تارگت نامعتبر')
+        else:
+            proposed={color:rate(cfg,prefix+color,c) for color in ('zero','red','blue','endblue')}
+            if all(value is not None for value in proposed.values()):target_rates=proposed
+            else:c.issue('تعرفه کامل پاداش و جریمه تارگت روزانه لازم است')
     super_refs={f.source_ref:f for f in facts if f.kind=='super_payment'}
     for r in receipts:
         # Store only source PK, no patient name or identity in payroll.
@@ -137,9 +150,16 @@ def preview(profile,start,end,global_version,individual_version):
 
     if role=='doctor':
         for s in LipolyticPerformedSession.objects.filter(performer=profile.user,performed_on__gte=start,performed_on__lt=end,status='confirmed'):
-            if approved_candidate_toman(s)>0:
+            approved=approved_candidate_toman(s)
+            if approved>0:
                 v=rate(cfg,'injection',c)
-                if v is not None:c.add('injection',v,'injection:'+str(s.pk));c.lines[-1]['material']=s.protocol_snapshot
+                clinical=private_injection_toman(s.performed_on,s.protocol_snapshot)
+                # Never replace the separately approved clinical rate with an edited
+                # payroll amount. Effective-day policy and reviewed snapshot must agree.
+                if v is None or clinical is None or v!=D(clinical)*10 or v!=D(approved)*10:
+                    c.issue('تعرفه تزریق جلسه با نسخه حقوق و نامزد بالینی تأییدشده تطبیق ندارد؛ مبلغ وارد نشد')
+                else:
+                    c.add('injection',v,'injection:'+str(s.pk));c.lines[-1]['material']=s.protocol_snapshot
             elif s.review_status!='rejected':c.issue('تزریق انجام شده هنوز تأیید حقوق یا تطبیق معتبر ندارد')
     if not operator and role=='employee' and (
             DeviceSessionBooking.objects.filter(operator=profile.user,starts_at__gte=start_ts,starts_at__lt=end_ts,status='completed').exists()
@@ -159,7 +179,11 @@ def preview(profile,start,end,global_version,individual_version):
         for survey in DeviceSessionSurvey.objects.filter(operator=profile.user,completed_at__gte=start_ts,completed_at__lt=end_ts,score__isnull=False).select_related('booking__patient','booking__appointment','member'):
             if survey.member_id and survey.submitted_at and validate_snapshot(survey,survey.booking):
                 v=rate(cfg,'survey'+str(survey.score),c)
-                if v is not None:c.add('survey',-v if survey.score in (1,2) else v,'survey:'+str(survey.pk))
+                signed=None if v is None else (-v if survey.score in (1,2) else v)
+                clinical=private_survey_toman(survey.completed_at.astimezone(TEHRAN).date(),survey.score)
+                if signed is None or clinical is None or signed!=D(clinical)*10:
+                    c.issue('تعرفه نظرسنجی جلسه با نسخه حقوق و تعرفه بالینی مؤثر تطبیق ندارد؛ مبلغ وارد نشد')
+                else:c.add('survey',signed,'survey:'+str(survey.pk))
             else:c.issue('نظرسنجی مرتبط با جلسه نیازمند بررسی')
     from .payroll_mission_views import valid_mission_day
     missions={m.day:m for m in PayrollMissionDay.objects.filter(profile=profile,day__gte=start,day__lt=end).select_related('request','profile')}
@@ -189,14 +213,10 @@ def preview(profile,start,end,global_version,individual_version):
             if v is not None:c.add('holiday',v,source)
         elif f.kind=='target' and p.get('daily_target')=='on':
             if f.value=='normal':continue
-            prefix='target_cc_' if role=='call_center' else 'target_consultant_' if role=='consultant' else ''
-            if not prefix:c.issue('سمت تارگت نامعتبر');continue
-            # Negative call-center target amounts require explicitly configured private policy.
-            if role=='call_center' and f.value in ('zero','red'):
-                if cfg.get('target_cc_penalty_enabled')=='no':continue
-                if cfg.get('target_cc_penalty_enabled')!='yes':c.issue('حالت کسر تارگت کال‌سنتر هنوز تعیین نشده');continue
-            v=rate(cfg,prefix+f.value,c)
-            if v is not None:c.add('target',-v if f.value in ('zero','red') else v,source)
+            if target_rates is None:continue
+            if f.value not in target_rates:c.issue('رنگ تارگت نامعتبر');continue
+            v=target_rates[f.value]
+            c.add('target',-v if f.value in ('zero','red') else v,source)
         elif f.kind=='salary_paid':c.add('paid_known',D(f.value)*10,source)
         elif f.kind=='bonus':c.add('bonus',D(f.value)*10,source)
         elif f.kind=='deduction':c.add('deduction',-D(f.value)*10,source)
