@@ -1,0 +1,46 @@
+name: Check repeatability of 2184 inbound pilot after successful owner test
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-repeat-status.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read-only current registrations and pilot status
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import importlib.util,pathlib as P,re,json,time,subprocess as S,collections
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          pid,env=pilot.get_env();state=pilot.load_state()
+          ident=json.loads(pilot.checked_file(pilot.STATE/'identity-repair-digests.json'))
+          print('PILOT_ACTIVE',time.time()<state['expiry'],'OPEN',state.get('access')=='open-test-only','IDENTITY_FILE_MATCH',pilot.digest(pilot.checked_file(pilot.PJS))==ident['after'])
+          print('DIALPLAN_MATCH',pilot.digest(pilot.checked_file(pilot.EXT))==state['ext_after'],'ALL_REGISTERED',pilot.registrations(env))
+          q=pilot.cli('core show channels count',env)
+          print('COUNTS',', '.join(re.findall(r'(?m)^\s*\d+ (?:active channels|active calls|calls processed)\s*$',q)))
+          q=pilot.cli('pjsip show registration reg-2184',env)
+          print('IDENTITY_ENABLED',bool(re.search(r'(?m)^\s*line\s*:\s*true',q)) and bool(re.search(r'(?m)^\s*endpoint\s*:\s*endpoint-2184',q)))
+          q=pilot.cli('core show channels concise',env)
+          print('PILOT_ACTIVE_CHANNELS',sum('PJSIP/endpoint-2184-' in l and 'greenlife-bees' in l for l in q.splitlines()))
+          j=S.run(['journalctl','--user','-u','greenlife-sip.service','--since','18:23:53 UTC','--no-pager','-o','cat'],capture_output=True,text=True,timeout=10).stdout
+          c=collections.Counter()
+          for l in j.splitlines():
+              if 'No matching endpoint' in l and 'INVITE' in l:c['unmatched_invite']+=1
+              if 'greenlife-bees' in l:
+                  c['pilot_events']+=1
+                  if 'hangup' in l.lower():c['pilot_hangups']+=1
+              if 'Registration' in l and '2184' in l:c['2184_registration_events']+=1
+          print('RECENT_COUNTS',dict(c))
+          PY
