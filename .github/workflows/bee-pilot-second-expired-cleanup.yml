@@ -1,0 +1,39 @@
+name: Close second expired private Bee and Rose test safely
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-second-expired-cleanup.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  cleanup-expired:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Restore only the expired pilot identity and dialplan
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          python3 - <<'PY'
+          import importlib.util,pathlib as P,time
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          state=pilot.load_state();pid,env=pilot.get_env()
+          if time.time()<=state['expiry']:raise SystemExit('Not expired; no change')
+          if not pilot.idle(env) or not pilot.registrations(env):raise SystemExit('Active call or registered state differs; no change')
+          if pilot.digest(pilot.checked_file(pilot.EXT))==state['ext_before'] and pilot.digest(pilot.checked_file(pilot.PJS))==state['pjs_before']:
+              print('ALREADY_CLOSED');raise SystemExit(2)
+          if pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after']:raise SystemExit('Dialplan changed; no overwrite')
+          print('EXPIRED_AND_IDLE')
+          PY
+          identity="$HOME/.local/share/greenlife-bees-owner-pilot-20261229/identity-repair.py"
+          test -f "$identity" && test ! -L "$identity"
+          python3 "$identity" restore
+          python3 "$HOME/.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py" rollback
