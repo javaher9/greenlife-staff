@@ -6,10 +6,10 @@ from django.utils import timezone
 from core.models import (Branch,CustomerPortalMember,CustomerServiceRequest,PatientProfile,
     VisitAppointment,DeviceTypeSchedule,DeviceCabin,PhysicalDevice,DeviceSessionBooking,DeviceSessionSurvey,
     SmsMessageLog,SmsScheduledMessage)
-from core.device_session_survey import candidate_amount_toman
+from core.device_session_survey import candidate_amount_toman,eligible_operators,operator_title_allowed
 
 
-@override_settings(DEVICE_SESSION_SURVEY_ENABLED=True,PAYROLL_CLINICAL_RATE_POLICY_JSON='[{"effective_from": "2000-01-01", "approved": true, "survey_toman": {"1": -113, "2": -71, "3": 0, "4": 71, "5": 113}}]')
+@override_settings(DEVICE_SESSION_SURVEY_ENABLED=True,DEVICE_SURVEY_OPERATOR_JOB_TITLES_JSON='["Synthetic operator"]',PAYROLL_CLINICAL_RATE_POLICY_JSON='[{"effective_from": "2000-01-01", "approved": true, "survey_toman": {"1": -113, "2": -71, "3": 0, "4": 71, "5": 113}}]')
 class DeviceSessionSurveyTests(TestCase):
     def setUp(self):
         self.branch=Branch.objects.create(name='Synthetic survey branch')
@@ -17,9 +17,9 @@ class DeviceSessionSurveyTests(TestCase):
         self.staff=User.objects.create_superuser('synthetic-survey-staff','s@example.invalid','test')
         self.staff.profile.role='admin';self.staff.profile.branch=self.branch;self.staff.profile.save()
         self.operator=User.objects.create_user('synthetic-device-operator')
-        self.operator.profile.branch=self.branch;self.operator.profile.role='employee';self.operator.profile.job_title='اپراتور دستگاه';self.operator.profile.save()
+        self.operator.profile.branch=self.branch;self.operator.profile.role='employee';self.operator.profile.job_title='Synthetic operator';self.operator.profile.save()
         self.other_operator=User.objects.create_user('synthetic-other-operator')
-        self.other_operator.profile.branch=self.other_branch;self.other_operator.profile.role='employee';self.other_operator.profile.job_title='اپراتور دستگاه';self.other_operator.profile.save()
+        self.other_operator.profile.branch=self.other_branch;self.other_operator.profile.role='employee';self.other_operator.profile.job_title='Synthetic operator';self.other_operator.profile.save()
         self.patient=PatientProfile.objects.create(full_name='Synthetic own patient',phone='+989001111111',home_branch=self.branch)
         self.member=CustomerPortalMember.objects.create(phone='09001111111',referral_code='SYNTH-ONE')
         self.other=CustomerPortalMember.objects.create(phone='09001111112',referral_code='SYNTH-TWO')
@@ -91,6 +91,51 @@ class DeviceSessionSurveyTests(TestCase):
         self.assertEqual(self.complete(other).status_code,302)
         self.assertFalse(DeviceSessionSurvey.objects.filter(booking=other).exists())
         other.refresh_from_db();self.assertEqual(other.status,'completed');self.assertIsNone(other.operator_id)
+
+    def test_operator_titles_exact_normalization_branch_role_and_activity(self):
+        def person(name,title,role='employee',branch=None,active=True,profile_active=True):
+            user=User.objects.create_user(name,is_active=active)
+            user.profile.branch=branch or self.branch
+            user.profile.role=role
+            user.profile.job_title=title
+            user.profile.is_active=profile_active
+            user.profile.save()
+            return user
+        normalized=person('synthetic-normalized','  Ｓynthetic   OPERATOR ')
+        similar=person('synthetic-similar','Synthetic operator assistant')
+        person('synthetic-disabled','Synthetic operator',active=False)
+        person('synthetic-profile-disabled','Synthetic operator',profile_active=False)
+        person('synthetic-other-role','Synthetic operator',role='manager')
+        self.assertSetEqual(set(eligible_operators(self.branch.pk).values_list('pk',flat=True)),{self.operator.pk,normalized.pk})
+        self.assertFalse(eligible_operators(None).exists())
+        self.assertTrue(operator_title_allowed(normalized.profile.job_title))
+        self.assertFalse(operator_title_allowed(similar.profile.job_title))
+        b=self.booking(operator=None)
+        self.assertEqual(self.complete(b,survey_operator=similar.pk).status_code,404)
+        self.assertEqual(self.complete(b,survey_operator=normalized.pk).status_code,302)
+        self.assertEqual(DeviceSessionSurvey.objects.get(booking=b).operator_id,normalized.pk)
+
+    def test_unset_or_invalid_title_policy_fails_closed_for_new_selection(self):
+        for raw in ('','[]','not-json','{"title":"Synthetic operator"}','["Synthetic operator",null]','[" "]'):
+            with self.subTest(raw=raw),override_settings(DEVICE_SURVEY_OPERATOR_JOB_TITLES_JSON=raw):
+                self.assertFalse(eligible_operators(self.branch.pk).exists())
+                b=self.booking(operator=None)
+                self.assertEqual(self.complete(b,survey_operator=self.operator.pk).status_code,404)
+                b.refresh_from_db();self.assertEqual(b.status,'booked')
+                self.assertFalse(DeviceSessionSurvey.objects.filter(booking=b).exists())
+
+    @override_settings(DEVICE_SURVEY_OPERATOR_JOB_TITLES_JSON='')
+    def test_existing_explicit_assignment_preserved_but_revalidated(self):
+        existing=self.booking()
+        self.assertEqual(self.complete(existing).status_code,302)
+        self.assertTrue(DeviceSessionSurvey.objects.filter(booking=existing).exists())
+        off_branch=self.booking(operator=self.other_operator)
+        self.complete(off_branch)
+        self.assertFalse(DeviceSessionSurvey.objects.filter(booking=off_branch).exists())
+        self.operator.is_active=False;self.operator.save(update_fields=['is_active'])
+        inactive=self.booking()
+        self.complete(inactive)
+        self.assertFalse(DeviceSessionSurvey.objects.filter(booking=inactive).exists())
 
     def test_fail_closed_conflicting_ownership_including_explicit_wrong_link(self):
         wrong=VisitAppointment.objects.create(branch=self.branch,full_name='Wrong',phone=self.other.phone,

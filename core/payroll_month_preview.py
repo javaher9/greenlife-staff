@@ -8,7 +8,7 @@ from .models import FinancialTransaction,DoctorAttributionDecision,LipolyticPerf
 from .payroll_review_models import PayrollEvidenceReview,PayrollMissionDay
 from .doctor_receipt_attribution import own_patient_candidate, decision_valid
 from .crm_income_archive import reportable_income_rows
-from .device_session_survey import validate_snapshot,DEVICE_JOB_TITLES
+from .device_session_survey import validate_snapshot,operator_title_allowed,configured_operator_titles
 from .lipolytic_session_views import approved_candidate_toman
 from .family_benefits import family_allowance, START
 from .payroll_attendance_review import attendance_review_rows,attendance_evidence
@@ -72,7 +72,9 @@ def preview(profile,start,end,global_version,individual_version):
     if not individual_version:c.issue('قرارداد اختصاصی هنوز بررسی نشده است')
     if start < START:c.issue('محاسبه جدید فقط از تاریخ اثر سیاست');return c.finish()
     role=profile.role
-    operator=role=='employee' and profile.job_title in DEVICE_JOB_TITLES
+    operator=role=='employee' and operator_title_allowed(profile.job_title)
+    if role=='employee' and not configured_operator_titles():
+        c.issue('تنظیم سمت‌های اپراتور دستگاه هنوز تأیید نشده است')
     if p.get('base_mode')=='fixed':
         fixed=rate(p,'fixed',c)
         if fixed is not None:c.add('base',fixed,'contract')
@@ -139,6 +141,10 @@ def preview(profile,start,end,global_version,individual_version):
                 v=rate(cfg,'injection',c)
                 if v is not None:c.add('injection',v,'injection:'+str(s.pk));c.lines[-1]['material']=s.protocol_snapshot
             elif s.review_status!='rejected':c.issue('تزریق انجام شده هنوز تأیید حقوق یا تطبیق معتبر ندارد')
+    if not operator and role=='employee' and (
+            DeviceSessionBooking.objects.filter(operator=profile.user,starts_at__gte=start_ts,starts_at__lt=end_ts,status='completed').exists()
+            or DeviceSessionSurvey.objects.filter(operator=profile.user,completed_at__gte=start_ts,completed_at__lt=end_ts,score__isnull=False).exists()):
+        c.issue('جلسه دستگاه یا نظرسنجی به فردی با سمت اپراتور تأییدنشده منتسب است')
     if operator:
         # Exact classification uses explicitly configured codes; no fuzzy name.
         fixed={x.strip() for x in cfg.get('fixed_devices','').replace('،',',').split(',') if x.strip()}
