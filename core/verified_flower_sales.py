@@ -41,6 +41,9 @@ def receipt_snapshot(r, *, expected_approved=False):
               "approved" if expected_approved else r.review_status, r.sale_reason, r.sale_origin, r.person_name,
               r.patient_ref, r.tracking_number, r.payment_method, r.description,
               r.service, str(r.receipt_image or ''), r.external_id]
+    if r.source=='crm':
+        raw=r.raw_data if isinstance(r.raw_data,dict) else {}
+        values += [raw.get(k) for k in ('گل','تاریخ فیش پرداختی','مبلغ فیش پرداختی','نحوه پرداخت فیش')]
     return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -209,7 +212,10 @@ def effective_owner_expression(start, end):
     from .jalali import gregorian_to_jalali, jalali_to_gregorian
     from datetime import date
     while day<=last:
-        for row,owner,phone,reason in monthly_classification(day).values():
+        from .crm_dey_attribution import crm_month_rows
+        classifications=monthly_classification(day)
+        classifications.update(crm_month_rows(day))
+        for row,owner,phone,reason in classifications.values():
             if owner and start<=row.occurred_at<end:
                 groups[owner.pk].append(row.pk)
         y,m,_=gregorian_to_jalali(day.year,day.month,day.day)
