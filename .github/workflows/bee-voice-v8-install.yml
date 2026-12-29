@@ -1,0 +1,86 @@
+name: Install consistent Persian sentence template
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-voice-v8-install.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  audio-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Validate and replace three audio clips, no phone reload or call
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          python3 - <<'PY'
+          import base64,fcntl,hashlib,importlib.util,io,json,pathlib as P,re,subprocess as S,tempfile,time,wave,zipfile
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          state=pilot.load_state();folder=pilot.STATE;key=folder/'audio-v8-envelope/key.pem';assets=folder/'assets'
+          old={'opening.wav':'ee897b16e2f0859beda0b3498084e28d3594042c15a43309be0d7f564f18e5ae','menu.wav':'34f6de9af776ac02a0f349f19408461e44a2897c737378bc6b6f79435685fe90','parviz.wav':'058e19dd4875ab5b6e0a88cbcb70bd90d5ac40868dc0ea69334282b03dd6fd40'}
+          new={'opening.wav':'2b7964a882a61f4e13a520cbf821ffd961eba70782b3fb0e217adc6f7dff8f7b','menu.wav':'682823deb96e53796e4fc714160953e8d39c6ea3e1699a097c081462683eb19b','parviz.wav':'c05c620df28ff78b1cda80549d1656aa9bf7d6890471925549a7d055b4a9cb20'}
+          enc=b''.join(P.Path('ops/bee-voice-v8-encrypted/part-%02d'%i).read_bytes() for i in range(16))
+          if hashlib.sha256(enc).hexdigest()!='0ab5373cf4a0eac65af9458d5412bf262b41b2a3acd8bf95ce6a771c827df26d':raise SystemExit('Encrypted package digest mismatch')
+          if key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:raise SystemExit('Private recipient unavailable')
+          with (folder.parent/'greenlife-bees-owner-pilot.lock').open('a') as lock:
+              fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state();pid,env=pilot.get_env()
+              identity=json.loads(pilot.checked_file(folder/'identity-repair-digests.json'))
+              if time.time()>state['expiry'] or state.get('access')!='open-test-only':raise SystemExit('Pilot expired; no change')
+              if pilot.digest(pilot.checked_file(pilot.PJS))!=identity['after'] or pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after'] or not pilot.registrations(env):raise SystemExit('Pilot config differs; no change')
+              for _ in range(45):
+                  if pilot.idle(env):break
+                  time.sleep(1)
+              else:raise SystemExit('Call remains active; no change')
+              if time.time()>state['expiry']:raise SystemExit('Pilot expired; no change')
+              q=pilot.cli('dialplan show 2@greenlife-bees-owner-pilot-menu',env)
+              if not ('Playback' in q and 'farangiz' in q and 'greenlife-bees-owner-pilot-offer' in q):raise SystemExit('Farangiz route is incomplete; no change')
+              print('FARANGIZ_KEY_ROUTE_VERIFIED')
+              for n in ('farangiz.wav','demo_intro.wav','demo_slot.wav'):
+                  with wave.open(io.BytesIO(pilot.checked_file(assets/n)),'rb') as f:
+                      if (f.getframerate(),f.getnchannels(),f.getsampwidth())!=(8000,1,2):raise SystemExit('Farangiz prompt format invalid')
+              previous={n:pilot.checked_file(assets/n) for n in old}
+              if any(pilot.digest(previous[n])!=old[n] for n in old):raise SystemExit('Unexpected audio version; no overwrite')
+              result=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(key),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=base64.b64decode('UIkiXQJZvGM7as0Hvpgmf/kJIaHL1Zv7H+o+n8hqlB4zTR9iimANDQNIKUsQHMd8OeF4tkz8oehbnLibHfzIO24WEy1KvUn7HyaV0+5Wb0xm4hauAppwsZ25/6emc0PIFLglr+d1YcwToRHtbuV2m3cpk6m7V9RKPuxWD3BlfrB1xX7+ucVhdKiS0U6mhnWQ71a5jcVzWDHNqJGLffkTS8cYVjjwgtPvmz6IPYVkZ0QklCpo37IXoCwaxc+ahRRkb3Aerd8wXaMpmKFjcbVQUuHTOLoqc3yEuJ5sAftCs894PeDzBR8PDtA0V2oeCH41Fw3jRK1YWoJevd5RW23y5Q=='),capture_output=True,timeout=10)
+              if result.returncode or not re.fullmatch(rb'[a-f0-9]{64}\n',result.stdout):raise SystemExit('Recipient decryption failed')
+              with tempfile.TemporaryDirectory(dir=folder) as td:
+                  f=P.Path(td)/'audio.enc';f.write_bytes(enc)
+                  dec=S.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-iter','200000','-in',str(f),'-pass','stdin'],input=result.stdout,capture_output=True,timeout=15)
+                  if dec.returncode or hashlib.sha256(dec.stdout).hexdigest()!='0fd4d811124ece3f22f8cd7d595f0a6c79f0bffe287d44cfa599166883c31a15':raise SystemExit('Archive check failed')
+                  with zipfile.ZipFile(io.BytesIO(dec.stdout)) as z:
+                      if set(z.namelist())!=set(new):raise SystemExit('Unexpected audio list')
+                      clips={n:z.read(n) for n in new}
+                  for n,d in clips.items():
+                      if pilot.digest(d)!=new[n]:raise SystemExit('Audio digest mismatch')
+                      with wave.open(io.BytesIO(d),'rb') as w:
+                          if (w.getframerate(),w.getnchannels(),w.getsampwidth())!=(8000,1,2) or not 1<=w.getnframes()<=240000:raise SystemExit('Bad telephone format')
+                          print('AUDIO_VALID',n,round(w.getnframes()/8000,2),'seconds')
+                  if not pilot.idle(env):raise SystemExit('New call active; no change')
+                  b=folder/'audio-v8-original';b.mkdir(mode=0o700)
+                  for n in old:pilot.write_private(b/n,previous[n])
+                  changed=[]
+                  try:
+                      for n,d in clips.items():
+                          pilot.replace(assets/n,d);changed.append(n)
+                      if any(pilot.digest(pilot.checked_file(assets/n))!=new[n] for n in new) or not pilot.registrations(env):raise RuntimeError('Verification failed')
+                  except BaseException:
+                      for n in changed:
+                          if pilot.digest(pilot.checked_file(assets/n))==new[n]:pilot.replace(assets/n,previous[n])
+                      raise
+                  key.unlink()
+              print('AUDIO_V8_READY; three verified clips, all three registrations verified; no PBX reload or call')
+          PY
