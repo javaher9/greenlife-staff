@@ -29,25 +29,34 @@ jobs:
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           python3 - <<'PY'
           import base64, hashlib, json, os, pathlib as P, re, stat, subprocess as S, tempfile, time, zipfile
-          root=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229'
+          root=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2'
+          # Read-only verification of the caller gate functions before consuming key.
+          ph=P.Path.home()/'.local/greenlife-sip-service-20261222'
+          binary=P.Path.home()/'.local/greenlife-voip-native-20261222/usr/sbin/asterisk'
+          pid=S.check_output(['systemctl','--user','show','greenlife-sip.service','-p','MainPID','--value'],text=True,timeout=4).strip()
+          env={**os.environ,'LD_LIBRARY_PATH':next(x.split(b'=',1)[1].decode() for x in P.Path('/proc',pid,'environ').read_bytes().split(b'\0') if x.startswith(b'LD_LIBRARY_PATH='))}
+          for name in ('FILTER','CHANNEL','CALLERID'):
+              probe=S.run([str(binary),'-C',str(ph/'etc/asterisk.conf'),'-rx','core show function '+name],env=env,capture_output=True,text=True,timeout=5)
+              if probe.returncode or 'Syntax' not in probe.stdout:
+                  raise SystemExit('Caller authorization function unavailable: '+name)
           key=root/'key.pem'
           if root.is_symlink() or key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:
               raise SystemExit('One-time recipient channel unavailable')
           if time.time()>int((root/'expires').read_text()):
               raise SystemExit('One-time recipient channel expired')
           encrypted=b''.join(P.Path(f'.bee-owner-pilot-encrypted/part-{i:02d}.bin').read_bytes() for i in range(17))
-          if len(encrypted)!=1464096 or hashlib.sha256(encrypted).hexdigest()!='c19c8ab4085c5d87ada0e077acdd4f2b6764dd2b8f0b7dea4ac3d97f19ac24f5':
+          if len(encrypted)!=1464384 or hashlib.sha256(encrypted).hexdigest()!='3dc708120603d6cd32e4d8d4683cc42a468a7e0781652c9c335ddd370e164d61':
               raise SystemExit('Encrypted package digest mismatch')
           consumed=root/'consuming.pem'
           os.replace(key,consumed)
           try:
-              result=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('Z/2P0RJH8GwK8pV6JarY1QxwY4xSh+T9qcY6BUVdDy7PLJ18HcZE3ZRTQzMWbAOuKXHd6peHimA2kPA8N5f9WXToFaGcBqpsqxbA4VhT9lY79cUpaVGhfghHazHtMOSgEwi8GbE+8S100/+5hJJWE8l2zRUpuU9nAupD7gT/m6ArWd0Xn9DTaNhjb4+PXjrwNXozEwf6M5t0IaLtbM/oXd0bfkfrZCjQgL0wwEeodkkx9wxR3ixsi3n6ygheNbooY5u9bo/KHXN+43+Lk5etzALAtcYpWqNY9V2O5+lG96PQlUOvG46AkIy8Az5FjjB/m9oGDidP8pvworl9piCLU8oL6buHQWPZCjPyrZ35ea6AK0FWqcrNkHknToK1AMSv/HULv3zlv8QA5LAPworWJKowUCWJ/HnHHQwpb9ZyySeAlBFzLUl79eel5N33qR7itCHDY4eEiOgcTI8iHvbpgbLuYvtuvzfCdnQN73MNXxruUKi0iH81CvqVY0VWCUe3'),capture_output=True,timeout=8)
+              result=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('Yfh6zy1hXuJkH5R1hBTFJ77XAEAEe9af9mMxZrKNl7DwudDtOLXb+rbsIy3AsMyh8EODHUr5gHuGOAmwHjBNXjmsM2cjDxsZgJygq12wZqw6nt6EErw8o8BTp5Sc1y/RT6vKqzOqRbfVZjlEt/McC5aJYy//1gUCL+gh8zxrzxpCIalfV0CHUzpyPDLVOWpeXmT2ue9fSB4u/4iYZUJseoC7d7SuNnWa3nFFxBLz/5RoJG46xDFGnGi2oMrJwQYooZiaOAQMyW7Z/GzLxnU96Y+6GonO6BvaySqSsQZI+lbYbxmdLkb9c6RZby48f2NlXREgxO272wGi78BVxypfNDZAGFXyVwH0/balF/gqMnOspmXlqePsTMOBGNomTaNMBhBiS0Au8fO0PwuPThQR2GvKyLSTNo89B5YvwL8fwN6SXxWPh0YSZOUrRUFod+5LhHQKgh9Wa7RsJ7N8Axc6Yi2+SqAwV5jwSim6n0Tr9BbfQQo9UKSfoShYJ98JqR/H'),capture_output=True,timeout=8)
           finally:
               consumed.unlink(missing_ok=True)
           if result.returncode:
               raise SystemExit('Private envelope decryption failed')
           data=json.loads(result.stdout)
-          if set(data)!={'password','sha256','owner','expires','purpose'} or not re.fullmatch(r'[a-f0-9]{64}',data['password']) or not re.fullmatch(r'09[0-9]{9}',data['owner']) or data['purpose']!='install-only' or time.time()>data['expires'] or data['sha256']!='307932f856144c3cc574406b3d6fa948f08fb9826ee98b3509207647775e458a':
+          if set(data)!={'password','sha256','owner','expires','purpose'} or not re.fullmatch(r'[a-f0-9]{64}',data['password']) or not re.fullmatch(r'09[0-9]{9}',data['owner']) or data['purpose']!='install-only' or time.time()>data['expires'] or data['sha256']!='db77cd892bab08623310799607b7650638d9730f0bb54c5a35513d178f406885':
               raise SystemExit('Authorization invalid or expired')
           with tempfile.TemporaryDirectory(prefix='private-bee-stage-',dir=root) as temp:
               stage=P.Path(temp)
