@@ -17,7 +17,8 @@ MONTHS=('فروردین','اردیبهشت','خرداد','تیر','مرداد','
 WEEK=('شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه')
 
 def money(value):
-    return f"{int(value):,}" if value is not None else None
+    if value is None:return None
+    return f'{value:,.1f}' if value!=int(value) else f'{int(value):,}'
 
 def month_bounds(d):
     y,m,_=gregorian_to_jalali(d.year,d.month,d.day)
@@ -37,8 +38,11 @@ def selected_date(raw,today):
 def office_context(request, today, own_tasks, delegated):
     """This function is called only inside the authenticated owner-only view."""
     user,query=request.user,request.GET
+    from .family_benefits import can_view_payroll
+    payroll_allowed=can_view_payroll(user)
+    tabs=tuple(t for t in TABS if t[0]!='salary' or payroll_allowed)
     tab=query.get('tab','today')
-    if tab not in dict(TABS):tab='today'
+    if tab not in dict(tabs):tab='today'
     day=selected_date(query.get('day'),today)
     jy,jm,start,end=month_bounds(day)
     week_end=today+timedelta(days=6)
@@ -75,7 +79,7 @@ def office_context(request, today, own_tasks, delegated):
                           .values('pk','title','meeting__title','assigned_to__first_name','assigned_to__last_name','due_date','status')[:(30 if tab in ('meetings','tasks') else 3)])
     # Only closed snapshots for the CURRENT month; no inference from generic expense records.
     py,pm,pstart,_=month_bounds(today)
-    snapshots=PayrollSnapshot.objects.filter(month_start=pstart)
+    snapshots=PayrollSnapshot.objects.filter(month_start=pstart) if payroll_allowed else PayrollSnapshot.objects.none()
     salary_agg=snapshots.aggregate(total=Sum('net_salary_toman'),n=Count('pk'))
     payroll={'month':f'{MONTHS[pm-1]} {py}','closed':bool(salary_agg['n']),
              'count':salary_agg['n'],'net':money(salary_agg['total']),
@@ -118,7 +122,7 @@ def office_context(request, today, own_tasks, delegated):
     days=[None]*((start.weekday()+2)%7)+[day_cell(start+timedelta(days=n)) for n in range((end-start).days+1)]
     days.extend([None]*((-len(days))%7))
     week=[day_cell(today+timedelta(days=i)) for i in range(7)]
-    return {'office_tab':tab,'office_tabs':TABS,'can_meet':can_meet,'can_manage_calendar':can_manage_calendar,
+    return {'office_tab':tab,'office_tabs':tabs,'office_payroll_allowed':payroll_allowed,'can_meet':can_meet,'can_manage_calendar':can_manage_calendar,
             'office_meetings':meeting_rows,'office_meeting_actions':open_actions,'office_salary':payroll,
             'office_payment_totals':payment_totals,'office_payment_rows':payment_rows,
             'office_month_label':f'{MONTHS[jm-1]} {jy}','office_month_days':days,'office_week':week,

@@ -1,0 +1,107 @@
+"""Device-session customer feedback: eligibility and immutable survey facts."""
+from django.conf import settings
+from django.db.models import F,Q
+from django.utils import timezone
+from django.contrib.auth.models import User
+from .models import CustomerPortalMember, CustomerServiceRequest, DeviceSessionSurvey, normalize_lead_phone
+
+VALID_TOMAN={1:-50_000,2:-30_000,3:0,4:30_000,5:50_000}
+# Roles do not distinguish device operators in current Staff. Offer only an
+# existing explicit device-specific job title at that branch; never generic staff.
+DEVICE_JOB_TITLES=('اپراتور دستگاه','اپراتور دستگاه لاغری','اپراتور لاغری','device operator')
+
+
+def enabled():
+    return getattr(settings,'DEVICE_SESSION_SURVEY_ENABLED',False)
+
+
+def eligible_operators(branch_id):
+    return User.objects.filter(is_active=True,profile__is_active=True,profile__branch_id=branch_id,
+                               profile__role='employee',profile__job_title__in=DEVICE_JOB_TITLES).order_by('first_name','last_name','pk')
+
+
+def _valid_phone(phone):
+    phone=normalize_lead_phone(phone)
+    return phone if len(phone)==11 and phone.startswith('09') and phone.isascii() and phone.isdigit() else None
+
+
+def owner_phone(booking):
+    """Authoritative booking contacts must all agree; explicit links cannot override."""
+    # Do not let an explicit request link supersede a differing patient or appointment.
+    contacts=[]
+    if booking.patient_id:contacts.append(_valid_phone(booking.patient.phone))
+    if booking.appointment_id:contacts.append(_valid_phone(booking.appointment.phone))
+    if not contacts or None in contacts or len(set(contacts))!=1:return None
+    if booking.appointment_id and booking.appointment.branch_id!=booking.branch_id:return None
+    phone=contacts[0]
+    links=CustomerServiceRequest.objects.filter(device_session_id=booking.pk)
+    if links.exclude(kind='device',member__phone=phone,branch_id=booking.branch_id).exists():return None
+    return phone
+
+
+def validate_snapshot(survey, booking):
+    return bool(survey.voided_at is None and booking.status=='completed'
+        and booking.operator_id==survey.operator_id and booking.branch_id==survey.branch_id
+        and owner_phone(booking)==survey.owner_phone
+        and (survey.member_id is None or survey.member.phone==survey.owner_phone))
+
+
+def record_transition(booking, previous_status):
+    """Call only from the locked Staff transition, in the same DB transaction."""
+    if previous_status=='completed' and booking.status!='completed':
+        # Always void an existing fact, even if the feature flag was later disabled.
+        DeviceSessionSurvey.objects.filter(booking=booking,voided_at__isnull=True).update(
+            voided_at=timezone.now(),void_reason='reopened')
+        return
+    if not enabled() or previous_status=='completed' or booking.status!='completed' or not booking.operator_id:return
+    if not User.objects.filter(pk=booking.operator_id,is_active=True,profile__is_active=True,profile__branch_id=booking.branch_id).exists():return
+    phone=owner_phone(booking)
+    if not phone:return
+    member_id=CustomerPortalMember.objects.filter(phone=phone).values_list('pk',flat=True).first()
+    DeviceSessionSurvey.objects.get_or_create(booking=booking,defaults={
+        'member_id':member_id,'owner_phone':phone,'operator_id':booking.operator_id,'branch_id':booking.branch_id,'completed_at':timezone.now(),
+    })
+
+
+def _potentially_current(qs):
+    return qs.filter(voided_at__isnull=True,booking__status='completed',booking__operator_id=F('operator_id'),
+                     booking__branch_id=F('branch_id'))
+
+
+def owned_surveys(member):
+    return DeviceSessionSurvey.objects.filter(owner_phone=member.phone).filter(Q(member=member)|Q(member__isnull=True))
+
+
+def member_surveys(member):
+    if not enabled():return []
+    surveys=_potentially_current(owned_surveys(member)).select_related(
+        'booking__appointment','booking__patient','booking__device','booking__plan_item','branch','member')
+    return [s for s in surveys if validate_snapshot(s,s.booking)]
+
+
+def candidate_amount_toman(survey):
+    """Read-only payroll candidate, not an instruction or authoritative salary."""
+    if not enabled():return 0
+    current=DeviceSessionSurvey.objects.select_related('member','booking__appointment','booking__patient').filter(pk=survey.pk).first()
+    if current is None or not validate_snapshot(current,current.booking):return 0
+    return VALID_TOMAN.get(current.score,0)
+
+
+def branch_day_summary(bookings, *, include_candidate=False):
+    """Manager-only caller supplies authorized branch/day bookings. No client identity."""
+    if not enabled():return None
+    ids=[b.pk for b in bookings]
+    rows={}
+    missing=sum(1 for b in bookings if b.status=='completed' and not b.operator_id)
+    surveys=_potentially_current(DeviceSessionSurvey.objects.filter(booking_id__in=ids)).select_related(
+        'operator','booking__appointment','booking__patient','member')
+    for s in surveys:
+        if not validate_snapshot(s,s.booking):continue
+        row=rows.setdefault(s.operator_id,{'operator':s.operator.get_full_name() or s.operator.username,
+            'rated':0,'unanswered':0})
+        if include_candidate:row.setdefault('candidate_toman',0)
+        if s.score is None:row['unanswered']+=1
+        else:
+            row['rated']+=1
+            if include_candidate:row['candidate_toman']+=VALID_TOMAN.get(s.score,0)
+    return {'operators':list(rows.values()),'missing_operator':missing}

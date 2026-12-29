@@ -7,7 +7,7 @@ from .website_article_report import website_article_report
 from . import call_plaque_views
 from django.urls import path, re_path
 from . import views
-from . import executive_finance_hub_views, call_center_group_analysis_views, flower_attribution_views, call_center_display_views
+from . import executive_finance_hub_views, call_center_group_analysis_views, flower_attribution_views, doctor_attribution_views, call_center_display_views
 from . import skin_care_views
 from . import management_alert_views
 from . import action_center_views
@@ -36,10 +36,10 @@ from . import diet_companion_views
 from . import diet_daily_views
 from . import diet_excel_sample_previews
 from . import me_desk_views
-from . import intake_views, me_visit_views
+from . import intake_views, me_visit_views, device_session_survey_views
 from . import customer_portal_views
 from . import diet_template_views
-from . import payroll_views
+from . import payroll_views, family_benefit_views, lipolytic_session_views
 from . import device_booking_views
 from . import consultant_expense_views
 from . import body_progress_views
@@ -110,6 +110,8 @@ path('api/leads/last-arrival/',lead_freshness_views.live_last_lead,name='live_la
 path('skin-care/',skin_care_views.skin_care_home,name='skin_care_home'),
 path('finance/executive/',executive_finance_hub_views.executive_finance_hub,name='executive_finance_hub'),
 path('finance/flower/mine/',flower_attribution_views.my_unassigned_income,name='my_unassigned_income'),
+path('finance/doctor/mine/',doctor_attribution_views.doctor_attribution_mine,name='doctor_attribution_mine'),
+path('finance/doctor/<int:pk>/',doctor_attribution_views.doctor_attribution,name='doctor_attribution'),
 path('finance/flower/<int:pk>/',flower_attribution_views.flower_attribution,name='flower_attribution'),
 path('finance/flower/<int:pk>/inline/',flower_attribution_views.flower_attribution_inline,name='flower_attribution_inline'),
 path('call-center/deposits/new/',call_center_deposit_views.call_center_deposit_entry,name='call_center_deposit_entry'),
@@ -130,6 +132,7 @@ path('customer/login/',customer_portal_views.customer_login,name='customer_login
 path('customer/logout/',customer_portal_views.customer_logout,name='customer_logout'),
 path('customer/club/',customer_portal_views.customer_club,name='customer_club'),
 path('customer/appointments/',me_visit_views.customer_appointments,name='customer_appointments'),
+path('customer/device-surveys/<int:pk>/rate/',device_session_survey_views.submit_device_session_survey,name='customer_device_survey'),
 path('customer/invite/<str:code>/',customer_portal_views.customer_join,name='customer_join'),
 path('customer/request/<str:kind>/',customer_portal_views.customer_request,name='customer_request'),
 path('staff/customer-requests/',customer_portal_views.staff_customer_requests,name='staff_customer_requests'),
@@ -168,6 +171,11 @@ path('independent-treatment/<int:pk>/',independent_treatment_views.independent_t
 path('doctor/',doctor_views.doctor_dashboard,name='doctor_dashboard'),
 path('api/doctor/actions/',doctor_views.doctor_action_api,name='doctor_action_api'),
 path('payroll/',payroll_views.payroll_dashboard,name='payroll_dashboard'),
+path('treatments/lipolytic/patient/<int:patient_id>/',lipolytic_session_views.patient_lipolytic_sessions,name='patient_lipolytic_sessions'),
+path('treatments/lipolytic/visit/<int:appointment_id>/',lipolytic_session_views.lipolytic_sessions_from_visit,name='lipolytic_sessions_from_visit'),
+path('treatments/lipolytic/review/',lipolytic_session_views.lipolytic_session_queue,name='lipolytic_session_queue'),
+path('treatments/lipolytic/session/<int:pk>/action/',lipolytic_session_views.lipolytic_session_action,name='lipolytic_session_action'),
+
 path('staff/meal-monitor/',me_meal_monitor.monitor,name='me_meal_monitor'),
 path('call-center/greenlife-me/',me_desk_views.workspace,name='me_desk'),
 path('call-center/greenlife-me/<int:pk>/',me_desk_views.detail,name='me_desk_detail'),
@@ -281,7 +289,7 @@ path('blackboard/',views.blackboard_manage,name='blackboard_manage'),path('black
 path('requests/',views.leave_list,name='leave_list'),path('requests/new/',views.leave_create,name='leave_create'),path('requests/<int:pk>/review/',views.leave_review,name='leave_review'),
 path('finance/summary/',views.finance_dashboard_summary,name='finance_dashboard_summary'),
 path('attendance/',views.attendance,name='attendance'),path('finance/',views.finance_dashboard,name='finance_dashboard'),path('finance/entry/',views.finance_entry,name='finance_entry'),path('finance/entries/<int:pk>/analyze/',views.finance_entry_analyze,name='finance_entry_analyze'),path('finance/entries/<int:pk>/delete/',views.finance_entry_delete,name='finance_entry_delete'),path('finance/entries/<int:pk>/<str:action>/',views.finance_entry_review,name='finance_entry_review'),path('finance/sync/',views.finance_sync,name='finance_sync'),path('analytics/',views.analytics_dashboard,name='analytics_dashboard'),path('kpi/',views.kpi_list,name='kpi_list'),path('kpi/new/',views.kpi_create,name='kpi_create'),path('scores/new/',views.score_create,name='score_create'),path('attendance/team/',views.attendance_team,name='attendance_team'),path('attendance/new/',views.attendance_create,name='attendance_create'),path('attendance/<int:pk>/edit/',views.attendance_edit,name='attendance_edit'),
-path('sop/',views.sop_list,name='sop_list'),path('employees/',views.employee_list,name='employee_list'),path('employees/<int:pk>/file/',views.employee_file,name='employee_file'),path('employees/<int:pk>/edit/',views.employee_edit,name='employee_edit'),path('employees/<int:pk>/access/',views.employee_status_change,name='employee_status_change'),path('employees/<int:pk>/reports/',views.employee_reports,name='employee_reports'),path('employees/<int:pk>/attendance/',views.employee_attendance,name='employee_attendance'),path('employees/<int:pk>/tasks/new/',views.employee_task_create,name='employee_task_create'),path('employees/<int:pk>/documents/new/',views.employee_document_add,name='employee_document_add'),path('employees/new/',views.employee_create,name='employee_create'),path('employees/<int:pk>/photo/',views.employee_avatar_edit,name='employee_avatar_edit'),path('checklists/',views.checklist_today,name='checklist_today'),path('checklists/toggle/<int:item_id>/',views.checklist_toggle,name='checklist_toggle'),path('checklists/manage/',views.checklist_templates,name='checklist_templates'),path('checklists/manage/new/',views.checklist_template_create,name='checklist_template_create'),path('checklists/manage/<int:pk>/',views.checklist_template_detail,name='checklist_template_detail'),path('checklists/team/',views.checklist_team_status,name='checklist_team_status'),path('profile/security/',views.staff_security,name='staff_security'),path('profile/',views.profile_view,name='profile'),
+path('sop/',views.sop_list,name='sop_list'),path('employees/',views.employee_list,name='employee_list'),path('employees/<int:pk>/file/',views.employee_file,name='employee_file'),path('employees/<int:pk>/family-benefits/',family_benefit_views.employee_family_benefit,name='employee_family_benefit'),path('employees/<int:pk>/edit/',views.employee_edit,name='employee_edit'),path('employees/<int:pk>/access/',views.employee_status_change,name='employee_status_change'),path('employees/<int:pk>/reports/',views.employee_reports,name='employee_reports'),path('employees/<int:pk>/attendance/',views.employee_attendance,name='employee_attendance'),path('employees/<int:pk>/tasks/new/',views.employee_task_create,name='employee_task_create'),path('employees/<int:pk>/documents/new/',views.employee_document_add,name='employee_document_add'),path('employees/new/',views.employee_create,name='employee_create'),path('employees/<int:pk>/photo/',views.employee_avatar_edit,name='employee_avatar_edit'),path('checklists/',views.checklist_today,name='checklist_today'),path('checklists/toggle/<int:item_id>/',views.checklist_toggle,name='checklist_toggle'),path('checklists/manage/',views.checklist_templates,name='checklist_templates'),path('checklists/manage/new/',views.checklist_template_create,name='checklist_template_create'),path('checklists/manage/<int:pk>/',views.checklist_template_detail,name='checklist_template_detail'),path('checklists/team/',views.checklist_team_status,name='checklist_team_status'),path('profile/security/',views.staff_security,name='staff_security'),path('profile/',views.profile_view,name='profile'),
 path('device-issues/new/',views.device_issue_create,name='device_issue_create'),
 path('device-issues/mine/',views.device_issue_mine,name='device_issue_mine'),
 path('device-issues/manage/',views.device_issue_manage,name='device_issue_manage'),

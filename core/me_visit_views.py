@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 from .customer_portal_views import _member, _require_member
 from .me_sync_views import reply
+from .device_session_survey import enabled as survey_enabled,member_surveys
 from .models import CustomerPortalMember, PatientDeviceProgram, PatientLipolyticProgram
 
 
@@ -81,6 +82,8 @@ def customer_appointments(request):
         'device_requests': device_requests,
         'device_programs': device_programs,
         'lipolytic_programs': lipolytic_programs,
+        'device_surveys':member_surveys(member),
+        'device_surveys_enabled':survey_enabled(),
     })
     response['Cache-Control'] = 'private, no-store'
     return response

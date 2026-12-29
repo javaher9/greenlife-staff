@@ -1,0 +1,12 @@
+<div class="doctor-receipt-cell">
+  {% if x.doctor_treating %}<strong>{{ x.doctor_treating.get_full_name|default:x.doctor_treating.username }}</strong><small style="display:block">پزشک ویزیت مستند؛ مالکیت بیمار هنوز مستقل است</small>
+  {% else %}<small>{{ x.doctor_clinical_state }}</small>{% endif %}
+  {% if x.doctor_archived %}<small style="display:block">بایگانی CRM · خارج از درآمد و پورسانت</small>
+  {% elif x.doctor_decision %}
+    {% if x.doctor_decision_valid %}<small style="display:block">تأیید مدیریت: {{ x.doctor_decision.doctor.get_full_name|default:x.doctor_decision.doctor.username }} · {% if x.doctor_own_candidate %}بیمار اختصاصی؛ نامزد بررسی پورسانت{% else %}غیراختصاصی{% endif %}</small>
+    {% elif x.doctor_decision.status == 'pending' %}<small style="display:block">پیشنهاد مشاور: {{ x.doctor_decision.doctor.get_full_name|default:x.doctor_decision.doctor.username }} · در انتظار تأیید</small>
+    {% elif x.doctor_decision.status == 'rejected' %}<small style="display:block">پیشنهاد رد شده</small>
+    {% else %}<small style="display:block">سند تغییر کرده؛ نیازمند تأیید دوباره</small>{% endif %}
+  {% else %}<small style="display:block">انتساب اختصاصی نامشخص</small>{% endif %}
+  {% if x.doctor_can_edit %}<a class="btn fin44-btn" href="{% url 'doctor_attribution' x.pk %}">پیشنهاد / بررسی پزشک</a>{% endif %}
+</div>

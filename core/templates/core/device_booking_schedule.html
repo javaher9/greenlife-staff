@@ -1394,7 +1394,7 @@
                 <span class="db-slot-time">
                   <strong>{{ slot.start_label|latin_digits }} – {{ slot.end_label|latin_digits }}</strong>
                   <button type="button" class="db-busy-person"
-                    data-booking="{{ slot.booking.pk }}"
+                    data-booking="{{ slot.booking.pk }}" data-has-operator="{% if slot.booking.operator_id %}1{% else %}0{% endif %}"
                     data-appointment="{{ slot.booking.appointment_id }}"
                     data-name="{{ slot.booking.contact.full_name }}"
                     data-phone="{{ slot.booking.contact.phone|mask_phone }}"
@@ -1415,7 +1415,7 @@
                   <span class="db-slot-time">
                     <strong>{{ slot.start_label|latin_digits }} – {{ slot.end_label|latin_digits }}</strong>
                     <span class="db-busy-person"
-                      data-booking="{{ slot.history_booking.pk }}"
+                      data-booking="{{ slot.history_booking.pk }}" data-has-operator="{% if slot.history_booking.operator_id %}1{% else %}0{% endif %}"
                       data-appointment="{{ slot.history_booking.appointment_id }}"
                       data-name="{{ slot.history_booking.contact.full_name }}"
                       data-phone="{{ slot.history_booking.contact.phone|mask_phone }}"
@@ -1453,12 +1453,22 @@
   </div>
   {% endif %}
 
+  {% if device_survey_manager_summary %}
+  <section class="db-list" aria-label="خلاصه نظرسنجی جلسات دستگاه">
+    <h3>نظرسنجی جلسات دستگاه · برآورد فقط برای بررسی مدیریت</h3>
+    <p>اپراتور نامشخص: {{ device_survey_manager_summary.missing_operator }} جلسه تکمیل‌شده. برای این جلسات امتیازی منظور نشده است.</p>
+    <p>بدون پاسخ امتیاز منفی ندارد؛ مبالغ پیشنهادی تومان هستند و به حقوق اعمال نشده‌اند.</p>
+    {% for row in device_survey_manager_summary.operators %}
+      <div class="db-row"><b>{{ row.operator }}</b><span>پاسخ: {{ row.rated }} · بی‌پاسخ: {{ row.unanswered }}</span>{% if device_survey_payroll_access %}<span>{{ row.candidate_toman }} تومان</span>{% endif %}</div>
+    {% empty %}<p>بازخورد واجد شرایطی ثبت نشده است.</p>{% endfor %}
+  </section>
+  {% endif %}
   <div class="db-list">
   {% for booking in bookings %}<div class="db-row db-status-{{ booking.status }}">
     <b>{{ booking.starts_at|date:'H:i'|latin_digits }}</b>
     <div>
       <button type="button" class="db-busy-person"
-        data-booking="{{ booking.pk }}"
+        data-booking="{{ booking.pk }}" data-has-operator="{% if booking.operator_id %}1{% else %}0{% endif %}"
         data-appointment="{{ booking.appointment_id }}"
         data-name="{{ booking.contact.full_name }}"
         data-phone="{{ booking.contact.phone|mask_phone }}"
@@ -1469,7 +1479,7 @@
         data-time="{{ booking.starts_at|date:'H:i'|latin_digits }}"
         onclick="openPatientCard(this)">{{ booking.contact.full_name }}</button>
       <small>{{ booking.device.name }}{% if booking.secondary_device %} + {{ booking.secondary_device.name }}{% endif %} · {{ booking.display_service }}</small>
-      <small>{% if booking.operator %}اپراتور {{ booking.operator.get_full_name }} · {% endif %}درمان {{ booking.treatment_minutes_snapshot|latin_digits }} دقیقه · آماده‌سازی {{ booking.preparation_minutes_snapshot|latin_digits }} دقیقه · آزاد از {{ booking.blocked_until|date:'H:i'|latin_digits }}</small>
+      <small>{% if booking.operator %}اپراتور {{ booking.operator.get_full_name }} · {% elif survey_enabled and booking.status == "completed" %}<b>اپراتور نامشخص؛ نیازمند پیگیری مدیریت</b> · {% endif %}درمان {{ booking.treatment_minutes_snapshot|latin_digits }} دقیقه · آماده‌سازی {{ booking.preparation_minutes_snapshot|latin_digits }} دقیقه · آزاد از {{ booking.blocked_until|date:'H:i'|latin_digits }}</small>
       <small>پیامک ثبت نوبت: {% if booking.confirmation_sent_at %}ارسال به سامانه{% else %}بدون تأیید ارسال{% endif %} · یادآوری: {% if booking.reminder_sent_at %}ارسال به سامانه{% else %}ارسال‌نشده{% endif %}</small>
     </div>
     <b>{{ booking.get_status_display }}</b>
@@ -1492,6 +1502,16 @@
       </div>
       {% if can_update_status %}
       <form method="post" id="dbStatusForm">{% csrf_token %}
+        {% if survey_enabled %}
+        <div id="dbSurveyOperator" hidden>
+          <label for="dbSurveyOperatorSelect">اپراتور انجام‌دهنده جلسه را هنگام تکمیل انتخاب کنید</label>
+          <select id="dbSurveyOperatorSelect" name="survey_operator">
+            <option value="">هنوز مشخص نیست · بدون نظرسنجی</option>
+            {% for operator in device_survey_operators %}<option value="{{ operator.pk }}">{{ operator.get_full_name|default:operator.username }}</option>{% endfor %}
+          </select>
+          <small>اگر مطمئن نیستید، انتخاب نکنید؛ مدیریت باید مشخص کند.</small>
+        </div>
+        {% endif %}
         <div class="db-status-actions">
           <button type="button" class="s-booked" data-status="booked">رزرو عادی</button>
           <button type="button" class="s-arrived" data-status="arrived">حاضر شد</button>
@@ -1612,6 +1632,8 @@
     var service=document.getElementById('dbPatientService');
     var select=document.getElementById('dbPatientSelect');
     var patient360=document.getElementById('dbPatient360');
+    var opWrap=document.getElementById('dbSurveyOperator'), opSelect=document.getElementById('dbSurveyOperatorSelect');
+    if(opWrap&&opSelect){opWrap.hidden=el.dataset.hasOperator==='1';opSelect.value='';opSelect.disabled=opWrap.hidden;}
     if(name)name.textContent=el.dataset.name||'بیمار';
     if(phone){phone.textContent=el.dataset.phone||'—';phone.removeAttribute('href');}
     if(status)status.textContent=el.dataset.status||'—';
@@ -1631,6 +1653,8 @@
     btn.addEventListener('click',function(){
       if(!activeBookingId)return;
       var form=document.getElementById('dbStatusForm');
+      var opSelect=document.getElementById('dbSurveyOperatorSelect');
+      if(opSelect&&btn.dataset.status!=='completed')opSelect.disabled=true;
       form.action='/device-bookings/'+activeBookingId+'/status/'+btn.dataset.status+'/';
       form.submit();
     });

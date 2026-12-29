@@ -19,9 +19,10 @@
     <div class="avatar-xl">{% if employee.avatar %}<img src="{{ employee.avatar.url }}">{% else %}<span>{{ employee.user.first_name|first|default:employee.user.username|first }}</span>{% endif %}</div>
     <div><h1>{{ employee.user.get_full_name|default:employee.user.username }}</h1><p>{{ employee.job_title|default:'بدون سمت' }} · {{ employee.branch|default:'بدون شعبه' }} · کد {{ employee.employee_code|default:'—' }}</p><p>{{ employee.phone|default:'بدون تلفن' }}{% if employee.start_date %} · شروع همکاری {{ employee.start_date|jdate }}{% endif %}</p></div>
   </div>
-  <div class="personnel-file-head-actions"><a class="primary" href="{% url 'employee_edit' employee.id %}">ویرایش مشخصات</a><a class="mini" href="/employees/{{ employee.id }}/documents/new/">افزودن مدرک</a><a class="mini" href="/employees/{{ employee.id }}/photo/">تغییر عکس</a></div>
+  <div class="personnel-file-head-actions"><a class="primary" href="{% url 'employee_edit' employee.id %}">ویرایش مشخصات</a><a class="mini" href="{% url 'employee_family_benefit' employee.pk %}">تأهل و حق اولاد</a><a class="mini" href="/employees/{{ employee.id }}/documents/new/">افزودن مدرک</a><a class="mini" href="/employees/{{ employee.id }}/photo/">تغییر عکس</a></div>
 </section>
 
+{% with family=employee.effective_family_benefit %}<section class="panel"><h3>وضعیت تأهل و حق اولاد</h3><p>تأهل: {% if family %}{{family.get_marital_status_display}}{% else %}نامعلوم{% endif %} · فرزندان واجد شرایط: {% if family %}{{family.eligible_children|default_if_none:'نامعلوم'}}{% else %}نامعلوم{% endif %}</p></section>{% endwith %}
 <section class="personnel-dashboard-grid" aria-label="داشبورد پرسنل">
   <a class="personnel-dashboard-card" href="#personnel-documents"><span class="personnel-dashboard-icon">♙</span><span class="personnel-dashboard-copy"><small>پرونده</small><strong>{{ stats.documents|fa }} مدرک</strong><em>مشخصات و مستندات</em></span></a>
   <a class="personnel-dashboard-card" href="{% url 'employee_reports' employee.id %}"><span class="personnel-dashboard-icon">▥</span><span class="personnel-dashboard-copy"><small>گزارش‌ها</small><strong>{{ stats.reports|fa }} گزارش</strong><em>در ۳۰ روز اخیر</em></span></a>

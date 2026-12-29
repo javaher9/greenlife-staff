@@ -12,7 +12,9 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 
+from .family_benefits import START as FAMILY_START, family_allowance, profile_scope, can_manage_global, can_view_payroll
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from .models import (
     Attendance, Branch, EmployeeProfile, FinancialTransaction, PayrollMonthlyAdjustment,
@@ -30,11 +32,10 @@ def _payroll_admin(view):
     @wraps(view)
     @login_required
     def wrapper(request,*args,**kwargs):
-        profile=getattr(request.user,'profile',None)
-        is_exec=(getattr(request.user,'username','') or '').lower() in settings.EXECUTIVE_USERNAMES
-        allowed_roles={'admin','manager','internal_manager'}
-        if not (request.user.is_superuser or is_exec or (profile and profile.role in allowed_roles)):
+        if not can_view_payroll(request.user):
             raise PermissionDenied('Payroll access denied.')
+        if request.method=='POST' and not can_manage_global(request.user):
+            raise PermissionDenied('Payroll is view-only.')
         return view(request,*args,**kwargs)
     return wrapper
 
@@ -54,7 +55,9 @@ def _decimal(value, default=ZERO):
 
 def _money(value):
     try:
-        return f'{int(Decimal(value or 0)):,.0f}'
+        if value is None:return '—'
+        d=Decimal(value)
+        return f'{d:,.1f}' if d!=d.to_integral_value() else f'{d:,.0f}'
     except Exception:
         return '0'
 
@@ -131,7 +134,8 @@ def _live_payroll_row(profile,start,end):
     absence_count=attendance.filter(status='absent').count()
     late_count=attendance.filter(status='late').count()
     deductions=return_deduction+absence_deduction+late_deduction+salary_deduction+advance+insurance
-    net=base+commission+mission+bonus-deductions
+    family=family_allowance(profile,start,adjustment)
+    net=base+commission+mission+bonus+family['total']-deductions
 
     return {
         'profile':profile,'rule':rule,'adjustment':adjustment,'closed':False,
@@ -140,7 +144,7 @@ def _live_payroll_row(profile,start,end):
         'mission':mission,'bonus':bonus,'absence_count':absence_count,'late_count':late_count,
         'absence_deduction':absence_deduction,'late_deduction':late_deduction,
         'salary_deduction':salary_deduction,'advance':advance,'insurance':insurance,
-        'deductions':deductions,'net':net,
+        'deductions':deductions,'net':net,'family_marriage':family['marriage'],'family_child':family['child'],'family_total':family['total'],'family_needs_review':family['needs_review'],'family_fact_id':family.get('fact_id'),'family_rate_id':family.get('rate_id'),
     }
 
 
@@ -169,6 +173,10 @@ def _payroll_row(profile,start,end,force_live=False):
                 'salary_deduction':Decimal(snap.salary_deduction_toman),
                 'advance':Decimal(snap.advance_toman),'insurance':Decimal(snap.insurance_toman),
                 'deductions':deductions,'net':Decimal(snap.net_salary_toman),
+                'family_marriage':Decimal(snap.family_marriage_rial)/10 if snap.family_marriage_rial is not None else None,
+                'family_child':Decimal(snap.family_child_rial)/10 if snap.family_child_rial is not None else None,
+                'family_total':(Decimal(snap.family_marriage_rial or 0)+Decimal(snap.family_child_rial or 0))/10,
+                'family_needs_review':False,
             }
     return _live_payroll_row(profile,start,end)
 
@@ -177,7 +185,7 @@ def _decorate(row):
     row=row.copy()
     for key in (
         'base','sales','returned_sales','commission','return_deduction','mission','bonus',
-        'absence_deduction','late_deduction','salary_deduction','advance','insurance','deductions','net',
+        'absence_deduction','late_deduction','salary_deduction','advance','insurance','deductions','net','family_marriage','family_child',
     ):
         row[key+'_display']=_money(row[key])
     pct=row.get('percent') or ZERO
@@ -196,6 +204,7 @@ def _redirect_period(jy,jm,employee=None,branch=None,anchor=''):
 
 
 @_payroll_admin
+@never_cache
 def payroll_dashboard(request):
     today=timezone.localdate()
     current_jy,current_jm,_=gregorian_to_jalali(today.year,today.month,today.day)
@@ -211,13 +220,15 @@ def payroll_dashboard(request):
     branch_id=(request.GET.get('branch') or request.POST.get('branch') or '').strip()
     employee_id=(request.GET.get('employee') or request.POST.get('profile_id') or '').strip()
 
+    scope_qs=EmployeeProfile.objects.all()
+    if getattr(request,'country_scope',None):scope_qs=scope_qs.filter(country=request.country_scope)
     if request.method=='POST':
         action=(request.POST.get('action') or '').strip()
         if action in ('save_rule','save_adjustment') and PayrollSnapshot.objects.filter(month_start=start).exists():
             messages.error(request,'این ماه بسته شده است. برای تغییر حقوق، ابتدا ماه را بازگشایی کنید.')
             return _redirect_period(jy,jm,employee_id or None,branch_id,'#person-detail')
         if action=='save_rule':
-            profile=get_object_or_404(EmployeeProfile,pk=request.POST.get('profile_id'),is_active=True)
+            profile=get_object_or_404(scope_qs,pk=request.POST.get('profile_id'),is_active=True)
             rule,_=PayrollRule.objects.get_or_create(profile=profile)
             rule.base_salary_toman=max(_decimal(request.POST.get('base_salary_toman')),ZERO)
             percent=max(_decimal(request.POST.get('commission_percent')),ZERO)
@@ -236,7 +247,7 @@ def payroll_dashboard(request):
             return _redirect_period(jy,jm,profile.pk,branch_id,'#person-detail')
 
         if action=='save_adjustment':
-            profile=get_object_or_404(EmployeeProfile,pk=request.POST.get('profile_id'),is_active=True)
+            profile=get_object_or_404(scope_qs,pk=request.POST.get('profile_id'),is_active=True)
             adjustment,_=PayrollMonthlyAdjustment.objects.get_or_create(profile=profile,month_start=start)
             fields=(
                 'mission_toman','returned_sales_toman','absence_deduction_toman','late_deduction_toman',
@@ -244,6 +255,7 @@ def payroll_dashboard(request):
             )
             for field in fields:
                 setattr(adjustment,field,max(_decimal(request.POST.get(field)),ZERO))
+            adjustment.family_benefits_excluded_from_bonus=(profile.user_id!=request.user.pk and request.POST.get('family_benefits_excluded_from_bonus')=='yes')
             adjustment.note=(request.POST.get('adjustment_note') or '').strip()
             adjustment.updated_by=request.user
             adjustment.save()
@@ -251,10 +263,21 @@ def payroll_dashboard(request):
             return _redirect_period(jy,jm,profile.pk,branch_id,'#person-detail')
 
         if action=='close_month':
+            if not can_manage_global(request.user):raise PermissionDenied('Global payroll close restricted')
+            if PayrollSnapshot.objects.filter(month_start=start).exists():
+                messages.error(request,'این ماه قبلا بسته شده و فیش‌های قطعی تغییر نمی‌کنند.')
+                return _redirect_period(jy,jm,None,branch_id)
             profiles=EmployeeProfile.objects.filter(is_active=True,user__is_active=True).exclude(role='referrer').select_related('user','branch')
             with transaction.atomic():
-                for profile in profiles:
-                    row=_live_payroll_row(profile,start,end)
+                rows_to_close=[_live_payroll_row(p,start,end) for p in profiles.select_for_update(of=('self',))]
+                if PayrollSnapshot.objects.filter(month_start=start).exists():
+                    messages.error(request,'ماه قبلا بسته شده است.')
+                    return _redirect_period(jy,jm,None,branch_id)
+                if any(r['family_needs_review'] for r in rows_to_close):
+                    messages.error(request,'حق تأهل یا اولاد برخی افراد نیازمند احراز است؛ فیش قطعی ثبت نشد.')
+                    return _redirect_period(jy,jm,None,branch_id)
+                for row in rows_to_close:
+                    profile=row['profile']
                     PayrollSnapshot.objects.update_or_create(
                         profile=profile,month_start=start,
                         defaults={
@@ -267,17 +290,24 @@ def payroll_dashboard(request):
                             'salary_deduction_toman':row['salary_deduction'],'advance_toman':row['advance'],
                             'insurance_toman':row['insurance'],'net_salary_toman':row['net'],
                             'closed_by':request.user,
+                            'family_marriage_rial':row['family_marriage']*10 if row['family_marriage'] is not None else None,
+                            'family_child_rial':row['family_child']*10 if row['family_child'] is not None else None,
+                            'family_fact_id':row.get('family_fact_id'),'family_rate_id':row.get('family_rate_id'),
                         },
                     )
             messages.success(request,f'حقوق {MONTH_NAMES[jm-1]} {jy} برای همه پرسنل بسته و ثابت شد.')
             return _redirect_period(jy,jm,None,branch_id)
 
         if action=='reopen_month':
+            if not can_manage_global(request.user):raise PermissionDenied('Global payroll reopen restricted')
+            if start>=FAMILY_START:
+                messages.error(request,'فیش قطعی از دی به بعد فقط با نسخه اصلاحی قابل اصلاح است؛ حذف نمی‌شود.')
+                return _redirect_period(jy,jm,None,branch_id)
             deleted,_=PayrollSnapshot.objects.filter(month_start=start).delete()
             messages.success(request,f'ماه {MONTH_NAMES[jm-1]} {jy} باز شد ({deleted} رکورد بسته‌شده حذف شد).')
             return _redirect_period(jy,jm,None,branch_id)
 
-    profiles=EmployeeProfile.objects.filter(
+    profiles=scope_qs.filter(
         is_active=True,user__is_active=True,
     ).exclude(role='referrer').select_related('user','branch')
     if branch_id.isdigit():
@@ -287,7 +317,7 @@ def payroll_dashboard(request):
     rows=[_decorate(_payroll_row(profile,start,end)) for profile in profiles]
     total_base=sum((row['base'] for row in rows),ZERO)
     total_commission=sum((row['commission'] for row in rows),ZERO)
-    total_bonus=sum((row['bonus']+row['mission'] for row in rows),ZERO)
+    total_bonus=sum((row['bonus']+row['mission']+row['family_total'] for row in rows),ZERO)
     total_deductions=sum((row['deductions'] for row in rows),ZERO)
     total_net=sum((row['net'] for row in rows),ZERO)
     total_sales=sum((row['sales'] for row in rows),ZERO)
@@ -295,7 +325,7 @@ def payroll_dashboard(request):
     selected=None
     if employee_id.isdigit():
         selected=get_object_or_404(
-            EmployeeProfile.objects.select_related('user','branch'),
+            scope_qs.select_related('user','branch'),
             pk=int(employee_id),is_active=True,user__is_active=True,
         )
     selected_row=_decorate(_payroll_row(selected,start,end)) if selected else None
@@ -339,6 +369,7 @@ def payroll_dashboard(request):
         'prev_jy':prev_jy,'prev_jm':prev_jm,'next_jy':next_jy,'next_jm':next_jm,
         'current_jy':current_jy,'current_jm':current_jm,
         'commission_sources':PayrollRule.COMMISSION_SOURCE,
+        'can_manage_global':can_manage_global(request.user),'family_reopen_allowed':start<FAMILY_START,'family_review_count':sum(r['family_needs_review'] for r in rows),
         'summary':{
             'base':_money(total_base),'commission':_money(total_commission),
             'extras':_money(total_bonus),'deductions':_money(total_deductions),

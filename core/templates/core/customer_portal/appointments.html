@@ -54,5 +54,30 @@
     <p>هنوز برنامه‌ای در پروندهٔ این شماره ثبت نشده است.</p>
   {% endif %}
 </section>
+<section class="panel" id="device-surveys" aria-labelledby="device-survey-title">
+  <h2 id="device-survey-title">نظرسنجی جلسات دستگاه</h2>
+  {% if device_surveys_enabled %}
+    <p>بعد از انجام جلسه دستگاه می‌توانید به تجربه همان جلسه از 1 تا 5 امتیاز دهید. پاسخ اختیاری است.</p>
+    {% for survey in device_surveys %}
+    <article class="item">
+      <b>{{ survey.booking.display_service }}</b>
+      <p>{{ survey.branch.name }} · <bdi dir="ltr">{{ survey.completed_at|jdatetime_en }}</bdi></p>
+      {% if survey.score %}<p role="status">امتیاز ثبت‌شده: {{ survey.score }} از 5. ممنون از نظر شما.</p>
+      {% else %}
+      <form method="post" action="{% url 'customer_device_survey' survey.pk %}">
+        {% csrf_token %}
+        <fieldset><legend>چقدر از تجربه این جلسه رضایت داشتید؟</legend>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          {% for star in "12345" %}<label><input type="radio" name="score" value="{{ star }}" required style="width:auto"> {{ star }} ★</label>{% endfor %}
+          </div>
+          <small>1 = خیلی ناراضی · 5 = خیلی راضی</small>
+        </fieldset>
+        <button class="btn" type="submit">ثبت امتیاز</button>
+      </form>
+      {% endif %}
+    </article>
+    {% empty %}<p>فعلاً جلسه دستگاه واجد شرایط برای نظرسنجی در حساب شما موجود نیست.</p>{% endfor %}
+  {% else %}<p>این بخش هنوز فعال نشده است.</p>{% endif %}
+</section>
 <a class="btn ghost" href="tel:02134247">تماس با مرکز <bdi dir="ltr">02134247</bdi></a>
 {% endblock %}

@@ -365,7 +365,7 @@ html,body{background:#0a1520!important}
   <div class="doctor-canvas">
     <section class="doctor-card doctor-intro">
       <div class="doctor-intro-avatar">{% if doctor_profile.avatar %}<img src="{{ doctor_profile.avatar.url }}" alt="عکس پزشک">{% else %}✚{% endif %}</div>
-      <div><h1>سلام دکتر {{ doctor_name }}</h1><p>به پنل تخصصی پزشکی گرین‌لایف خوش آمدید.</p><div class="doctor-intro-tags"><span>شعبه: {{ doctor_branch|default:"انتخاب نشده" }}</span><span>{{ today|jdate_en }}</span><span>نوبت‌های امروز: {{ appointment_stats.total }}</span></div></div>
+      <div><a href="{% url 'lipolytic_session_queue' %}">صف تأیید جلسات لیپولیتیک</a><h1>سلام دکتر {{ doctor_name }}</h1><p>به پنل تخصصی پزشکی گرین‌لایف خوش آمدید.</p><div class="doctor-intro-tags"><span>شعبه: {{ doctor_branch|default:"انتخاب نشده" }}</span><span>{{ today|jdate_en }}</span><span>نوبت‌های امروز: {{ appointment_stats.total }}</span></div></div>
       <div class="doctor-quick"><a href="#appointments">نوبت‌ها</a><a href="{% if patient %}#diet-panel{% else %}#appointments{% endif %}">پرونده و درمان</a><button type="button" data-open-live-chat>چت پرسنل</button></div>
     </section>
     <header class="doctor-shellbar">
@@ -589,6 +589,7 @@ html,body{background:#0a1520!important}
       </section>
 
       <section class="doctor-card care-panel lipo">
+        <p><a href="{% url 'lipolytic_session_queue' %}">صف تأیید جلسات انجام‌شده لیپولیتیک</a></p>
         <div class="care-head"><h3>{% gl_t 'doc.lipolytic' %}</h3><span>{% gl_t 'doc.lipo_history_new' %}</span></div>
         <div class="care-body">
           <div class="history-box">

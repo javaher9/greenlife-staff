@@ -1737,6 +1737,8 @@ def finance_dashboard(request):
     report=finance_intelligence({'request':request,'selected':day})
     from .flower_attribution_views import annotate_income_rows
     report['entries']=annotate_income_rows(report['entries'],request.user)
+    from .doctor_receipt_attribution import annotate_doctor_rows
+    report['entries']=annotate_doctor_rows(report['entries'],request.user)
     logs=IntegrationSyncLog.objects.all()[:5]
     return render(request,'core/finance_dashboard.html',{
         'finance_report':report,'summary':{'date':report['date_value']},
@@ -2061,6 +2063,8 @@ def finance_entry(request):
     today_total=entries_qs.aggregate(v=Sum('amount'))['v'] or 0
     from .flower_attribution_views import annotate_income_rows
     entries=annotate_income_rows(entries_qs[:50],request.user)
+    from .doctor_receipt_attribution import annotate_doctor_rows
+    entries=annotate_doctor_rows(entries,request.user)
     pending_appointments=form.fields['appointment'].queryset[:30]
     return render(request,'core/finance_entry.html',{
         'form':form,'entries':entries,'pending_appointments':pending_appointments,

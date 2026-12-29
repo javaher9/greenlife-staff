@@ -1,5 +1,6 @@
 {% extends 'core/base.html' %}{% load jalali_tags privacy_filters %}
 {% block content %}
+{% if can_view_lipolytic_sessions %}<p><a href="{% url 'patient_lipolytic_sessions' patient.pk %}">جلسات انجام‌شده لیپولیتیک / مزوتراپی</a></p>{% endif %}
 {% if complete_weight_intake %}
 <section style="background:#fff;border:1px solid #dce8df;border-radius:16px;padding:16px;margin:12px 0;color:#244433">
 <strong>فرم کامل اطلاعات اولیه کاهش وزن</strong>

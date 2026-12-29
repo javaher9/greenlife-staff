@@ -144,6 +144,10 @@ class EmployeeProfile(models.Model):
     is_active=models.BooleanField(default=True)
 
     @property
+    def effective_family_benefit(self):
+        return self.family_benefit_versions.filter(effective_month__lte=timezone.localdate()).first()
+
+    @property
     def is_fatemeh_rad(self):
         name=' '.join(filter(None,[self.user.first_name,self.user.last_name])).replace('\u200c',' ').strip()
         compact=' '.join(name.split())
@@ -1494,6 +1498,7 @@ class PayrollRule(models.Model):
 
 
 class PayrollMonthlyAdjustment(models.Model):
+    family_benefits_excluded_from_bonus=models.BooleanField(default=False)
     profile=models.ForeignKey(
         EmployeeProfile,on_delete=models.CASCADE,related_name='payroll_adjustments'
     )
@@ -1541,7 +1546,11 @@ class PayrollSnapshot(models.Model):
     salary_deduction_toman=models.DecimalField(max_digits=18,decimal_places=0,default=0)
     advance_toman=models.DecimalField(max_digits=18,decimal_places=0,default=0)
     insurance_toman=models.DecimalField(max_digits=18,decimal_places=0,default=0)
-    net_salary_toman=models.DecimalField(max_digits=18,decimal_places=0,default=0)
+    family_marriage_rial=models.DecimalField(max_digits=18,decimal_places=0,null=True,blank=True)
+    family_child_rial=models.DecimalField(max_digits=18,decimal_places=0,null=True,blank=True)
+    family_fact_id=models.PositiveBigIntegerField(null=True,blank=True)
+    family_rate_id=models.PositiveBigIntegerField(null=True,blank=True)
+    net_salary_toman=models.DecimalField(max_digits=19,decimal_places=1,default=0)
     closed_by=models.ForeignKey(
         User,on_delete=models.SET_NULL,null=True,blank=True,related_name='closed_payroll_snapshots'
     )
@@ -2580,3 +2589,10 @@ from .phone_assistant_desk_models import PhoneAssistantKnowledge, PhoneAssistant
 from .creative_ideas_models import CreativeIdea, CreativeIdeaDailyMeeting  # noqa: E402,F401
 
 from .flower_attribution_models import FlowerAttributionDecision  # noqa: E402,F401
+
+
+from .device_session_survey_models import DeviceSessionSurvey  # noqa: E402,F401
+
+from .doctor_attribution_models import DoctorAttributionDecision  # noqa: E402,F401
+from .family_benefits_models import EmployeeFamilyBenefit, FamilyBenefitRate  # noqa: E402,F401
+from .lipolytic_session_models import LipolyticPerformedSession  # noqa: E402,F401

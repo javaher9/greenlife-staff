@@ -1,0 +1,8 @@
+{% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+<section class="panel formbox">
+<h1>وضعیت تأهل و حق اولاد · {{employee}}</h1><p>ثبت در پرونده پرسنل؛ فقط اطلاعات احرازشده و تاریخ اثر. فرزند واجد شرایط مستقل از وضعیت تأهل است.</p>
+<a class="mini" href="{% url 'employee_file' employee.pk %}">پرونده پرسنل</a>
+<form method="post" novalidate>{% csrf_token %}{{form.as_p}}<button class="primary" type="submit">ثبت اطلاعات با تاریخ اثر</button></form>
+</section>
+<section class="panel formbox"><h2>سابقه اطلاعات خانوادگی</h2>{% for v in versions %}<p>{{v.effective_month|jdate_en}} · {{v.get_marital_status_display}} · فرزندان واجد شرایط: {{v.eligible_children|default_if_none:'نامعلوم'}} · ثبت توسط {{v.verified_by}}</p>{% empty %}<p>وضعیت احراز نشده است.</p>{% endfor %}</section>
+{% endblock %}

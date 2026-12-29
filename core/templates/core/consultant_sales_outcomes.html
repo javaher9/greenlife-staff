@@ -1064,6 +1064,7 @@ body.gl-page-consultant_sales_outcomes .care [hidden]{display:none!important}
     </div></aside>
     <section class="workspace">
       {% if selected and plan %}
+      <p><a href="{% url 'lipolytic_sessions_from_visit' selected.pk %}">ثبت جلسه انجام‌شده لیپولیتیک / مزوتراپی</a></p>
       <div class="patient-bar"><div class="patient-bar-person"><span class="patient-mini-avatar large">{% if selected.patient_photo_url %}<img src="{{ selected.patient_photo_url }}" alt="">{% else %}<b>{{ selected.patient_initial }}</b>{% endif %}</span><div><h2><a class="patient-360-link" href="{% url 'patient_360_from_appointment' selected.pk %}">{{ selected.full_name }} <span>360°</span></a></h2><p>{{ selected.phone|mask_phone }} · {% gl_t 'common.doctor' %}: {% firstof selected.doctor_completed_by.get_full_name selected.doctor_completed_by.username "—" %} · {{ selected.appointment_date|jdate }}</p></div></div><span class="stage">{{ plan.get_status_display }}</span></div>
       <div class="doctor-box"><h3>{% gl_t 'con.doctor_plan' %}</h3><div class="doctor-chips">
         {% for x in selected.diet_programs.all %}<span>{% gl_t "con.diet_label" name=x.diet_name %}</span>{% endfor %}
