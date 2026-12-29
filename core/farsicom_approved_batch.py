@@ -33,9 +33,15 @@ def apply_enabled():
     return getattr(settings,'CRM_APPROVED_BATCH_APPLY_ENABLED',os.getenv('CRM_APPROVED_BATCH_APPLY_ENABLED','0')=='1') is True
 
 def allowed_actor(actor):
+    # Executive role / superuser alone is never authorization to import.
+    configured=getattr(settings,'CRM_APPROVED_BATCH_APPLY_USERNAMES',
+                       os.getenv('CRM_APPROVED_BATCH_APPLY_USERNAMES',''))
+    if not isinstance(configured,str):
+        return False
+    usernames={value.strip() for value in configured.split(',') if value.strip()}
     return bool(actor and actor.is_active and actor.is_staff and
-        (actor.is_superuser or ((actor.username or '').lower() in settings.EXECUTIVE_USERNAMES and
-          actor.has_perms(['core.add_patientprofile','core.change_patientprofile','core.add_financialtransaction']))))
+        actor.get_username() in usernames and
+        actor.has_perms(['core.add_patientprofile','core.change_patientprofile','core.add_financialtransaction']))
 
 def validate_manifest(raw,profile_raw,finance_raw):
     if not raw or len(raw)>MANIFEST_LIMIT:raise ValueError('مانیفست معتبر و محدود لازم است.')

@@ -2,8 +2,9 @@ from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 import json
+import os
 from unittest.mock import patch
-from django.contrib.auth.models import User,Group
+from django.contrib.auth.models import User,Group,Permission
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase,Client,override_settings
@@ -11,12 +12,13 @@ from django.urls import reverse
 from django.utils import timezone
 from core.tests.test_crm_batch_preview import book
 from core.crm_batch_preview import read_rows,COLUMNS,FINANCE,REQUIRED
-from core.farsicom_approved_batch import preview_batch,apply_batch,receipt_row_digest
+from core.farsicom_approved_batch import preview_batch,apply_batch,receipt_row_digest,allowed_actor
 from core.crm_income_archive import reportable_income_rows,is_archived_income
 from core.patient_receipt_totals import patient_receipt_totals,FIELDS
 from core.models import PatientProfile,FinancialTransaction,Branch,ReferralLead,VisitAppointment,AuditLog,SmsScheduledMessage,SmsMessageLog
 
-@override_settings(CRM_APPROVED_BATCH_APPLY_ENABLED=True)
+@override_settings(CRM_APPROVED_BATCH_APPLY_ENABLED=True,
+                   CRM_APPROVED_BATCH_APPLY_USERNAMES="owner-batch-synthetic")
 class ApprovedBatchTests(TestCase):
     def setUp(self):
         self.owner=User.objects.create_superuser('owner-batch-synthetic',password='unused')
@@ -203,3 +205,47 @@ class ApprovedBatchTests(TestCase):
         self.apply(f=f);self.assertEqual(FinancialTransaction.objects.get().sale_reason,'device_package')
         bad=list(self.rows[1]);bad[6]='unknown service'
         self.assertTrue(self.preview(f=book(FINANCE,[tuple(bad)]))['issues'])
+
+    def test_owner_allowlist_denies_other_superuser_even_enabled(self):
+        other=User.objects.create_superuser('other-superuser-synthetic',password='unused')
+        self.assertTrue(allowed_actor(self.owner))
+        self.assertFalse(allowed_actor(other))
+        with self.assertRaises(PermissionDenied):self.apply(actor=other)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(self.url).status_code,403)
+        self.assertEqual(self.counts()[:2],(0,0))
+
+    @override_settings(CRM_APPROVED_BATCH_APPLY_USERNAMES='')
+    def test_empty_allowlist_denies_owner_even_enabled(self):
+        self.assertFalse(allowed_actor(self.owner))
+        with self.assertRaises(PermissionDenied):self.apply()
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.url).status_code,403)
+
+    @override_settings(CRM_APPROVED_BATCH_APPLY_USERNAMES='operator-batch-synthetic')
+    def test_allowlisted_staff_requires_explicit_permissions(self):
+        self.assertFalse(allowed_actor(self.operator))
+        for codename in ('add_patientprofile','change_patientprofile','add_financialtransaction'):
+            self.operator.user_permissions.add(Permission.objects.get(content_type__app_label='core',codename=codename))
+        actor=User.objects.get(pk=self.operator.pk)
+        self.assertTrue(allowed_actor(actor))
+        actor.is_staff=False
+        self.assertFalse(allowed_actor(actor))
+        actor.is_staff=True
+        actor.is_active=False
+        self.assertFalse(allowed_actor(actor))
+
+    def test_environment_allowlist_exact_names_and_impersonation_denied(self):
+        with override_settings():
+            del __import__('django.conf',fromlist=['settings']).settings.CRM_APPROVED_BATCH_APPLY_USERNAMES
+            with patch.dict(os.environ,{'CRM_APPROVED_BATCH_APPLY_USERNAMES':'other, owner-batch-synthetic '}):
+                self.assertTrue(allowed_actor(self.owner))
+            with patch.dict(os.environ,{'CRM_APPROVED_BATCH_APPLY_USERNAMES':'OWNER-BATCH-SYNTHETIC'}):
+                self.assertFalse(allowed_actor(self.owner))
+            with patch.dict(os.environ,{'CRM_APPROVED_BATCH_APPLY_USERNAMES':''}):
+                self.assertFalse(allowed_actor(self.owner))
+        self.client.force_login(self.owner)
+        session=self.client.session
+        session['impersonator_user_id']=self.operator.pk
+        session.save()
+        self.assertEqual(self.client.get(self.url).status_code,403)
