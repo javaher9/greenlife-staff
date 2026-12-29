@@ -198,6 +198,71 @@ class PayrollMissionReviewTests(TestCase):
             self.assertEqual(result.status_code,200)
             # A signed bank archive is not emitted on GET.
             self.assertEqual(self.client.get(reverse('payroll_review_export',args=['bank'])+'?jy=1405&jm=10').status_code,405)
+    def test_bank_export_requires_explicit_separate_permission_and_csrf(self):
+        from django.test import override_settings,Client
+        from django.urls import reverse
+        from unittest.mock import patch
+        self.manager.is_superuser=True;self.manager.save(update_fields=['is_superuser'])
+        self.client.force_login(self.manager)
+        url=reverse('payroll_review_export',args=['bank'])+'?jy=1405&jm=10'
+        page=reverse('payroll_review')+'?jy=1405&jm=10'
+        # Neither the management nor the owner grant nor superuser bypasses the separate bank grant.
+        with override_settings(PAYROLL_OWNER_USERNAMES={self.manager.username},PAYROLL_MANAGE_USERNAMES={self.manager.username},PAYROLL_BANK_EXPORT_USERNAMES=set()),patch('core.payroll_bank_export.paired_zip') as paired:
+            self.assertEqual(self.client.post(url).status_code,403)
+            r=self.client.get(page);self.assertEqual(r.status_code,200)
+            self.assertNotContains(r,'بانک سرمایه (TXT+PDF)')
+            self.assertContains(r,'Excel فیش‌های قطعی')
+            self.assertContains(r,'PDF فیش‌های قطعی')
+            paired.assert_not_called()
+        with override_settings(PAYROLL_OWNER_USERNAMES=set(),PAYROLL_MANAGE_USERNAMES={self.manager.username},PAYROLL_BANK_EXPORT_USERNAMES={self.other.username}):
+            self.assertEqual(self.client.post(url).status_code,403)
+        with override_settings(PAYROLL_OWNER_USERNAMES=set(),PAYROLL_MANAGE_USERNAMES={self.manager.username},PAYROLL_BANK_EXPORT_USERNAMES={self.manager.username}),patch('core.payroll_bank_export.paired_zip') as paired:
+            self.assertEqual(self.client.get(url).status_code,405)
+            self.assertEqual(self.client.post(url).status_code,409) # no confirmed closed snapshots
+            self.assertNotContains(self.client.get(page),'بانک سرمایه (TXT+PDF)')
+            protected=Client(enforce_csrf_checks=True);protected.force_login(self.manager)
+            # Project CSRF_FAILURE_VIEW redirects authenticated staff to a safe GET.
+            rejected=protected.post(url,HTTP_REFERER=page)
+            self.assertEqual(rejected.status_code,302)
+            self.assertEqual(rejected['Location'],page)
+            self.assertNotEqual(rejected.get('Content-Type'),'application/zip')
+            protected.get(page)
+            token=protected.cookies['csrftoken'].value
+            self.assertEqual(protected.post(url,HTTP_X_CSRFTOKEN=token).status_code,409)
+            paired.assert_not_called()
+
+    def test_bank_export_unverified_closed_snapshot_blocks_even_allowlisted(self):
+        from django.test import override_settings
+        from django.urls import reverse
+        from core.models import PayrollSnapshot
+        from unittest.mock import patch
+        PayrollSnapshot.objects.create(profile=self.profile,month_start=self.day,net_salary_toman=1234,closed_by=None)
+        self.client.force_login(self.manager)
+        with override_settings(PAYROLL_MANAGE_USERNAMES={self.manager.username},PAYROLL_BANK_EXPORT_USERNAMES={self.manager.username}),patch('core.payroll_bank_export.paired_zip') as paired:
+            self.assertEqual(self.client.post(reverse('payroll_review_export',args=['bank'])+'?jy=1405&jm=10').status_code,409)
+            paired.assert_not_called()
+
+    def test_legacy_finalize_and_reopen_require_separate_grant(self):
+        from django.test import override_settings
+        from django.urls import reverse
+        from core.models import PayrollSnapshot
+        month=date(2026,11,22)
+        saved=PayrollSnapshot.objects.create(profile=self.profile,month_start=month,net_salary_toman=1234,closed_by=self.manager)
+        self.manager.is_superuser=True;self.manager.save(update_fields=['is_superuser'])
+        self.client.force_login(self.manager)
+        url=reverse('payroll_dashboard')
+        with override_settings(PAYROLL_OWNER_USERNAMES={self.manager.username},PAYROLL_MANAGE_USERNAMES={self.manager.username},PAYROLL_FINALIZE_USERNAMES=set()):
+            self.assertEqual(self.client.post(url,{'action':'close_month','jy':1405,'jm':9}).status_code,403)
+            self.assertEqual(self.client.post(url,{'action':'reopen_month','jy':1405,'jm':9}).status_code,403)
+            self.assertTrue(PayrollSnapshot.objects.filter(pk=saved.pk).exists())
+            r=self.client.get(url,{'jy':1405,'jm':9})
+            self.assertNotContains(r,'name="action" value="close_month"')
+            self.assertNotContains(r,'name="action" value="reopen_month"')
+        with override_settings(PAYROLL_MANAGE_USERNAMES={self.manager.username},PAYROLL_FINALIZE_USERNAMES={self.manager.username}):
+            # Even separately authorized legacy finalizers cannot close Dey and later.
+            self.assertEqual(self.client.post(url,{'action':'close_month','jy':1405,'jm':10}).status_code,302)
+            self.assertFalse(PayrollSnapshot.objects.filter(month_start=self.day).exists())
+
     def test_impersonation_denies_payroll(self):
         from django.urls import reverse
         from django.test import override_settings

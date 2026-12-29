@@ -12,6 +12,9 @@ PAYROLL_OWNER_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_OWNER_USE
 PAYROLL_CLINICAL_RATE_POLICY_JSON=os.getenv('PAYROLL_CLINICAL_RATE_POLICY_JSON','')
 PAYROLL_VIEW_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_VIEW_USERNAMES','').split(',') if x.strip()}
 PAYROLL_MANAGE_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_MANAGE_USERNAMES','').split(',') if x.strip()}
+# Separate, explicit bank-instruction and legacy finalization grants; no automatic role access.
+PAYROLL_BANK_EXPORT_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_BANK_EXPORT_USERNAMES','').split(',') if x.strip()}
+PAYROLL_FINALIZE_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_FINALIZE_USERNAMES','').split(',') if x.strip()}
 SMS_SHORT_BASE_URL = os.getenv('SMS_SHORT_BASE_URL', '').rstrip('/')
 LAN_MODE = os.getenv('LAN_MODE', '0') == '1'
 # Only for the dedicated Afseriyeh wall display; never enable on public app.

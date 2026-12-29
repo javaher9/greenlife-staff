@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods
 from django.db.models import Count, Sum
 from decimal import Decimal
 from .models import EmployeeProfile, Branch, PayrollSnapshot, PayrollRule, PayrollMonthlyAdjustment, LipolyticPerformedSession
-from .family_benefits import can_manage_global
+from .family_benefits import can_manage_global, can_export_bank_instruction
 from .family_benefits_models import FamilyBenefitRate
 from .payroll_views import _payroll_admin, _month_bounds, _previous_month, _money, MONTH_NAMES
 from .jalali import gregorian_to_jalali
@@ -55,6 +55,40 @@ def save(request,form,profile=None):
 
     messages.success(request,'نسخه تنظیمات پیش‌نمایش، با تاریخ اثر ذخیره شد؛ هیچ فیش یا پرداختی تغییر نکرد.')
     return True
+
+def bank_export_records(qs):
+    """Only attested closed snapshots and verified direct accounts; no partial bank batch."""
+    from .payroll_bank_export import BankExportBlocked, bank_payload, canonical_account
+    import os
+    bank_rows=[];bank_names=[]
+    for snap in qs:
+        if not snap.closed_by_id or not snap.closed_at:
+            raise BankExportBlocked('closed snapshot approval missing')
+        account=PayrollBankAccount.objects.filter(profile=snap.profile).first()
+        if not account or not account.verified_by_id or not account.verified_at or account.bank=='unknown':
+            raise BankExportBlocked('bank account verification missing')
+        if account.bank!='sarmayeh':continue
+        name=snap.profile.user.get_full_name().strip()
+        if not name or not snap.profile.user.first_name.strip() or not snap.profile.user.last_name.strip():
+            raise BankExportBlocked('employee name missing')
+        bank_rows.append((decrypt_secret(account.direct_account_cipher),snap.net_salary_toman*Decimal('10')))
+        bank_names.append(name)
+    source=canonical_account(os.environ.get('PAYROLL_BANK_SOURCE_ACCOUNT',''))
+    bank_payload(source,bank_rows)  # validates whole batch including count, duplicate accounts and Rial amounts
+    return source,bank_rows,bank_names
+
+
+def bank_export_ready(request,start):
+    if not can_export_bank_instruction(request.user):return False
+    from .payroll_bank_export import BankExportBlocked,private_template_config,private_font
+    try:
+        bank_export_records(PayrollSnapshot.objects.filter(profile__in=scope(request),month_start=start).select_related('profile__user'))
+        private_template_config()
+        private_font()
+        return True
+    except BankExportBlocked:
+        return False
+
 
 @_payroll_admin
 @never_cache
@@ -109,7 +143,7 @@ def payroll_review(request):
         hy,hm=_previous_month(ty,tm,offset)
         periods.append({'year':hy,'month':hm,'label':f'{MONTH_NAMES[hm-1]} {hy}'})
     return render(request,'core/payroll_review.html',dict(periods=periods,form=form,cfg=cfg,rows=rows,y=y,m=m,branch=branch,role=role,payment=payment,group=group,
-       summary=combined,roles=EmployeeProfile.ROLE_CHOICES,branches=Branch.objects.filter(is_active=True),can_edit=can_manage_global(request.user)))
+       summary=combined,roles=EmployeeProfile.ROLE_CHOICES,branches=Branch.objects.filter(is_active=True),can_edit=can_manage_global(request.user),can_bank_export=bank_export_ready(request,start)))
 
 @_payroll_admin
 @never_cache
@@ -176,7 +210,7 @@ def payroll_review_employee(request,pk):
 @never_cache
 @require_http_methods(['GET','POST'])
 def payroll_review_export(request,kind):
-    """Only existing closed snapshots. No bank output or payment authorization."""
+    """Internal verified closed snapshots; bank instruction requires separate authorization. No transfer."""
     if not can_manage_global(request.user):raise PermissionDenied
     from django.http import HttpResponse
     from django.utils.html import escape
@@ -188,25 +222,14 @@ def payroll_review_export(request,kind):
         return HttpResponse(status=405)
     qs=PayrollSnapshot.objects.filter(profile__in=scope(request),month_start=start).select_related('profile__user','profile__branch').order_by('profile__branch__name','profile__user__last_name')
     if kind=='bank':
-        from .payroll_bank_export import paired_zip, BankExportBlocked, canonical_account
-        import os
-        bank_rows=[];bank_names=[]
-        for snap in qs:
-            account=PayrollBankAccount.objects.filter(profile=snap.profile).first()
-            # Bank must explicitly be established, not inferred from IBAN.
-            if not account or account.bank=='unknown':
-                return HttpResponse('بانک برخی پرسنل تعیین و تأیید نشده؛ دستور پرداخت ساخته نشد.',status=409,content_type='text/plain; charset=utf-8')
-            if account.bank!='sarmayeh':continue
-            bank_rows.append((decrypt_secret(account.direct_account_cipher),snap.net_salary_toman*Decimal('10')))
-            name=snap.profile.user.get_full_name().strip()
-            if not name or not snap.profile.user.first_name.strip() or not snap.profile.user.last_name.strip():
-                return HttpResponse('نام و نام خانوادگی کامل پرسنل در پرونده ثبت نشده است.',status=409,content_type='text/plain; charset=utf-8')
-            bank_names.append(name)
+        if not can_export_bank_instruction(request.user):raise PermissionDenied('Bank instruction export restricted')
+        from .payroll_bank_export import paired_zip, BankExportBlocked
         try:
+            source,bank_rows,bank_names=bank_export_records(qs)
             today=timezone.localdate();dy,dm,dd=gregorian_to_jalali(today.year,today.month,today.day)
-            data=paired_zip(canonical_account(os.environ.get('PAYROLL_BANK_SOURCE_ACCOUNT','')),bank_rows,f'{y}-{m:02d}',bank_names,f'{dy:04d}/{dm:02d}/{dd:02d}')
+            data=paired_zip(source,bank_rows,f'{y}-{m:02d}',bank_names,f'{dy:04d}/{dm:02d}/{dd:02d}')
         except BankExportBlocked:
-            return HttpResponse('فایل بانک ساخته نشد؛ شماره حساب‌های مستقیم و قالب امضاشده خصوصی یا مبلغ‌ها را بررسی کنید.',status=409,content_type='text/plain; charset=utf-8')
+            return HttpResponse('فایل بانک ساخته نشد؛ فیش قطعی تأییدشده، حساب مستقیم، و قالب امضاشده خصوصی یا مبلغ‌ها را بررسی کنید.',status=409,content_type='text/plain; charset=utf-8')
         response=HttpResponse(data,content_type='application/zip')
         response['Content-Disposition']=f'attachment; filename="sarmayeh-payroll-{y}-{m:02d}.zip"'
         return response

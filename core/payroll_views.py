@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
-from .family_benefits import START as FAMILY_START, family_allowance, profile_scope, can_manage_global, can_view_payroll
+from .family_benefits import can_finalize_payroll, START as FAMILY_START, family_allowance, profile_scope, can_manage_global, can_view_payroll
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from .models import (
     Attendance, Branch, EmployeeProfile, FinancialTransaction, PayrollMonthlyAdjustment,
@@ -266,7 +266,7 @@ def payroll_dashboard(request):
             if start>=FAMILY_START:
                 messages.error(request,'محاسبات جدید حقوق از دی در انتظار تطبیق منابع است؛ بستن فیش جدید غیرفعال است.')
                 return _redirect_period(jy,jm,None,branch_id)
-            if not can_manage_global(request.user):raise PermissionDenied('Global payroll close restricted')
+            if not can_finalize_payroll(request.user):raise PermissionDenied('Payroll finalization restricted')
             if PayrollSnapshot.objects.filter(month_start=start).exists():
                 messages.error(request,'این ماه قبلا بسته شده و فیش‌های قطعی تغییر نمی‌کنند.')
                 return _redirect_period(jy,jm,None,branch_id)
@@ -302,7 +302,7 @@ def payroll_dashboard(request):
             return _redirect_period(jy,jm,None,branch_id)
 
         if action=='reopen_month':
-            if not can_manage_global(request.user):raise PermissionDenied('Global payroll reopen restricted')
+            if not can_finalize_payroll(request.user):raise PermissionDenied('Payroll reopening restricted')
             if start>=FAMILY_START:
                 messages.error(request,'فیش قطعی از دی به بعد فقط با نسخه اصلاحی قابل اصلاح است؛ حذف نمی‌شود.')
                 return _redirect_period(jy,jm,None,branch_id)
@@ -372,7 +372,7 @@ def payroll_dashboard(request):
         'prev_jy':prev_jy,'prev_jm':prev_jm,'next_jy':next_jy,'next_jm':next_jm,
         'current_jy':current_jy,'current_jm':current_jm,
         'commission_sources':PayrollRule.COMMISSION_SOURCE,
-        'can_manage_global':can_manage_global(request.user),'family_reopen_allowed':start<FAMILY_START,'family_review_count':sum(r['family_needs_review'] for r in rows),
+        'can_manage_global':can_manage_global(request.user),'can_finalize':can_finalize_payroll(request.user) and start<FAMILY_START,'family_reopen_allowed':start<FAMILY_START,'family_review_count':sum(r['family_needs_review'] for r in rows),
         'summary':{
             'base':_money(total_base),'commission':_money(total_commission),
             'extras':_money(total_bonus),'deductions':_money(total_deductions),
