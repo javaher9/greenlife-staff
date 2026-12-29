@@ -1,0 +1,76 @@
+name: Install corrected Bee speech only
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-voice-v6-install.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  audio-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Validate and replace three audio clips, no phone reload or call
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          python3 - <<'PY'
+          import base64,fcntl,hashlib,importlib.util,io,json,pathlib as P,re,subprocess as S,tempfile,time,wave,zipfile
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          state=pilot.load_state();folder=pilot.STATE;key=folder/'audio-v6-envelope/key.pem';assets=folder/'assets'
+          old={'opening.wav':'230d2c737a14fabe0013169a85fefa303603546a1a3ba9cb88ef37e39d88961e','menu.wav':'02f43e252df6e9f936977c0bb3679ac44012729d1d144c87c94eea6f4c417cc3','parviz.wav':'483d72671187246019291b8046b6bf03354c38ab45dd316b7b04f35021fb73be'}
+          new={'opening.wav':'b0570c493442e22356c66bc0998039cbc0a3bd109a43df3982d58e488e65d13e','menu.wav':'fc086d555215c867059e19def220afe9a9c2c8716345323e6a8f178f7160c9bb','parviz.wav':'058e19dd4875ab5b6e0a88cbcb70bd90d5ac40868dc0ea69334282b03dd6fd40'}
+          enc=b''.join(P.Path('ops/bee-voice-v6-encrypted/part-%02d'%i).read_bytes() for i in range(16))
+          if hashlib.sha256(enc).hexdigest()!='b874a5100b18a9b668be106c50453ce86f6ffeb20829ee5fc43b2b903cd0679c':raise SystemExit('Encrypted package digest mismatch')
+          if key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:raise SystemExit('Private recipient unavailable')
+          with (folder.parent/'greenlife-bees-owner-pilot.lock').open('a') as lock:
+              fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state();pid,env=pilot.get_env()
+              identity=json.loads(pilot.checked_file(folder/'identity-repair-digests.json'))
+              if time.time()>state['expiry'] or state.get('access')!='open-test-only':raise SystemExit('Pilot expired; no change')
+              if pilot.digest(pilot.checked_file(pilot.PJS))!=identity['after'] or pilot.digest(pilot.checked_file(pilot.EXT))!=state['ext_after'] or not pilot.registrations(env):raise SystemExit('Pilot config differs; no change')
+              if not pilot.idle(env):raise SystemExit('Call active; retry only when idle')
+              previous={n:pilot.checked_file(assets/n) for n in old}
+              if any(pilot.digest(previous[n])!=old[n] for n in old):raise SystemExit('Unexpected audio version; no overwrite')
+              result=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(key),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=base64.b64decode('O0mTUzplZpfXletSknGws8Muht+Sfq/tIqdoPapi5z0rHQ6LLMa3HFv3b9YE2wQY7p/cUTuKxqCBOwJuJWlTXJ69DNVfQAtRaUeLkMhf4UOHnKOJsCRxePtmpaxyj+Wi3WDH9R+H5OIoj0avQPnkvLlsmn3Eu48/MT4w2FJOlI56A6Sq3qvgfQ4hZdIFI/95wJUomol2LSEvR9HjWE2VjLSGkeo2wmCWZBss7tU/pw8iMzpzLOGz5cqYC1nv9rXZE9X8CCgA8MDNOCO7ZDAvqLgEUwW1TwsHizntm9KZEvGoSUloI5hsF4brSLqLbR40zQ5Dapu7HHRhhkc4AMWUOw=='),capture_output=True,timeout=10)
+              if result.returncode or not re.fullmatch(rb'[a-f0-9]{64}\n',result.stdout):raise SystemExit('Recipient decryption failed')
+              with tempfile.TemporaryDirectory(dir=folder) as td:
+                  f=P.Path(td)/'audio.enc';f.write_bytes(enc)
+                  dec=S.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-iter','200000','-in',str(f),'-pass','stdin'],input=result.stdout,capture_output=True,timeout=15)
+                  if dec.returncode or hashlib.sha256(dec.stdout).hexdigest()!='2ea144e247c45cb5577a27a91795dc28a1c5180729dac6681ef712024e640dc2':raise SystemExit('Archive check failed')
+                  with zipfile.ZipFile(io.BytesIO(dec.stdout)) as z:
+                      if set(z.namelist())!=set(new):raise SystemExit('Unexpected audio list')
+                      clips={n:z.read(n) for n in new}
+                  for n,d in clips.items():
+                      if pilot.digest(d)!=new[n]:raise SystemExit('Audio digest mismatch')
+                      with wave.open(io.BytesIO(d),'rb') as w:
+                          if (w.getframerate(),w.getnchannels(),w.getsampwidth())!=(8000,1,2) or not 1<=w.getnframes()<=240000:raise SystemExit('Bad telephone format')
+                          print('AUDIO_VALID',n,round(w.getnframes()/8000,2),'seconds')
+                  if not pilot.idle(env):raise SystemExit('New call active; no change')
+                  b=folder/'audio-v6-original';b.mkdir(mode=0o700)
+                  for n in old:pilot.write_private(b/n,previous[n])
+                  changed=[]
+                  try:
+                      for n,d in clips.items():
+                          pilot.replace(assets/n,d);changed.append(n)
+                      if any(pilot.digest(pilot.checked_file(assets/n))!=new[n] for n in new) or not pilot.registrations(env):raise RuntimeError('Verification failed')
+                  except BaseException:
+                      for n in changed:
+                          if pilot.digest(pilot.checked_file(assets/n))==new[n]:pilot.replace(assets/n,previous[n])
+                      raise
+                  key.unlink()
+              print('AUDIO_V6_READY; three verified clips, all three registrations verified; no PBX reload or call')
+          PY
