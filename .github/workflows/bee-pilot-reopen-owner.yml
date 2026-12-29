@@ -1,0 +1,71 @@
+name: Reopen temporary 2184 audio pilot only for verified owner
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-reopen-owner.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  reopen:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Restore only the known temporary 2184 identity and 30-minute owner gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          python3 - <<'PY'
+          import fcntl,importlib.util,pathlib as P,re,json,time,wave
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          folder=pilot.STATE;sp=folder/'state.json'
+          with (folder.parent/'greenlife-bees-owner-pilot.lock').open('a') as lock:
+              fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state();owner=state['owner'];pid,env=pilot.get_env()
+              if time.time()<=state['expiry']:raise SystemExit('Existing pilot not expired; no change')
+              if not re.fullmatch(r'09[0-9]{9}',owner):raise SystemExit('Owner invalid; no change')
+              pilot.preflight(env,pilot.OLD)
+              oldstate=pilot.checked_file(sp);beforep=pilot.checked_file(pilot.PJS);beforee=pilot.checked_file(pilot.EXT)
+              identity=json.loads(pilot.checked_file(folder/'identity-repair-digests.json'))
+              if pilot.digest(beforep)!=state['pjs_before'] or pilot.digest(beforee)!=state['ext_before'] or identity['before']!=state['pjs_before']:raise SystemExit('Original state changed; no overwrite')
+              raw=beforep.decode();m=re.search(r'(?ms)^\[reg-2184\][ \t]*\n(.*?)(?=^\[|\Z)',raw)
+              if not m:raise SystemExit('Registration section absent')
+              old=m.group(1)
+              proposed=(raw[:m.start(1)]+re.sub(r'(?m)^[ \t]*(line|endpoint)[ \t]*=[^\n]*\n','',old).rstrip()+'\nline=yes\nendpoint=endpoint-2184\n\n'+raw[m.end(1):]).encode()
+              if pilot.digest(proposed)!=identity['after']:raise SystemExit('Reconstructed identity differs; no change')
+              for n in pilot.AUDIO_NAMES:
+                  with wave.open(str(folder/'assets'/(n+'.wav')),'rb') as w:
+                      if (w.getframerate(),w.getnchannels(),w.getsampwidth())!=(8000,1,2) or not 1<=w.getnframes()<=240000:raise SystemExit('Unexpected voice format')
+              expiry=int(time.time())+1800
+              nextext=(pilot.add_include(beforee.decode())+pilot.dialplan(folder/'assets',owner,expiry)).encode()
+              state.update({'expiry':expiry,'access':'owner-only-reopened','ext_after':pilot.digest(nextext)})
+              def regcheck(want):
+                  pilot.cli('module reload res_pjsip_outbound_registration.so',env)
+                  for _ in range(25):
+                      if pilot.registrations(env):
+                          q=pilot.cli('pjsip show registration reg-2184',env)
+                          if bool(re.search(r'(?m)^\s*line\s*:\s*true',q))==want:return
+                      time.sleep(1)
+                  raise RuntimeError('Registration not verified')
+              if not pilot.idle(env):raise SystemExit('Active call; no change')
+              try:
+                  pilot.replace(pilot.PJS,proposed);regcheck(True)
+                  if not pilot.idle(env):raise RuntimeError('Active call during setup')
+                  pilot.replace(pilot.EXT,nextext);pilot.replace(sp,json.dumps(state).encode())
+                  pilot.reload_verify(env,pilot.BEE,pid)
+                  # Check exact private owner gate without exposing caller numbers.
+                  if b'Set(OWNERNUM=' not in nextext or nextext.count(b'?allow)')!=4:raise RuntimeError('Owner gate invalid')
+              except BaseException:
+                  if pilot.checked_file(pilot.EXT)==nextext:pilot.replace(pilot.EXT,beforee);pilot.reload_verify(env,pilot.OLD,pid)
+                  if pilot.checked_file(sp)==json.dumps(state).encode():pilot.replace(sp,oldstate)
+                  if pilot.checked_file(pilot.PJS)==proposed:pilot.replace(pilot.PJS,beforep);regcheck(False)
+                  raise
+              print('OWNER_PILOT_REOPENED; 30 minutes, private owner only; latest clips retained; 3 lines registered; no call')
+          PY
