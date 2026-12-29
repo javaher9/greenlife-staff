@@ -1,0 +1,112 @@
+name: Open temporary Bees audio pilot and test owned line
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-open-test.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  owner-approved-open:
+    if: github.ref == 'refs/heads/ops/bee-owner-pilot-20261229'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Open only 2184 until existing expiry; single owned-line audio probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          python3 - <<'PY'
+          import fcntl, hashlib, importlib.util, json, os, pathlib as P, re, socket, struct, subprocess as S, time, uuid, threading
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          if not private.is_file() or private.is_symlink():raise SystemExit('Private pilot script missing; stop')
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          lock=pilot.STATE.parent/'greenlife-bees-owner-pilot.lock'
+          with lock.open('a') as guard:
+              fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state()
+              if time.time()>state['expiry']:raise SystemExit('Pilot expired; no dial')
+              pid,env=pilot.get_env();pilot.preflight(env,pilot.OLD)
+              ext=pilot.checked_file(pilot.EXT);pjs=pilot.checked_file(pilot.PJS)
+              if pilot.digest(ext)!=state['ext_after'] or pilot.digest(pjs)!=state['pjs_after']:raise SystemExit('Config changed; no overwrite')
+              raw=ext.decode()
+              first=raw.find('[greenlife-bees-owner-pilot]')
+              last=raw.find('\n[',first+1)
+              if first<0 or last<0:raise SystemExit('Exact inbound context absent')
+              ctx=raw[first:last]
+              if 'PJSIP/endpoint-2184-' not in ctx or '${EPOCH}' not in ctx:raise SystemExit('Missing endpoint/expiry guards')
+              lines=ctx.splitlines(keepends=True)
+              start=[i for i,l in enumerate(lines) if 'Set(OWNERNUM=' in l]
+              if len(start)!=1:raise SystemExit('Owner gate differs; no change')
+              start=start[0]
+              end=next((i for i in range(start,len(lines)) if 'n(deny),Hangup()' in lines[i]),-1)
+              if end-start!=5 or not all('OWNERNUM' in lines[i] and '?allow)' in lines[i] for i in range(start+1,end)):raise SystemExit('Owner gate shape differs')
+              lines[start:end]=[' same => n,Goto(allow)\n']
+              new=(raw[:first]+''.join(lines)+raw[last:]).encode()
+              sp=pilot.STATE/'state.json'
+              old_state=pilot.checked_file(sp)
+              state['ext_after']=pilot.digest(new)
+              state['access']='open-test-only'
+              try:
+                  pilot.replace(pilot.EXT,new)
+                  pilot.replace(sp,json.dumps(state).encode())
+                  pilot.reload_verify(env,pilot.BEE,pid)
+              except BaseException:
+                  if pilot.checked_file(pilot.EXT) not in (ext,new):raise
+                  pilot.replace(pilot.EXT,ext);pilot.replace(sp,old_state)
+                  pilot.reload_verify(env,pilot.BEE,pid)
+                  raise
+              print('PILOT_OPEN: every caller can use only 2184 audio menu until existing expiry; 3 lines registered.')
+              # User explicitly requested one call to company-owned 2184.
+              # Capture only aggregate PCM counters in memory, never save or replay audio.
+              if not pilot.idle(env) or time.time()>state['expiry']:raise SystemExit('OPEN VERIFIED; call probe not started, line busy or expired')
+              claim=pilot.STATE/'loopback-once.claim'
+              pilot.write_private(claim,str(int(time.time())).encode())
+              sid=uuid.uuid4()
+              with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as server:
+                  server.bind(('127.0.0.1',0));server.listen(1);server.settimeout(35)
+                  port=server.getsockname()[1]
+                  def originate():
+                      try:
+                          pilot.cli(f'channel originate PJSIP/02140332184@endpoint-2175 application AudioSocket {sid},127.0.0.1:{port}',env,timeout=40)
+                      except Exception:
+                          pass
+                  th=threading.Thread(target=originate,daemon=True);th.start()
+                  count=0; loud=0; valid=False
+                  def exact(sock,n):
+                      out=b''
+                      while len(out)<n:
+                          chunk=sock.recv(n-len(out))
+                          if not chunk:raise EOFError()
+                          out+=chunk
+                      return out
+                  try:
+                      conn,_=server.accept()
+                      with conn:
+                          conn.settimeout(4)
+                          header=exact(conn,3);kind,sz=struct.unpack('!BH',header)
+                          if kind!=1 or sz!=16 or exact(conn,sz)!=sid.bytes:raise ValueError('bad handshake')
+                          valid=True
+                          finish=time.monotonic()+8
+                          while time.monotonic()<finish:
+                              kind,sz=struct.unpack('!BH',exact(conn,3))
+                              if sz>6400:raise ValueError('frame size')
+                              data=exact(conn,sz)
+                              if kind==0:break
+                              if kind==0x10 and sz and sz%2==0:
+                                  vals=struct.unpack('<'+'h'*(sz//2),data)
+                                  count+=len(vals);loud+=sum(abs(v)>180 for v in vals)
+                          try:conn.sendall(b'\x00\x00\x00')
+                          except OSError:pass
+                  except (OSError, EOFError, ValueError):
+                      pass
+                  print('OWNED_LINE_AUDIO_PROBE', 'PASS' if valid and count>=8000 and loud>=1000 else 'NOT_CONFIRMED', 'samples',count,'non_silent_samples',loud)
+                  th.join(3)
+              print('REGISTRATIONS_AFTER_PROBE',pilot.registrations(env))
+          PY
