@@ -1,0 +1,116 @@
+name: Private one-shot Rose EAGI spoken response test
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-eagi-owner-spoken-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  owner-spoken-once:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Validate approved synthetic bank and Vosk, install owner-only route, request one call
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          umask 077
+          python3 - <<'PY'
+          import fcntl,importlib.util,pathlib as P,re,json,time,wave,subprocess as S,sys,hashlib,shutil
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          folder=pilot.STATE;sp=folder/'state.json';ctx='greenlife-rose-eagi-owner-test'
+          cutoff=1798572240
+          with (folder.parent/'greenlife-bees-owner-pilot.lock').open('a') as lock:
+              fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+              state=pilot.load_state();owner=state['owner'];pid,env=pilot.get_env()
+              if time.time()>cutoff or time.time()>state['expiry']:raise SystemExit('Immediate authorization expired; no call')
+              if state.get('access')!='owner-only-reopened' or not re.fullmatch(r'09[0-9]{9}',owner):raise SystemExit('Invalid private scope; no call')
+              ident=json.loads(pilot.checked_file(folder/'identity-repair-digests.json'))
+              olde=pilot.checked_file(pilot.EXT);olds=pilot.checked_file(sp)
+              if pilot.digest(olde)!=state['ext_after'] or pilot.digest(pilot.checked_file(pilot.PJS))!=ident['after'] or not pilot.registrations(env):raise SystemExit('Pilot state differs; no call')
+              if ctx.encode() in olde or not pilot.idle(env):raise SystemExit('Existing context or active call; no call')
+              q=pilot.cli('core show application EAGI',env)
+              if 'EAGI(' not in q or 'Syntax' not in q:raise SystemExit('Native EAGI unavailable; no call')
+              root=P.Path.home()/'.local/share/greenlife-voice-pilot';venv=root/'asr-20261223/venv/bin/python';model=root/'asr-20261223/vosk-model-small-fa-0.42'
+              if not venv.is_file() or not model.is_dir():raise SystemExit('Offline ASR unavailable; no call')
+              bsrc=P.Path.home()/'.local/share/greenlife-voice-media-receiver/reviewed-prompts/rose'
+              manifest=pilot.checked_file(bsrc/'manifest.json')
+              if pilot.digest(manifest)!='8b9faa37a4c96d71bd8abb8a289acb371d2111fd79e96718d51c6c1456f940af':raise SystemExit('Previously presented audio bank differs; no call')
+              b=json.loads(manifest)
+              if set(b['prompts'])!={'test_greeting','repeat_permission','decline','clarify','finish','medical_referral','record_refusal','test_offer','confirm_10','confirm_12','mock_confirmed'}:raise SystemExit('Unexpected bank; no call')
+              clips={}
+              for n,item in b['prompts'].items():
+                  data=pilot.checked_file(bsrc/(n+'.wav'))
+                  if pilot.digest(data)!=item['sha256']:raise SystemExit('Audio digest differs; no call')
+                  clips[n]=data
+              d=folder/'rose-eagi-owner-one-test';d.mkdir(mode=0o700)
+              source=P.Path('ops/rose-eagi-owner-test')
+              expected={'eagi_rose.py':'4c4c43e0a95861f3c6fe68e4686bba437256d3c287459bd39d966d4bc45ede98','media_adapter.py':'37b85f233a8a6f0cd16e83aa2f511be5d281bac3f7ec605cca93f2f69376a96f','runtime.py':'bcf81130fecd0abbceee6a18fa755fbd16c4553e247f77b00bb5914f2d723aca','permit.py':'03c45d571f39c44e1935a75bed3de9619315320b18bc111d48c1f9eda92baf02'}
+              for n,h in expected.items():
+                  data=(source/n).read_bytes()
+                  if pilot.digest(data)!=h:raise SystemExit('Technical source mismatch; no call')
+                  pilot.write_private(d/n,data)
+              bank=d/'bank'/'rose';bank.mkdir(mode=0o700,parents=True)
+              for n,raw in clips.items():pilot.write_private(bank/(n+'.wav'),raw)
+              # Owner requested this exact one-shot test after the identified 11-clip preview was delivered.
+              # Approval applies only to this private copy and this call, not the original bank or public use.
+              b['owner_reviewed']=True
+              pilot.write_private(bank/'manifest.json',json.dumps(b,ensure_ascii=False).encode())
+              testcode="""
+          import sys,wave,audioop
+          from pathlib import Path
+          from media_adapter import ApprovedBank,LocalASR,TestPolicy
+          bank,model,root=sys.argv[1:]
+          ApprovedBank(bank,'rose')
+          asr=LocalASR(model)
+          for n,key in [('caller_yes.wav','test_offer'),('caller_no.wav','decline')]:
+           p=Path(root)/n
+           with wave.open(str(p),'rb') as w:
+            if (w.getnchannels(),w.getsampwidth())!=(1,2):raise ValueError('synthetic format')
+            rate=w.getframerate();pcm=w.readframes(w.getnframes())
+           if rate!=8000:pcm=audioop.ratecv(pcm,2,1,rate,8000,None)[0]
+           text,conf=asr.transcribe(pcm);v=TestPolicy('rose').next(text,conf,True)
+           if v!=key:raise ValueError('synthetic response not verified')
+          print('LOCAL_VOSK_ROSE_PERMISSION_AND_DECLINE_PASS')
+          """
+              r=S.run([str(venv),'-c',testcode,str(bank.parent),str(model),str(root/'faq-no-record-synthetic-assets-20261223')],cwd=d,capture_output=True,text=True,timeout=45)
+              if r.returncode or 'LOCAL_VOSK_ROSE_PERMISSION_AND_DECLINE_PASS' not in r.stdout:raise SystemExit('Synthetic hearing gate not passed; no call')
+              print('LOCAL_VOSK_ROSE_PERMISSION_AND_DECLINE_PASS')
+              if not pilot.idle(env) or time.time()>cutoff:raise SystemExit('Line busy/approval time passed; no call')
+              expiry=min(int(time.time())+480,state['expiry'])
+              wrapper=d/'run-eagi.sh'
+              # No credentials or number in script. Invocation is confined to the private route and single claim.
+              script=f'#!/bin/bash\nset -euo pipefail\numask 077\nset -C\n: > "{d}/entered.claim"\nexec "{venv}" "{d}/eagi_rose.py" --bank-root "{bank.parent}" --asr-model "{model}" --expires {expiry}\n'
+              pilot.write_private(wrapper,script.encode());wrapper.chmod(0o700)
+              route=f'\n[{ctx}]\nexten => s,1,NoOp(Private Rose spoken test)\n same => n,GotoIf($["${CHANNEL(name):0:20}" != "PJSIP/endpoint-2175-"]?done)\n same => n,GotoIf($[${EPOCH} > {expiry}]?done)\n same => n,Set(TIMEOUT(absolute)=115)\n same => n,Set(EAGI_AUDIO_FORMAT=slin)\n same => n,EAGI({wrapper})\n same => n(done),Hangup()\n'
+              new=olde+route.encode()
+              state['ext_after']=pilot.digest(new)
+              try:
+                  pilot.replace(pilot.EXT,new);pilot.replace(sp,json.dumps(state).encode())
+                  pilot.reload_verify(env,pilot.BEE,pid)
+                  q=pilot.cli('dialplan show '+ctx,env)
+                  if ctx not in q or 'EAGI' not in q:raise RuntimeError('Spoken route verification failed')
+                  if not pilot.idle(env) or time.time()>cutoff:raise RuntimeError('Line busy/approval time elapsed')
+              except BaseException:
+                  if pilot.checked_file(pilot.EXT)==new:pilot.replace(pilot.EXT,olde);pilot.reload_verify(env,pilot.BEE,pid)
+                  if pilot.checked_file(sp)==json.dumps(state).encode():pilot.replace(sp,olds)
+                  raise
+              pilot.write_private(d/'outbound-once.claim',str(int(time.time())).encode())
+              print('ROSE_EAGI_ROUTE_VERIFIED; current Bee route and registrations retained')
+              try:pilot.cli(f'channel originate PJSIP/{owner}@endpoint-2175 extension s@{ctx}',env,timeout=10)
+              except Exception:
+                  print('ROSE_SPOKEN_CALL_ATTEMPT_UNCERTAIN; never automatically repeat');raise SystemExit(1)
+              print('ROSE_SPOKEN_CALL_REQUESTED; LOCAL_PERSIAN_ASR; one private attempt; no recording or real booking')
+          PY
