@@ -1,0 +1,87 @@
+name: Stage and validate new Rose voice privately without calls
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-eagi-v2-stage.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  stage-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Decrypt and verify private bank, run offline synthetic hearing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          umask 077
+          python3 - <<'PY'
+          import base64,hashlib,io,json,pathlib as P,re,subprocess as S,tempfile,wave,zipfile,sys
+          root=P.Path.home()/'.local/share/greenlife-bees-owner-pilot-20261229'
+          key=root/'rose-v2-envelope/key.pem'
+          if key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:raise SystemExit('Private recipient unavailable')
+          enc=b''.join(P.Path('ops/rose-eagi-v2-encrypted/part-%02d'%i).read_bytes() for i in range(16))
+          if hashlib.sha256(enc).hexdigest()!='3e12ba10ec3d44d7ae85209dba4790d23c0a4f6c259e627864470c6802e5d9f5':raise SystemExit('Encrypted package digest mismatch')
+          result=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(key),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=base64.b64decode('s/YGrLIN7L6/VIlf/bLa0GIEctw0vkrdkHtMIALPK3u2APxu+yMxHheBnC+gKGYVTILB0u9hpAIioYK8vKtCifrC6GabtOTJpTesa6vKhG+Rx/o3UN+Um1QJ0olPF282NtuFqP8APIV68/DSPWfMk/qumDWVE2pYZNa87TWLl2F78TO6TVdXxQ1w2swZqR2XLsdo/lKtZdfkv3VEdNvllTAtpUjqiUkczzX93vPlLcqh/IFU36AMb5f7dEQVQteoalSrwLdQazoEXMxEkfjL3OW88+8d/CsoaeiYv9PpH5f/O8mwiixDDosRzuPgV4JjT936UiVaxKUPHYt8ol4Yvg=='),capture_output=True,timeout=10)
+          if result.returncode or not re.fullmatch(rb'[a-f0-9]{64}\n',result.stdout):raise SystemExit('Recipient decryption failed')
+          with tempfile.TemporaryDirectory(dir=root) as td:
+              f=P.Path(td)/'stage.enc';f.write_bytes(enc)
+              dec=S.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-iter','200000','-in',str(f),'-pass','stdin'],input=result.stdout,capture_output=True,timeout=15)
+              if dec.returncode or hashlib.sha256(dec.stdout).hexdigest()!='ae56bbae8591e6068359e520c616ba507a87cad519b6d5709adb66d9bbb0513f':raise SystemExit('Archive check failed')
+              names={'test_greeting','repeat_permission','decline','clarify','finish','medical_referral','record_refusal','test_offer','confirm_10','confirm_12','mock_confirmed'}
+              expected={'eagi_rose.py','media_adapter.py','runtime.py','permit.py','qa-tests.txt','audio-qa.json','bank/rose/manifest.json'}|{'bank/rose/'+n+'.wav' for n in names}
+              with zipfile.ZipFile(io.BytesIO(dec.stdout)) as z:
+                  if len(z.namelist())!=len(expected) or set(z.namelist())!=expected:raise SystemExit('Unexpected archive list')
+                  data={n:z.read(n) for n in expected}
+              manifest=data['bank/rose/manifest.json']
+              if hashlib.sha256(manifest).hexdigest()!='a5d3771df7ab142701b826c4428860bbcbb9c2c0ea026fe18ec2f92e3b4915a3':raise SystemExit('Manifest differs')
+              m=json.loads(manifest)
+              if m.get('owner_reviewed') is not False or set(m['prompts'])!=names:raise SystemExit('Bank not in expected unapproved state')
+              for n,item in m['prompts'].items():
+                  clip=data['bank/rose/'+n+'.wav']
+                  if hashlib.sha256(clip).hexdigest()!=item['sha256']:raise SystemExit('Audio digest mismatch')
+                  with wave.open(io.BytesIO(clip),'rb') as w:
+                      if (w.getframerate(),w.getnchannels(),w.getsampwidth())!=(8000,1,2) or not 1<=w.getnframes()<=120000:raise SystemExit('Invalid audio format')
+              d=root/'rose-eagi-v2-stage';d.mkdir(mode=0o700)
+              for n,v in data.items():
+                  p=d/n;p.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+                  with p.open('xb') as f:f.write(v)
+                  p.chmod(0o600)
+              key.unlink()
+          vroot=P.Path.home()/'.local/share/greenlife-voice-pilot';venv=vroot/'asr-20261223/venv/bin/python';model=vroot/'asr-20261223/vosk-model-small-fa-0.42'
+          testcode="""
+          import sys,wave,struct,json
+          from pathlib import Path
+          from media_adapter import LocalASR,TestPolicy,scripts
+          bank,model,root=sys.argv[1:]
+          m=json.loads((Path(bank)/'manifest.json').read_bytes())
+          if any(v['transcript']!=scripts('rose')[k] for k,v in m['prompts'].items()):raise ValueError('Prompt text differs')
+          assert TestPolicy('rose').next('بله بفرمایین',.77,True)=='test_offer'
+          assert TestPolicy('rose').next('نه',.4,True)=='repeat_permission'
+          asr=LocalASR(model)
+          for n,key in [('caller_yes.wav','test_offer'),('caller_no.wav','decline')]:
+           p=Path(root)/n
+           with wave.open(str(p),'rb') as w:
+            if (w.getnchannels(),w.getsampwidth())!=(1,2):raise ValueError('synthetic format')
+            rate=w.getframerate();pcm=w.readframes(w.getnframes())
+           if rate!=8000:
+            if rate not in (16000,24000,32000,48000):raise ValueError('synthetic rate')
+            v=[x[0] for x in struct.iter_unpack('<h',pcm)];step=rate//8000
+            pcm=b''.join(struct.pack('<h',sum(v[i:i+step])//step) for i in range(0,len(v)-step+1,step))
+           text,conf=asr.transcribe(pcm);v=TestPolicy('rose').next(text,conf,True)
+           if v!=key:raise ValueError('synthetic response not verified')
+          print('LOCAL_V2_HEARING_PASS')
+          """
+          r=S.run([str(venv),'-c',testcode,str(d/'bank/rose'),str(model),str(vroot/'faq-no-record-synthetic-assets-20261223')],cwd=d,capture_output=True,text=True,timeout=45)
+          if r.returncode or 'LOCAL_V2_HEARING_PASS' not in r.stdout:raise SystemExit('Synthetic hearing gate not passed; staged only')
+          print('ROSE_V2_STAGED; 11 exact reviewed-pending clips, local synthetic hearing passed, no PBX route change, no call')
+          PY
