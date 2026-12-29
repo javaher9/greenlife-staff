@@ -174,7 +174,7 @@ body.gl-page-finance_dashboard .msg.warning{
 .fin44 .flower-inline select:focus-visible,.fin44 .flower-inline summary:focus-visible{outline:2px solid #74bf9e;outline-offset:1px}
 .fin44 .flower-inline button{background:#194c3d!important;color:#d7f6e5!important;font-size:11px;line-height:1.5}
 </style>
-<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261229-titanium-console">
+<link rel="stylesheet" href="{% static 'core/css/finance_dashboard.css' %}?v=20261229-titanium-compact">
 <link rel="stylesheet" href="{% static 'core/css/finance_sales_funnel.css' %}?v=20261202-funnel">
 <link rel="stylesheet" href="{% static 'core/css/finance_source_ring.css' %}?v=20261202-glow">
 <link rel="stylesheet" href="{% static 'core/css/finance_branch_columns.css' %}?v=20261202-glow">
@@ -192,6 +192,40 @@ body.gl-page-finance_dashboard .msg.warning{
       <a class="fin48-button" href="#finance-ledger">مشاهده تراکنش‌ها</a>
     </div>
   </div>
+
+
+
+
+  {% if intel.scope_valid %}
+  <section class="fin49-live-summary" id="finance-live-summary" data-summary-url="{% url 'finance_dashboard_summary' %}" data-live-revision="{{ intel.live_revision }}" data-report-date="{{ intel.date_value }}" data-generated-at="{{ intel.generated_at|date:'c' }}" aria-label="خلاصه زنده مالی بازه انتخابی">
+    <div class="fin50-summary-bar"><div class="fin48-scope" aria-label="محدوده گزارش"><span class="fin48-status-dot" aria-hidden="true"></span><strong>{{ intel.range_label }}</strong><span>{% if intel.afsariyeh_only %}کال‌سنتر · افسریه{% elif intel.branch %}{{ intel.branch.name }}{% else %}همه شعب{% endif %} · {{ intel.day_count }} روز</span><span class="fin50-unit">مبالغ: میلیون تومان</span></div><div class="fin49-live-toolbar"><span id="finance-live-status" role="status" aria-live="polite">به‌روزرسانی خودکار هر ۱۵ ثانیه</span><button type="button" id="finance-live-refresh" class="fin49-refresh" title="به‌روزرسانی مبالغ" aria-label="به‌روزرسانی مبالغ"><span aria-hidden="true">↻</span></button></div></div>
+    <div class="fin44-kpis stats fin-kpis">
+      <a href="{{ intel.unapproved_url }}" class="fin44-kpi orange" title="مشاهده ثبت‌های در انتظار تأیید و نیازمند اصلاح؛ ثبت‌های باطل‌شده محاسبه نمی‌شوند.">
+        {% include 'core/_finance_medallion.html' with kind='pending' only %}
+        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدنشده</span></div>
+        <b data-finance-value="unapproved_amount">{{ intel.unapproved_total|million_toman }}</b>
+        <small><span data-finance-value="unapproved_count">{{ intel.unapproved_count|en_number }}</span> ثبت</small>
+      </a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi green" title="مشاهده دریافت‌های تأییدشده">
+        {% include 'core/_finance_medallion.html' with kind='approved' only %}
+        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدشده</span></div>
+        <b data-finance-value="approved_amount">{{ intel.total|million_toman }}</b>
+        <small><span data-finance-value="approved_count">{{ intel.count|en_number }}</span> ثبت</small>
+      </a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi blue fin49-secondary" title="تعداد ثبت‌های تأییدشده">
+        {% include 'core/_finance_medallion.html' with kind='count' only %}
+        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تعداد دریافت</span></div>
+        <b data-finance-value="approved_count">{{ intel.count|en_number }}</b>
+      </a>
+      <a href="{{ intel.approved_url }}" class="fin44-kpi purple fin49-secondary" title="میانگین مبلغ دریافت‌های تأییدشده">
+        {% include 'core/_finance_medallion.html' with kind='average' only %}
+        <div class="fin44-kpi-top"><span class="fin44-kpi-name">میانگین دریافت</span></div>
+        <b data-finance-value="average_amount">{% if intel.count %}{{ intel.avg_invoice|million_toman }}{% else %}—{% endif %}</b>
+      </a>
+    </div>
+    <div id="finance-report-changed" class="fin49-report-changed" hidden><span>پلاک‌ها به‌روز شدند؛ نمودارها و جزئیات را تازه کنید</span><a href="{{ request.get_full_path }}" id="finance-report-reload">تازه‌سازی گزارش</a></div>
+  </section>
+  {% endif %}
 
   <form method="get" class="fin44-filter fin-console" id="finance-report-filters" aria-label="انتخاب بازه و فیلتر مالی">
     <div class="fin48-filter-main fin-console-main">
@@ -225,38 +259,6 @@ body.gl-page-finance_dashboard .msg.warning{
       <button type="submit" name="date" value="{{ nav.previous }}" class="fin-console-arrow" aria-label="بازه قبل" title="بازه قبل" data-fin-step {% if not nav.previous %}disabled{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 3 3 12 18 21Z"/></svg></button>
     </div>
   </form>
-
-
-  {% if intel.scope_valid %}
-  <section class="fin49-live-summary" id="finance-live-summary" data-summary-url="{% url 'finance_dashboard_summary' %}" data-live-revision="{{ intel.live_revision }}" data-report-date="{{ intel.date_value }}" data-generated-at="{{ intel.generated_at|date:'c' }}" aria-label="خلاصه زنده مالی بازه انتخابی">
-    <div class="fin50-summary-bar"><div class="fin48-scope" aria-label="محدوده گزارش"><span class="fin48-status-dot" aria-hidden="true"></span><strong>{{ intel.range_label }}</strong><span>{% if intel.afsariyeh_only %}کال‌سنتر · افسریه{% elif intel.branch %}{{ intel.branch.name }}{% else %}همه شعب{% endif %} · {{ intel.day_count }} روز</span><span class="fin50-unit">مبالغ: میلیون تومان</span></div><div class="fin49-live-toolbar"><span id="finance-live-status" role="status" aria-live="polite">به‌روزرسانی خودکار هر ۱۵ ثانیه</span><button type="button" id="finance-live-refresh" class="fin49-refresh" title="به‌روزرسانی مبالغ" aria-label="به‌روزرسانی مبالغ"><span aria-hidden="true">↻</span></button></div></div>
-    <div class="fin44-kpis stats fin-kpis">
-      <a href="{{ intel.unapproved_url }}" class="fin44-kpi orange" title="مشاهده ثبت‌های در انتظار تأیید و نیازمند اصلاح؛ ثبت‌های باطل‌شده محاسبه نمی‌شوند.">
-        {% include 'core/_finance_medallion.html' with kind='pending' only %}
-        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدنشده</span></div>
-        <b data-finance-value="unapproved_amount">{{ intel.unapproved_total|million_toman }}</b>
-        <small><span data-finance-value="unapproved_count">{{ intel.unapproved_count|en_number }}</span> ثبت</small>
-      </a>
-      <a href="{{ intel.approved_url }}" class="fin44-kpi green" title="مشاهده دریافت‌های تأییدشده">
-        {% include 'core/_finance_medallion.html' with kind='approved' only %}
-        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تأییدشده</span></div>
-        <b data-finance-value="approved_amount">{{ intel.total|million_toman }}</b>
-        <small><span data-finance-value="approved_count">{{ intel.count|en_number }}</span> ثبت</small>
-      </a>
-      <a href="{{ intel.approved_url }}" class="fin44-kpi blue fin49-secondary" title="تعداد ثبت‌های تأییدشده">
-        {% include 'core/_finance_medallion.html' with kind='count' only %}
-        <div class="fin44-kpi-top"><span class="fin44-kpi-name">تعداد دریافت</span></div>
-        <b data-finance-value="approved_count">{{ intel.count|en_number }}</b>
-      </a>
-      <a href="{{ intel.approved_url }}" class="fin44-kpi purple fin49-secondary" title="میانگین مبلغ دریافت‌های تأییدشده">
-        {% include 'core/_finance_medallion.html' with kind='average' only %}
-        <div class="fin44-kpi-top"><span class="fin44-kpi-name">میانگین دریافت</span></div>
-        <b data-finance-value="average_amount">{% if intel.count %}{{ intel.avg_invoice|million_toman }}{% else %}—{% endif %}</b>
-      </a>
-    </div>
-    <div id="finance-report-changed" class="fin49-report-changed" hidden><span>پلاک‌ها به‌روز شدند؛ نمودارها و جزئیات را تازه کنید</span><a href="{{ request.get_full_path }}" id="finance-report-reload">تازه‌سازی گزارش</a></div>
-  </section>
-  {% endif %}
 
   {% if intel.report_errors %}<div class="fin48-errors" role="alert"><strong>گزارش نیاز به اصلاح فیلتر دارد</strong><ul>{% for error in intel.report_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
   {% if intel.scope_valid %}
@@ -385,7 +387,7 @@ body.gl-page-finance_dashboard .msg.warning{
 
 
 
-<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261229-titanium-console"></script>
+<script defer src="{% static 'core/js/finance_dashboard.js' %}?v=20261229-titanium-compact"></script>
 
 <script>
 (function(){
