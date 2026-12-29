@@ -10,7 +10,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from .crm_income_archive import archived_income_q, is_archived_income
+from .crm_income_archive import is_archived_income
+from .patient_receipt_totals import FIELDS as RECEIPT_FIELDS, patient_receipt_totals
 from .models import (
     BodyAnalysisRecord, ConsultationPlan, ConsultationPlanItem, DeviceSessionBooking, FinancialTransaction,
     PatientCareNote, PatientDeviceProgram, PatientDietProgram, PatientLipolyticProgram,
@@ -202,24 +203,14 @@ def patient_360_quick_from_appointment(request, appointment_id):
         ReferralLead.objects.filter(phone__in=variants)
         .select_related('assigned_to__user').order_by('-updated_at','-id').first()
     )
-    latest_payment=(
-        FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').exclude(archived_income_q())
-        .filter(
-            Q(appointment_id__in=appointment_ids)
-            | Q(patient_ref__in=variants)
-            | (Q(patient_ref=patient.crm_id) if patient.crm_id else Q(pk__in=[]))
-        )
-        .order_by('-occurred_at','-id').first()
+    payment_qs=FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').filter(
+        Q(appointment_id__in=appointment_ids)
+        | (Q(appointment__isnull=True) & (Q(patient_ref__in=variants)
+            | (Q(patient_ref=patient.crm_id) if patient.crm_id else Q(pk__in=[]))))
     )
-    approved_total=(
-        FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').exclude(archived_income_q())
-        .filter(
-            Q(appointment_id__in=appointment_ids)
-            | Q(patient_ref__in=variants)
-            | (Q(patient_ref=patient.crm_id) if patient.crm_id else Q(pk__in=[]))
-        )
-        .aggregate(v=Sum('amount'))['v'] or Decimal('0')
-    )
+    payment_summary=patient_receipt_totals(payment_qs.values(*RECEIPT_FIELDS))
+    latest_payment=payment_qs.filter(pk__in=payment_summary['included_ids']).order_by('-occurred_at','-id').first()
+    approved_total=payment_summary['approved']
     latest_plan=(
         ConsultationPlan.objects.filter(appointment_id__in=appointment_ids)
         .select_related('appointment').order_by('-updated_at','-id').first()
@@ -254,6 +245,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
             'appointment_count':appointment_qs.count(),
             'rating':round(float(rating_stats['overall']),1) if rating_stats['overall'] is not None else None,
             'approved_total':str(approved_total),
+            'crm_archive_unmatched':str(payment_summary['crm_archive_unmatched']),
             'last_call':last_call or '—',
             'latest_note':latest_staff_note.body[:260] if latest_staff_note else '',
             'latest_payment':{
@@ -327,16 +319,17 @@ def patient_360(request, pk):
         .filter(
             Q(appointment_id__in=appointment_ids)
             | Q(pk__in=held_receipts)
-            | Q(patient_ref__in=variants)
-            | (Q(patient_ref=patient.crm_id) if patient.crm_id else Q(pk__in=[]))
+            | (Q(appointment__isnull=True) & (Q(patient_ref__in=variants)
+                | (Q(patient_ref=patient.crm_id) if patient.crm_id else Q(pk__in=[]))))
         )
         .exclude(review_status='cancelled')
         .select_related('branch','appointment','recorded_by')
         .order_by('-occurred_at','-id')
     )
     deposit_credit = deposit_summary(credit_receipts)
-    approved_paid=finance_qs.exclude(archived_income_q()).filter(review_status='approved').aggregate(v=Sum('amount'))['v'] or Decimal('0')
-    pending_paid=finance_qs.exclude(archived_income_q()).filter(review_status='pending').aggregate(v=Sum('amount'))['v'] or Decimal('0')
+    payment_summary=patient_receipt_totals(finance_qs.values(*RECEIPT_FIELDS))
+    approved_paid=payment_summary['approved']
+    pending_paid=payment_summary['pending']
 
     leads=list(
         ReferralLead.objects.filter(phone__in=variants)
@@ -521,6 +514,7 @@ def patient_360(request, pk):
     finance_rows = list(finance_qs[:50])
     for receipt in finance_rows:
         receipt.archived_crm_income = is_archived_income(receipt)
+        receipt.duplicate_archive_payment = receipt.pk in payment_summary['duplicate_ids']
         receipt.amount_toman = receipt.amount / 10
     independent_requests=IndependentTreatmentRequest.objects.filter(
         patient_id__in=sibling_ids,
@@ -549,6 +543,7 @@ def patient_360(request, pk):
         'finance_rows':finance_rows,
         'deposit_credit':deposit_credit,
         'approved_paid':approved_paid,
+        'crm_archive_unmatched_toman':payment_summary['crm_archive_unmatched']/10,
         'approved_paid_toman':approved_paid / 10,
         'pending_paid':pending_paid,
         'pending_paid_toman':pending_paid / 10,

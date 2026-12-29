@@ -568,7 +568,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
   </section>
 
   <section class="p360-kpis">
-    <div class="p360-kpi"><small>کل پرداخت تأییدشده</small><strong>{{ approved_paid_toman|toman_million }}</strong><em>میلیون تومان</em></div>
+    <div class="p360-kpi"><small>کل پرداخت تأییدشده</small><strong>{{ approved_paid_toman|toman_million }}</strong><em>میلیون تومان{% if crm_archive_unmatched_toman %} · شامل {{ crm_archive_unmatched_toman|toman_million }} سابقه CRM؛ نیازمند تطبیق{% endif %}</em></div>
     <div class="p360-kpi"><small>در انتظار تأیید</small><strong>{{ pending_paid_toman|toman_million }}</strong><em>میلیون تومان</em></div>
     <div class="p360-kpi"><small>مراجعه‌ها</small><strong>{{ appointment_count }}</strong><em>کل مراجعات ثبت‌شده</em></div>
     <div class="p360-kpi"><small>پیامک‌ها</small><strong>{{ sms_count }}</strong><em>ثبت‌شده در Staff App</em></div>
@@ -724,7 +724,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
       <section class="p360-card" id="p360-finance">
         <div class="p360-head"><h2>مالی</h2><span>پرداخت‌های مرتبط · میلیون تومان</span></div>
         {% if deposit_credit.approved or deposit_credit.pending %}{% include 'core/_call_center_deposit_credit.html' %}{% endif %}
-        <div class="p360-body"><div class="p360-side-list">{% for f in finance_rows %}<div class="p360-row {% if f.review_status == 'approved' %}green{% elif f.review_status == 'pending' %}amber{% endif %}"><div><strong>{{ f.amount_toman|toman_million }}</strong><small>{{ f.occurred_at|date:"Y/m/d H:i" }}{% if f.service %} · {{ f.service }}{% endif %}</small></div><b>{{ f.get_review_status_display }}{% if f.archived_crm_income %}<small>بایگانی CRM · خارج از جمع پرداخت</small>{% endif %}</b></div>{% empty %}<div class="p360-empty">پرداختی در Staff App پیدا نشد.</div>{% endfor %}</div></div>
+        <div class="p360-body"><div class="p360-side-list">{% for f in finance_rows %}<div class="p360-row {% if f.review_status == 'approved' %}green{% elif f.review_status == 'pending' %}amber{% endif %}"><div><strong>{{ f.amount_toman|toman_million }}</strong><small>{{ f.occurred_at|date:"Y/m/d H:i" }}{% if f.service %} · {{ f.service }}{% endif %}</small></div><b>{{ f.get_review_status_display }}{% if f.archived_crm_income %}<small>بایگانی CRM · خارج از درآمد جاری{% if f.duplicate_archive_payment %} · تکرار تأییدشده؛ خارج از جمع پرداخت{% else %} · سابقه پرداخت، نیازمند تطبیق{% endif %}</small>{% endif %}</b></div>{% empty %}<div class="p360-empty">پرداختی در Staff App پیدا نشد.</div>{% endfor %}</div></div>
       </section>
 
       <section class="p360-card" id="p360-leads">

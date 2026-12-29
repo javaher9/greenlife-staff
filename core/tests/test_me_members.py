@@ -87,6 +87,36 @@ class MemberTests(TestCase):
   self.assertEqual(paid[self.m.pk],0);self.assertEqual(paid[self.other.pk],300000000)
   u=User.objects.create_user('limited-finance');u.profile.role='internal_manager';u.profile.save();self.client.force_login(u)
   r=self.client.get('/greenlife-me/members/');self.assertFalse(any(hasattr(x,'paid_total') for x in r.context['rows']));self.assertNotContains(r,'>30</strong>');self.assertNotContains(self.client.get(self.url),'کل پرداختی تأییدشده')
+ def test_member_history_after_cutover_preserves_only_unmatched_crm_and_no_inferred_duplicates(self):
+  from decimal import Decimal
+  from core.crm_income_archive import CRM_INCOME_CUTOVER
+  from core.models import Branch,FinancialTransaction,PatientProfile
+  b=Branch.objects.create(name='Synthetic member entitlement')
+  other_b=Branch.objects.create(name='Synthetic other branch')
+  PatientProfile.objects.create(full_name='Synthetic member',phone=self.m.phone,crm_id='SYNTH-CRM-HISTORY')
+  def receipt(source,amount,tracking='',**kw):
+   v=dict(source=source,amount=amount,branch=b,tracking_number=tracking,patient_ref=self.m.phone,occurred_at=CRM_INCOME_CUTOVER)
+   v.update(kw);return FinancialTransaction.objects.create(**v)
+  receipt('crm',100000000,'unique-crm-only',patient_ref='SYNTH-CRM-HISTORY')
+  receipt('crm',200000000,'exact-cross-source',patient_ref='SYNTH-CRM-HISTORY')
+  receipt('manual',200000000,'exact-cross-source')
+  receipt('manual',100000000,'another-distinct')
+  receipt('crm',300000000,'same-track-different-branch',branch=other_b)
+  receipt('manual',300000000,'same-track-different-branch')
+  receipt('crm',400000000,'pending-crm',review_status='pending')
+  previous=receipt('crm',50000000,'previous-month',occurred_at=CRM_INCOME_CUTOVER-timedelta(seconds=1))
+  page=self.client.get('/greenlife-me/members/')
+  row=next(x for x in page.context['rows'] if x.pk==self.m.pk)
+  self.assertEqual(row.paid_total,Decimal('1050000000'))
+  self.assertEqual(row.crm_archive_unmatched,Decimal('400000000'))
+  self.assertEqual(row.crm_archive_total,Decimal('600000000'))
+  self.assertContains(page,'سابقه CRM؛ نیازمند تطبیق')
+  self.assertContains(self.client.get(self.url),'سابقه CRM؛ نیازمند تطبیق')
+  # Current finance totals are still manual only after the cutover.
+  from core.crm_income_archive import reportable_income_rows
+  self.assertEqual(set(reportable_income_rows(FinancialTransaction.objects.all()).values_list('source',flat=True)),{'manual','crm'})
+  self.assertEqual(reportable_income_rows(FinancialTransaction.objects.filter(occurred_at__gte=CRM_INCOME_CUTOVER)).filter(source='crm').count(),0)
+  self.assertEqual(FinancialTransaction.objects.count(),8)
  def test_visit_modes_and_name(self):
   from datetime import time
   from core.models import Branch,VisitAppointment,PatientProfile

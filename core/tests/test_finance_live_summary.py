@@ -422,11 +422,40 @@ class CRMIncomeArchiveTests(TestCase):
         from core.models import PatientProfile
         patient=PatientProfile.objects.create(full_name='Synthetic archive patient',phone='09010000001',
                                              crm_id='synthetic-customer',home_branch=self.branch)
-        self.receipt('crm','100000000',patient_ref=patient.crm_id)
-        self.receipt('manual','100000000',patient_ref=patient.crm_id)
+        self.receipt('crm','100000000',patient_ref=patient.crm_id,tracking_number='synthetic-reconciled-1')
+        self.receipt('manual','100000000',patient_ref=patient.crm_id,tracking_number='synthetic-reconciled-1')
         from django.urls import reverse
         page=self.client.get(reverse('patient_360',args=[patient.pk]))
         self.assertEqual(page.status_code,200)
         self.assertEqual(page.context['approved_paid'],Decimal('100000000'))
         self.assertEqual(len(page.context['finance_rows']),2)
-        self.assertContains(page,'بایگانی CRM · خارج از جمع پرداخت')
+        self.assertContains(page,'تکرار تأییدشده؛ خارج از جمع پرداخت')
+
+    def test_patient_lifetime_and_quick_payment_history_preserve_unmatched_archive(self):
+        from datetime import time
+        from django.urls import reverse
+        from core.models import PatientProfile, VisitAppointment
+        patient=PatientProfile.objects.create(full_name='Synthetic independent CRM receipt',phone='09010000002',
+                                             crm_id='synthetic-reconcile-customer',home_branch=self.branch)
+        appt=VisitAppointment.objects.create(branch=self.branch,phone=patient.phone,full_name=patient.full_name,
+                         appointment_date=self.day,appointment_time=time(10))
+        other=VisitAppointment.objects.create(branch=self.branch,phone='09010000003',full_name='Synthetic other',
+                         appointment_date=self.day,appointment_time=time(11))
+        self.receipt('crm','100000000',patient_ref=patient.crm_id)
+        self.receipt('manual','100000000',appointment=appt)
+        # Appointment association is authoritative over a conflicting reference.
+        self.receipt('crm','700000000',appointment=other,patient_ref=patient.crm_id)
+        self.receipt('crm','40000000',patient_ref=patient.crm_id,review_status='pending')
+        page=self.client.get(reverse('patient_360',args=[patient.pk]))
+        self.assertEqual(page.status_code,200)
+        self.assertEqual(page.context['approved_paid'],Decimal('200000000'))
+        self.assertEqual(page.context['pending_paid'],Decimal('40000000'))
+        self.assertEqual(len(page.context['finance_rows']),3)
+        self.assertContains(page,'سابقه پرداخت، نیازمند تطبیق')
+        quick=self.client.get(reverse('patient_360_quick_from_appointment',args=[appt.pk]))
+        self.assertEqual(quick.status_code,200)
+        summary=quick.json()['patient']
+        self.assertEqual(Decimal(summary['approved_total']),Decimal('200000000'))
+        self.assertEqual(Decimal(summary['crm_archive_unmatched']),Decimal('100000000'))
+        report=self.page().context['finance_report']
+        self.assertEqual(report['total'],Decimal('100000000'))

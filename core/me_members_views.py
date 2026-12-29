@@ -18,7 +18,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_http_methods
-from .crm_income_archive import archived_income_q
+from .patient_receipt_totals import FIELDS as RECEIPT_FIELDS, patient_receipt_totals
 from .models import FinancialTransaction, lead_phone_variants, CustomerPortalMember, PatientProfile, PatientDietProgram, PatientDeviceProgram, PatientLipolyticProgram, VisitAppointment, CustomerServiceRequest
 from .jalali import parse_jalali, format_jalali, LATIN_DIGITS
 from .me_diet_models import MeMealReport
@@ -123,18 +123,22 @@ def attach_payments(user, rows):
     if not rows or not may_view_payments(user):return
     by_phone=defaultdict(set)
     by_ref=defaultdict(set)
-    totals={m.pk:Decimal('0') for m in rows}
+    by_member=defaultdict(list)
     for m in rows:
         for phone in lead_phone_variants(m.phone):
             by_phone[phone].add(m.pk)
             by_ref[phone].add(m.pk)
     for patient in PatientProfile.objects.filter(phone__in=by_phone).exclude(crm_id='').values('phone','crm_id'):
         if patient['crm_id']:by_ref[patient['crm_id']].update(by_phone[patient['phone']])
-    entries=FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').exclude(archived_income_q()).filter(Q(appointment__phone__in=by_phone)|Q(patient_ref__in=by_ref)).values('amount','appointment_id','appointment__phone','patient_ref')
+    entries=FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').filter(Q(appointment__phone__in=by_phone)|Q(patient_ref__in=by_ref)).values(*RECEIPT_FIELDS,'appointment_id','appointment__phone','patient_ref')
     for entry in entries:
         targets=by_phone.get(entry['appointment__phone'],set()) if entry['appointment_id'] else by_ref.get(entry['patient_ref'],set())
-        if len(targets)==1:totals[next(iter(targets))]+=entry['amount']
-    for m in rows:m.paid_total=totals[m.pk]
+        if len(targets)==1:by_member[next(iter(targets))].append(entry)
+    for m in rows:
+        summary=patient_receipt_totals(by_member[m.pk])
+        m.paid_total=summary['approved']
+        m.crm_archive_unmatched=summary['crm_archive_unmatched']
+        m.crm_archive_total=summary['crm_archive_approved']
 
 def decorate(request,rows,now):
     for m in rows:
