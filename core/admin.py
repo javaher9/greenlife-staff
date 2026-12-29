@@ -179,3 +179,41 @@ class PrivateCallCenterEventAdmin(admin.ModelAdmin):
         if db_field.name == "editors":
             kwargs["queryset"] = get_user_model().objects.filter(is_active=True, profile__is_active=True, profile__role="call_center")
         return super().formfield_for_manytomany(db_field, request, **kwargs)
+
+from .family_benefits_models import FamilyBenefitRate
+from .models import PayrollSnapshot
+from .jalali import gregorian_to_jalali
+from django import forms as django_forms
+from datetime import date as _date
+
+class FamilyRateForm(django_forms.ModelForm):
+    class Meta:
+        model=FamilyBenefitRate
+        fields=('effective_month','marriage_rial','child_rial','note')
+    def clean_effective_month(self):
+        d=self.cleaned_data['effective_month']
+        if d<_date(2026,12,22) or gregorian_to_jalali(d.year,d.month,d.day)[2]!=1:
+            raise django_forms.ValidationError('تاریخ اثر باید اول ماه شمسی از دی 1405 باشد.')
+        if PayrollSnapshot.objects.filter(month_start__gte=d).exists():
+            raise django_forms.ValidationError('تعرفه با فیش قطعی تداخل دارد؛ تاریخ ماه باز بعدی را انتخاب کنید.')
+        return d
+    def clean(self):
+        d=super().clean()
+        for k in ('marriage_rial','child_rial'):
+            if d.get(k) is not None and d[k]<0:self.add_error(k,'مبلغ منفی مجاز نیست.')
+        return d
+
+@admin.register(FamilyBenefitRate)
+class FamilyBenefitRateAdmin(admin.ModelAdmin):
+    form=FamilyRateForm
+    list_display=('effective_month','marriage_rial','child_rial','approved_by','note')
+    def has_module_permission(self,request):
+        from .family_benefits import can_manage_global
+        return can_manage_global(request.user)
+    def has_view_permission(self,request,obj=None):return self.has_module_permission(request)
+    def has_add_permission(self,request):return self.has_module_permission(request)
+    def has_change_permission(self,request,obj=None):return False
+    def has_delete_permission(self,request,obj=None):return False
+    def save_model(self,request,obj,form,change):
+        obj.approved_by=request.user
+        super().save_model(request,obj,form,change)

@@ -6,6 +6,12 @@ DEBUG = os.getenv('DEBUG', '0') == '1'
 EXECUTIVE_USERNAMES = {x.strip().lower() for x in os.getenv('EXECUTIVE_USERNAMES', 'drjavaherian').split(',') if x.strip()}
 # Confirmed executive account for the finance pilot; retain env-provided usernames.
 EXECUTIVE_USERNAMES.add('admin')
+# Explicit account grants only, do not infer from title/role or superuser status.
+PAYROLL_OWNER_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_OWNER_USERNAMES','').split(',') if x.strip()}
+# Private externally managed effective-dated clinical candidate policy; no source defaults.
+PAYROLL_CLINICAL_RATE_POLICY_JSON=os.getenv('PAYROLL_CLINICAL_RATE_POLICY_JSON','')
+PAYROLL_VIEW_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_VIEW_USERNAMES','').split(',') if x.strip()}
+PAYROLL_MANAGE_USERNAMES={x.strip().lower() for x in os.getenv('PAYROLL_MANAGE_USERNAMES','').split(',') if x.strip()}
 SMS_SHORT_BASE_URL = os.getenv('SMS_SHORT_BASE_URL', '').rstrip('/')
 LAN_MODE = os.getenv('LAN_MODE', '0') == '1'
 # Only for the dedicated Afseriyeh wall display; never enable on public app.
@@ -72,6 +78,8 @@ PUBLIC_BASE_URL = os.getenv('PUBLIC_BASE_URL','https://staff.greenlifeclinics.co
 
 # Activate only after the nginx private photo path has been applied and reloaded.
 BODY_PROGRESS_UPLOAD_ENABLED = os.getenv('BODY_PROGRESS_UPLOAD_ENABLED', '0') == '1'
+# App-only pilot; never retroactively create surveys.
+DEVICE_SESSION_SURVEY_ENABLED = os.getenv('DEVICE_SESSION_SURVEY_ENABLED', '0') == '1'
 
 # Resume combined flower sales scoring once the centers attribute sales to their referring flower.
 CALL_CENTER_COMBINED_SALES_TARGET_ENABLED = os.getenv('CALL_CENTER_COMBINED_SALES_TARGET_ENABLED', '0') == '1'

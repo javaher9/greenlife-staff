@@ -18,6 +18,8 @@ from .models import (
     StaffNotification, Task, VisitAppointment, SmsScheduledMessage, lead_phone_variants, normalize_lead_phone,
 )
 from .sms import send_sms
+from .family_benefits import can_view_payroll
+from .device_session_survey import enabled as survey_enabled, eligible_operators, record_transition, branch_day_summary
 from .device_pricing import apply_effective_device_tariff, device_tariff_factor
 
 
@@ -909,6 +911,10 @@ def device_booking_schedule(request):
         'can_manage':profile.role in ('admin','manager','internal_manager'),
         'is_admin':profile.role=='admin',
         'branches':_device_branches(),
+        'survey_enabled':survey_enabled(),
+        'device_survey_operators':eligible_operators(branch.pk) if survey_enabled() else (),
+        'device_survey_payroll_access':can_view_payroll(request.user),
+        'device_survey_manager_summary':branch_day_summary(booking_list,include_candidate=can_view_payroll(request.user)) if request.user.is_superuser or profile.role in ('admin','manager','internal_manager') else None,
     })
 
 
@@ -944,8 +950,16 @@ def device_booking_status(request,pk,status):
             return redirect('device_booking_schedule')
         if previous_status == status:
             return redirect('device_booking_schedule')
+        if status=='completed' and survey_enabled() and not booking.operator_id:
+            chosen=request.POST.get('survey_operator','').strip()
+            if chosen:
+                if not chosen.isascii() or not chosen.isdigit():raise PermissionDenied('اپراتور دستگاه معتبر نیست.')
+                booking.operator=get_object_or_404(eligible_operators(booking.branch_id),pk=int(chosen))
+            else:
+                messages.warning(request,'اپراتور این جلسه مشخص نشده؛ نظرسنجی و امتیاز مالی ایجاد نشد. مدیریت شعبه پیگیری کند.')
         booking.status=status
-        booking.save(update_fields=['status','updated_at'])
+        booking.save(update_fields=['status','operator','updated_at'])
+        record_transition(booking,previous_status)
         if status in ('cancelled','rescheduled','no_show'):
             SmsScheduledMessage.objects.filter(
                 event_key__startswith=f'device_session_reminder:{booking.pk}:',status='pending'

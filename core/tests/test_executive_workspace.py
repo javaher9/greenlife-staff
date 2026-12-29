@@ -12,7 +12,7 @@ from core.jalali import format_jalali
 from core.models import AuditLog, EmployeeProfile, ScoreEvent, StaffNotification, Task
 
 
-@override_settings(EXECUTIVE_USERNAMES={'synthetic-office-owner'})
+@override_settings(EXECUTIVE_USERNAMES={'synthetic-office-owner'},PAYROLL_OWNER_USERNAMES={'synthetic-office-owner'})
 class ExecutiveWorkspaceTests(TestCase):
     def setUp(self):
         self.owner = self.person('synthetic-office-owner', 'admin', 'مدیر نمونه')

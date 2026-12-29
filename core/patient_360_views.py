@@ -525,6 +525,7 @@ def patient_360(request, pk):
     if profile.role=='call_center':
         independent_requests=independent_requests.none()
     context={
+        'can_view_lipolytic_sessions': bool(request.user.is_active and profile.is_active and (profile.role in ('admin','internal_manager') or (profile.role in ('consultant','doctor','manager') and profile.branch_id))),
         'independent_requests':list(independent_requests[:40]),
         'can_search_patient_360':can_search_patient_360(request.user, profile),
         'can_create_independent':bool(profile.role=='consultant' and profile.is_active and profile.branch_id
