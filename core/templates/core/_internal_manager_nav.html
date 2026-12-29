@@ -87,3 +87,5 @@
   {% if schools_access %}<a href="{% url 'schools_dashboard' %}"><span class="nav-ico">▦</span><span>مدارس</span></a>{% elif schools_clinical_access %}<a href="{% url 'schools_clinical' %}"><span class="nav-ico">▦</span><span>مدارس · پرونده رشد</span></a>{% endif %}
  </div>
 </details>
+
+{% if payroll_view_access %}<a href="{% url 'payroll_review' %}"><span class="nav-ico">¤</span><span>حقوق و پرسنل</span></a>{% endif %}

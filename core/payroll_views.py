@@ -32,7 +32,7 @@ def _payroll_admin(view):
     @wraps(view)
     @login_required
     def wrapper(request,*args,**kwargs):
-        if not can_view_payroll(request.user):
+        if getattr(request,'session',{}).get('impersonator_user_id') or not can_view_payroll(request.user):
             raise PermissionDenied('Payroll access denied.')
         if request.method=='POST' and not can_manage_global(request.user):
             raise PermissionDenied('Payroll is view-only.')
@@ -263,6 +263,9 @@ def payroll_dashboard(request):
             return _redirect_period(jy,jm,profile.pk,branch_id,'#person-detail')
 
         if action=='close_month':
+            if start>=FAMILY_START:
+                messages.error(request,'محاسبات جدید حقوق از دی در انتظار تطبیق منابع است؛ بستن فیش جدید غیرفعال است.')
+                return _redirect_period(jy,jm,None,branch_id)
             if not can_manage_global(request.user):raise PermissionDenied('Global payroll close restricted')
             if PayrollSnapshot.objects.filter(month_start=start).exists():
                 messages.error(request,'این ماه قبلا بسته شده و فیش‌های قطعی تغییر نمی‌کنند.')
@@ -335,7 +338,7 @@ def payroll_dashboard(request):
         for offset in range(0,6):
             hy,hm=_previous_month(jy,jm,offset)
             hs,he=_month_bounds(hy,hm)
-            hrow=_decorate(_payroll_row(selected,hs,he))
+            hrow=_decorate(_payroll_row(selected,hs,he)) if PayrollSnapshot.objects.filter(profile=selected,month_start=hs).exists() else {'net':None,'net_display':'—','commission_display':'—','closed':False}
             history.append({
                 'jy':hy,'jm':hm,'label':f'{MONTH_NAMES[hm-1]} {hy}',
                 'net':hrow['net'],'net_display':hrow['net_display'],

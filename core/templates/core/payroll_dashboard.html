@@ -1,4 +1,5 @@
 {% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+<p><a class="pay-btn" href="{% url 'payroll_review' %}?jy={{jy}}&jm={{jm}}">تنظیمات حقوق و بررسی پرسنل</a></p>
 <p><a href="{% url 'lipolytic_session_queue' %}?review=1">بررسی نامزد حقوق جلسات لیپولیتیک</a></p>
 <style>
 body.gl-page-payroll_dashboard{background:#e9efed!important;color:#26364a!important;color-scheme:light}

@@ -2596,3 +2596,8 @@ from .device_session_survey_models import DeviceSessionSurvey  # noqa: E402,F401
 from .doctor_attribution_models import DoctorAttributionDecision  # noqa: E402,F401
 from .family_benefits_models import EmployeeFamilyBenefit, FamilyBenefitRate  # noqa: E402,F401
 from .lipolytic_session_models import LipolyticPerformedSession  # noqa: E402,F401
+
+from .payroll_review_models import PayrollReviewVersion  # noqa: E402,F401
+from .payroll_review_models import PayrollBankAccount  # noqa: E402,F401
+from .payroll_review_models import PayrollEvidenceReview  # noqa: E402,F401
+from .payroll_review_models import PayrollMissionDay  # noqa: E402,F401

@@ -1,0 +1,11 @@
+{% extends 'core/base.html' %}
+{% block content %}
+<style>
+.gl-review{direction:rtl;color:#26382f;background:#f7f6f0;border:1px solid #d5ded2;border-radius:20px;padding:20px;max-width:100%;font-size:13px;line-height:1.75;overflow:hidden}
+.gl-review *{box-sizing:border-box}.gl-review h1,.gl-review h2,.gl-review h3,.gl-review legend{color:#244536;font-weight:800}.gl-review h1{font-size:24px;margin:0}.gl-review h2{font-size:18px}.gl-review h3{font-size:15px}
+.gl-review a{color:#285d45;font-weight:700;text-decoration:underline}.gl-review .panel,.gl-review fieldset{margin:12px 0;padding:16px;background:#fffdf9;border:1px solid #cddbd0;border-radius:12px}.gl-review legend{padding:0 10px}.gl-review .warning{background:#fff0d6;color:#633f15;border:1px solid #dabd88;padding:12px;border-radius:9px}
+.gl-review .subtle{background:#e8f0e7;color:#284f38;padding:10px;border-radius:10px}.gl-review .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.gl-review label{font-weight:700;color:#354b3f;display:block}.gl-review input,.gl-review select,.gl-review textarea{width:100%;background:#fff;border:1px solid #aebfb2;border-radius:8px;color:#243b2c;padding:9px;margin:3px 0}
+.gl-review button{border:0;border-radius:10px;color:white;background:#2f6449;padding:10px 20px;cursor:pointer;font:inherit}.gl-review .scroll{overflow:auto;max-height:70vh}.gl-review table{border-collapse:collapse;width:100%;font-size:12px}.gl-review th,.gl-review td{white-space:nowrap;padding:9px;border-bottom:1px solid #d2ded3;text-align:right}.gl-review th{position:sticky;top:0;background:#dce9dd;color:#234832}.gl-review tr:nth-child(even){background:#f0f3eb}.gl-review .group td{background:#dce9dd;font-weight:800}.gl-review .money{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}.gl-review .errorlist{color:#9e2929}.gl-review .muted{color:#53675d}.gl-review :focus-visible{outline:2px solid #447b5b}.gl-review .sticky{position:sticky;right:0;background:#f5f7ef}.gl-review .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.gl-review .controls>*{flex:1;min-width:120px}.gl-review body{background:#f7f6f0}
+</style>
+<section class="gl-review" dir="rtl">{% block review %}{% endblock %}</section>
+{% endblock %}

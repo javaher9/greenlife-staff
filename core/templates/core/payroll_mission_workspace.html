@@ -1,0 +1,9 @@
+{% extends 'core/payroll_review_base.html' %}
+{% block review %}
+<h1>ثبت و تأیید انجام مأموریت</h1>
+<p>ابتدا درخواست عادی مأموریت را ثبت کنید. بعد از تأیید درخواست و انجام واقعی، هر روز را جداگانه ثبت کنید؛ در روزهای رانندگی گزینه مربوط را بزنید.</p>
+<p><a href="{% url 'leave_list' %}">درخواست‌های مرخصی و مأموریت</a></p>
+<section class="panel"><h2>روز انجام‌شده</h2><form method="post">{% csrf_token %}{{form.non_field_errors}}<div class="grid">{% for f in form %}<div>{{f.label_tag}}{{f}}{{f.errors}}</div>{% endfor %}</div><button>ثبت برای بررسی مدیر</button></form></section>
+<section class="panel"><h2>روزهای ثبت‌شده من</h2><div class="scroll"><table><thead><tr><th>روز</th><th>مقصد</th><th>رانندگی</th><th>وضعیت</th><th>پاسخ مدیر</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{r.day|date:"Y-m-d"}}</td><td>{{r.destination}}</td><td>{{r.driving|yesno:"بله،خیر"}}</td><td>{{r.get_status_display}}</td><td>{{r.review_note}}</td></tr>{% empty %}<tr><td colspan="5">روز ثبت‌شده موجود نیست.</td></tr>{% endfor %}</tbody></table></div></section>
+{% if queue %}<section class="panel"><h2>در انتظار بررسی انجام (حوزه مجاز شما)</h2>{% for r in queue %}<div class="panel"><h3>{{r.profile}} · {{r.day|date:"Y-m-d"}}</h3><p>{{r.branch}} | {{r.destination}} | رانندگی: {{r.driving|yesno:"بله،خیر"}}</p><p>{{r.completion_note}}</p><form method="post" action="{% url 'payroll_mission_review' r.pk %}">{% csrf_token %}<label>شرح بررسی و تأیید واقعی روز<input required maxlength="500" name="note"></label><button name="decision" value="approved">انجام روز تأیید شد</button> <button name="decision" value="rejected">رد انجام</button></form></div>{% endfor %}</section>{% endif %}
+{% endblock %}
