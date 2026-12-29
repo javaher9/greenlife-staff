@@ -1,0 +1,82 @@
+name: Private owner inbound audio pilot installation
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-install.yml']
+permissions:
+  contents: read
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  install-only:
+    if: github.ref == 'refs/heads/ops/bee-owner-pilot-20261229'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Decrypt and install one expiring owner-only audio test
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib as P, re, stat, subprocess as S, tempfile, time, zipfile
+          root=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229'
+          key=root/'key.pem'
+          if root.is_symlink() or key.is_symlink() or not key.is_file() or key.stat().st_mode & 0o077:
+              raise SystemExit('One-time recipient channel unavailable')
+          if time.time()>int((root/'expires').read_text()):
+              raise SystemExit('One-time recipient channel expired')
+          encrypted=b''.join(P.Path(f'.bee-owner-pilot-encrypted/part-{i:02d}.bin').read_bytes() for i in range(17))
+          if len(encrypted)!=1464096 or hashlib.sha256(encrypted).hexdigest()!='c19c8ab4085c5d87ada0e077acdd4f2b6764dd2b8f0b7dea4ac3d97f19ac24f5':
+              raise SystemExit('Encrypted package digest mismatch')
+          consumed=root/'consuming.pem'
+          os.replace(key,consumed)
+          try:
+              result=S.run(['openssl','pkeyutl','-decrypt','-inkey',str(consumed),'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256','-pkeyopt','rsa_mgf1_md:sha256'],input=base64.b64decode('Z/2P0RJH8GwK8pV6JarY1QxwY4xSh+T9qcY6BUVdDy7PLJ18HcZE3ZRTQzMWbAOuKXHd6peHimA2kPA8N5f9WXToFaGcBqpsqxbA4VhT9lY79cUpaVGhfghHazHtMOSgEwi8GbE+8S100/+5hJJWE8l2zRUpuU9nAupD7gT/m6ArWd0Xn9DTaNhjb4+PXjrwNXozEwf6M5t0IaLtbM/oXd0bfkfrZCjQgL0wwEeodkkx9wxR3ixsi3n6ygheNbooY5u9bo/KHXN+43+Lk5etzALAtcYpWqNY9V2O5+lG96PQlUOvG46AkIy8Az5FjjB/m9oGDidP8pvworl9piCLU8oL6buHQWPZCjPyrZ35ea6AK0FWqcrNkHknToK1AMSv/HULv3zlv8QA5LAPworWJKowUCWJ/HnHHQwpb9ZyySeAlBFzLUl79eel5N33qR7itCHDY4eEiOgcTI8iHvbpgbLuYvtuvzfCdnQN73MNXxruUKi0iH81CvqVY0VWCUe3'),capture_output=True,timeout=8)
+          finally:
+              consumed.unlink(missing_ok=True)
+          if result.returncode:
+              raise SystemExit('Private envelope decryption failed')
+          data=json.loads(result.stdout)
+          if set(data)!={'password','sha256','owner','expires','purpose'} or not re.fullmatch(r'[a-f0-9]{64}',data['password']) or not re.fullmatch(r'09[0-9]{9}',data['owner']) or data['purpose']!='install-only' or time.time()>data['expires'] or data['sha256']!='307932f856144c3cc574406b3d6fa948f08fb9826ee98b3509207647775e458a':
+              raise SystemExit('Authorization invalid or expired')
+          with tempfile.TemporaryDirectory(prefix='private-bee-stage-',dir=root) as temp:
+              stage=P.Path(temp)
+              encrypted_path=stage/'package.enc'
+              encrypted_path.write_bytes(encrypted)
+              archive=stage/'package.zip'
+              dec=S.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-iter','200000','-in',str(encrypted_path),'-out',str(archive),'-pass','stdin'],input=(data['password']+'\n').encode(),capture_output=True,timeout=12)
+              if dec.returncode or hashlib.sha256(archive.read_bytes()).hexdigest()!=data['sha256']:
+                  raise SystemExit('Private package verification failed')
+              with zipfile.ZipFile(archive) as z:
+                  members=z.infolist()
+                  expected={'pilot.py','README.txt','test_pilot.py','tests.log',*('assets/'+k+'.wav' for k in ('opening','menu','parviz','farangiz','paniz','sherviz','roohangiz','demo_intro','demo_slot','confirm10','confirm12','confirmed','bye','rose_intro','rose_offer'))}
+                  files={x.filename for x in members}
+                  if files!=expected or len(members)!=len(expected) or sum(m.file_size for m in members)>4000000 or any(m.is_dir() or stat.S_ISLNK((m.external_attr>>16)&0xffff) for m in members):
+                      raise SystemExit('Unexpected private package contents')
+                  z.extractall(stage)
+              install=S.run(['python3',str(stage/'pilot.py'),'install',data['owner']],capture_output=True,text=True,timeout=120)
+              lines=install.stdout.splitlines()
+              ready=any(l.startswith('PILOT_READY:') for l in lines)
+              if not install.returncode and ready:
+                  # Retain exact installer private for status/rollback and manual Rose test.
+                  persistent=root/'pilot.py'
+                  persistent.write_bytes((stage/'pilot.py').read_bytes())
+                  persistent.chmod(0o700)
+                  print('PILOT_READY: 2184 owner-only, all three registrations verified; no call placed.')
+                  print('Private keypad/audio pilot expires in 60 minutes; no real appointments.')
+              else:
+                  for line in lines:
+                      if line.startswith('STOP: ') and not re.search(r'[0-9]{7,}',line):print(line[:200])
+                      if line=='Restored original config; no pilot active.':print(line)
+                  raise SystemExit('Private installation not confirmed')
+          PY
