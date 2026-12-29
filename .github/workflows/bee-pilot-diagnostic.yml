@@ -49,13 +49,8 @@ jobs:
           print('PILOT_INCLUDE_FILE', 'greenlife-bees-owner-did' in ext)
           print('PILOT_STATE_EXISTS',(home/'.local/share/greenlife-bees-owner-pilot-20261229').exists())
           print('PILOT_INCLUDE_LIVE','greenlife-bees-owner-did' in cli('dialplan show greenlife-sip-no-inbound'))
+          for func in ('CHANNEL','CALLERID','FILTER','REGEX','LEN'):
+              cli('core show function '+func)
+          cli('core show application Authenticate')
+          print('FUNC_STRINGS_INSTALLED', any(root.glob('usr/lib/**/func_strings.so')))
           PY
-          umask 077
-          d="$HOME/.local/share/greenlife-bee-owner-envelope-20261229-r2"
-          mkdir -m 700 "$d"
-          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$d/key.pem" 2>/dev/null
-          chmod 600 "$d/key.pem"
-          echo "$(( $(date +%s) + 2700 ))" > "$d/expires"
-          echo PUBLIC_KEY_BEGIN
-          openssl pkey -in "$d/key.pem" -pubout
-          echo PUBLIC_KEY_END
