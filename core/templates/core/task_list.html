@@ -13,6 +13,19 @@
     </div>
   </section>
 
+  {% if manager_task_scope %}
+  <nav class="mo-task-filters" aria-label="فیلتر کارهای من" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+    <a class="gl-button-v36" href="{% url 'internal_manager_office' %}">→ دفتر من</a>
+    <a class="mo-task-filter" {% if manager_task_scope == 'all' %}aria-current="page"{% endif %} href="{% url 'my_task_list' %}">همه</a>
+    <a class="mo-task-filter" {% if manager_task_scope == 'open' %}aria-current="page"{% endif %} href="{% url 'my_task_list' %}?scope=open">باز</a>
+    <a class="mo-task-filter" {% if manager_task_scope == 'today' %}aria-current="page"{% endif %} href="{% url 'my_task_list' %}?scope=today">مهلت امروز</a>
+    <a class="mo-task-filter" {% if manager_task_scope == 'overdue' %}aria-current="page"{% endif %} href="{% url 'my_task_list' %}?scope=overdue">عقب‌افتاده</a>
+  </nav>
+  <style>
+    .mo-task-filter{display:inline-flex;align-items:center;padding:7px 12px;border:1px solid #c6b086;border-radius:8px;background:#faf3e1;color:#284b39!important;text-decoration:none}
+    .mo-task-filter[aria-current=page]{background:#dce7d7;border-color:#98b090;font-weight:800}
+  </style>
+  {% endif %}
   <section class="gl-content-card-v36">
     <div class="gl-card-heading-v36">
       <div><h2>{% gl_t 'task.list' %}</h2><p>{% gl_t 'task.help' %}</p></div>

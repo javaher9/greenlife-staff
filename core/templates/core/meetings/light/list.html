@@ -1,0 +1,20 @@
+{% extends 'core/base.html' %}{% load jalali_tags %}
+{% block content %}
+{% include 'core/meetings/light/_start.html' %}
+<section class="ml-workspace" aria-label="مدیریت صورت‌جلسات">
+  <div class="ml-head"><div><p class="ml-eyebrow">مدیریت جلسات</p><h1>صورت‌جلسات</h1><p>ثبت جلسه، پیگیری مصوبات و سوابق در یک مسیر ساده.</p></div><div class="ml-actions"><a class="ml-button" href="{% url 'meeting_dashboard' %}">پیگیری مصوبات</a><a class="ml-button ml-primary" href="{% url 'meeting_minute_create' %}">＋ ثبت جلسه جدید</a></div></div>
+  <form method="get" class="ml-filter" aria-label="جستجو در جلسات"><label>عنوان یا محل<input name="q" value="{{ q }}" placeholder="جستجوی جلسه…" maxlength="120"></label><label>وضعیت<select name="status"><option value="all"{% if selected_status == 'all' %} selected{% endif %}>همه جلسات</option><option value="attention"{% if selected_status == 'attention' %} selected{% endif %}>نیازمند پیگیری</option><option value="open"{% if selected_status == 'open' %} selected{% endif %}>جلسات باز</option><option value="closed"{% if selected_status == 'closed' %} selected{% endif %}>بسته‌شده</option></select></label><button class="ml-button ml-primary">جستجو</button><a class="ml-button" href="{% url 'meeting_minute_list' %}">پاک کردن فیلتر</a></form>
+  <div class="ml-line"><h2>جلسات ثبت‌شده</h2><span>{{ page_obj.paginator.count }} نتیجه</span></div>
+  <div class="ml-stack">
+    {% for meeting in meetings %}
+    <a class="ml-card ml-meeting" href="{% url 'meeting_minute_detail' meeting.pk %}">
+      <div class="ml-meeting-main"><div class="ml-tags"><span class="ml-tag {% if meeting.status == 'closed' %}ml-neutral{% else %}ml-green{% endif %}">{{ meeting.get_status_display }}</span>{% if meeting.overdue_count %}<span class="ml-tag ml-red">{{ meeting.overdue_count }} عقب‌افتاده</span>{% endif %}{% if meeting.awaiting_count %}<span class="ml-tag ml-amber">{{ meeting.awaiting_count }} منتظر تأیید</span>{% endif %}</div>
+        <h3>{{ meeting.title }}</h3><p>{{ meeting.meeting_date|jdate }}{% if meeting.start_time %} · {{ meeting.start_time|time:'H:i' }}{% endif %}{% if meeting.location %} · {{ meeting.location }}{% endif %} · {{ meeting.attendee_count }} نفر حاضر</p>
+      </div>
+      <div class="ml-progress"><strong>{{ meeting.done_count }} از {{ meeting.action_count }} مصوبه تأیید شده</strong><progress value="{{ meeting.done_count }}" max="{{ meeting.action_count|default:1 }}"></progress></div><span class="ml-arrow" aria-hidden="true">‹</span>
+    </a>
+    {% empty %}<div class="ml-card ml-empty"><h3>جلسه‌ای با این شرایط پیدا نشد.</h3><p>می‌توانید فیلتر را تغییر دهید یا یک جلسه جدید ثبت کنید.</p><a class="ml-button ml-primary" href="{% url 'meeting_minute_create' %}">ثبت جلسه جدید</a></div>{% endfor %}
+  </div>
+  {% include 'core/meetings/light/_pager.html' %}
+</section>
+{% endblock %}

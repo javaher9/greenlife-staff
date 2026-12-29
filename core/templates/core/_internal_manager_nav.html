@@ -1,0 +1,89 @@
+{% load staff_i18n %}
+{% comment %}Opt-in internal manager navigation. Existing endpoint permission checks remain authoritative.{% endcomment %}
+<a href="{% url 'internal_manager_office' %}" class="gl-manager-office-entry {% if request.resolver_match.url_name == 'internal_manager_office' %}is-active{% endif %}"><span class="nav-ico">▤</span><span>دفتر من</span></a>
+<a href="{% url 'branch_live_dashboard' %}" class="{% if request.resolver_match.url_name == 'branch_live_dashboard' %}is-active{% endif %}"><span class="nav-ico">⌂</span><span>امروز چه خبر</span></a>
+<a href="{% url 'management_all_leads' %}" class="{% if request.resolver_match.url_name == 'management_all_leads' %}is-active{% endif %}"><span class="nav-ico">◉</span><span>همه لیدها</span></a>
+<a href="{% url 'meeting_minute_list' %}" class="{% if '/meeting-minutes/' in request.path %}is-active{% endif %}"><span class="nav-ico">▤</span><span>صورت‌جلسات</span></a>
+<a href="{% url 'action_center' %}" class="{% if '/action-center/' in request.path %}is-active{% endif %}"><span class="nav-ico">⚡</span><span>کارهای نیازمند اقدام</span></a>
+<div class="nav-section-title">مدیریت روزانه</div>
+<details class="gl-settings-menu" {% if '/employees/' in request.path or '/attendance/' in request.path or '/shifts/' in request.path or '/reports/' in request.path or '/guidelines/' in request.path or '/blackboard/' in request.path or '/kpi/' in request.path or '/sop/' in request.path or request.resolver_match.namespace == 'recruitment' %}open{% endif %}>
+ <summary><span class="nav-ico">♙</span><span>پرسنل و عملکرد</span><span class="settings-caret">⌄</span></summary>
+ <div class="gl-settings-submenu">
+  <a href="{% url 'employee_list' %}"><span class="nav-ico">♙</span><span>فهرست پرسنل</span></a>
+  <a href="{% url 'attendance_team' %}"><span class="nav-ico">◷</span><span>حضور و غیاب تیم</span></a>
+  <a href="{% url 'shift_today_bulk' %}"><span class="nav-ico">◷</span><span>ساعت کاری</span></a>
+  <a href="{% url 'report_list' %}"><span class="nav-ico">▥</span><span>گزارش‌های پرسنل</span></a>
+  <a href="{% url 'report_create' %}"><span class="nav-ico">＋</span><span>ثبت گزارش من</span></a>
+  <a href="/kpi/"><span class="nav-ico">◎</span><span>عملکرد و KPI</span></a>
+  <a href="/guidelines/manage/"><span class="nav-ico">✎</span><span>مدیریت شرح وظایف</span></a>
+  <a href="/guidelines/"><span class="nav-ico">▤</span><span>دستورالعمل‌ها</span></a>
+  <a href="/blackboard/"><span class="nav-ico">▰</span><span>تخته‌سیاه پرسنل</span></a>
+  <a href="/sop/"><span class="nav-ico">◇</span><span>آموزش</span></a>
+  {% if recruitment_access %}<a href="{% url 'recruitment:dashboard' %}"><span class="nav-ico">♙</span><span>استخدام</span></a>{% endif %}
+ </div>
+</details>
+<details class="gl-settings-menu" {% if '/lead-management/' in request.path or '/referrals/' in request.path or '/sales-targets/' in request.path or request.resolver_match.url_name == 'instagram_manual_lead' %}open{% endif %}>
+ <summary><span class="nav-ico">◎</span><span>لید و فروش</span><span class="settings-caret">⌄</span></summary>
+ <div class="gl-settings-submenu">
+  <a href="{% url 'lead_management_dashboard' %}"><span class="nav-ico">◎</span><span>گزارش و مدیریت لیدها</span></a>
+  <a href="{% url 'monthly_staff_network_report' %}"><span class="nav-ico">▥</span><span>آمار ماهانه لید و عضو</span></a>
+  <a href="{% url 'sales_targets_dashboard' %}"><span class="nav-ico">◎</span><span>تارگت‌های فروش</span></a>
+  {% if user.profile.sales_network_enabled %}<a href="{% url 'referral_dashboard' %}"><span class="nav-ico">✦</span><span>شبکه فروش</span></a>{% elif user.profile.dm_lead_enabled %}<a href="{% url 'instagram_manual_lead' %}"><span class="nav-ico">＋</span><span>ثبت لید دایرکت</span></a>{% endif %}
+  {% if user.profile.can_send_marketing_sms %}<a href="{% url 'marketing_sms_compose' %}"><span class="nav-ico">✉</span><span>ارسال پیامک</span></a>{% endif %}
+ </div>
+</details>
+<details class="gl-settings-menu" {% if '/meeting-minutes/' in request.path or '/meeting-actions/' in request.path or '/my-tasks/' in request.path or '/tasks/' in request.path or '/service-requests/' in request.path or '/device-issues/' in request.path or '/quality-center/' in request.path %}open{% endif %}>
+ <summary><span class="nav-ico">✓</span><span>پیگیری و اجرا</span><span class="settings-caret">⌄</span></summary>
+ <div class="gl-settings-submenu">
+  <a href="{% url 'meeting_minute_create' %}"><span class="nav-ico">＋</span><span>صورت‌جلسه جدید</span></a>
+  <a href="{% url 'meeting_dashboard' %}"><span class="nav-ico">✓</span><span>پیگیری مصوبات</span></a>
+  <a href="{% url 'my_task_list' %}"><span class="nav-ico">✓</span><span>وظایف من</span></a>
+  <a href="{% url 'internal_requests' %}"><span class="nav-ico">▤</span><span>درخواست‌های پرسنل</span></a>
+  <a href="{% url 'quality_command_center' %}"><span class="nav-ico">◉</span><span>کنترل کیفیت</span></a>
+  <a href="/device-issues/mine/"><span class="nav-ico">⚒</span><span>خرابی دستگاه</span></a>
+  <a href="/device-issues/manage/"><span class="nav-ico">⚒</span><span>مدیریت خرابی‌ها</span></a>
+ </div>
+</details>
+<details class="gl-settings-menu" {% if '/greenlife-me/' in request.path or '/staff/customer-requests/' in request.path %}open{% endif %}>
+ <summary><span class="nav-ico">♡</span><span>مراجعان و گرین‌لایف من</span><span class="settings-caret">⌄</span></summary>
+ <div class="gl-settings-submenu">
+  <a href="{% url 'me_members' %}"><span class="nav-ico">▤</span><span>آمار اعضا</span></a>
+  <a href="{% url 'me_desk' %}"><span class="nav-ico">♧</span><span>مراجعان گرین‌لایف من</span></a>
+  <a href="{% url 'staff_customer_requests' %}"><span class="nav-ico">✉</span><span>درخواست‌های مشتریان</span></a>
+ </div>
+</details>
+{% if phone_center_access %}
+<details class="gl-settings-menu" {% if '/management/phone-center/' in request.path or '/my-office/telephone-' in request.path %}open{% endif %}>
+ <summary><span class="nav-ico">☎</span><span>مرکز تماس</span><span class="settings-caret">⌄</span></summary>
+ <div class="gl-settings-submenu">
+  <a href="{% url 'phone_center' %}"><span class="nav-ico">☎</span><span>مرکز تلفن</span></a>
+  <a href="{% url 'phone_center_control' %}"><span class="nav-ico">◎</span><span>کنترل تماس</span></a>
+  {% if phone_inventory_access %}<a href="{% url 'telephone_inventory' %}"><span class="nav-ico">▤</span><span>لیست همه تلفن‌ها</span></a>{% endif %}
+  <a href="{% url 'phone_assistant_desk' %}"><span class="nav-ico">◉</span><span>دستیارهای گرین‌لایف</span></a>
+  <a href="{% url 'phone_assistant_desk' %}#history"><span class="nav-ico">♫</span><span>تاریخچه و ضبط مکالمات</span></a>
+  <a href="{% url 'phone_center' %}#assistants"><span class="nav-ico">♫</span><span>نمونه‌های صدا</span></a>
+  {% if phone_follow_up_access %}<a href="{% url 'phone_center_follow_ups' %}"><span class="nav-ico">↶</span><span>پیگیری‌های کال‌سنتر</span></a>{% endif %}
+ </div>
+</details>
+{% endif %}
+{% if user.profile.can_request_payments or user.profile.can_execute_payments or user.profile.can_manage_petty_cash or user.profile.can_claim_personal_expense %}
+<details class="gl-settings-menu gl-staff-finance-menu" {% if '/payments/' in request.path %}open{% endif %}>
+ <summary><span class="nav-ico">▣</span><span>مالی · درخواست‌های مجاز من</span><span class="settings-caret">⌄</span></summary>
+ <div class="gl-settings-submenu">
+  {% if user.profile.can_request_payments or user.profile.can_claim_personal_expense %}<a href="{% url 'payments_workspace' %}#requestPanel"><span>درخواست‌های من</span></a>{% endif %}
+  {% if user.profile.can_execute_payments %}<a href="{% url 'payments_workspace' %}#assignedPayments"><span>پرداخت‌های من</span></a>{% endif %}
+  {% if user.profile.can_manage_petty_cash %}<a href="{% url 'payments_workspace' %}#expensePanel"><span>تنخواه من</span></a>{% endif %}
+ </div>
+</details>
+{% endif %}
+<details class="gl-settings-menu" {% if '/messages/' in request.path or '/notifications/' in request.path or '/creative-ideas/' in request.path or '/animated-agents/' in request.path %}open{% endif %}>
+ <summary><span class="nav-ico">✉</span><span>ارتباطات و ابزارها</span><span class="settings-caret">⌄</span></summary>
+ <div class="gl-settings-submenu">
+  <a href="{% url 'internal_messages' %}"><span class="nav-ico">✉</span><span>پیام داخلی</span></a>
+  <a href="{% url 'notifications' %}"><span class="nav-ico">♢</span><span>اعلان‌ها</span></a>
+  {% if creative_idea_access %}<a href="{% url 'creative_idea_submit' %}"><span class="nav-ico">💡</span><span>ایده من</span></a>{% endif %}
+  {% if creative_idea_manage_access %}<a href="{% url 'creative_ideas_inbox' %}"><span class="nav-ico">💡</span><span>ایده‌های پرسنل</span></a>{% endif %}
+  <a href="{% url 'animated_agents' %}"><span class="nav-ico">◇</span><span>ایجنت‌های متحرک</span></a>
+  {% if schools_access %}<a href="{% url 'schools_dashboard' %}"><span class="nav-ico">▦</span><span>مدارس</span></a>{% elif schools_clinical_access %}<a href="{% url 'schools_clinical' %}"><span class="nav-ico">▦</span><span>مدارس · پرونده رشد</span></a>{% endif %}
+ </div>
+</details>

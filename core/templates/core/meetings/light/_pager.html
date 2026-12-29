@@ -1,0 +1,7 @@
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="ml-pager" aria-label="صفحه‌بندی">
+{% if page_obj.has_previous %}<a href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">قبلی</a>{% else %}<span aria-disabled="true">قبلی</span>{% endif %}
+<span>صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+{% if page_obj.has_next %}<a href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">بعدی</a>{% else %}<span aria-disabled="true">بعدی</span>{% endif %}
+</nav>
+{% endif %}

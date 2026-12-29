@@ -1,0 +1,406 @@
+/* Opt-in account theme. Keep original layout, RTL, roles and status meanings.
+   The server emits this sheet only for the authenticated account preference. */
+html#gl-account-light {
+  --light-bg: #f5f8f7;
+  --light-paper: #fff;
+  --light-raised: #f0f5f2;
+  --light-ink: #20352f;
+  --light-muted: #526861;
+  --light-line: #dce7e1;
+  --light-green: #17684d;
+  --light-green-soft: #e7f5ed;
+  --light-purple: #644b92;
+  --light-purple-soft: #f1ecf8;
+  --light-blue: #205985;
+  --light-blue-soft: #e8f2f9;
+  --light-amber: #805711;
+  --light-amber-soft: #fff4dc;
+  --light-red: #963b46;
+  --light-red-soft: #fcecec;
+  --light-shadow: 0 3px 14px rgba(32,59,48,.065);
+  color-scheme: light!important;
+  background:var(--light-bg)!important;
+  color:var(--light-ink)!important;
+}
+html#gl-account-light body {
+  --bg:var(--light-bg);--panel:var(--light-paper);--panel2:var(--light-raised);
+  --text:var(--light-ink);--muted:var(--light-muted);--green:var(--light-green);--line:var(--light-line);
+  --ink:var(--light-ink);--dp-bg:var(--light-bg);--dp-bg2:var(--light-bg);
+  --dp-surface:var(--light-paper);--dp-surface-2:var(--light-paper);--dp-line:var(--light-line);
+  --dp-line-strong:#bfcfc5;--dp-text:var(--light-ink);--dp-muted:var(--light-muted);--dp-green:var(--light-green);
+  --dp-green-2:var(--light-green);--dp-shadow:var(--light-shadow);
+  --exec-surface:var(--light-paper);--exec-raised:var(--light-raised);--exec-border:var(--light-line);
+  --exec-text:var(--light-ink);--exec-muted:var(--light-muted);
+  color-scheme:light!important;background:var(--light-bg)!important;color:var(--light-ink)!important;
+}
+html#gl-account-light body::before,html#gl-account-light .app-main::before {background:none!important;content:none!important;}
+html#gl-account-light :is(.app-main,.content-shell,.cmd,.lead-page,.personnel-page,.all-leads-page,.owner-dashboard-v35,.action-center-dashboard-v35,.ref-dashboard,.executive-shell,.mtg-page,.qc-shell) {
+  background:var(--light-bg)!important;color:var(--light-ink)!important;
+}
+html#gl-account-light :is(.app-sidebar,.topbar,.mobile-more-menu,.mobile-more-panel,.pwa-install-bar,.gl-workspace-switchers) {
+  background:var(--light-paper)!important;border-color:var(--light-line)!important;color:var(--light-ink)!important;box-shadow:var(--light-shadow)!important;
+}
+html#gl-account-light :is(.brand-premium,.brand-premium b,.brand strong,.topbar-date,.header-person strong) {color:var(--light-green)!important}
+html#gl-account-light :is(.brand-premium small,.sidebar-footer a,.nav-section-title,.header-person span,.topbar-meta,.settings-caret,.gl-version-footer) {color:var(--light-muted)!important}
+html#gl-account-light :is(.brand-premium,.sidebar-footer,.nav-section-title) {border-color:var(--light-line)!important}
+html#gl-account-light :is(.app-nav>a,.app-nav>button,.app-nav>details>summary,.gl-settings-menu>summary,.gl-settings-submenu a,.mobile-more-links a,.camp-side-subnav a) {
+  color:var(--light-ink)!important;background:transparent!important;border-color:transparent!important;box-shadow:none!important;
+}
+html#gl-account-light :is(.app-nav>a:hover,.app-nav>details>summary:hover,.gl-settings-menu[open]>summary,.gl-settings-submenu a:hover,.mobile-more-links a:hover) {background:var(--light-raised)!important;color:var(--light-green)!important}
+html#gl-account-light :is(.app-nav>a.is-active,.app-nav>a.nav-main,.gl-settings-submenu a.is-active,.mobile-more-links a.is-active) {
+  background:var(--light-green-soft)!important;color:var(--light-green)!important;border-color:#cddfd4!important;box-shadow:inset -3px 0 0 #25865e!important;
+}
+html#gl-account-light :is(.app-nav .nav-ico,.gl-settings-menu .nav-ico,.mobile-more-links a span,.avatar-xs,.topbar-bell) {
+  color:var(--light-green)!important;background:var(--light-green-soft)!important;border-color:#cddfd4!important;
+}
+html#gl-account-light :is(.gl-settings-submenu,.topbar-search,.gl-language-switcher,.gl-country-switcher,.header-person) {
+ background:var(--light-raised)!important;color:var(--light-ink)!important;border-color:var(--light-line)!important;box-shadow:none!important;
+}
+/* Surfaces: shared classes and legacy feature names; accents remain deliberate. */
+html#gl-account-light :is(.panel,.hero,.card,.notice,.document,.request-card,.goal-card,.employee-card,.employee-welcome,.gl-dash-card,.gl-list-card,.gl-month-banner,.ref-card,.ref-kpis article,.glass-card,.exec-panel,.metric-card,.attention-card,.branch-card,.p360-card,.p360-kpis article,.ac-item,.ac-stat,.device-manage-card,.command-hero,.answer-card,.manager-strip>div,.stats>div,.tablewrap,.cmd-hero,.cmd-kpi,.cmd-trend30,.cmd-attn,.cmd-pulse-card,.cmd-module,.cmd-panel,.cmd-card,.cmd-card-v4,.cmd-card-detail-v4,.personnel-summary,.personnel-card,.personnel-summary-stat,.personnel-status-filters,.lead-head,.lead-filters,.lead-kpi,.lead-card,.sales-box,.integration,.alert-item,.group-pill,.notif-item,.notif-empty,.msg-contacts,.msg-thread,.msg-contact,.msg-bubble,.msg-compose,.ss-card,.sms-table,.gl-empty-row,.cred-row,.cred-head,.role-preview,.role-chip,.profilegrid>div,.profile-cover:not(.has-photo),.profile-cover:not(.has-photo) .profile-cover-bg,.blackboard-item,.profile-cover-content,.cmd-list>a,[class$="-panel"],[class$="-card"],[class$="-surface"],[class$="-box"],[class$="-table-wrap"],[class$="-empty"],[class$="-dialog"],[class$="-modal"],[class$="-toolbar"]) {
+  background:var(--light-paper)!important;border-color:var(--light-line)!important;color:var(--light-ink)!important;box-shadow:var(--light-shadow)!important;
+}
+html#gl-account-light :is(.cmd-card-detail-v4,.cmd-list>a,.personnel-summary-stat,.personnel-status-filters,.msg-stream,.msg-contact-search,.msg-contacts-head,.msg-thread-head,.tablewrap table,.lead-table,.operator-table,.lead-table tr) {
+  background:var(--light-raised)!important;box-shadow:none!important;border-color:var(--light-line)!important;
+}
+html#gl-account-light :is(h1,h2,h3,h4,h5,h6,strong,b,label,legend,td,th,dt,dd,summary,.personnel-name,.personnel-line3,.cmd-hero-kicker,.cmd-kpi-title,.cmd-module-main,.lead-kpi strong,.cmd-card-main-v4,.cmd-detail-title-v4) {
+  color:var(--light-ink)!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;
+}
+html#gl-account-light :is(p,small,em,.muted,.empty,.personnel-line2,.personnel-role,.personnel-sep,.personnel-status-hint,.cmd-kpi-unit,.cmd-mini,.cmd-kpi-value span,.cmd-module-stats,.cmd-trend-caption-v4,.cmd-section-head span,.cmd-person-copy small,.lead-card-sub,.lead-kpi small,.mini-legend span,.chart-legend,.msg-contact-preview,.msg-contact-time) {
+  color:var(--light-muted)!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;
+}
+html#gl-account-light :is(.row,.task,.staff-row,.rankrow,.personnel-card-actions,.personnel-account-footer,.cmd-list>a,.lead-table td,.lead-table th,.operator-table th,.operator-table td,td,th) {border-color:var(--light-line)!important}
+html#gl-account-light th {background:var(--light-raised)!important;color:var(--light-muted)!important;}
+html#gl-account-light :is(tr:hover,.row:hover,.task:hover) {background:#f5faf7!important;}
+html#gl-account-light :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea) {
+  background:#fff!important;color:var(--light-ink)!important;-webkit-text-fill-color:currentColor!important;
+  border-color:#c8d8d0!important;box-shadow:none!important;color-scheme:light!important;
+}
+html#gl-account-light :is(input,textarea)::placeholder {color:#687e74!important;opacity:1!important;}
+html#gl-account-light :is(input[type=checkbox],input[type=radio],input[type=range]) {accent-color:#25865e;}
+html#gl-account-light :is(a,button,input,textarea,select,summary):focus-visible {outline:2px solid #227b59!important;outline-offset:3px!important;}
+html#gl-account-light :is(button,.primary,.exec-btn,.mini,.ghost,[class$="-btn"],.personnel-filter,.lead-filter-btn,.mobile-more-close) {
+  background:#f4f8f5!important;color:var(--light-green)!important;border-color:#ccddd2!important;box-shadow:none!important;text-shadow:none!important;transform:none;
+}
+html#gl-account-light :is(button,.primary,.exec-btn,.mini,.ghost,[class$="-btn"],.personnel-filter):hover {background:#e8f3ec!important;}
+html#gl-account-light :is(.primary,button[type=submit]:not(.personnel-access-switch),.exec-btn.primary,.btn-primary,.ss-save) {
+  background:#19704e!important;border-color:#19704e!important;color:#fff!important;-webkit-text-fill-color:#fff!important;box-shadow:0 2px 6px rgba(25,112,78,.15)!important;
+}
+html#gl-account-light :is(.primary,button[type=submit]:not(.personnel-access-switch),.btn-primary) :is(span,b,strong,i) {color:inherit!important;-webkit-text-fill-color:currentColor!important}
+html#gl-account-light :is(.primary,button[type=submit]:not(.personnel-access-switch),.btn-primary):hover {background:#125b3f!important;}
+html#gl-account-light button:disabled {opacity:.55!important;}
+/* Color-coded states and KPIs: light backgrounds, saturated text and clear contrast. */
+html#gl-account-light :is(.badge,.status,.status-pill,.state,[class$="-chip"],[class$="-pill"],.personnel-filter strong,.cmd-mini,.cmd-avatar,.personnel-avatar) {background:#edf3ef!important;color:var(--light-muted)!important;border-color:#dbe5df!important;box-shadow:none!important;}
+html#gl-account-light :is(.badge.approved,.badge.done,.status.present,.status-pill.present,.state.connected,.badge.won,.badge.contacted,.is-insured,.is-active.personnel-access-label,.personnel-state-chip) {background:var(--light-green-soft)!important;color:var(--light-green)!important;border-color:#c4decd!important}
+html#gl-account-light :is(.badge.pending,.badge.doing,.badge.warn,.status.late,.status-pill.late,.required-pill) {background:var(--light-amber-soft)!important;color:var(--light-amber)!important;border-color:#ead6a3!important}
+html#gl-account-light :is(.badge.rejected,.status.missing,.status-pill.missing,.mini-danger,.alert-count,.is-inactive.personnel-state-chip,.is-inactive.personnel-access-label) {background:var(--light-red-soft)!important;color:var(--light-red)!important;border-color:#efced2!important}
+html#gl-account-light :is(.badge.new,.status.leave,.status-pill.leave,.state.ready) {background:var(--light-blue-soft)!important;color:var(--light-blue)!important;border-color:#cbdfed!important}
+html#gl-account-light :is(.badge.ig,.role-chip.active,.personnel-filter[aria-current=page],.cmd-trend30-tabs button.active) {background:var(--light-purple-soft)!important;color:var(--light-purple)!important;border-color:#dfd3ed!important}
+html#gl-account-light :is(.cmd-kpi.sales,.cmd-card.green,.lead-kpi.c-green,.personnel-summary-stat.insured) {background:linear-gradient(145deg,#fff,#edf8f1)!important;border-color:#cfe5d6!important}
+html#gl-account-light :is(.cmd-kpi.team,.cmd-kpi.appts,.lead-kpi.c-blue) {background:linear-gradient(145deg,#fff,#edf5fd)!important;border-color:#d5e5f1!important}
+html#gl-account-light :is(.cmd-kpi.leads,.lead-kpi.c-purple,.lead-kpi.c-pink) {background:linear-gradient(145deg,#fff,#f4effb)!important;border-color:#e4d9f0!important}
+html#gl-account-light :is(.cmd-card.amber,.lead-kpi.c-orange,.personnel-summary-stat.uninsured) {background:linear-gradient(145deg,#fff,#fff7e8)!important;border-color:#efe2c7!important}
+html#gl-account-light :is(.lead-kpi.c-red) {background:linear-gradient(145deg,#fff,#fceeee)!important;border-color:#eed6da!important}
+html#gl-account-light :is(.cmd-kpi.sales strong,.lead-kpi.c-green strong,.personnel-summary-stat.insured strong) {color:var(--light-green)!important}
+html#gl-account-light :is(.cmd-kpi.team strong,.cmd-kpi.appts strong,.lead-kpi.c-blue strong) {color:var(--light-blue)!important}
+html#gl-account-light :is(.cmd-kpi.leads strong,.lead-kpi.c-purple strong,.lead-kpi.c-pink strong) {color:var(--light-purple)!important}
+html#gl-account-light :is(.lead-kpi.c-orange strong,.personnel-summary-stat.uninsured strong) {color:var(--light-amber)!important}
+html#gl-account-light .lead-kpi.c-red strong {color:var(--light-red)!important}
+html#gl-account-light :is(.cmd-kpi,.cmd-card,.cmd-module,.cmd-hero)::before,
+html#gl-account-light :is(.cmd-kpi,.cmd-card,.cmd-module,.cmd-hero)::after {box-shadow:none!important;filter:none!important;}
+html#gl-account-light :is(.cmd-grid-v4,.cmd-trend30-grid line,.ref-linechart .grid line) {stroke:#dbe6df!important;}
+html#gl-account-light .cmd-trend30-line {stroke:#7350a2!important;filter:none!important}
+html#gl-account-light .cmd-trend30-dot {fill:#7350a2!important}
+html#gl-account-light .donut::after {background:#fff!important;color:var(--light-ink)!important;border-color:var(--light-line)!important}
+html#gl-account-light :is(.cmd-section-head a,.mini:not(.primary),.sectionhead a,.sms-link,.ss-back) {color:var(--light-green)!important}
+html#gl-account-light .personnel-access-switch {background:#a3b2ac!important;border-color:#889b91!important}
+html#gl-account-light .personnel-access-switch[aria-checked=true] {background:#28815c!important;border-color:#28815c!important}
+html#gl-account-light .profile-cover.has-photo .profile-cover-content {background:rgba(255,255,255,.92)!important;border-radius:12px;padding:12px;}
+@media print {
+  html#gl-account-light,html#gl-account-light body,html#gl-account-light .app-main {background:#fff!important;}
+}
+/* Management module refinements: these older views use versioned and compound
+   class names, so keep their visual controls explicit instead of flattening them. */
+html#gl-account-light :is(.action-center-queue-v36,.action-center-mini-v36,.action-toast-v36,.gl-content-card-v36,.gl-page-hero-v36,.ir-filter,.ir-stat,.reports-search,.rk,.reports-view-toggle,.mtg-surface,.mtg-page-head,.mtg-submit-bar,.mtg-kpi,.mtg-dashboard-badge,.st-note,.st-source-note,.st-kpi,.me-box,.msg-page-head,.glp-photo-inner,.glp-self-card,.gl-live-chat-drawer,.gl-live-chat-body,.gl-live-chat-contacts,.gl-live-chat-thread,.gl-live-chat-person,.gl-live-chat-stream,.gl-live-chat-contact,.gl-live-chat-bubble,.gl-live-chat-compose,.gl-live-chat-toast,.sidebar,.tabs.workspace-nav,.tabs.control-nav,.segment,.al-plaque,.fc-switch,.fu-tab) {
+  background:var(--light-paper)!important;color:var(--light-ink)!important;
+  border-color:var(--light-line)!important;box-shadow:var(--light-shadow)!important;
+}
+html#gl-account-light :is(.action-avatar-v36,.gl-page-count-v36,.glp-icon,.ico,.action-open-v36,.ir-clear,.fu-button,.st-button,.nav-link,.tab,.chip,.mtg-picker-caret,.msg-fav,.gl-chat-avatar,.gl-chat-fav,.fc-control,.al-disc,.al-flower) {
+  background:var(--light-green-soft)!important;color:var(--light-green)!important;border-color:#cfe2d7!important;box-shadow:none!important;
+}
+html#gl-account-light :is(.mtg-kpi.kpi-purple,.rk.rk-total,.me-box.selected,.fu-tab.active) {background:var(--light-purple-soft)!important;color:var(--light-purple)!important;border-color:#dfd3ed!important}
+html#gl-account-light :is(.mtg-kpi.kpi-gold,.rk.rk-wait,.ir-stat.doing,.chip.amber) {background:var(--light-amber-soft)!important;color:var(--light-amber)!important;border-color:#ead6a3!important}
+html#gl-account-light :is(.mtg-kpi.kpi-red,.rk.rk-fail,.ir-stat.rejected) {background:var(--light-red-soft)!important;color:var(--light-red)!important;border-color:#efced2!important}
+html#gl-account-light :is(.rk.rk-ok,.ir-stat.done,.chip.green,.gl-live-chat-contact.active,.gl-live-chat-bubble.mine) {background:var(--light-green-soft)!important;color:var(--light-green)!important;border-color:#c4decd!important}
+html#gl-account-light :is(.rk.rk-time,.ir-stat.open) {background:var(--light-blue-soft)!important;color:var(--light-blue)!important;border-color:#cbdfed!important}
+html#gl-account-light :is(.cmd-attn span,.cmd-module-stats span,.cmd-module-head span,.cmd-mini span,.cmd-card-top-v4 span,.gl-country-globe,.gl-country-label,.topbar-search span,.personnel-summary-title,.personnel-branch,.fu-date,.fu-count,.glp-name,.glp-label,.glp-role,.glp-branch,.st-sub,.st-source-note,.me-box span,.me-box small,.msg-fav,.al-heading h1,.al-name,.al-plaque-meta,.al-footer,.mtg-picker-caret,.qc-status.status-unregistered) {
+ color:var(--light-ink)!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;
+}
+html#gl-account-light :is(.me-members,.me-box,.me-members-page,.glp-self-card,.glp-hero,.st-kpi,.st-source-note,.mtg-surface,.mtg-kpi,.mtg-page-head,.ir-stat,.ir-filter,.reports-search,.rk,.action-center-queue-v36,.action-center-mini-v36,.gl-page-hero-v36,.gl-content-card-v36,.sidebar,.tabs,.chip) :is(span,small,p,em,div,a:not(.primary),li) {
+ color:var(--light-muted)!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;
+}
+html#gl-account-light :is(.mtg-page-head .is-primary,.mtg-submit-bar button[type=submit],.mtg-page-head .is-primary span) {background:#19704e!important;color:#fff!important;-webkit-text-fill-color:#fff!important;}
+html#gl-account-light :is(.mtg-tabs a.is-active,.mtg-tab.is-active,.mtg-filter a.is-active,.fu-tab.active,.fc-control.active) {background:var(--light-green-soft)!important;color:var(--light-green)!important;border-color:#c4decd!important;}
+html#gl-account-light .all-leads {--al-border:var(--light-line);color:var(--light-ink)!important;}
+html#gl-account-light .al-scroll {scrollbar-color:#b8cdbf var(--light-bg)!important;}
+html#gl-account-light .al-state {--state-color:var(--light-green);--state-bg:var(--light-green-soft);--state-border:#c4decd;}
+html#gl-account-light .al-state[data-state=new] {--state-color:var(--light-blue);--state-bg:var(--light-blue-soft);--state-border:#cbdfed;}
+html#gl-account-light .al-state[data-state=follow_up] {--state-color:var(--light-amber);--state-bg:var(--light-amber-soft);--state-border:#ead6a3;}
+html#gl-account-light .al-state:is([data-state=no_answer],[data-state=lost],[data-state=not_interested]) {--state-color:var(--light-red);--state-bg:var(--light-red-soft);--state-border:#efced2;}
+html#gl-account-light .al-state:is([data-state=appointment],[data-state=won]) {--state-color:var(--light-green);--state-bg:var(--light-green-soft);--state-border:#c4decd;}
+html#gl-account-light :is(.al-plaque,.al-plaque .al-name,.al-plaque .al-plaque-meta) {color:var(--light-ink)!important;}
+html#gl-account-light .al-state {color:var(--state-color)!important;background:var(--state-bg)!important;border-color:var(--state-border)!important;}
+html#gl-account-light :is(.gl-live-chat-message-row.mine .gl-live-chat-bubble,.msg-bubble.mine) {background:var(--light-green-soft)!important;border-color:#c4decd!important;}
+html#gl-account-light .gl-live-chat-count {background:var(--light-purple)!important;color:#fff!important;}
+/* Keep the top header as a single usable strip at workstation widths. */
+@media(min-width:1051px){
+  html#gl-account-light body.gl-authenticated .topbar {grid-template-columns:minmax(140px,1fr) auto auto auto auto!important;gap:8px!important;}
+  html#gl-account-light .header-person {max-width:180px!important;min-width:0!important;}
+  html#gl-account-light .gl-language-switcher button {min-width:34px!important;box-shadow:none!important;}
+}
+/* Warm ivory base, crisp white work surfaces and quiet forest green. */
+html#gl-account-light {--light-bg:#f8f5ee;--light-raised:#f4f2e9;--light-line:#e4e0d4;--light-shadow:0 3px 14px rgba(65,57,38,.065)}
+html#gl-account-light .cmd-kpis-v4:has(>.cmd-kpi:only-child){grid-template-columns:1fr!important}
+html#gl-account-light .cmd-kpis-v4>.cmd-kpi:only-child{min-height:84px!important;padding:14px 20px!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;background:linear-gradient(105deg,#fff,#edf8ef)!important}
+html#gl-account-light .cmd-kpis-v4>.cmd-kpi:only-child .cmd-kpi-head{display:flex!important;gap:14px!important;align-items:center!important}
+html#gl-account-light .cmd-kpis-v4>.cmd-kpi:only-child .cmd-kpi-value{margin:0!important}
+html#gl-account-light :is(.action-center-filters-v36 a,.mtg-head-actions a,.mtg-queue-tabs a,.mtg-filter-tabs a,.mtg-page-head>a,.lead-page>section:not([class]),.lead-page tr,.qc-commander,.qc-commander .qc-logo,.lead-page .action-item,.lead-page .backlog-item) {background:var(--light-paper)!important;border-color:var(--light-line)!important;color:var(--light-ink)!important;box-shadow:none!important;}
+html#gl-account-light .qc-commander{--qc-bg:var(--light-bg);--qc-card:var(--light-paper);--qc-line:var(--light-line);--qc-text:var(--light-ink);--qc-muted:var(--light-muted)}
+html#gl-account-light .lead-page :is(a,summary,span,div):not(.badge):not(.fill):not(.track) {color:var(--light-ink)!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;}
+html#gl-account-light .lead-page :is(.badge.won,.badge.contacted) {color:var(--light-green)!important}
+html#gl-account-light .lead-page :is(.badge.new) {color:var(--light-blue)!important}
+html#gl-account-light .lead-page :is(.badge.warn) {color:var(--light-amber)!important}
+html#gl-account-light .lead-page :is(.badge.ig) {color:var(--light-purple)!important}
+html#gl-account-light .lead-page a:not(.action-phone):not(.backlog-open):not(.action-primary):not(.action-icon)[style*="background"] {background:var(--light-raised)!important;border-color:var(--light-line)!important}
+html#gl-account-light :is(.mtg-filter-tabs a,.mtg-queue-tabs a) {min-height:40px!important;display:inline-flex!important;align-items:center;justify-content:center}
+html#gl-account-light :is(.mtg-filter-tabs a.is-active,.mtg-queue-tabs a.is-active,.action-center-filters-v36 a.is-active) {background:var(--light-green-soft)!important;color:var(--light-green)!important;border-color:#c4decd!important}
+html#gl-account-light :is(.mtg-page-head a.is-primary,.mtg-head-actions a.is-primary) {background:#19704e!important;color:#fff!important}
+html#gl-account-light :is(.mtg-page a,.mtg-surface a,.st-head a,.st-note a,.me-members a,.me-filters a,.al-heading h1,.fu-tab-count,.qc-commander .qc-eyebrow,.qc-commander .qc-status) {
+  color:var(--light-green)!important;-webkit-text-fill-color:currentColor!important;
+}
+html#gl-account-light .mtg-page a.is-primary,html#gl-account-light .mtg-page .is-primary span {color:#fff!important}
+html#gl-account-light :is(.me-members,.me-page,.me-shell,.st-page,.st-dashboard) :is(span,small,em) {color:var(--light-muted)!important;}
+html#gl-account-light :is(.gl-workspace-switchers .gl-language-switcher button) {background:#f7f5ef!important;color:var(--light-muted)!important;border-color:var(--light-line)!important;-webkit-text-fill-color:currentColor!important;box-shadow:none!important}
+html#gl-account-light .gl-workspace-switchers .gl-language-switcher button.is-active {background:var(--light-green)!important;color:#fff!important}
+html#gl-account-light .app-nav .nav-ico{text-shadow:none!important}
+html#gl-account-light .topbar-search:has(input:disabled){opacity:.75!important}
+@media(max-width:800px){
+  html#gl-account-light body:has(.staff-mobile-nav[data-role=internal_manager]) .app-sidebar{display:none!important}
+  html#gl-account-light body:has(.staff-mobile-nav[data-role=internal_manager]) .app-main{margin:0!important;width:100%!important;padding-bottom:calc(95px + env(safe-area-inset-bottom))!important}
+  html#gl-account-light body:has(.staff-mobile-nav[data-role=internal_manager]) .topbar{height:auto!important;min-height:54px!important;padding:7px 12px!important;display:flex!important;justify-content:space-between!important;gap:6px!important}
+  html#gl-account-light body:has(.staff-mobile-nav[data-role=internal_manager]) .topbar-search:has(input:disabled){display:none!important}
+  html#gl-account-light body:has(.staff-mobile-nav[data-role=internal_manager]) .gl-workspace-switchers{position:static!important;transform:none!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+  html#gl-account-light body:has(.staff-mobile-nav[data-role=internal_manager]) .topbar-meta{display:flex!important;align-items:center!important;gap:4px!important}
+  html#gl-account-light body:has(.staff-mobile-nav[data-role=internal_manager]) .header-person{width:auto!important;min-width:0!important;background:transparent!important;box-shadow:none!important;border:0!important}
+  html#gl-account-light .staff-mobile-nav[data-role=internal_manager]{position:fixed!important;inset:auto 8px calc(8px + env(safe-area-inset-bottom)) 8px!important;z-index:390!important;display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;direction:rtl;background:var(--light-paper)!important;border:1px solid var(--light-line)!important;border-radius:17px!important;padding:6px!important;box-shadow:0 7px 25px #40392822!important;align-items:stretch}
+  html#gl-account-light .staff-mobile-nav[data-role=internal_manager] :is(a,button){display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:54px!important;min-width:0!important;white-space:normal!important;text-align:center;padding:5px!important;border:1px solid transparent!important;border-radius:12px!important;background:transparent!important;color:var(--light-ink)!important;font-size:12px!important;font-weight:800;text-decoration:none!important;box-shadow:none!important}
+  html#gl-account-light .staff-mobile-nav[data-role=internal_manager] i{font-size:21px!important;line-height:1!important;font-style:normal;color:var(--light-green)!important}
+  html#gl-account-light .staff-mobile-nav[data-role=internal_manager] :is(a[aria-current=page],button[aria-expanded=true]){background:var(--light-green-soft)!important;border-color:#c4decd!important;color:var(--light-green)!important}
+  html#gl-account-light .staff-mobile-more[open]{display:flex!important;flex-direction:column;position:fixed!important;inset:auto 8px calc(8px + env(safe-area-inset-bottom)) 8px!important;box-sizing:border-box!important;width:calc(100% - 16px)!important;max-width:780px!important;max-height:85dvh!important;margin:auto!important;background:var(--light-paper)!important;border:1px solid var(--light-line)!important;border-radius:18px!important;color:var(--light-ink)!important;padding:14px!important;box-shadow:0 18px 48px #302c2340!important;}
+  html#gl-account-light .staff-mobile-more::backdrop{background:#28322d66!important;backdrop-filter:blur(2px)}
+  html#gl-account-light .staff-mobile-more header{position:static!important;display:flex!important;justify-content:space-between;align-items:center;width:100%!important;padding:0 0 10px!important;background:transparent!important;border-bottom:1px solid var(--light-line)!important;box-shadow:none!important;min-height:0!important;margin:0 0 10px!important}
+  html#gl-account-light .staff-mobile-more-links{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px!important;overflow:auto;overscroll-behavior:contain}
+  html#gl-account-light .staff-mobile-more-links a{display:flex!important;gap:8px;align-items:center;min-height:48px!important;min-width:0!important;padding:9px!important;border:1px solid var(--light-line)!important;border-radius:10px!important;background:var(--light-raised)!important;color:var(--light-ink)!important;text-decoration:none!important;font-size:12px!important;line-height:1.55!important}
+  html#gl-account-light .staff-mobile-more-links i{color:var(--light-green)!important;font-style:normal;flex:none}
+  html#gl-account-light .staff-mobile-more header button{background:var(--light-raised)!important;color:var(--light-ink)!important;border-color:var(--light-line)!important;min-width:44px!important;height:44px!important;}
+  html#gl-account-light body.staff-mobile-menu-open{overflow:hidden!important}
+  html#gl-account-light body:has(.staff-mobile-nav[data-role=internal_manager]) #glLiveChat{bottom:calc(84px + env(safe-area-inset-bottom))!important}
+}
+/* Final contrast pass on live status badges and dense management lists. */
+html#gl-account-light #glLeadPulse {background:var(--light-paper)!important;border-color:var(--light-line)!important}
+html#gl-account-light #glPulseState {background:var(--light-raised)!important;color:var(--light-ink)!important}
+html#gl-account-light #glPulseState[style*="118, 85, 44"],html#gl-account-light #glPulseState[style*="#76552c"] {background:var(--light-amber-soft)!important;color:var(--light-amber)!important}
+html#gl-account-light #glPulseState[style*="129, 54, 64"],html#gl-account-light #glPulseState[style*="#813640"] {background:var(--light-red-soft)!important;color:var(--light-red)!important}
+html#gl-account-light #glPulseState[style*="23, 79, 66"],html#gl-account-light #glPulseState[style*="#174f42"] {background:var(--light-green-soft)!important;color:var(--light-green)!important}
+html#gl-account-light #all-leads .al-heading h1 {color:var(--light-ink)!important}
+html#gl-account-light :is(.me-tools a,.me-tools span,.me-color-key span,.me-unit-note,.st-levels span,.st-head a,.st-graph-empty a,.mtg-kpi i,.mtg-kpi span,.qc-warning-symbol,.qc-tag.normal) {color:var(--light-ink)!important;-webkit-text-fill-color:currentColor!important}
+html#gl-account-light .me-tools a {background:var(--light-raised)!important;border-color:var(--light-line)!important;}
+html#gl-account-light .me-color-key .program{color:var(--light-purple)!important}
+html#gl-account-light .me-color-key .visited{color:var(--light-blue)!important}
+html#gl-account-light .me-color-key .new{color:var(--light-green)!important}
+html#gl-account-light :is(.me-color-key .overdue,.qc-warning-symbol) {color:var(--light-red)!important}
+html#gl-account-light :is(.me-color-key .attention,.qc-warning-symbol.amber-mark) {color:var(--light-amber)!important}
+html#gl-account-light .workspace :is(.line-card,.card) :is([class*="number"],[class*="phone"]) {color:var(--light-purple)!important;}
+html#gl-account-light .qc-commander :is(.qc-warning-symbol,.qc-tag,.qc-warning-item,.qc-badge,.qc-staff-chip) {background:var(--light-raised)!important;border-color:var(--light-line)!important;}
+html#gl-account-light .qc-commander .qc-warning-symbol {background:var(--light-red-soft)!important}
+html#gl-account-light .qc-commander .qc-warning-symbol.amber-mark {background:var(--light-amber-soft)!important}
+html#gl-account-light body.gl-page-creative_ideas_inbox thead :is(th,td) * {color:var(--light-ink)!important}
+html#gl-account-light body.gl-page-quality_command_center .app-main>section {background:var(--light-paper)!important;border-color:var(--light-line)!important}
+/* Warm, tactile command center: same ivory as the More menu, no expensive
+   backdrop blur, layered glow, or animated effects. Only the opted-in theme. */
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard {
+ --today-canvas:#eee9de;--today-paper:#f6f1e7;--today-panel:#f3ecdf;
+ --today-stroke:#dbd1bd;--today-title:#263b32;--today-label:#526157;
+ --today-accent:#285b44;--today-gold:#ad8c4f;
+ background:var(--today-canvas)!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.app-main,.content-shell,.cmd){
+ background:var(--today-canvas)!important;
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-hero{
+ background:#f3ebdb!important;border:1px solid var(--today-stroke)!important;
+ border-right:4px solid var(--today-gold)!important;border-radius:16px!important;
+ box-shadow:0 2px 6px #50452d0d!important;padding:21px 24px!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-hero h1{font-size:clamp(25px,2.4vw,36px)!important;color:var(--today-title)!important;letter-spacing:0!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-hero-kicker{color:#786648!important;font-size:10px!important;letter-spacing:.5px!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-kpis-v4>.cmd-kpi:only-child{
+ background:#e4ecdf!important;border-color:#c5d3c0!important;border-radius:14px!important;
+ border-right:4px solid #56816a!important;padding:12px 19px!important;min-height:77px!important;
+ box-shadow:0 2px 6px #50452d0b!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-kpis-v4>.cmd-kpi:only-child .cmd-kpi-value strong{
+ color:#225b42!important;font-size:34px!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-attn,.cmd-module,.cmd-panel,.cmd-trend30,.cmd-pulse-card,.cmd-card,.cmd-card-v4){
+ background:var(--today-paper)!important;border:1px solid var(--today-stroke)!important;
+ border-radius:14px!important;box-shadow:0 2px 5px #50452d0b!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn{min-height:75px!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn i{
+ background:#e9dfed!important;color:#684c80!important;box-shadow:none!important;border:1px solid #d6c6df!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn:nth-child(2) i{background:#f1ddda!important;color:#913e53!important;border-color:#e3c3c0!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn:nth-child(3) i{background:#e2ecdc!important;color:#32694c!important;border-color:#c7d7bd!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn:nth-child(4) i{background:#dce7ed!important;color:#2f6180!important;border-color:#c0d0da!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn span{font-size:12px!important;font-weight:650!important;color:var(--today-label)!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn b{font-size:25px!important;color:var(--today-title)!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module{
+ min-height:128px!important;padding:14px 15px!important;
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module:nth-child(4n+1){--today-edge:#8d729e;background:#f3ede7!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module:nth-child(4n+2){--today-edge:#648ca1;background:#eff0e8!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module:nth-child(4n+3){--today-edge:#6c8c70;background:#eff0e2!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module:nth-child(4n+4){--today-edge:#bd886e;background:#f4eadf!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module::before{
+ background:var(--today-edge,#a28651)!important;width:3px!important;box-shadow:none!important;opacity:.9!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-line{
+ background:var(--today-edge,#a28651)!important;opacity:.36!important;height:1px!important;margin-top:8px!important;box-shadow:none!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-head strong{font-size:13px!important;font-weight:850!important;color:var(--today-title)!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-head>span{
+ color:var(--today-label)!important;background:#e6ded0!important;border-radius:5px!important;padding:3px 6px!important;font-size:10px!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-main :is(b,bdi){color:var(--today-title)!important;font-size:23px!important;font-weight:850!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-main bdi{font-size:17px!important;font-weight:700!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-stats :is(span,b){color:var(--today-label)!important;font-size:11px!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-section-head h2{color:var(--today-title)!important;font-size:19px!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-section-head>a{color:#3d6c50!important;font-size:12px!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-module:hover,.cmd-attn:hover,.cmd-kpi:hover){border-color:#aab8a3!important;transform:none!important;box-shadow:none!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-hero,.cmd-kpi,.cmd-attn,.cmd-module,.cmd-panel,.cmd-card-v4) :is(strong,b,span,i){text-shadow:none!important;filter:none!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-hero,.cmd-kpi,.cmd-attn,.cmd-card-v4)::before,
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-hero,.cmd-kpi,.cmd-attn,.cmd-card-v4)::after{content:none!important;display:none!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.app-sidebar,.topbar,.cmd,.cmd-hero,.cmd-kpi,.cmd-module,.cmd-attn,.cmd-panel,.cmd-card-v4,.cmd-trend30){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .topbar{background:#f6f1e7!important;border-color:var(--today-stroke)!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .app-sidebar{background:#f7f3e9!important;border-color:var(--today-stroke)!important}
+@media(min-width:801px){
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.app-nav>a,.app-nav>details>summary){
+  background:#f0ebdd!important;border:1px solid #e6decd!important;
+  min-height:39px!important;padding:6px 9px!important;border-radius:10px!important;margin-bottom:2px!important;
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.app-nav>a.is-active,.app-nav>a.nav-main,.app-nav>details[open]>summary){
+  background:#e0eade!important;border-color:#c8d6c5!important
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .app-nav>a:hover{background:#e8e5d7!important}
+}
+@media(max-width:800px){
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-hero{padding:15px!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module{min-height:117px!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-stats :is(span,b){font-size:11px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-hero,.cmd-kpi,.cmd-attn,.cmd-module,.cmd-card-v4){animation:none!important;transition:none!important}
+}
+@media(min-width:360px) and (max-width:640px){
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attention{
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn{
+   min-height:68px!important;padding:9px!important;gap:7px!important
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn i{
+   width:34px!important;height:34px!important;min-width:34px!important
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-attn span{
+   font-size:11px!important;line-height:1.55!important
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-modules{
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module{padding:10px!important;min-height:119px!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-head{gap:4px!important;flex-wrap:wrap!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-head strong{font-size:12px!important;line-height:1.5!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-head>span{font-size:9px!important;padding:2px 4px!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module-stats{gap:4px!important;flex-wrap:wrap!important}
+}
+@media(min-width:801px) and (max-width:1180px){
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .topbar{
+   display:flex!important;align-items:center!important;justify-content:space-between!important;gap:7px!important;height:64px!important;min-height:64px!important;flex-wrap:nowrap!important;padding:8px 12px!important
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .topbar-search:has(input:disabled){display:none!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .gl-country-label,
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .gl-country-globe{display:none!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .gl-workspace-switchers{min-width:0!important;flex-shrink:1!important;gap:4px!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .header-person{
+   max-width:153px!important;min-width:0!important;flex:0 1 auto!important
+ }
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .header-person>div:last-child{min-width:0!important}
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .header-person span{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+}
+/* Modest separation: warm borders, slight elevation, clearer card edges. */
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard{
+ --today-stroke:#cbbda3;--today-paper:#f7f2e7
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-attention,.cmd-modules,.cmd-two){gap:13px!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-attn,.cmd-module,.cmd-panel,.cmd-trend30,.cmd-pulse-card,.cmd-card,.cmd-card-v4){
+ border:1px solid var(--today-stroke)!important;
+ box-shadow:0 2px 6px rgba(67,53,28,.085)!important
+}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module:nth-child(4n+1){border-color:#cdbdce!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module:nth-child(4n+2){border-color:#b9c9cc!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module:nth-child(4n+3){border-color:#c0cdb5!important}
+html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard .cmd-module:nth-child(4n+4){border-color:#d7bda9!important}
+html#gl-account-light .app-nav .gl-manager-office-entry{
+ background:#e2ebdd!important;border:1px solid #bdcdb6!important;color:#285b44!important;font-weight:850!important;
+ min-height:46px!important;box-shadow:0 2px 4px #325e3010!important;
+}
+html#gl-account-light .app-nav .gl-manager-office-entry.is-active{background:#d9e7d4!important;border-color:#a6bea0!important}
+html#gl-account-light .app-nav .gl-settings-menu .gl-settings-submenu a{border-bottom:1px solid #e8e0d1!important;min-height:36px!important;line-height:1.55!important}
+html#gl-account-light .app-nav .gl-settings-menu .gl-settings-submenu{background:#f9f5eb!important;border-right-color:#d0c0a3!important}
+html#gl-account-light .manager-mobile-group{grid-column:1/-1;margin:7px 1px 0!important;padding:4px 2px!important;font-size:12px!important;font-weight:800!important;color:#48634e!important;border-bottom:1px solid #d6c9b0!important}
+@media(max-width:800px){
+ html#gl-account-light#gl-account-light body.gl-page-branch_live_dashboard :is(.cmd-attention,.cmd-modules,.cmd-two){gap:9px!important}
+}
+
+html#gl-account-light .app-nav:has(.gl-manager-office-entry) .nav-ico{filter:none!important;box-shadow:none!important;text-shadow:none!important}
+html#gl-account-light .manager-report-filters{grid-template-columns:minmax(150px,1fr) minmax(110px,180px) auto auto!important;gap:8px!important;align-items:center!important}
+html#gl-account-light .manager-report-summary{display:flex;align-items:center;justify-content:space-between;margin:9px 0!important;font-size:12px!important;color:var(--light-muted)!important}
+html#gl-account-light .manager-report-summary a{color:var(--light-green)!important}
+html#gl-account-light .manager-report-pages{display:flex!important;align-items:center;justify-content:center;gap:12px;margin:18px auto!important}
+html#gl-account-light .report-person-card{border-color:#cbbda3!important;background:#f8f4ea!important;box-shadow:0 2px 6px #50452d10!important}
+html#gl-account-light .report-person-card :is(.rpc-body,.rpc-mini-stats,.rpc-time-status,.rpc-open){background:transparent!important;color:var(--light-ink)!important;border-color:var(--light-line)!important}
+html#gl-account-light .report-person-card :is(.rpc-person-meta span,.rpc-label,.rpc-time-status time,.rpc-mini-stats b,.rpc-open span,.rpc-open b){color:var(--light-ink)!important;-webkit-text-fill-color:currentColor!important}
+html#gl-account-light .report-person-card .rpc-status{background:var(--light-raised)!important;color:var(--light-muted)!important;border-color:var(--light-line)!important}
+html#gl-account-light .report-person-card .status-processed{background:var(--light-green-soft)!important;color:var(--light-green)!important}
+html#gl-account-light .report-person-card .status-pending{background:var(--light-amber-soft)!important;color:var(--light-amber)!important}
+html#gl-account-light .report-person-card .status-failed{background:var(--light-red-soft)!important;color:var(--light-red)!important}
+@media(max-width:800px){html#gl-account-light .manager-report-filters{grid-template-columns:1fr 1fr!important}html#gl-account-light .manager-report-filters .reports-search{grid-column:1/-1!important}}
+/* Cohesive ivory shell across the manager's actual workspaces. */
+html#gl-account-light body:has(.gl-manager-office-entry) :is(.app-sidebar,.topbar){background:#f7f3e9!important;border-color:#d6cab2!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+@media(min-width:801px){
+ html#gl-account-light body:has(.gl-manager-office-entry) .app-nav{
+   gap:5px!important
+ }
+ html#gl-account-light body:has(.gl-manager-office-entry) :is(.app-nav>a,.app-nav>details>summary){
+   background:#f0ebdd!important;border:1px solid #e0d6c3!important;border-radius:10px!important;
+   min-height:40px!important;padding:7px 10px!important;margin-bottom:1px!important
+ }
+ html#gl-account-light body:has(.gl-manager-office-entry) .app-nav>.gl-manager-office-entry{background:#eee3cb!important;border-color:#cdbb92!important}
+ html#gl-account-light body:has(.gl-manager-office-entry) :is(.app-nav>a.is-active,.app-nav>details[open]>summary){
+   background:#e2ebdd!important;border-color:#c0d0b9!important
+ }
+ html#gl-account-light body:has(.gl-manager-office-entry) .app-nav>a:hover{background:#e8e2d5!important}
+}
+html#gl-account-light .report-person-card .rpc-avatar{background:var(--light-green-soft)!important;color:var(--light-green)!important;border-color:#c4decd!important}

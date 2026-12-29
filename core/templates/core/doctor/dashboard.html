@@ -1,6 +1,6 @@
 {% load jalali_tags staff_i18n %}
 <!doctype html>
-<html lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}">
+<html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -344,6 +344,7 @@ html,body{background:#0a1520!important}
   }
   .doctor-workspace .sum-box:nth-child(6) :is(b,small){color:#276b4e!important}
 </style>
+{% include "core/_account_light_styles.html" %}
 </head>
 <body>
 {% for message in messages %}<div class="doctor-flash">{{ message }}</div>{% endfor %}

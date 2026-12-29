@@ -553,3 +553,31 @@ def management_dashboard_metrics(selected_branch=None):
         'meetings_30d': meetings.count(),
         'open_meetings': meetings.filter(status='open').count(),
     }
+
+
+@register.simple_tag
+def internal_manager_dashboard_metrics(selected_branch=None):
+    """Only metrics rendered in the internal manager's operational dashboard.
+    Never build or embed the hidden executive revenue/trend payload.
+    """
+    today = timezone.localdate()
+    jy, jm, _ = gregorian_to_jalali(today.year, today.month, today.day)
+    month_start = date(*jalali_to_gregorian(jy, jm, 1))
+    leads = ReferralLead.objects.all()
+    sales = ReferralSale.objects.filter(status__in=('approved', 'paid'))
+    tasks = Task.objects.exclude(status='done')
+    if selected_branch:
+        leads = leads.filter(assigned_to__branch=selected_branch)
+        sales = sales.filter(lead__assigned_to__branch=selected_branch)
+        tasks = tasks.filter(assigned_to__profile__branch=selected_branch)
+    meetings = MeetingMinute.objects.filter(meeting_date__gte=today-timedelta(days=30))
+    return {
+        **leads.aggregate(
+            leads_total=Count('pk'),
+            leads_today=Count('pk', filter=Q(created_at__date=today)),
+            leads_open=Count('pk', filter=Q(status__in=('new','contacted','appointment','visited'))),
+        ),
+        'won_month': sales.filter(sale_date__range=(month_start,today)).values('lead_id').distinct().count(),
+        **tasks.aggregate(open_tasks=Count('pk'), overdue_tasks=Count('pk', filter=Q(due_date__lt=today))),
+        **meetings.aggregate(meetings_30d=Count('pk'), open_meetings=Count('pk', filter=Q(status='open'))),
+    }

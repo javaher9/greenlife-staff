@@ -751,6 +751,10 @@ def dashboard(request):
         return redirect('call_center_dashboard')
     if role=='referrer':
         return redirect('referral_dashboard')
+    if role=='internal_manager':
+        from .internal_manager_office_views import can_open_office
+        if can_open_office(request):
+            return redirect('internal_manager_office')
     if role in MANAGEMENT_ROLES:
         return redirect('branch_live_dashboard')
     user_tasks=Task.objects.filter(assigned_to=request.user)
@@ -910,6 +914,34 @@ def report_list(request):
     qs=DailyReport.objects.select_related('user','branch').order_by('-created_at'); role=role_of(request.user)
     if role in PERSONNEL_ROLES: qs=qs.filter(user=request.user)
     elif role=='manager': qs=qs.filter(branch=getattr(request.user.profile,'branch',None))
+    if role=='internal_manager':
+        from .internal_manager_office_views import can_open_office
+        if can_open_office(request):
+            from django.core.paginator import Paginator
+            query=(request.GET.get('q') or '').strip()[:120]
+            state=request.GET.get('status') or 'all'
+            if state not in {key for key, _ in DailyReport.PROCESS}:
+                state='all'
+            if state!='all':
+                qs=qs.filter(process_status=state)
+            for word in query.split()[:8]:
+                latin=word.replace('ي','ی').replace('ك','ک')
+                variants={word,latin,latin.replace('ی','ي').replace('ک','ك')}
+                term=Q()
+                for variant in variants:
+                    term|=(Q(user__first_name__icontains=variant)|Q(user__last_name__icontains=variant)|
+                           Q(user__username__icontains=variant)|Q(user__profile__job_title__icontains=variant)|
+                           Q(branch__name__icontains=variant))
+                qs=qs.filter(term)
+            qs=qs.select_related('user__profile').order_by('-created_at','-pk')
+            report_page=Paginator(qs,30).get_page(request.GET.get('page'))
+            params=request.GET.copy()
+            params.pop('page',None)
+            return render(request,'core/report_list.html',{
+                'reports': report_page.object_list, 'report_page':report_page, 'manager_report_mode':True,
+                'report_query':query, 'report_status':state,
+                'report_page_query':params.urlencode(),
+            })
     return render(request,'core/report_list.html',{'reports':qs[:200]})
 
 @login_required
@@ -955,6 +987,16 @@ def task_list(request):
 @login_required
 def my_task_list(request):
     qs=Task.objects.filter(assigned_to=request.user).select_related('assigned_to','meeting_action').order_by('status','due_date','-priority')
+    from .internal_manager_office_views import can_open_office
+    if can_open_office(request):
+        scope=request.GET.get('scope','all')
+        if scope not in ('all','open','today','overdue'):
+            scope='all'
+        if scope!='all':
+            qs=qs.exclude(status='done')
+            if scope=='today': qs=qs.filter(due_date=timezone.localdate())
+            elif scope=='overdue': qs=qs.filter(due_date__lt=timezone.localdate())
+        return render(request,'core/task_list.html',{'tasks':qs,'can_manage':False,'manager_task_scope':scope})
     return render(request,'core/task_list.html',{'tasks':qs,'can_manage':False})
 
 @login_required
@@ -2550,7 +2592,7 @@ def _branch_scope_for_manager(request):
     return None
 
 
-def _branch_live_payload(branch=None, day=None):
+def _branch_live_payload(branch=None, day=None, *, include_revenue=True):
     from .models import Branch, FinancialTransaction
     day = day or timezone.localdate()
     users_qs = User.objects.filter(profile__is_active=True).select_related('profile','profile__branch')
@@ -2633,9 +2675,11 @@ def _branch_live_payload(branch=None, day=None):
             'overdue_tasks':overdue,
             'missing_reports_7d':missing_reports,
         })
-    tx = FinancialTransaction.objects.filter(occurred_at__date=day)
-    if branch: tx=tx.filter(branch=branch)
-    revenue = tx.aggregate(x=Sum('amount'))['x'] or 0
+    revenue=0
+    if include_revenue:
+        tx = FinancialTransaction.objects.filter(occurred_at__date=day)
+        if branch: tx=tx.filter(branch=branch)
+        revenue = tx.aggregate(x=Sum('amount'))['x'] or 0
     overdue_tasks = Task.objects.filter(status__in=('todo','doing'),due_date__lt=day,assigned_to__profile__is_active=True)
     if branch: overdue_tasks=overdue_tasks.filter(assigned_to__profile__branch=branch)
     reports_today = DailyReport.objects.filter(created_at__date=day)
@@ -2817,7 +2861,7 @@ def branch_live_dashboard(request):
     branches = Branch.objects.filter(is_active=True).order_by('name')
     if role_of(request.user)=='manager':
         branches=branches.filter(pk=branch.pk)
-    data=_branch_live_payload(branch)
+    data=_branch_live_payload(branch, include_revenue=role_of(request.user)!='internal_manager')
     if role_of(request.user)=='internal_manager':
         data.pop('revenue_today',None)
     alerts=StaffNotification.objects.filter(user=request.user,is_read=False)[:12]
@@ -2836,7 +2880,7 @@ def branch_live_dashboard(request):
 @manager_required
 def branch_live_api(request):
     branch=_branch_live_scope(request)
-    data=_branch_live_payload(branch)
+    data=_branch_live_payload(branch, include_revenue=role_of(request.user)!='internal_manager')
     if role_of(request.user)=='internal_manager':
         data.pop('revenue_today',None)
     return JsonResponse(data,json_dumps_params={'ensure_ascii':False})

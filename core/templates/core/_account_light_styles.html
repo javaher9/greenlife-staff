@@ -1,0 +1,3 @@
+{% load static %}{% if request.user.is_authenticated and request.user.profile.preferred_theme == 'light' %}
+<link rel="stylesheet" href="{% static 'core/account-light.css' %}?v=2">
+{% endif %}

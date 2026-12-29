@@ -1,5 +1,5 @@
 {% load static jalali_tags staff_i18n finance_alerts %}<!doctype html>
-<html lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}" class="{% if user.is_authenticated and user.profile.role == 'call_center' %}gl-call-center-html{% endif %}">
+<html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}" class="{% if user.is_authenticated and user.profile.role == 'call_center' %}gl-call-center-html{% endif %}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -397,6 +397,7 @@ body.gl-premium-dark .gl-idea-quick .gl-idea-bulb{filter:drop-shadow(0 0 5px rgb
 body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,body.gl-role-receptionist .gl-idea-quick,body.gl-role-doctor .gl-idea-quick,body.gl-role-quality_control .gl-idea-quick,body.gl-role-quality-control .gl-idea-quick{display:inline-flex!important}
 @media(max-width:1050px){.gl-idea-quick{display:inline-flex!important}}
 </style>
+{% include "core/_account_light_styles.html" %}
 </head>
 <body class="{% if executive_access or user.profile.role == 'admin' %}gl-executive-nav-enabled gl-executive-dark-surfaces {% endif %}gl-app {% if request.resolver_match.url_name == 'patient_360' or request.resolver_match.url_name == 'patient_360_search' or request.resolver_match.url_name == 'patient_360_from_appointment' or request.resolver_match.url_name == 'patient_360_from_lead' %}gl-patient360-workspace{% else %}gl-premium-dark{% endif %} gl-lang-{{ ui_language|default:'fa' }} gl-dir-{{ ui_direction|default:'rtl' }} gl-page-{{ request.resolver_match.url_name|default:'unknown' }} {% if user.is_authenticated %}gl-authenticated {% if user.profile.role == 'employee' or user.profile.role == 'call_center' or user.profile.role == 'consultant' or user.profile.role == 'doctor' or user.profile.role == 'receptionist' or user.profile.role == 'quality_control' %}gl-role-employee{% endif %} {% if user.profile.role == 'call_center' %}gl-role-call-center{% endif %} {% if user.profile.role == 'consultant' %}gl-role-consultant{% endif %} {% if user.profile.role == 'receptionist' %}gl-role-receptionist{% endif %}{% else %}gl-guest{% endif %} {% if request.resolver_match.url_name == 'branch_live_dashboard' %}gl-manager-dashboard{% endif %}">
 {% if request.session.impersonator_user_id %}
@@ -409,6 +410,9 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     <span><b>GreenLife</b><small>STAFF APP</small></span>
   </div>
   <nav class="app-nav">
+    {% if user.profile.role == "internal_manager" and request.user.profile.preferred_theme == "light" and user.profile.is_active and not executive_access and not user.is_superuser and not request.session.impersonator_user_id %}
+      {% include "core/_internal_manager_nav.html" %}
+    {% else %}
     {% if creative_idea_access %}<a href="{% url 'creative_idea_submit' %}" class="{% if request.resolver_match.url_name == 'creative_idea_submit' %}is-active{% endif %}"><span class="nav-ico">💡</span><span>ایده من</span></a>{% endif %}
     {% if creative_idea_manage_access and user.profile.role != 'admin' and user.profile.role != 'internal_manager' and user.profile.role != 'manager' %}<a href="{% url 'creative_ideas_inbox' %}" class="{% if request.resolver_match.url_name == 'creative_ideas_inbox' %}is-active{% endif %}"><span class="nav-ico">💡</span><span>ایده‌های خلاقانه پرسنل</span></a>{% endif %}
     {% if recruitment_access %}
@@ -724,6 +728,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
       </div>
     </details>
   {% endif %}
+    {% endif %}
   </nav>
   {% if executive_access %}
   <section class="gl-quick-shortcuts" aria-label="میانبرهای مدیریتی">
@@ -850,7 +855,8 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
 
 (function(){
   const path=window.location.pathname;
-  const links=[...document.querySelectorAll('.app-nav > a[href]')].filter(a=>a.getAttribute('href')!=='#');
+  const managerNav=!!document.querySelector('.gl-manager-office-entry');
+  const links=[...document.querySelectorAll(managerNav?'.app-nav a[href]':'.app-nav > a[href]')].filter(a=>a.getAttribute('href')!=='#'&&(!managerNav||!a.getAttribute('href').includes('#')));
   let best=null;
   links.forEach(a=>{
     const href=a.getAttribute('href');
@@ -859,7 +865,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     if(matches&&(!best||href.length>best.getAttribute('href').length))best=a;
   });
   links.forEach(a=>a.classList.remove('is-active'));
-  if(best)best.classList.add('is-active');
+  if(best){best.classList.add('is-active');if(managerNav){best.setAttribute('aria-current','page');const group=best.closest('details');if(group)group.open=true;}}
 })();
 
 </script>

@@ -103,6 +103,7 @@ class EmployeeProfile(models.Model):
         related_name='staff',
     )
     preferred_language=models.CharField(max_length=5,choices=Country.LANGUAGE_CHOICES,default='fa')
+    preferred_theme=models.CharField(max_length=12,choices=[('default','پیش‌فرض استاف'),('light','روشن')],default='default')
     role=models.CharField(max_length=20,choices=ROLE_CHOICES,default='employee')
     shift_group=models.ForeignKey(ShiftGroup,on_delete=models.SET_NULL,null=True,blank=True,related_name='employees')
     job_title=models.CharField(max_length=120,blank=True)

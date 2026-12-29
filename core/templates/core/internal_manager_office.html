@@ -1,0 +1,131 @@
+{% extends 'core/base.html' %}{% load jalali_tags %}
+{% block content %}
+<style>
+/* An actual notebook, not a second dashboard. CSS only; no external assets or animation. */
+body.gl-page-internal_manager_office .app-main{background:#eee9de!important}
+#manager-office{--paper:#f9f2df;--paper-soft:#f5ebd2;--ink:#284b39;--muted:#665c49;--edge:#d1bd90;--green:#41735a;--red:#9d4c44;max-width:1180px;margin:12px auto 28px;color:var(--ink)!important;direction:rtl}
+#manager-office *{box-sizing:border-box;min-width:0}
+#manager-office :is(h1,h2,h3,strong){color:var(--ink)!important;-webkit-text-fill-color:var(--ink)!important;margin:0;line-height:1.55}
+#manager-office :is(p,small){color:var(--muted)!important;-webkit-text-fill-color:var(--muted)!important;margin:0;line-height:1.7}
+#manager-office .mo-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px;background:transparent!important;box-shadow:none!important;padding:0 2px 6px!important;border:0!important;min-height:0!important}
+#manager-office .mo-heading h1{font-size:clamp(24px,2.4vw,31px);font-weight:850}
+#manager-office .mo-heading p{font-size:12px;margin-top:3px}
+#manager-office .mo-date{background:#e5dcc6;border:1px solid var(--edge);border-radius:8px;padding:7px 10px;color:var(--ink)!important;font-size:12px;white-space:nowrap}
+#manager-office .mo-book{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #bca77d;background:#ddc8a4;border-radius:13px 13px 17px 17px;box-shadow:0 3px 0 #cbb48e,0 6px 0 #aa946c,0 9px 14px #4e41241a;overflow:hidden}
+#manager-office .mo-book:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:12px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#8e75503d 47%,#fff5 54%,transparent);pointer-events:none}
+#manager-office .mo-page{position:relative;background:var(--paper);padding:18px 17px 31px;border-radius:0 12px 16px 0}
+#manager-office .mo-page.left{background:var(--paper-soft);border-radius:12px 0 0 16px}
+#manager-office .mo-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+#manager-office .mo-title h2{font-size:18px;font-weight:850}
+#manager-office .mo-title h3{font-size:15px}
+#manager-office .mo-subtitle{font-size:12px;margin:2px 0 10px!important}
+#manager-office .mo-section{padding:0 0 13px;margin:0 0 13px;border-bottom:1px dashed #b9a57c}
+#manager-office .mo-section:last-of-type{border-bottom:0;margin-bottom:0;padding-bottom:0}
+#manager-office a{color:var(--ink)!important;-webkit-text-fill-color:var(--ink)!important;text-decoration:none}
+#manager-office a:focus-visible{outline:2px solid #386b54!important;outline-offset:3px}
+#manager-office .mo-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:4px;padding:7px 10px!important;min-height:36px;border:1px solid #bfae85!important;border-radius:8px!important;background:#f8efd9!important;color:var(--ink)!important;font-weight:750;font-size:12px;box-shadow:none!important;text-decoration:none}
+#manager-office .mo-btn.primary{background:#3e6e55!important;border-color:#3e6e55!important;color:#fff8e6!important;-webkit-text-fill-color:#fff8e6!important}
+#manager-office .mo-btn:hover,#manager-office .mo-shortcut:hover{outline:1px solid #8a9b79;outline-offset:-1px}
+#manager-office .mo-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 12px}
+#manager-office .mo-stat{display:flex;flex-direction:column;justify-content:center;min-height:70px;padding:8px;border:1px solid #cdbb92;border-radius:9px;background:#fff8e9;gap:1px}
+#manager-office .mo-stat small{font-size:11px}
+#manager-office .mo-stat{border-color:#b9a577;box-shadow:0 1px 3px #4e412413}
+#manager-office .mo-stat bdi{font-size:25px;font-weight:850;color:var(--green)!important;-webkit-text-fill-color:var(--green)!important;line-height:1.2}
+#manager-office .mo-stat.warn{background:#f6e5d7;border-color:#c49c89}
+#manager-office .mo-stat.warn bdi{color:var(--red)!important;-webkit-text-fill-color:var(--red)!important}
+#manager-office .mo-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #ddcca7}
+#manager-office .mo-row:last-child{border-bottom:0}
+#manager-office .mo-row .mo-item{flex:1}
+#manager-office .mo-row strong{display:block;font-size:13px;overflow-wrap:anywhere}
+#manager-office .mo-row small{display:block;font-size:11px;overflow-wrap:anywhere;margin-top:2px}
+#manager-office .mo-row.overdue{border-inline-start:3px solid #bd7d6a;padding-inline-start:7px}
+#manager-office .mo-row.overdue small .mo-due{color:var(--red)!important;font-weight:750}
+#manager-office .mo-empty{padding:11px;border:1px dashed #c9b68a;border-radius:9px;background:#f8efd9;font-size:12px}
+#manager-office .mo-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#manager-office .mo-shortcut{display:flex;align-items:center;gap:9px;min-height:68px;padding:9px;border:1px solid #c6b086;border-radius:10px;background:#faf3e1;text-decoration:none;box-shadow:0 1px 3px #4e412413}
+#manager-office .mo-shortcut.warm{background:#f3e7d2;border-color:#bba579}
+#manager-office .mo-shortcut.green{background:#e7ecd9;border-color:#a9bd9e}
+#manager-office .mo-shortcut .mo-symbol{display:grid;place-items:center;flex:0 0 30px;height:30px;background:#e6d9bb;border-radius:7px;color:#4d6650!important;font-size:18px}
+#manager-office .mo-shortcut.green .mo-symbol{background:#d3dec7}
+#manager-office a.mo-row:hover{background:#eee3cb}
+#manager-office .mo-shortcut:after{content:"‹";margin-inline-start:auto;color:#536c55;font-size:23px;line-height:1}
+#manager-office .mo-shortcut strong{display:block;font-size:13px}
+#manager-office .mo-shortcut small{display:block;font-size:11px}
+#manager-office .mo-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+#manager-office .mo-jump{display:none!important}
+#manager-office :is(#mo-today,#mo-daily){scroll-margin-top:85px}
+#manager-office .mo-folio{position:absolute;inset:auto 16px 7px auto;color:#8a7753!important;font-size:10px}
+@media(max-width:800px){#manager-office .mo-jump{display:flex!important;gap:7px;align-items:center;margin-bottom:8px}#manager-office .mo-jump a{flex:1}#manager-office .mo-book{grid-template-columns:1fr}#manager-office .mo-book:after{display:none}#manager-office .mo-page,#manager-office .mo-page.left{padding:13px 12px 27px;border-radius:11px}#manager-office .mo-page.left{border-top:1px solid #c4b085}#manager-office .mo-shortcut{min-height:65px}#manager-office .mo-heading{margin-top:0}}
+@media(max-width:350px){#manager-office .mo-stats{gap:4px}#manager-office .mo-stat{padding:6px;min-height:62px}#manager-office .mo-stat small{font-size:10px}#manager-office .mo-shortcut{gap:5px;padding:7px}#manager-office .mo-shortcut .mo-symbol{flex-basis:24px;height:26px;font-size:16px}#manager-office a.mo-row:hover{background:#eee3cb}
+#manager-office .mo-shortcut:after{content:"‹";margin-inline-start:auto;color:#536c55;font-size:23px;line-height:1}
+#manager-office .mo-shortcut strong{font-size:12px}#manager-office .mo-shortcut small{font-size:10px}}
+</style>
+<div id="manager-office" role="region" aria-label="دفتر من مدیریت داخلی">
+  <header class="mo-heading">
+    <div><h1>دفتر من</h1><p>مدیریت داخلی · همه کارهای روزانه در یک دفتر</p></div>
+    <div class="mo-date">امروز <bdi>{{ today|jdate }}</bdi></div>
+  </header>
+  <nav class="mo-jump" aria-label="برگه‌های دفتر"><a class="mo-btn" href="#mo-today">کارهای من ←</a><a class="mo-btn" href="#mo-daily">میز کار مدیریت ←</a></nav>
+  <div class="mo-book">
+    <article class="mo-page" aria-labelledby="mo-today">
+      <section class="mo-section">
+        <div class="mo-title"><h2 id="mo-today">کارهای من</h2><a class="mo-btn" href="{% url 'my_task_list' %}">همه کارها ←</a></div>
+        <div class="mo-stats">
+          <a class="mo-stat" href="{% url 'my_task_list' %}?scope=open"><bdi>{{ task_counts.open }}</bdi><small>باز</small></a>
+          <a class="mo-stat" href="{% url 'my_task_list' %}?scope=today"><bdi>{{ task_counts.today }}</bdi><small>مهلت امروز</small></a>
+          <a class="mo-stat warn" href="{% url 'my_task_list' %}?scope=overdue"><bdi>{{ task_counts.overdue }}</bdi><small>عقب‌افتاده</small></a>
+        </div>
+        {% for task in important_tasks %}
+        <a class="mo-row{% if task.due_date and task.due_date < today %} overdue{% endif %}" href="{% url 'task_update' task.pk %}" aria-label="پیگیری {{ task.title }}">
+          <div class="mo-item"><strong>{{ task.title }}</strong><small>{{ task.get_status_display }} · <span class="mo-due">{% if task.due_date %}{{ task.due_date|jdate }}{% else %}بدون مهلت{% endif %}</span></small></div>
+          <span class="mo-btn">پیگیری ←</span>
+        </a>
+        {% empty %}<p class="mo-empty">کار بازی به شما واگذار نشده است.</p>{% endfor %}
+        <div class="mo-actions"><a class="mo-btn primary" href="{% url 'task_create' %}">＋ واگذاری کار به پرسنل</a><a class="mo-btn" href="{% url 'task_list' %}">فهرست وظایف تیم</a></div>
+      </section>
+      <section class="mo-section">
+        <div class="mo-title"><h2>مصوبات جلسات</h2><a class="mo-btn primary" href="{% url 'meeting_minute_create' %}">＋ جلسه جدید</a></div>
+        <div class="mo-stats">
+          <a class="mo-stat" href="{% url 'meeting_dashboard' %}?status=open"><bdi>{{ meeting_counts.open }}</bdi><small>مصوبه باز</small></a>
+          <a class="mo-stat" href="{% url 'meeting_dashboard' %}?status=awaiting_approval"><bdi>{{ meeting_counts.awaiting }}</bdi><small>منتظر تأیید</small></a>
+          <a class="mo-stat warn" href="{% url 'meeting_dashboard' %}?status=overdue"><bdi>{{ meeting_counts.overdue }}</bdi><small>عقب‌افتاده</small></a>
+        </div>
+        {% for action in meeting_items %}
+        <a class="mo-row{% if action.due_date and action.due_date < today %} overdue{% endif %}" href="{% url 'meeting_action_update' action.pk %}" aria-label="بررسی {{ action.title }}">
+          <div class="mo-item"><strong>{{ action.title }}</strong><small>{{ action.get_status_display }} · {{ action.meeting.title }} · {{ action.assigned_to.get_full_name|default:action.assigned_to.username }}</small></div>
+          <span class="mo-btn">بررسی ←</span>
+        </a>
+        {% empty %}<p class="mo-empty">مصوبه‌ای برای تأیید یا با مهلت امروز و قبل از آن نیست.</p>{% endfor %}
+        <div class="mo-actions"><a class="mo-btn" href="{% url 'meeting_minute_list' %}">همه صورت‌جلسات</a><a class="mo-btn" href="{% url 'meeting_dashboard' %}">تابلوی پیگیری مصوبات</a></div>
+      </section>
+      <div class="mo-folio">برگه امروز · GreenLife</div>
+    </article>
+    <article class="mo-page left" aria-labelledby="mo-daily">
+      <section class="mo-section">
+        <div class="mo-title"><h2 id="mo-daily">میز کار مدیریت</h2></div>
+        <p class="mo-subtitle">مستقیم به بخش موردنیاز بروید.</p>
+        <div class="mo-links">
+          <a class="mo-shortcut green" href="{% url 'management_all_leads' %}"><span class="mo-symbol" aria-hidden="true">◎</span><span><strong>وضعیت لیدها</strong><small>آخرین وضعیت و مسئول پیگیری</small></span></a>
+          <a class="mo-shortcut green" href="{% url 'management_follow_up_agenda' %}"><span class="mo-symbol" aria-hidden="true">↻</span><span><strong>پیگیری لیدها</strong><small>لیست پیگیری‌های امروز</small></span></a>
+          <a class="mo-shortcut" href="{% url 'employee_list' %}"><span class="mo-symbol" aria-hidden="true">♙</span><span><strong>پرسنل</strong><small>فهرست و پرونده‌ها</small></span></a>
+          <a class="mo-shortcut" href="{% url 'attendance_team' %}"><span class="mo-symbol" aria-hidden="true">◷</span><span><strong>حضور و غیاب</strong><small>وضعیت ثبت حضور تیم</small></span></a>
+          <a class="mo-shortcut" href="{% url 'report_list' %}"><span class="mo-symbol" aria-hidden="true">▤</span><span><strong>گزارش‌های پرسنل</strong><small>دیدن و بررسی گزارش‌ها</small></span></a>
+          <a class="mo-shortcut" href="{% url 'action_center' %}"><span class="mo-symbol" aria-hidden="true">✓</span><span><strong>مرکز اقدام</strong><small>موارد نیازمند بررسی</small></span></a>
+          <a class="mo-shortcut" href="{% url 'internal_requests' %}"><span class="mo-symbol" aria-hidden="true">▧</span><span><strong>درخواست‌های داخلی</strong><small>درخواست‌ها و پیگیری‌ها</small></span></a>
+          <a class="mo-shortcut" href="{% url 'branch_live_dashboard' %}"><span class="mo-symbol" aria-hidden="true">⌂</span><span><strong>امروز چه خبر</strong><small>نمای کلی مدیریت</small></span></a>
+        </div>
+      </section>
+      <section class="mo-section">
+        <div class="mo-title"><h2>ارتباطات و اطلاعات</h2></div>
+        <div class="mo-links">
+          <a class="mo-shortcut warm" href="{% url 'notifications' %}"><span class="mo-symbol" aria-hidden="true">♢</span><span><strong>اعلان‌ها</strong><small><bdi>{{ unread_notifications }}</bdi> خوانده‌نشده</small></span></a>
+          <a class="mo-shortcut warm" href="{% url 'internal_messages' %}"><span class="mo-symbol" aria-hidden="true">✉</span><span><strong>پیام داخلی</strong><small>ارتباط با تیم</small></span></a>
+          <a class="mo-shortcut" href="{% url 'report_create' %}"><span class="mo-symbol" aria-hidden="true">＋</span><span><strong>گزارش روزانه من</strong><small>ثبت گزارش کار</small></span></a>
+          <a class="mo-shortcut" href="{% url 'lead_management_dashboard' %}"><span class="mo-symbol" aria-hidden="true">▥</span><span><strong>آمار لیدها</strong><small>گزارش مدیریتی</small></span></a>
+        </div>
+      </section>
+      <div class="mo-folio">دسترسی‌های کاری · Staff</div>
+    </article>
+  </div>
+</div>
+{% endblock %}

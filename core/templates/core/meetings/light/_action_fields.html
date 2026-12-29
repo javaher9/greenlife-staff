@@ -1,0 +1,4 @@
+<div class="ml-line"><h3>مصوبه <span data-number></span></h3><button class="ml-button ml-remove" type="button" aria-label="حذف مصوبه">حذف</button></div>
+{{ af.non_field_errors }}
+{% for hidden in af.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+<div class="ml-form-grid">{% for field in af.visible_fields %}<div class="{% if field.name == 'title' or field.name == 'description' %}ml-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>

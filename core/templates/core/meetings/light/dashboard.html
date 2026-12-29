@@ -1,0 +1,29 @@
+{% extends 'core/base.html' %}{% load jalali_tags %}
+{% block content %}
+{% include 'core/meetings/light/_start.html' %}
+<section class="ml-workspace" aria-label="مدیریت صورت‌جلسات">
+  <div class="ml-head"><div><p class="ml-eyebrow">مدیریت جلسات</p><h1>پیگیری مصوبات</h1><p>موارد منتظر تأیید، عقب‌افتاده و متوقف در اولویت نمایش‌اند.</p></div><div class="ml-actions"><a class="ml-button" href="{% url 'meeting_minute_list' %}">صورت‌جلسات</a><a class="ml-button ml-primary" href="{% url 'meeting_minute_create' %}">＋ ثبت جلسه</a></div></div>
+  <div class="ml-stats">
+    <a class="ml-stat ml-green" href="?status=open"><span>مصوبات باز</span><strong>{{ counts.open }}</strong><small>همه تکمیل‌نشده‌ها</small></a>
+    <a class="ml-stat ml-amber" href="?status=awaiting_approval"><span>منتظر تأیید</span><strong>{{ counts.awaiting }}</strong><small>نیازمند بررسی شما</small></a>
+    <a class="ml-stat ml-red" href="?status=overdue"><span>عقب‌افتاده</span><strong>{{ counts.overdue }}</strong><small>مهلت گذشته</small></a>
+    <a class="ml-stat ml-neutral" href="?status=done"><span>انجام‌شده</span><strong>{{ counts.done }}</strong><small>تأیید نهایی</small></a>
+  </div>
+  <form method="get" class="ml-filter ml-dashboard-filter" aria-label="فیلتر مصوبات">
+    <label>عنوان مصوبه یا جلسه<input name="q" value="{{ q }}" maxlength="120" placeholder="جستجو…"></label>
+    <label>مسئول<select name="owner"><option value="">همه مسئولان</option>{% for owner in owners %}<option value="{{ owner.pk }}"{% if selected_owner == owner.pk|stringformat:'s' %} selected{% endif %}>{{ owner.get_full_name|default:'نام فارسی ثبت نشده' }}</option>{% endfor %}</select></label>
+    <label>وضعیت<select name="status">
+      <option value="attention"{% if selected_status == 'attention' %} selected{% endif %}>نیازمند پیگیری</option><option value="all"{% if selected_status == 'all' %} selected{% endif %}>همه مصوبات</option><option value="open"{% if selected_status == 'open' %} selected{% endif %}>باز</option><option value="awaiting_approval"{% if selected_status == 'awaiting_approval' %} selected{% endif %}>منتظر تأیید</option><option value="overdue"{% if selected_status == 'overdue' %} selected{% endif %}>عقب‌افتاده</option><option value="doing"{% if selected_status == 'doing' %} selected{% endif %}>در حال انجام</option><option value="todo"{% if selected_status == 'todo' %} selected{% endif %}>انجام‌نشده</option><option value="blocked"{% if selected_status == 'blocked' %} selected{% endif %}>متوقف</option><option value="done"{% if selected_status == 'done' %} selected{% endif %}>انجام‌شده</option>
+    </select></label><button class="ml-button ml-primary">نمایش</button>
+    <a class="ml-button" href="{% url 'meeting_dashboard' %}?status=all">نمایش همه</a>
+  </form>
+  <div class="ml-line"><h2>فهرست پیگیری</h2><span>{{ page_obj.paginator.count }} نتیجه</span></div>
+  <div class="ml-stack">{% for item in actions %}
+    <a class="ml-card ml-meeting" href="{% url 'meeting_action_update' item.pk %}"><div class="ml-meeting-main"><div class="ml-tags"><span class="ml-tag ml-status-{{ item.status }}">{{ item.get_status_display }}</span>{% if item.is_overdue %}<span class="ml-tag ml-red">عقب‌افتاده</span>{% endif %}{% if item.priority != 'normal' %}<span class="ml-tag ml-amber">{{ item.get_priority_display }}</span>{% endif %}</div><h3>{{ item.title }}</h3><p>جلسه: {{ item.meeting.title }}</p><p><strong>{{ item.assigned_to.get_full_name|default:'نام فارسی ثبت نشده' }}</strong> · {% if item.due_date %}مهلت: {{ item.due_date|jdate }}{% else %}بدون مهلت{% endif %}</p></div><div class="ml-progress"><strong>{% if item.status == 'done' %}تأیید نهایی{% else %}{{ item.progress_percent }}٪ پیشرفت ثبت‌شده{% endif %}</strong><progress max="100" value="{% if item.status == 'done' %}100{% else %}{{ item.progress_percent }}{% endif %}"></progress><span class="ml-subtle">آخرین تغییر: {{ item.updated_at|jdate }}</span></div><span class="ml-arrow" aria-hidden="true">‹</span></a>
+    {% empty %}<div class="ml-card ml-empty"><h3>موردی در این فهرست نیست.</h3><p>برای دیدن سایر مصوبات، وضعیت را تغییر دهید.</p><a class="ml-button" href="?status=all">همه مصوبات</a></div>{% endfor %}</div>
+  {% include 'core/meetings/light/_pager.html' %}
+  <details class="ml-card ml-owner-report"><summary>تفکیک مصوبات بر اساس مسئول</summary><p class="ml-subtle">آمار کل مصوبات؛ عقب‌افتاده و منتظر تأیید ممکن است هم‌پوشانی داشته باشند.</p>
+    <div class="ml-stack">{% for row in owner_rows %}<a class="ml-owner-row" href="?status=all&amp;owner={{ row.assigned_to_id }}"><strong>{% if row.assigned_to__first_name or row.assigned_to__last_name %}{{ row.assigned_to__first_name }} {{ row.assigned_to__last_name }}{% else %}نام فارسی ثبت نشده{% endif %}</strong><span>{{ row.done }} از {{ row.total }} تأیید شده</span><span>{{ row.overdue }} عقب‌افتاده</span><span>{{ row.awaiting }} منتظر تأیید</span></a>{% empty %}<p>مصوبه‌ای واگذار نشده است.</p>{% endfor %}</div>
+  </details>
+</section>
+{% endblock %}

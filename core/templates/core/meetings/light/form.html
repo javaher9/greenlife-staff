@@ -1,0 +1,29 @@
+{% extends 'core/base.html' %}{% load static %}
+{% block content %}
+{% include 'core/meetings/light/_start.html' %}
+<section class="ml-workspace" aria-label="مدیریت صورت‌جلسات">
+  <div class="ml-head"><div><a class="ml-back" href="{% url 'meeting_minute_list' %}">‹ صورت‌جلسات</a><p class="ml-eyebrow">ثبت جلسه</p><h1>صورت‌جلسه جدید</h1><p>اطلاعات جلسه را بنویسید، سپس مصوبات را به مسئولان واگذار کنید.</p></div><a class="ml-button" href="{% url 'meeting_minute_list' %}">انصراف</a></div>
+  <form method="post" class="ml-form" id="mlMeetingForm">{% csrf_token %}
+    {% if form.non_field_errors %}<div class="ml-form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <section class="ml-card">
+      <div class="ml-line"><h2>1. اطلاعات جلسه</h2><span>فیلدهای ستاره‌دار الزامی‌اند.</span></div>
+      <div class="ml-form-grid">
+      {% for field in form %}
+        {% if field.name == 'attendees' %}<fieldset class="ml-wide ml-attendees"><legend>{{ field.label }}</legend><p class="ml-subtle">افراد حاضر را انتخاب کنید. اگر لازم نیست، خالی بگذارید.</p><div class="ml-person-grid">{{ field }}</div>{{ field.errors }}</fieldset>
+        {% else %}<div class="{% if field.name == 'title' or field.name == 'summary' %}ml-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{{ field.errors }}</div>{% endif %}
+      {% endfor %}
+      </div>
+    </section>
+    <section class="ml-card" id="mlActionSection">
+      <div class="ml-line"><h2>2. مصوبات و مسئولان</h2><span id="mlActionCount" aria-live="polite"></span></div><p class="ml-subtle">حداقل یک مصوبه ثبت کنید. شرح و مسئول الزامی است؛ برای هر مصوبه مهلت و اولویت را نیز مشخص کنید.</p>
+      {{ action_forms.management_form }}
+      {% if action_forms.non_form_errors %}<div class="ml-form-errors" role="alert">{{ action_forms.non_form_errors }}</div>{% endif %}
+      <div id="mlActionRows" class="ml-stack">{% for action_form in action_forms %}<article class="ml-action-form">{% include 'core/meetings/light/_action_fields.html' with af=action_form %}</article>{% endfor %}</div>
+      <template id="mlEmptyAction"><article class="ml-action-form">{% include 'core/meetings/light/_action_fields.html' with af=action_forms.empty_form %}</article></template>
+      <button class="ml-button" type="button" id="mlAddAction">＋ افزودن مصوبه دیگر</button>
+    </section>
+    <footer class="ml-card ml-submit"><div><strong>ثبت نهایی جلسه</strong><p class="ml-subtle">با ثبت این صورت‌جلسه، برای مسئول هر مصوبه یک کار و اعلان ایجاد می‌شود.</p></div><button class="ml-button ml-primary" type="submit">ثبت صورت‌جلسه و واگذاری</button></footer>
+  </form>
+</section>
+<script src="{% static 'core/meetings-light.js' %}?v=1" defer></script>
+{% endblock %}

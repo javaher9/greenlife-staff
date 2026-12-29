@@ -1,6 +1,6 @@
 {% load static %}
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -11,6 +11,7 @@
   <script defer src="{% static 'core/phone-center-activity.js' %}?v=1"></script>
   <script defer src="{% static 'core/phone-center-assistants.js' %}?v=2"></script>
   <script defer src="{% static 'core/phone-center.js' %}?v=7"></script>
+{% include "core/_account_light_styles.html" %}
 </head>
 <body>
   <div class="layout">
