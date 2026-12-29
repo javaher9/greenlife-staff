@@ -42,5 +42,5 @@ jobs:
         run: python manage.py check
       - name: Confirm migrations are consistent
         run: python manage.py makemigrations intake --check --dry-run
-      - name: Test positive only summaries
-        run: python manage.py test core.tests.test_intake_summary intake.tests.test_public_csrf intake.tests.test_weight_questions intake.tests.test_preview
+      - name: Test full appointment intake journey and doctor history
+        run: python manage.py test core.tests.test_intake_summary intake.tests.test_public_csrf intake.tests.test_weight_questions intake.tests.test_preview intake.tests.test_invitation_journey core.tests.test_doctor_history_review

@@ -238,3 +238,76 @@ class InvitationJourneyTests(TestCase):
         self.assertContains(legal_page, 'tel:02134247')
         self.assertNotContains(legal_page, 'خانم')
         self.assertContains(Client().get(reverse('greenlife_real_estate')), 'بخش املاک')
+
+    @patch('core.sms.call_api', return_value=(200, {'ids':['mock-delivery']}))
+    def test_legacy_formatted_phone_normalized_for_sms_and_verification(self,gateway):
+        self.appointment.phone='+۹۸ (۹۱۲) ۱۰۰۰۰۸۰'
+        self.appointment.save(update_fields=['phone'])
+        sent=self.client.post(self.send,{},**self.ajax)
+        self.assertEqual(sent.status_code,200)
+        self.assertEqual(gateway.call_args.args[1]['number'],'09121000080')
+        entry=urlsplit(gateway.call_args.args[1]['body'].split()[-1]).path
+        patient=Client()
+        questions=patient.get(entry).context['start_url']
+        self.assertRedirects(patient.post(questions,{'intake_phone':'09121000080'}),questions)
+        self.assertTemplateUsed(patient.get(questions),'intake/form.html')
+
+    @patch('intake.views.send_sms')
+    def test_copy_private_link_is_booking_scoped_no_sms_and_no_answer_leak(self,sms):
+        url=reverse('intake_copy_link',args=[self.appointment.pk])
+        self.assertEqual(self.client.get(url).status_code,405)
+        row=self.client.get(self.plaque).json()['operational']['intake_appointments'][0]
+        self.assertEqual(row['copy_url'],url)
+        prepared=self.client.post(url,{},**self.ajax)
+        self.assertEqual(prepared.status_code,200)
+        self.assertEqual(prepared.json()['status'],'link_ready')
+        invitation=IntakeInvitation.objects.get(appointment=self.appointment)
+        self.assertIsNone(invitation.sent_at)
+        self.assertIsNone(invitation.completed_at)
+        link=urlsplit(prepared.json()['link']).path
+        patient=Client()
+        questions=patient.get(link).context['start_url']
+        self.assertTemplateUsed(patient.get(questions),'intake/phone.html')
+        self.assertContains(patient.post(questions,{'intake_phone':'09120000000'}),'شماره با نوبت مطابقت ندارد')
+        self.assertRedirects(patient.post(questions,{'intake_phone':self.appointment.phone}),questions)
+        comment='نظر خصوصی ساختگی؛ فقط پزشک'
+        answers={'reasons':['خدمات پوستی'],'comments':comment,'screening_confirmed':'on','consent':'on'}
+        self.assertContains(patient.post(questions,answers,follow=True),'اطلاعات شما ثبت شد')
+        patient.post(questions,answers,follow=True)
+        notification=StaffNotification.objects.get(user=self.operator,title='فرم اولیه نوبت تکمیل شد')
+        self.assertNotIn(comment,notification.message)
+        row=self.client.get(self.plaque).json()['operational']['intake_appointments'][0]
+        self.assertEqual((row['status'],row['copy_url']),('complete',''))
+        self.assertNotIn(comment,str(row))
+        self.assertNotIn(link,str(AuditLog.objects.values_list('path','summary','metadata')))
+        self.assertEqual(self.client.post(url,{},**self.ajax).json()['status'],'complete')
+        sms.assert_not_called()
+
+    @patch('intake.views.send_sms')
+    def test_copy_link_preserved_if_sms_fails_and_unauthorized_cannot_copy(self,sms):
+        url=reverse('intake_copy_link',args=[self.appointment.pk])
+        other=get_user_model().objects.create_user('other-operator-copy')
+        EmployeeProfile.objects.update_or_create(user=other,defaults={'role':'call_center','is_active':True,'branch':self.branch})
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(url).status_code,404)
+        self.client.force_login(self.reception)
+        self.assertEqual(self.client.post(url).status_code,403)
+        self.assertFalse(IntakeInvitation.objects.exists())
+        self.client.force_login(self.operator)
+        prepared=self.client.post(url,{},**self.ajax)
+        link=urlsplit(prepared.json()['link']).path
+        sms.side_effect=SmsGatewayError('synthetic error')
+        self.assertEqual(self.client.post(self.send,{},**self.ajax).status_code,502)
+        invitation=IntakeInvitation.objects.get(appointment=self.appointment)
+        self.assertEqual(invitation.sms_status,'link_ready')
+        self.assertIsNone(invitation.sent_at)
+        self.assertTemplateUsed(Client().get(link),'intake/welcome.html')
+
+    @patch('intake.views.send_sms')
+    def test_invalid_multinumber_blocks_both_sends_and_copy(self,sms):
+        self.appointment.phone='09121000080 / 09120000000'
+        self.appointment.save(update_fields=['phone'])
+        for url in (self.send,reverse('intake_copy_link',args=[self.appointment.pk])):
+            self.assertEqual(self.client.post(url,{},**self.ajax).status_code,400)
+        self.assertFalse(IntakeInvitation.objects.exists())
+        sms.assert_not_called()

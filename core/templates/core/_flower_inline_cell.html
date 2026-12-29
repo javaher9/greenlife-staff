@@ -2,7 +2,7 @@
   {% if x.flower_inline %}
     <details class="flower-inline" data-flower-inline>
       <summary title="{{ x.flower_state }}" class="{% if x.flower_label and not x.flower_pending %}assigned{% endif %}">
-        <span>{% if x.flower_label %}{{ x.flower_label }}{% elif x.flower_crm_source %}CRM: {{ x.flower_crm_source }}{% else %}بدون انتصاب{% endif %}</span>{% if x.flower_crm_source and not x.flower_label %}<span class="flower-pending">پیشنهاد</span>{% endif %}{% if x.flower_pending %}<span class="flower-pending">در انتظار</span>{% endif %}
+        <span>{% if x.flower_label %}{{ x.flower_label }}{% if x.flower_crm_source and not x.flower_pending %}<span class="flower-crm-origin-dot" role="img" aria-label="تأییدشده از پیشنهاد CRM" title="این انتساب قبلاً پیشنهاد CRM بوده است" style="display:inline-block;width:6px;height:6px;flex:none;border-radius:50%;background:#a3f77e;border:1px solid #65c970;margin-inline:3px;vertical-align:middle"></span>{% endif %}{% elif x.flower_crm_source %}CRM: {{ x.flower_crm_source }}{% else %}بدون انتصاب{% endif %}</span>{% if x.flower_crm_source and not x.flower_label %}<span class="flower-pending">پیشنهاد</span>{% endif %}{% if x.flower_pending %}<span class="flower-pending">در انتظار</span>{% endif %}
       </summary>
       {% if x.flower_crm_source %}<span class="flower-pending" title="{{ x.flower_state }}">CRM: {{ x.flower_crm_source }}</span>{% endif %}
       <form method="post" action="{% url 'flower_attribution_inline' x.pk %}" data-flower-form>
@@ -20,6 +20,6 @@
   {% elif x.flower_action %}
     {% include 'core/_flower_receipt_cell.html' with x=x %}
   {% else %}
-    <span class="flower-readonly" title="{{ x.flower_state }}">{% if x.flower_label %}گل {{ x.flower_label }}{% if x.flower_pending %} · در انتظار{% endif %}{% else %}بدون انتصاب{% endif %}{% if x.flower_crm_source %}<small> · CRM: {{ x.flower_crm_source }}</small>{% endif %}</span>
+    <span class="flower-readonly" title="{{ x.flower_state }}">{% if x.flower_label %}گل {{ x.flower_label }}{% if x.flower_crm_source and not x.flower_pending %}<span class="flower-crm-origin-dot" role="img" aria-label="تأییدشده از پیشنهاد CRM" title="این انتساب قبلاً پیشنهاد CRM بوده است" style="display:inline-block;width:6px;height:6px;flex:none;border-radius:50%;background:#a3f77e;border:1px solid #65c970;margin-inline:3px;vertical-align:middle"></span>{% endif %}{% if x.flower_pending %} · در انتظار{% endif %}{% else %}بدون انتصاب{% endif %}{% if x.flower_crm_source %}<small> · CRM: {{ x.flower_crm_source }}</small>{% endif %}{% if x.flower_archived_previous %}<small> · تأیید قبلی: {{ x.flower_archived_previous }} (سند تغییر کرده)</small>{% endif %}</span>
   {% endif %}
 {% else %}—{% endif %}

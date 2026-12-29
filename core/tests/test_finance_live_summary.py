@@ -267,3 +267,199 @@ class FinanceLiveSummaryTests(TestCase):
         response = self.summary(presence='1', branch=self.other_branch.pk)
         self.assertEqual(response.json()['presence'], {'desks': {'نیاوران': False}})
         self.assertNotIn('presence', self.summary(presence='1', date='1405/13/01').json())
+
+
+@override_settings(CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED=False, CRM_INCOME_ARCHIVE_ENABLED=True)
+class CRMIncomeArchiveTests(TestCase):
+    def setUp(self):
+        from core.crm_income_archive import CRM_INCOME_CUTOVER
+        from core.models import Country
+        self.cutover = CRM_INCOME_CUTOVER
+        self.day = self.cutover.date()
+        self.country = Country.objects.get_or_create(code='IR', defaults={'name_english':'Iran','name_local':'ایران'})[0]
+        self.branch = Branch.objects.create(name='Synthetic Archive Branch A',country=self.country)
+        self.other_branch = Branch.objects.create(name='Synthetic Archive Branch B',country=self.country)
+        self.admin = User.objects.create_superuser('admin', email='', password='tests-only')
+        self.client.force_login(self.admin)
+
+    def receipt(self, source, amount, **kwargs):
+        values = dict(source=source, entry_type='inc', review_status='approved', branch=self.branch,
+                      occurred_at=self.cutover, amount=Decimal(amount), payment_method='کارتخوان',
+                      person_name='Synthetic archive receipt')
+        values.update(kwargs)
+        return FinancialTransaction.objects.create(**values)
+
+    def page(self, **params):
+        response = self.client.get('/finance/', {'date':'1405/10/01','period':'today', **params})
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def summary(self, **params):
+        response = self.client.get('/finance/summary/', {'date':'1405/10/01','period':'today', **params})
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_exact_cutoff_and_receipt_type_boundaries(self):
+        before = self.receipt('crm', '10000000', occurred_at=self.cutover-timedelta(microseconds=1))
+        shadow = self.receipt('crm', '20000000')
+        manual = self.receipt('manual', '30000000')
+        sheet = self.receipt('sheet', '40000000')
+        expense = self.receipt('crm', '50000000', entry_type='exp')
+        from core.crm_income_archive import reportable_income_rows, archived_income_rows
+        queryset = FinancialTransaction.objects.all()
+        self.assertEqual(set(archived_income_rows(queryset).values_list('pk',flat=True)), {shadow.pk})
+        self.assertEqual(set(reportable_income_rows(queryset).values_list('pk',flat=True)), {before.pk,manual.pk,sheet.pk,expense.pk})
+        self.assertEqual(FinancialTransaction.objects.count(), 5)
+
+    def test_totals_matrix_drilldowns_archive_and_comparison_reconcile(self):
+        prior = self.receipt('crm','60000000',occurred_at=self.cutover-timedelta(microseconds=1))
+        shadow = self.receipt('crm','100000000',payment_method='کارتخوان')
+        pending_shadow = self.receipt('crm','80000000',review_status='pending')
+        manual = self.receipt('manual','30000000',payment_method='Pos S')
+        sheet = self.receipt('sheet','40000000',payment_method='Cash')
+        manual_pending = self.receipt('manual','50000000',review_status='pending')
+        snapshot=list(FinancialTransaction.objects.order_by('pk').values())
+        page=self.page(compare='previous_period')
+        report=page.context['finance_report']
+        self.assertEqual(report['total'],Decimal('70000000'))
+        self.assertEqual(report['pending_total'],Decimal('50000000'))
+        self.assertEqual(report['count'],2)
+        self.assertEqual(report['matrix_reconciled_total'], report['total'])
+        self.assertEqual(sum(r['amount'] for r in report['trend']),report['total'])
+        self.assertEqual(sum(r['total'] for r in report['branch_rows']),report['total'])
+        self.assertEqual(sum(r['total'] for r in report['payment_method_rows']),report['total'])
+        self.assertEqual(report['comparison']['total'],prior.amount)
+        self.assertEqual({r.pk for r in report['entries']},{manual.pk,sheet.pk,manual_pending.pk})
+        self.assertContains(page,'بایگانی CRM')
+        live=self.summary(compare='previous_period')
+        self.assertEqual(live['totals']['approved_amount'],'7')
+        self.assertEqual(live['totals']['unapproved_amount'],'5')
+        self.assertEqual(live['revision'], report['live_revision'])
+        for key in ('approved_url','pending_url'):
+            link=report[key]
+            p=self.client.get(link)
+            self.assertEqual(p.status_code,200)
+            want={manual.pk,sheet.pk} if key=='approved_url' else {manual_pending.pk}
+            self.assertEqual({r.pk for r in p.context['finance_report']['entries']},want)
+        archive=self.page(ledger='crm_archive')
+        a=archive.context['finance_report']
+        self.assertEqual(a['total'],report['total'])
+        self.assertEqual(a['ledger']['total'],Decimal('180000000'))
+        self.assertEqual({r.pk for r in a['entries']},{shadow.pk,pending_shadow.pk})
+        self.assertContains(archive,'خارج از محاسبه درآمد',count=2)
+        self.assertEqual(self.summary(ledger='crm_archive')['revision'],live['revision'])
+        # New archive-only data must not change active summary totals or revision.
+        self.receipt('crm','12000000',occurred_at=self.cutover+timedelta(hours=1))
+        self.assertEqual(self.summary()['revision'],live['revision'])
+        self.assertEqual(list(FinancialTransaction.objects.filter(pk__in=[r['id'] for r in snapshot]).order_by('pk').values()),snapshot)
+
+    def test_previous_month_and_next_month_and_rollback(self):
+        previous=self.receipt('crm','20000000',occurred_at=self.cutover-timedelta(microseconds=1))
+        self.receipt('crm','80000000')
+        next_day=aware_start(strict_jalali_date('1405/11/01'))
+        self.receipt('crm','60000000',occurred_at=next_day)
+        next_manual=self.receipt('manual','30000000',occurred_at=next_day)
+        prev=self.page(date='1405/09/30',period='month').context['finance_report']
+        self.assertEqual(prev['total'],previous.amount)
+        self.assertEqual(prev['ledger']['archive_count'],0)
+        after=self.page(date='1405/11/01',period='month').context['finance_report']
+        self.assertEqual(after['total'],next_manual.amount)
+        self.assertEqual(after['ledger']['archive_count'],1)
+        whole=self.page(period='year').context['finance_report']
+        self.assertEqual(whole['total'],previous.amount+next_manual.amount)
+        with override_settings(CRM_INCOME_ARCHIVE_ENABLED=False):
+            rolled_back=self.page(period='year').context['finance_report']
+            self.assertEqual(rolled_back['total'],Decimal('190000000'))
+            self.assertEqual(rolled_back['ledger']['archive_count'],0)
+
+    def test_archive_cannot_widen_branch_payment_or_invalid_scope(self):
+        own=self.receipt('crm','10000000',payment_method='نقدی')
+        self.receipt('crm','90000000',branch=self.other_branch,payment_method='نقدی')
+        self.receipt('crm','60000000',payment_method='کارتخوان')
+        manager=User.objects.create_user(username='synthetic-archive-manager')
+        manager.profile.role='manager';manager.profile.branch=self.branch;manager.profile.is_active=True;manager.profile.save()
+        self.client.force_login(manager)
+        result=self.page(ledger='crm_archive',branch=self.other_branch.pk,ledger_payment='Cash').context['finance_report']
+        self.assertEqual({r.pk for r in result['entries']},{own.pk})
+        self.assertEqual(result['total'],0)
+        self.client.force_login(self.admin)
+        invalid=self.page(ledger='crm_archive',date='1405/13/01').context['finance_report']
+        self.assertFalse(invalid['scope_valid'])
+        self.assertEqual(invalid['ledger']['total_count'],0)
+
+    def test_finance_related_report_aggregates_keep_expenses_and_sheet(self):
+        from core.finance import finance_summary, finance_visual_analytics
+        from core.finance_readonly_api import totals_snapshot
+        from core.daybook import build_digest
+        from unittest.mock import patch
+        self.receipt('crm','100000000')
+        self.receipt('manual','30000000')
+        self.receipt('sheet','40000000')
+        self.receipt('crm','50000000',entry_type='exp')
+        self.receipt('crm','80000000',review_status='pending')
+        result=finance_summary(self.day)
+        self.assertEqual(result['total'],Decimal('70000000'))
+        self.assertEqual(result['expense_total'],Decimal('50000000'))
+        self.assertEqual(result['income_count'],2)
+        today=self.cutover+timedelta(hours=12)
+        api=totals_snapshot(today)['total']
+        self.assertEqual(Decimal(api['approved_today_manual_rial']),Decimal('30000000'))
+        self.assertEqual(Decimal(api['approved_today_other_sources_rial']),Decimal('40000000'))
+        overview=finance_visual_analytics(self.day)
+        self.assertEqual(sum(r['today'] for r in overview['branches']),Decimal('70000000'))
+        with patch('core.executive_finance_hub_views.timezone.localdate',return_value=self.day):
+            executive=self.client.get('/finance/executive/')
+        self.assertEqual(executive.status_code,200)
+        self.assertEqual(executive.context['today_income'],Decimal('7'))
+        self.assertEqual(executive.context['month_expense'],Decimal('5'))
+        digest=build_digest(self.day,now=today)
+        # One branch's last daily point contains only active positive income.
+        branch=next(b for b in digest['branches'] if b['name']==self.branch.name)
+        self.assertEqual(branch['income'][-1],7.0)
+        self.assertEqual(branch['counts'][-1],2)
+
+    def test_patient_financial_history_keeps_archive_but_total_counts_only_once(self):
+        from core.models import PatientProfile
+        patient=PatientProfile.objects.create(full_name='Synthetic archive patient',phone='09010000001',
+                                             crm_id='synthetic-customer',home_branch=self.branch)
+        self.receipt('crm','100000000',patient_ref=patient.crm_id,tracking_number='synthetic-reconciled-1')
+        self.receipt('manual','100000000',patient_ref=patient.crm_id,tracking_number='synthetic-reconciled-1')
+        from django.urls import reverse
+        page=self.client.get(reverse('patient_360',args=[patient.pk]))
+        self.assertEqual(page.status_code,200)
+        self.assertEqual(page.context['approved_paid'],Decimal('100000000'))
+        self.assertEqual(len(page.context['finance_rows']),2)
+        self.assertContains(page,'تکرار تأییدشده؛ خارج از جمع پرداخت')
+
+    def test_patient_lifetime_and_quick_payment_history_preserve_unmatched_archive(self):
+        from datetime import time
+        from django.urls import reverse
+        from core.models import PatientProfile, VisitAppointment
+        patient=PatientProfile.objects.create(full_name='Synthetic independent CRM receipt',phone='09010000002',
+                                             crm_id='synthetic-reconcile-customer',home_branch=self.branch)
+        appt=VisitAppointment.objects.create(branch=self.branch,phone=patient.phone,full_name=patient.full_name,
+                         appointment_date=self.day,appointment_time=time(10))
+        other=VisitAppointment.objects.create(branch=self.branch,phone='09010000003',full_name='Synthetic other',
+                         appointment_date=self.day,appointment_time=time(11))
+        self.receipt('crm','100000000',patient_ref=patient.crm_id)
+        self.receipt('manual','100000000',appointment=appt)
+        # Appointment association is authoritative over a conflicting reference.
+        self.receipt('crm','700000000',appointment=other,patient_ref=patient.crm_id)
+        self.receipt('crm','40000000',patient_ref=patient.crm_id,review_status='pending')
+        page=self.client.get(reverse('patient_360',args=[patient.pk]))
+        self.assertEqual(page.status_code,200)
+        self.assertEqual(page.context['approved_paid'],Decimal('100000000'))
+        self.assertEqual(page.context['pending_paid'],Decimal('0'))
+        self.assertEqual(page.context['historical_gross_approved_toman'],Decimal('20000000'))
+        self.assertEqual(page.context['crm_archive_unmatched_pending_toman'],Decimal('4000000'))
+        self.assertEqual(len(page.context['finance_rows']),3)
+        self.assertContains(page,'سابقه پرداخت، نیازمند تطبیق')
+        self.assertContains(page,'مجموع اسناد تاریخی:')
+        quick=self.client.get(reverse('patient_360_quick_from_appointment',args=[appt.pk]))
+        self.assertEqual(quick.status_code,200)
+        summary=quick.json()['patient']
+        self.assertEqual(Decimal(summary['approved_total']),Decimal('100000000'))
+        self.assertEqual(Decimal(summary['historical_gross_approved']),Decimal('200000000'))
+        self.assertEqual(Decimal(summary['crm_archive_unmatched']),Decimal('100000000'))
+        report=self.page().context['finance_report']
+        self.assertEqual(report['total'],Decimal('100000000'))

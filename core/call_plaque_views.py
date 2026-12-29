@@ -72,6 +72,8 @@ def _intake_appointments(lead):
             'date': format_jalali(appointment.appointment_date), 'time': appointment.appointment_time.strftime('%H:%M'),
             'status': status, 'send_url': reverse('intake_send_link', args=[appointment.pk])
             if appointment.status == 'booked' and status != 'complete' else '',
+            'copy_url': reverse('intake_copy_link', args=[appointment.pk])
+            if appointment.status == 'booked' and status != 'complete' else '',
         })
     return rows
 

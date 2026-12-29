@@ -1,5 +1,5 @@
 import hashlib,os
-from datetime import timedelta
+from datetime import timedelta, datetime
 from decimal import Decimal
 from unittest.mock import patch
 from django.test import TestCase
@@ -13,7 +13,8 @@ class FinanceReadonlyTests(TestCase):
     def setUp(self):
         self.url=reverse('finance_totals_readonly')
         self.branch=Branch.objects.create(name='Synthetic branch')
-        self.now=timezone.now()
+        from core.crm_income_archive import CRM_INCOME_CUTOVER
+        self.now=CRM_INCOME_CUTOVER-timedelta(days=10,hours=12)
     def add(self,amount,status='pending',source='manual',branch=True,delta=timedelta(),**kw):
         return FinancialTransaction.objects.create(branch=self.branch if branch else None,occurred_at=self.now+delta,amount=Decimal(amount),review_status=status,source=source,**kw)
     @patch.dict(os.environ,{'FINANCE_TOTALS_READ_TOKEN_SHA256':hashlib.sha256(TOKEN.encode()).hexdigest()},clear=False)
@@ -23,7 +24,9 @@ class FinanceReadonlyTests(TestCase):
         self.assertEqual(self.client.get(self.url,HTTP_AUTHORIZATION='Bearer '+'2'*64).status_code,401)
         self.assertEqual(self.client.post(self.url,HTTP_AUTHORIZATION='Bearer '+TOKEN).status_code,405)
         self.assertEqual(self.client.get(self.url,{'q':'patient'},HTTP_AUTHORIZATION='Bearer '+TOKEN).status_code,400)
-        r=self.client.get(self.url,HTTP_AUTHORIZATION='Bearer '+TOKEN);self.assertEqual(r.status_code,200);self.assertIn('no-store',r['Cache-Control']);data=r.json()
+        with patch('core.finance_readonly_api.timezone.now',return_value=self.now):
+            r=self.client.get(self.url,HTTP_AUTHORIZATION='Bearer '+TOKEN)
+        self.assertEqual(r.status_code,200);self.assertIn('no-store',r['Cache-Control']);data=r.json()
         total=data['total'];self.assertEqual(Decimal(total['pending_all_rial']),4015000);self.assertEqual(Decimal(total['pending_today_rial']),4008000);self.assertEqual(Decimal(total['approved_today_manual_rial']),2000000);self.assertEqual(Decimal(total['approved_today_other_sources_rial']),9000000)
         self.assertEqual({row['center'] for row in data['centers']},{'Synthetic branch','کال‌سنتر','بدون انتساب'})
         self.assertNotContains(r,'patient_ref'); self.assertNotContains(r,'phone'); self.assertNotContains(r,'person_name')

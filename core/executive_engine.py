@@ -2,6 +2,7 @@ from datetime import timedelta, date
 from django.contrib.auth.models import User
 from django.db.models import Sum, Q
 from django.utils import timezone
+from .crm_income_archive import archived_income_q
 from .models import Attendance, Task, DailyReport, LeaveRequest, FinancialTransaction, PerformanceGoal, EmployeeDocument, ShiftAssignment, ManagementEvent
 from .operations import auto_kpi, missing_report_days
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
@@ -40,8 +41,8 @@ def ceo_score(branch=None, day=None):
 
     # Revenue: last 7 days vs previous 7 days. Neutral 85 if no baseline.
     cur_start=day-timedelta(days=6); prev_end=cur_start-timedelta(days=1); prev_start=prev_end-timedelta(days=6)
-    cur=FinancialTransaction.objects.filter(occurred_at__date__range=(cur_start,day))
-    prev=FinancialTransaction.objects.filter(occurred_at__date__range=(prev_start,prev_end))
+    cur=FinancialTransaction.objects.filter(occurred_at__date__range=(cur_start,day)).exclude(archived_income_q())
+    prev=FinancialTransaction.objects.filter(occurred_at__date__range=(prev_start,prev_end)).exclude(archived_income_q())
     if branch: cur=cur.filter(branch=branch); prev=prev.filter(branch=branch)
     cur_v=float(cur.aggregate(x=Sum('amount'))['x'] or 0); prev_v=float(prev.aggregate(x=Sum('amount'))['x'] or 0)
     if prev_v>0:
@@ -70,8 +71,8 @@ def trend_alerts(branch=None, day=None):
     cur_start=day-timedelta(days=6); prev_end=cur_start-timedelta(days=1); prev_start=prev_end-timedelta(days=6)
 
     # Revenue trend.
-    cur=FinancialTransaction.objects.filter(occurred_at__date__range=(cur_start,day))
-    prev=FinancialTransaction.objects.filter(occurred_at__date__range=(prev_start,prev_end))
+    cur=FinancialTransaction.objects.filter(occurred_at__date__range=(cur_start,day)).exclude(archived_income_q())
+    prev=FinancialTransaction.objects.filter(occurred_at__date__range=(prev_start,prev_end)).exclude(archived_income_q())
     if branch: cur=cur.filter(branch=branch); prev=prev.filter(branch=branch)
     cv=float(cur.aggregate(x=Sum('amount'))['x'] or 0); pv=float(prev.aggregate(x=Sum('amount'))['x'] or 0)
     if pv:

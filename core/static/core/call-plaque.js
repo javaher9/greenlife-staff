@@ -206,10 +206,10 @@
   function renderQuick(){const quick=[['اولویت مخاطب','priority'],['سبک توضیح','preference'],['وقت ندارم','busy'],['فعلاً نه','not_now'],['قیمت چقدر است؟','price'],['شماره از کجا؟','source'],['سؤال پزشکی','medical'],['اجازه واتساپ','whatsapp'],['اجازه پیگیری','followup'],['نمی‌خواهم / عدم تماس','decline']];const host=$('[data-cp-quick]');host.replaceChildren();quick.forEach(([label,target])=>{const b=element('button',label,{type:'button'});if(target==='decline')b.className='cp-danger';b.addEventListener('click',()=>go(target));host.append(b);});}
   const intakeStatus = {
     qr_ready: 'کد QR فرم در مطب آماده است', qr_started: 'تکمیل فرم در مطب شروع شده',
-    ready: 'آمادهٔ ارسال', pending: 'در حال ارسال پیامک', sent: 'لینک ارسال شد', started: 'تکمیل فرم شروع شده',
+    link_ready: 'لینک آماده؛ پیامک ارسال نشده', ready: 'آمادهٔ ارسال', pending: 'در حال ارسال پیامک', sent: 'درگاه پیامک لینک را پذیرفت', started: 'تکمیل فرم شروع شده',
     complete: 'فرم تکمیل شد', expired: 'لینک قبلی منقضی شد', failed: 'ارسال ناموفق',
   };
-  let intakeRefreshTimer;
+  let intakeRefreshTimer, intakeRefreshing=false, intakeRevision=0, intakeMutation=false;
   function renderIntake() {
     clearTimeout(intakeRefreshTimer);
     const panel = $('[data-cp-intake]');
@@ -218,7 +218,7 @@
     const list = $('[data-cp-intake-list]');
     list.replaceChildren();
     if (panel.hidden) return;
-    if (items.some(item => item.status === 'pending')) intakeRefreshTimer = setTimeout(refreshIntake, 4000);
+    if (items.some(item => !['complete','expired'].includes(item.status))) intakeRefreshTimer = setTimeout(refreshIntake, items.some(item => item.status === 'pending') ? 4000 : 15000);
     for (const item of items) {
       const row = element('div', null, {class: 'cp-intake-row'});
       const description = element('div');
@@ -229,7 +229,8 @@
         const resend = ['sent', 'started'].includes(item.status);
         const button = element('button', resend ? 'ارسال مجدد فرم اولیه' : 'ارسال فرم اولیه', {type:'button'});
         button.addEventListener('click', async () => {
-          if (button.disabled) return;
+          if (button.disabled || intakeMutation) return;
+          intakeMutation=true;intakeRevision++;
           button.disabled = true;
           const message = $('[data-cp-intake-message]');
           const leadId = payload.lead.id;
@@ -242,7 +243,7 @@
             });
             if (payload?.lead?.id !== leadId || !dialog.open) return;
             item.status = result.status;
-            if (item.status === 'complete') item.send_url = '';
+            if (item.status === 'complete') item.send_url = item.copy_url = '';
             message.textContent = result.message;
             renderIntake();
           } catch (error) {
@@ -250,23 +251,60 @@
               message.textContent = error.message;
               refreshIntake();
             }
-          } finally { button.disabled = false; }
+          } finally { button.disabled = false;intakeMutation=false;if(dialog.open)renderIntake(); }
         });
         row.append(button);
+      }
+      if (item.copy_url && !['pending','complete'].includes(item.status)) {
+        const copy = element('button', 'کپی لینک خصوصی فرم', {type:'button'});
+        copy.addEventListener('click', async () => {
+          if (copy.disabled || intakeMutation) return;
+          intakeMutation=true;intakeRevision++;
+          const leadId = payload.lead.id;
+          const message = $('[data-cp-intake-message]');
+          copy.disabled = true;
+          try {
+            const result = await request(item.copy_url, {method:'POST', body:new FormData(), headers:{'X-CSRFToken':csrf(),'X-Requested-With':'XMLHttpRequest'}});
+            if (!dialog.open || payload?.lead?.id!==leadId) return;
+            item.status=result.status;
+            if (item.status==='complete') item.send_url=item.copy_url='';
+            message.textContent=result.message || '';
+            if (result.link) {
+              try {
+                await navigator.clipboard.writeText(result.link);
+                if (dialog.open && payload?.lead?.id===leadId) message.textContent='لینک خصوصی کپی شد؛ فقط برای همان مراجعه‌کننده ارسال کنید.';
+              } catch (_) {
+                if (dialog.open && payload?.lead?.id===leadId) {
+                  const input=element('input',null,{type:'text',readonly:'readonly','aria-label':'لینک خصوصی فرم'});input.value=result.link;
+                  message.textContent='لینک را برای همان مراجعه‌کننده کپی کنید:';
+                  message.append(input);input.select();
+                }
+              }
+            }
+            if(dialog.open && payload?.lead?.id===leadId) renderIntake();
+          } catch(error) {
+            if(dialog.open && payload?.lead?.id===leadId) message.textContent=error.message;
+          } finally { copy.disabled=false;intakeMutation=false;if(dialog.open)renderIntake(); }
+        });
+        row.append(copy);
       }
       list.append(row);
     }
   }
   async function refreshIntake() {
     if (!dialog.open || !payload?.editable || !endpoint) return;
-    const activeEndpoint = endpoint;
+    if(intakeRefreshing || intakeMutation){ clearTimeout(intakeRefreshTimer);intakeRefreshTimer=setTimeout(refreshIntake,4000);return; }
+    intakeRefreshing=true;
+    const activeEndpoint = endpoint, revision=intakeRevision;
     try {
       const fresh = await request(activeEndpoint);
-      if (dialog.open && endpoint === activeEndpoint && payload?.lead?.id === fresh.lead?.id) {
+      if (dialog.open && endpoint === activeEndpoint && revision===intakeRevision && !intakeMutation && payload?.lead?.id === fresh.lead?.id) {
         payload.operational.intake_appointments = fresh.operational.intake_appointments;
         renderIntake();
       }
-    } catch (_) { /* Keep the current plaque and its unsaved answers. */ }
+    } catch (_) { /* Keep the current plaque and its unsaved answers. */
+      if(dialog.open && endpoint===activeEndpoint) intakeRefreshTimer=setTimeout(refreshIntake,15000);
+    } finally { intakeRefreshing=false; }
   }
   window.addEventListener('focus', refreshIntake);
   function showOperational() {
@@ -300,7 +338,7 @@
   function requestClose(){if(busy){alertText('ذخیره در حال انجام است؛ لطفاً تا دریافت نتیجه صبر کنید.');return;}if(dirty())showConfirm('close');else dialog.close();}
   document.addEventListener('click',e=>{const trigger=e.target.closest('[data-call-plaque-url]');if(!trigger)return;e.preventDefault();e.stopPropagation();open(trigger);});
   tabs.forEach(t=>{t.addEventListener('click',()=>{if(!loaded)return;showTab(t.dataset.cpTab);});t.addEventListener('keydown',e=>{const visible=tabs.filter(x=>!x.hidden),i=visible.indexOf(t);let n=i;if(e.key==='ArrowLeft')n=(i+1)%visible.length;else if(e.key==='ArrowRight')n=(i+visible.length-1)%visible.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=visible.length-1;else return;e.preventDefault();showTab(visible[n].dataset.cpTab,true);});});
-  $$('[data-cp-close]').forEach(b=>b.addEventListener('click',requestClose));dialog.addEventListener('cancel',e=>{e.preventDefault();if(!$('[data-cp-close-confirm]').hidden)hideConfirm();else requestClose();});dialog.addEventListener('close',()=>{openTicket++;hideConfirm();loaded=false;payload=null;data=null;phone='';pendingRequest=null;opener?.focus();});
+  $$('[data-cp-close]').forEach(b=>b.addEventListener('click',requestClose));dialog.addEventListener('cancel',e=>{e.preventDefault();if(!$('[data-cp-close-confirm]').hidden)hideConfirm();else requestClose();});dialog.addEventListener('close',()=>{intakeRevision++;clearTimeout(intakeRefreshTimer);$('[data-cp-intake-message]').textContent='';openTicket++;hideConfirm();loaded=false;payload=null;data=null;phone='';pendingRequest=null;opener?.focus();});
   window.addEventListener('beforeunload',e=>{if(dirty()||busy&&loaded){e.preventDefault();e.returnValue='';}});
   $('[data-cp-begin]').addEventListener('click',()=>{showTab('during',true);});$('[data-cp-go-after]').addEventListener('click',()=>showTab('after',true));$('[data-cp-back]').addEventListener('click',()=>{if(trail.length){current=trail.pop();renderStep(true);}});$('[data-cp-restart]').addEventListener('click',()=>{current='opening';trail=[];renderStep(true);});
   $('[data-cp-font]').addEventListener('click',e=>{const large=dialog.classList.toggle('cp-large');e.currentTarget.setAttribute('aria-pressed',String(large));e.currentTarget.textContent=large?'اندازه معمولی':'متن درشت‌تر';});

@@ -15,6 +15,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
+from .crm_income_archive import archived_income_q
 from .models import FinancialTransaction
 from django.contrib.auth.models import User
 from .call_center_deposit_views import DEPOSIT_MARKER
@@ -55,10 +56,10 @@ def executive_finance_hub(request):
     )
     approved = FinancialTransaction.objects.filter(
         iranian_records, review_status="approved",
-    )
+    ).exclude(archived_income_q())
     month = approved.filter(occurred_at__gte=start, occurred_at__lt=end)
     day = approved.filter(occurred_at__gte=today_start, occurred_at__lt=tomorrow_start)
-    pending = FinancialTransaction.objects.filter(iranian_records, review_status="pending")
+    pending = FinancialTransaction.objects.filter(iranian_records, review_status="pending").exclude(archived_income_q())
 
     def totals(queryset):
         result = queryset.aggregate(
