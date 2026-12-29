@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET
+from django.views.decorators.cache import never_cache
 
 from .call_center_identity import call_center_display_name
 from .call_plaque import call_plaque_summaries
@@ -83,9 +84,13 @@ def archive_queryset(request):
     ))
 
 
+@never_cache
 @require_GET
 @management_required
 def all_leads(request):
+    from .manager_lead_workbench import manager_lead_workbench, manager_lead_workbench_enabled
+    if manager_lead_workbench_enabled(request) and request.GET.get('view') != 'archive':
+        return manager_lead_workbench(request)
     return render(request, 'core/all_leads.html', {
         'flowers': [(p.pk, call_center_display_name(p)) for p in EmployeeProfile.objects.filter(
             Q(role='call_center') | Q(assigned_referral_leads__isnull=False)

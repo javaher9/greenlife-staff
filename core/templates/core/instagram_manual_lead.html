@@ -1,6 +1,6 @@
 {% load static %}
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -33,6 +33,7 @@
   </style>
 {% include "core/call_center/_contact_assets.html" %}
 <link rel="stylesheet" href="{% static 'core/executive-dark-surfaces.css' %}?v=2">
+{% include "core/_account_light_styles.html" %}
 </head>
 <body class="{% if executive_access or user.profile.role == 'admin' %}gl-executive-dark-surfaces gl-premium-dark gl-manual-lead{% endif %}">
 <main class="wrap">

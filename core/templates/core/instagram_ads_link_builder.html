@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -37,6 +37,7 @@ button,.pill{font:800 14px Vazirmatn,Tahoma,sans-serif;cursor:pointer;border-rad
 [hidden]{display:none!important}
 @media(max-width:450px){.panel{padding:24px 18px}.row{flex-direction:column}h1{font-size:21px}}
 </style>
+{% include "core/_account_light_styles.html" %}
 </head>
 <body>
 <main>

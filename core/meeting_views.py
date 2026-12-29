@@ -1,10 +1,12 @@
 from functools import wraps
 
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, IntegerField, Q, Value, When, F
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -23,6 +25,105 @@ MEETING_MANAGER_ROLES=('admin','internal_manager')
 
 def role_of(user):
     return getattr(getattr(user,'profile',None),'role','employee')
+
+
+
+def _meeting_light_ux(request):
+    """Use the simpler manager workspace only for the opted-in account."""
+    profile=getattr(request.user,'profile',None)
+    return role_of(request.user)=='internal_manager' and getattr(profile,'preferred_theme','default')=='light'
+
+
+def _meeting_template(request,name):
+    return 'core/meetings/light/%s.html'%name if _meeting_light_ux(request) else 'core/meetings/%s.html'%name
+
+
+def _pagination_query(request):
+    query=request.GET.copy()
+    query.pop('page',None)
+    return query.urlencode()
+
+
+def _light_meeting_form(form):
+    # Native checkboxes keep participants visible and work without a custom modal.
+    field=form.fields['attendees']
+    field.widget=forms.CheckboxSelectMultiple()
+    field.widget.choices=field.choices
+    form.fields['summary'].widget.attrs['rows']=3
+
+
+def _light_meeting_archive(request):
+    today=timezone.localdate()
+    overdue=Q(action_items__due_date__lt=today)&~Q(action_items__status='done')
+    qs=MeetingMinute.objects.select_related('created_by').annotate(
+        action_count=Count('action_items',distinct=True),
+        done_count=Count('action_items',filter=Q(action_items__status='done'),distinct=True),
+        overdue_count=Count('action_items',filter=overdue,distinct=True),
+        awaiting_count=Count('action_items',filter=Q(action_items__status='awaiting_approval'),distinct=True),
+        attendee_count=Count('attendees',distinct=True),
+    )
+    status=request.GET.get('status','all')
+    if status not in ('all','open','closed','attention'):
+        status='all'
+    q=request.GET.get('q','').strip()[:120]
+    if q:
+        qs=qs.filter(Q(title__icontains=q)|Q(location__icontains=q))
+    if status=='attention':
+        qs=qs.filter(Q(overdue_count__gt=0)|Q(awaiting_count__gt=0))
+    elif status in ('open','closed'):
+        qs=qs.filter(status=status)
+    page=Paginator(qs.order_by('-meeting_date','-created_at','-pk'),20).get_page(request.GET.get('page'))
+    return render(request,_meeting_template(request,'list'),{
+        'meetings':page,'page_obj':page,'selected_status':status,'q':q,
+        'pagination_query':_pagination_query(request),
+    })
+
+
+def _light_meeting_dashboard(request):
+    today=timezone.localdate()
+    overdue=Q(due_date__lt=today)&~Q(status='done')
+    qs=MeetingActionItem.objects.all()
+    counts=qs.aggregate(
+        open=Count('pk',filter=~Q(status='done')),
+        awaiting=Count('pk',filter=Q(status='awaiting_approval')),
+        overdue=Count('pk',filter=overdue),
+        doing=Count('pk',filter=Q(status='doing')),
+        done=Count('pk',filter=Q(status='done')),
+    )
+    status=request.GET.get('status','attention')
+    if status not in ('all','open','attention','overdue',*dict(MeetingActionItem.STATUS)):
+        status='attention'
+    q=request.GET.get('q','').strip()[:120]
+    owner=request.GET.get('owner','')
+    if not owner.isdecimal() or len(owner)>10:
+        owner=''
+    if owner:
+        qs=qs.filter(assigned_to_id=int(owner))
+    if q:
+        qs=qs.filter(Q(title__icontains=q)|Q(meeting__title__icontains=q))
+    if status=='attention':
+        qs=qs.filter(overdue|Q(status__in=('awaiting_approval','blocked')))
+    elif status=='overdue':
+        qs=qs.filter(overdue)
+    elif status=='open':
+        qs=qs.exclude(status='done')
+    elif status in dict(MeetingActionItem.STATUS):
+        qs=qs.filter(status=status)
+    qs=qs.select_related('meeting','assigned_to').prefetch_related('steps').annotate(
+        queue_rank=Case(When(status='awaiting_approval',then=Value(0)),When(overdue,then=Value(1)),When(status='blocked',then=Value(2)),When(status='done',then=Value(4)),default=Value(3),output_field=IntegerField()),
+        priority_rank=Case(When(priority='urgent',then=Value(0)),When(priority='high',then=Value(1)),default=Value(2),output_field=IntegerField()),
+    ).order_by('queue_rank','priority_rank',F('due_date').asc(nulls_last=True),'pk')
+    page=Paginator(qs,25).get_page(request.GET.get('page'))
+    owners=User.objects.filter(assigned_meeting_actions__isnull=False).distinct().order_by('first_name','last_name','pk')
+    owner_rows=MeetingActionItem.objects.values('assigned_to_id','assigned_to__first_name','assigned_to__last_name').annotate(
+        total=Count('pk'),done=Count('pk',filter=Q(status='done')),
+        overdue=Count('pk',filter=overdue),awaiting=Count('pk',filter=Q(status='awaiting_approval')),
+    ).order_by('-overdue','-awaiting','assigned_to__first_name','assigned_to_id')
+    return render(request,_meeting_template(request,'dashboard'),{
+        'actions':page,'page_obj':page,'counts':counts,'selected_status':status,
+        'owners':owners,'owner_rows':owner_rows,'selected_owner':owner,'q':q,'pagination_query':_pagination_query(request),
+        'today':today,
+    })
 
 
 def meeting_manager_required(view):
@@ -109,11 +210,14 @@ def meeting_minute_create(request):
             })
         messages.success(request,'صورت‌جلسه ثبت شد و مصوبات در «کارهای من» مسئولان قرار گرفت.')
         return redirect('meeting_minute_detail',pk=meeting.pk)
-    return render(request,'core/meetings/form.html',{'form':form,'action_forms':action_forms})
+    if _meeting_light_ux(request):
+        _light_meeting_form(form)
+    return render(request,_meeting_template(request,'form'),{'form':form,'action_forms':action_forms})
 
 
 @meeting_manager_required
 def meeting_minute_list(request):
+    if _meeting_light_ux(request): return _light_meeting_archive(request)
     qs=MeetingMinute.objects.select_related('created_by').prefetch_related(
         'attendees','action_items__steps','action_items__assigned_to',
     ).annotate(
@@ -140,11 +244,18 @@ def meeting_minute_detail(request,pk):
         _audit(request,'meeting_minute_status',meeting,f'وضعیت جلسه به {meeting.get_status_display()} تغییر کرد')
         messages.success(request,'وضعیت صورت‌جلسه به‌روزرسانی شد.')
         return redirect('meeting_minute_detail',pk=meeting.pk)
-    return render(request,'core/meetings/detail.html',{'meeting':meeting})
+    if not _meeting_light_ux(request):
+        return render(request,_meeting_template(request,'detail'),{'meeting':meeting})
+    actions=list(meeting.action_items.all())
+    actions.sort(key=lambda a:(a.status!='awaiting_approval',not a.is_overdue,a.status=='done',a.due_date or timezone.localdate(),a.pk))
+    return render(request,_meeting_template(request,'detail'),{'meeting':meeting,'actions':actions,
+        'done_count':sum(a.status=='done' for a in actions),'overdue_count':sum(a.is_overdue for a in actions),
+        'awaiting_count':sum(a.status=='awaiting_approval' for a in actions)})
 
 
 @meeting_manager_required
 def meeting_dashboard(request):
+    if _meeting_light_ux(request): return _light_meeting_dashboard(request)
     actions=list(MeetingActionItem.objects.select_related(
         'meeting','assigned_to','assigned_to__profile',
     ).prefetch_related('steps'))
@@ -219,7 +330,7 @@ def meeting_action_update(request,pk):
         _audit(request,'meeting_action_manage',action,'مسئول، مهلت یا اولویت مصوبه ویرایش شد')
         messages.success(request,'اطلاعات اجرایی مصوبه به‌روزرسانی شد.')
         return redirect('meeting_action_update',pk=action.pk)
-    return render(request,'core/meetings/action_update.html',{
+    return render(request,_meeting_template(request,'action_update'),{
         'action_item':action,'progress_form':progress_form,'manage_form':manage_form,
         'step_form':MeetingStepForm(),'is_meeting_manager':manager,
     })

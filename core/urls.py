@@ -17,6 +17,7 @@ from . import referral_views, private_event_views
 from . import referral_admin_views
 from . import referral_tree_views
 from . import meeting_views
+from . import internal_manager_office_views
 from . import appointment_views
 from . import message_views
 from . import sms_views
@@ -59,6 +60,7 @@ from . import animated_agents, instagram_room_receipt, franchise_views, agent_of
 from . import creative_ideas_views
 
 urlpatterns = [
+    path("management/my-office/", internal_manager_office_views.office, name="internal_manager_office"),
     path("creative-ideas/", creative_ideas_views.submit, name="creative_idea_submit"),
     path("management/creative-ideas/", creative_ideas_views.inbox, name="creative_ideas_inbox"),
     path("management/creative-ideas/<int:pk>/review/", creative_ideas_views.review, name="creative_idea_review"),

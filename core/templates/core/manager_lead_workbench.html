@@ -1,0 +1,109 @@
+{% extends 'core/base.html' %}
+{% load static %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'core/manager-lead-workbench.css' %}?v=1">
+<section id="managerLeadWorkbench" class="mlw" aria-labelledby="mlw-title">
+  <header class="mlw-head">
+    <div><p class="mlw-kicker">مدیریت داخلی · صف یکپارچه</p><h1 id="mlw-title">پیگیری لیدها</h1>
+      <p>مسئول فعلی، آخرین نتیجه ثبت‌شده و موعد پیگیری در یک نگاه.</p>
+    </div>
+    <div class="mlw-head-actions">
+      <a class="mlw-btn mlw-primary" href="{{ detail_url }}" aria-label="تازه‌سازی داده‌های لید از سرور">↻ تازه‌سازی</a>
+      <a class="mlw-btn" href="{{ archive_url }}">مقایسه گل‌ها و آرشیو</a>
+      <a class="mlw-btn" href="{% url 'lead_management_dashboard' %}">گزارش جامع لید</a>
+      <span class="mlw-fresh">آخرین دریافت از سرور: <bdi>{{ checked_at }}</bdi></span>
+    </div>
+  </header>
+
+  <form method="get" action="{{ root_url }}" class="mlw-filter" aria-label="فیلترهای صف لید">
+    {% if params.callback %}<input type="hidden" name="callback" value="{{ params.callback }}">{% endif %}
+    {% if params.scope %}<input type="hidden" name="scope" value="{{ params.scope }}">{% endif %}
+    {% if params.untouched %}<input type="hidden" name="untouched" value="{{ params.untouched }}">{% endif %}
+    <div class="mlw-filter-main">
+      <label>جست‌وجو<input name="q" type="search" value="{{ params.q }}" placeholder="نام یا شماره موبایل" maxlength="160" autocomplete="off"></label>
+      <label>مسئول فعلی (گل)<select name="flower">
+        <option value="">همه گل‌ها</option><option value="none"{% if params.flower == 'none' %} selected{% endif %}>بدون مسئول</option>
+        {% for pk, name in flowers %}<option value="{{ pk }}"{% if params.flower == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select></label>
+      <label>وضعیت فعلی<select name="state">
+        <option value="">همه وضعیت‌ها</option>
+        {% for key, label in states %}<option value="{{ key }}"{% if params.state == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        <option value="booked"{% if params.state == 'booked' %} selected{% endif %}>دارای نوبت ثبت‌شده</option>
+        <option value="other"{% if params.state == 'other' %} selected{% endif %}>سایر وضعیت‌های آرشیو</option>
+      </select></label>
+      <label>مرتب‌سازی<select name="sort">
+        <option value="newest"{% if params.sort == 'newest' %} selected{% endif %}>جدیدترین اول</option>
+        <option value="oldest"{% if params.sort == 'oldest' %} selected{% endif %}>قدیمی‌ترین اول</option>
+        <option value="due"{% if params.sort == 'due' %} selected{% endif %}>موعد پیگیری زودتر</option>
+      </select></label>
+      <button class="mlw-btn mlw-primary" type="submit">اعمال فیلتر</button>
+    </div>
+    <details class="mlw-advanced"{% if params.group or params.branch or params.from or params.to or params.market %} open{% endif %}>
+      <summary>فیلترهای بیشتر (تاریخ، گروه، شعبه، کشور)</summary>
+      <div class="mlw-filter-extra">
+        <label>ثبت از (شمسی)<input name="from" inputmode="numeric" value="{{ params.from }}" placeholder="1405/08/01"></label>
+        <label>ثبت تا (شمسی)<input name="to" inputmode="numeric" value="{{ params.to }}" placeholder="1405/08/30"></label>
+        <label>گروه<select name="group"><option value="">همه گروه‌ها</option><option value="none"{% if params.group == 'none' %} selected{% endif %}>بدون گروه</option>{% for group in groups %}<option value="{{ group.pk }}"{% if params.group == group.pk|stringformat:"s" %} selected{% endif %}>{{ group.name }}</option>{% endfor %}</select></label>
+        <label>شعبه آخرین نوبت<select name="branch"><option value="">همه شعبه‌ها</option><option value="none"{% if params.branch == 'none' %} selected{% endif %}>بدون شعبه نوبت</option>{% for branch in branches %}<option value="{{ branch.pk }}"{% if params.branch == branch.pk|stringformat:"s" %} selected{% endif %}>{{ branch.name }}</option>{% endfor %}</select></label>
+        <label>کشور<select name="market"><option value="">همه کشورها</option><option value="IR"{% if params.market == 'IR' %} selected{% endif %}>ایران</option><option value="TR"{% if params.market == 'TR' %} selected{% endif %}>ترکیه</option></select></label>
+      </div>
+    </details>
+    <div class="mlw-filter-foot">
+      {% if params.scope == 'flowers' %}<span>محدوده: گل‌های کال‌سنتر</span>{% endif %}
+      {% if params.untouched == '1' %}<span>فقط لیدهای جدید بدون نتیجه فعلی (نه اثبات عدم تماس)</span>{% endif %}
+      <a href="{{ root_url }}">پاک‌کردن همه فیلترها</a>
+    </div>
+  </form>
+  {% if error %}<p role="alert" class="mlw-error">{{ error }}</p>{% endif %}
+
+  <nav class="mlw-tabs" aria-label="وضعیت پیگیری در محدوده فیلتر انتخابی">
+    {% for tab in tabs %}<a href="{{ tab.url }}"{% if tab.active %} aria-current="page"{% endif %}{% if tab.key == 'attention' %} class="mlw-important"{% endif %}><span>{{ tab.label }}</span><bdi>{{ tab.count }}</bdi></a>{% endfor %}
+  </nav>
+
+  {% if detail %}
+  <section class="mlw-detail mlw-surface" id="leadHistory" aria-labelledby="mlw-detail-title">
+    <div class="mlw-section-head"><div><p class="mlw-kicker">سوابق ثبت‌شده</p><h2 id="mlw-detail-title">{{ detail.name }}</h2><p>مسئول فعلی: <strong>{{ detail.assigned }}</strong> · وضعیت: {{ detail.state_label }}</p></div><a class="mlw-btn" href="{{ detail_url }}#mlw-list">بستن سوابق</a></div>
+    <p class="mlw-note">تا 30 رویداد آخر از هر مسیر، جداگانه نمایش داده می‌شود. ثبت نهایی پلاک ممکن است هم‌زمان یک ثبت پیگیری بسازد؛ این دو فهرست را به‌عنوان تعداد تماس‌های واقعی جمع نکنید.</p>
+    <div class="mlw-history-columns">
+      <div class="mlw-history-group"><h3>پیگیری‌های ثبت‌شده</h3>
+        {% for event in detail.logs %}<article class="mlw-event"><strong>{{ event.action }}{% if event.result %} · {{ event.result }}{% endif %}</strong><span>ثبت‌کننده: {{ event.actor }}</span><bdi>{{ event.at }}</bdi></article>{% empty %}<p>سابقه‌ای در این مسیر ثبت نشده است.</p>{% endfor %}
+      </div>
+      <div class="mlw-history-group"><h3>نتیجه پلاک‌های نهایی تماس</h3>
+        {% for event in detail.plaque_events %}<article class="mlw-event"><strong>{{ event.result }}</strong><span>ثبت‌کننده: {{ event.actor }}</span><bdi>{{ event.at }}</bdi></article>{% empty %}<p>پلاک نهایی با نتیجه مشخص پیدا نشد.</p>{% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="mlw-list mlw-surface" id="mlw-list" aria-labelledby="mlw-list-title">
+    <div class="mlw-section-head"><div><h2 id="mlw-list-title">وضعیت هر لید</h2><p>{{ page.paginator.count }} مورد · صفحه <bdi>{{ page.number }} / {{ page.paginator.num_pages }}</bdi></p></div>
+      <span class="mlw-readonly">نمای نظارتی · فقط مشاهده</span>
+    </div>
+    <p class="mlw-note">تاریخ ثبت نتیجه و ثبت‌کننده از سوابق ثبت‌شده خوانده می‌شود؛ نبود سابقه به معنای عدم تماس یا کم‌کاری نیست. «نیازمند بررسی» شامل موارد جدید/بدون پاسخ یا نیازمند پیگیری بدون موعد، موعدهای امروز و گذشته، و لید باز بدون مسئول است.</p>
+    <div class="mlw-column-head" aria-hidden="true"><span>لید / مسئول</span><span>وضعیت و نتیجه فعلی</span><span>آخرین نتیجه ثبت‌شده</span><span>موعد پیگیری</span><span>سوابق</span></div>
+    <ul class="mlw-rows" aria-label="فهرست وضعیت لیدها">
+      {% for row in rows %}
+      <li class="mlw-row" data-lead-id="{{ row.id }}">
+        <div class="mlw-identity"><strong>{{ row.name }}</strong><span class="mlw-owner"><small>مسئول فعلی:</small> {{ row.assigned }}</span><small>ثبت لید: <bdi>{{ row.created }}</bdi></small></div>
+        <div class="mlw-current"><small class="mlw-mobile-label">وضعیت فعلی لید</small><span class="mlw-chip" data-state="{{ row.state }}">{{ row.state_label }}</span><span class="mlw-current-result"><small>نتیجه فیلد فعلی:</small> {{ row.result|default:"ثبت نشده" }}</span></div>
+        <div class="mlw-latest"><small class="mlw-mobile-label">آخرین نتیجه زمان‌دار</small>
+          {% if row.history.latest %}
+            <strong>{{ row.history.latest.result }}</strong><span>ثبت‌کننده: {{ row.history.latest.actor }}</span><small><bdi>{{ row.history.latest.at }}</bdi> · {{ row.history.latest.source }}</small>
+          {% else %}<span class="mlw-unknown">سابقه زمان‌دار نتیجه پیدا نشد</span><small>وضعیت تماس استنباط نمی‌شود.</small>{% endif %}
+        </div>
+        <div class="mlw-due"><span class="mlw-due-chip" data-tone="{{ row.due_tone }}">{{ row.due_label }}</span>{% if row.due_date %}<bdi>{{ row.due_date }}</bdi><small>{{ row.due_time }}</small>{% endif %}</div>
+        <div class="mlw-actions"><a class="mlw-btn mlw-history-btn" href="{{ detail_url }}&detail={{ row.id }}#leadHistory">دیدن سوابق</a>
+          <small title="صرفاً تعداد رویدادهای ثبت‌شده؛ نه تعداد قطعی تماس">تلاش ثبت‌شده: <bdi>{% if row.history.attempts %}{{ row.history.attempts }}{% else %}—{% endif %}</bdi></small>
+          <small title="ممکن است دو مسیر یک رویداد را ثبت کنند">نتیجه‌ها: <bdi>{{ row.history.result_logs }}</bdi> پیگیری · <bdi>{{ row.history.plaques }}</bdi> پلاک</small>
+        </div>
+      </li>
+      {% empty %}<li class="mlw-empty">در این محدوده لیدی پیدا نشد. فیلترها را تغییر دهید.</li>{% endfor %}
+    </ul>
+    <nav class="mlw-pagination" aria-label="صفحه‌بندی لیدها">
+      {% if page.has_previous %}<a class="mlw-btn" href="{{ root_url }}?{{ page_query }}{% if page_query %}&{% endif %}page={{ page.previous_page_number }}#mlw-list">صفحه قبل</a>{% endif %}
+      <span>صفحه <bdi>{{ page.number }} از {{ page.paginator.num_pages }}</bdi></span>
+      {% if page.has_next %}<a class="mlw-btn" href="{{ root_url }}?{{ page_query }}{% if page_query %}&{% endif %}page={{ page.next_page_number }}#mlw-list">صفحه بعد</a>{% endif %}
+    </nav>
+  </section>
+</section>
+{% endblock %}

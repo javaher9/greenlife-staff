@@ -1,15 +1,20 @@
 {% load staff_i18n static %}
 {% if user.is_authenticated and user.profile.is_active %}
-{% if user.profile.role == 'employee' or user.profile.role == 'consultant' or user.profile.role == 'call_center' or user.profile.role == 'receptionist' or user.profile.role == 'doctor' or user.profile.role == 'quality_control' or user.profile.role == 'referral_supervisor' %}
+{% if user.profile.role == 'employee' or user.profile.role == 'consultant' or user.profile.role == 'call_center' or user.profile.role == 'receptionist' or user.profile.role == 'doctor' or user.profile.role == 'quality_control' or user.profile.role == 'referral_supervisor' or user.profile.role == 'internal_manager' and request.user.profile.preferred_theme == 'light' and not executive_access and not user.is_superuser and not request.session.impersonator_user_id %}
 <link rel="stylesheet" href="{% static 'core/staff-mobile-navigation.css' %}?v=1">
 <nav class="staff-mobile-nav" aria-label="منوی اصلی موبایل" data-role="{{ user.profile.role }}">
   {% if user.profile.role == 'doctor' %}<a href="{% url 'doctor_dashboard' %}" data-slot="home"><i aria-hidden="true">⌂</i><span>خانه</span></a>
+  {% elif user.profile.role == 'internal_manager' %}<a href="{% url 'internal_manager_office' %}" data-slot="home"><i aria-hidden="true">▤</i><span>دفتر من</span></a>
   {% elif user.profile.role == 'referral_supervisor' %}<a href="{% url 'referral_supervisor_dashboard' %}" data-slot="home"><i aria-hidden="true">⌂</i><span>خانه</span></a>
   {% else %}<a href="/" data-slot="home"><i aria-hidden="true">⌂</i><span>خانه</span></a>{% endif %}
   {% if user.profile.role == 'employee' %}
     <a href="/profile/" data-slot="profile"><i aria-hidden="true">♙</i><span>پرونده من</span></a>
     <a href="/guidelines/" data-slot="guidelines"><i aria-hidden="true">▤</i><span>شرح وظایف</span></a>
     <a href="/notifications/" data-slot="notifications"><i aria-hidden="true">♢</i><span>اعلان‌ها</span></a>
+  {% elif user.profile.role == 'internal_manager' %}
+    <a href="{% url 'employee_list' %}" data-slot="staff"><i aria-hidden="true">♙</i><span>پرسنل</span></a>
+    <a href="{% url 'meeting_minute_list' %}" data-slot="meetings"><i aria-hidden="true">▤</i><span>جلسات</span></a>
+    <a href="{% url 'management_all_leads' %}" data-slot="leads"><i aria-hidden="true">◉</i><span>لیدها</span></a>
   {% elif user.profile.role == 'consultant' %}
     <a href="/finance/entry/" data-slot="finance"><i aria-hidden="true">▣</i><span>ثبت مالی</span></a>
     <a href="/attendance/" data-slot="attendance"><i aria-hidden="true">◷</i><span>حضور</span></a>
@@ -31,7 +36,7 @@
 <dialog class="staff-mobile-more" id="staffMobileMore" aria-labelledby="staffMobileMoreTitle">
   <header><div><strong id="staffMobileMoreTitle">بیشتر</strong><small>همه گزینه‌های در دسترس شما</small></div><button type="button" data-staff-mobile-close aria-label="بستن منو">×</button></header>
   <div class="staff-mobile-more-links">
-    {% if creative_idea_access %}<a href="{% url 'creative_idea_submit' %}"><i aria-hidden="true">💡</i><span>ایده من</span></a>{% endif %}
+    {% if creative_idea_access and user.profile.role != "internal_manager" %}<a href="{% url 'creative_idea_submit' %}"><i aria-hidden="true">💡</i><span>ایده من</span></a>{% endif %}
   </div>
 </dialog>
 <script>
@@ -39,14 +44,22 @@
   const nav=document.querySelector('.staff-mobile-nav'), dialog=document.getElementById('staffMobileMore');
   if(!nav||!dialog)return;
   const toggle=nav.querySelector('[data-staff-mobile-more]'), close=dialog.querySelector('[data-staff-mobile-close]'), grid=dialog.querySelector('.staff-mobile-more-links');
-  const mobile=window.matchMedia('(max-width:639px)');
+  const managerLight=nav.dataset.role==='internal_manager';
+  const mobile=window.matchMedia(managerLight?'(max-width:800px)':'(max-width:639px)');
   const keys=new Set([...nav.querySelectorAll('a:not([hidden])'),...grid.querySelectorAll('a')].map(a=>a.getAttribute('href')));
   // Reuse the server-rendered authorized desktop and role-specific links. No new permission checks or endpoints.
   function fillMenu(){
-    const sources=document.querySelectorAll('.app-nav a[href],.cc-desktop-dock a[href],.cc-direct-side-entry[href]');
+    const sources=document.querySelectorAll('.app-nav a[href],.cc-desktop-dock a[href],.cc-direct-side-entry[href]'+(managerLight?',.sidebar-footer a[href]':''));
     for(const source of sources){
       const href=source.getAttribute('href');
       if(!href||!href.startsWith('/')||href.startsWith('//')||keys.has(href))continue;
+      if(managerLight){
+        const section=source.closest('details.gl-settings-menu');
+        const title=section?.querySelector('summary>span:nth-child(2)')?.textContent.trim()||'دسترسی سریع';
+        if(grid.dataset.lastGroup!==title){
+          const h=document.createElement('h3');h.className='manager-mobile-group';h.textContent=title;grid.append(h);grid.dataset.lastGroup=title;
+        }
+      }
       const labelNode=[...source.querySelectorAll(':scope > span')].filter(el=>!el.classList.contains('nav-ico')&&!el.classList.contains('dock-ico')&&!el.classList.contains('cc-direct-side-ico')&&!el.classList.contains('nav-label-mobile')&&!el.classList.contains('gl-private-badge')&&el.textContent.trim().length>1).pop();
       let label=labelNode?.textContent.trim()||source.textContent.trim().replace(/^[\s\p{S}]+/u,'');
       if(!label)continue;

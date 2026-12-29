@@ -1,0 +1,79 @@
+/* Only the opted-in internal manager templates load this small style sheet. */
+html#gl-account-light#gl-account-light .ml-workspace{--ml-paper:#fffaf0;--ml-border:#e1d5bd;--ml-ink:#263d33;--ml-muted:#627365;--ml-green:#1c6248;--ml-fill:#f0e5cf;max-width:1180px!important;margin:0 auto 100px!important;padding:4px 0!important;display:grid!important;gap:15px!important;color:var(--ml-ink)!important;font-size:13px!important;direction:rtl}
+html#gl-account-light#gl-account-light .ml-workspace :is(h1,h2,h3,p,strong,span,small,label,legend,li){color:inherit!important;-webkit-text-fill-color:currentColor!important;opacity:1!important;letter-spacing:normal!important;text-shadow:none!important}
+html#gl-account-light#gl-account-light .ml-workspace h1{font-size:clamp(23px,3vw,31px)!important;margin:5px 0 7px!important;line-height:1.55!important}
+html#gl-account-light#gl-account-light .ml-workspace h2{font-size:17px!important;margin:0 0 7px!important;line-height:1.6!important}
+html#gl-account-light#gl-account-light .ml-workspace h3{font-size:16px!important;margin:3px 0 6px!important;line-height:1.7!important;overflow-wrap:anywhere}
+html#gl-account-light#gl-account-light .ml-workspace p{font-size:13px!important;line-height:1.9!important;margin:3px 0!important;overflow-wrap:anywhere}
+html#gl-account-light#gl-account-light .ml-workspace .ml-subtle,html#gl-account-light#gl-account-light .ml-workspace .ml-eyebrow{color:var(--ml-muted)!important;font-size:12px!important;font-weight:650!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(.ml-head,.ml-card,.ml-filter,.ml-action-form){background:var(--ml-paper)!important;color:var(--ml-ink)!important;border:1px solid var(--ml-border)!important;border-radius:15px!important;box-shadow:none!important;backdrop-filter:none!important;padding:16px!important;min-width:0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-head{background:#eee3cb!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:15px!important;flex-wrap:wrap!important;height:auto!important;min-height:0!important;position:static!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-actions,html#gl-account-light#gl-account-light .ml-workspace .ml-tags{display:flex!important;gap:7px!important;flex-wrap:wrap!important;align-items:center!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-actions form{margin:0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-button{background:#fffaf0!important;color:var(--ml-green)!important;border:1px solid #c8d6c7!important;border-radius:10px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:44px!important;padding:9px 13px!important;font:inherit!important;font-weight:750!important;white-space:normal!important;text-align:center!important;text-decoration:none!important;box-shadow:none!important;cursor:pointer!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-primary{background:var(--ml-green)!important;color:white!important;border-color:var(--ml-green)!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-button:disabled{opacity:.55!important;cursor:not-allowed!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(a,button,input,textarea,select):focus-visible{outline:2px solid #287b5c!important;outline-offset:3px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-back{color:var(--ml-green)!important;font-weight:800!important;font-size:12px!important;display:inline-block!important;margin-bottom:5px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-filter{display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto auto!important;align-items:end!important;gap:10px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-dashboard-filter{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(.ml-filter,.ml-form,.ml-step-add) label{display:grid!important;gap:5px!important;font-size:12px!important;font-weight:750!important;margin-bottom:3px!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea){width:100%!important;min-width:0!important;box-sizing:border-box!important;min-height:44px!important;padding:10px!important;background:#fffdf7!important;color:var(--ml-ink)!important;border:1px solid #d5c9b0!important;border-radius:10px!important;font:inherit!important;box-shadow:none!important}
+html#gl-account-light#gl-account-light .ml-workspace textarea{resize:vertical!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-line{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;flex-wrap:wrap!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-line :is(h2,h3){margin:0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-line>span{font-size:12px!important;color:var(--ml-muted)!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-stack{display:grid!important;gap:9px!important;min-width:0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-meeting{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(130px,.36fr) 18px!important;align-items:center!important;gap:16px!important;text-decoration:none!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-meeting:hover{border-color:#7baa8d!important;background:#fcf4e3!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-meeting-main{min-width:0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-arrow{font-size:26px!important;color:var(--ml-green)!important;font-weight:800!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-progress{display:grid!important;gap:7px!important;min-width:0!important;font-size:12px!important}
+html#gl-account-light#gl-account-light .ml-workspace progress{width:100%!important;height:9px!important;border:none!important;border-radius:8px!important;background:#e6dfd0!important;accent-color:#287c58!important}
+html#gl-account-light#gl-account-light .ml-workspace progress::-webkit-progress-bar{background:#e6dfd0;border-radius:8px}
+html#gl-account-light#gl-account-light .ml-workspace progress::-webkit-progress-value{background:#287c58;border-radius:8px}
+html#gl-account-light#gl-account-light .ml-workspace .ml-tag{display:inline-flex!important;align-items:center!important;font-size:11px!important;font-weight:750!important;padding:4px 9px!important;border-radius:9px!important;background:#eae5d9!important;color:#574d36!important;border:1px solid transparent!important;white-space:nowrap!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(.ml-green,.ml-status-done){background:#e2eee2!important;color:#205d40!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(.ml-amber,.ml-status-awaiting_approval){background:#f8e8bb!important;color:#74500b!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(.ml-red,.ml-status-blocked){background:#f8dcd5!important;color:#8e382f!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-status-doing{background:#e1eaf2!important;color:#2d5a80!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(.ml-neutral,.ml-status-todo){background:#ece8dd!important;color:#544e3f!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-stats{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-stat{display:grid!important;gap:5px!important;border:1px solid var(--ml-border)!important;border-radius:13px!important;padding:14px!important;text-decoration:none!important;min-width:0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-stat strong{font-size:clamp(23px,3vw,32px)!important;font-weight:900!important;font-variant-numeric:tabular-nums!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-stat small{font-size:11px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-two{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-status-summary{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,.35fr)!important;gap:15px!important;align-items:center!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-paragraph{line-height:2!important;overflow-wrap:anywhere!important;font-size:13px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-people{list-style:none!important;display:flex!important;gap:7px!important;flex-wrap:wrap!important;margin:10px 0!important;padding:0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-people li{padding:7px 10px!important;border-radius:9px!important;background:#f0e5cf!important;font-size:12px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-empty{text-align:center!important;padding:24px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-pager{display:flex!important;align-items:center!important;justify-content:center!important;gap:16px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-pager a{color:var(--ml-green)!important;border:1px solid #c6d6c5!important;border-radius:8px!important;padding:8px 13px!important;text-decoration:none!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-pager [aria-disabled=true]{color:var(--ml-muted)!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-form{display:grid!important;gap:12px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-form-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-wide{grid-column:1/-1!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-attendees{min-width:0!important;border:1px solid var(--ml-border)!important;border-radius:10px!important;padding:10px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-person-grid>div{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(155px,1fr))!important;gap:7px!important;max-height:270px!important;overflow:auto!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-person-grid label{display:flex!important;align-items:center!important;gap:7px!important;padding:7px 5px!important;min-height:40px!important;font-weight:650!important;margin:0!important}
+html#gl-account-light#gl-account-light .ml-workspace input[type=checkbox]{width:19px!important;height:19px!important;min-height:0!important;accent-color:#1c6248!important;flex-shrink:0!important;appearance:auto!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-action-form{background:#f8f0df!important;display:grid!important;gap:10px!important}
+html#gl-account-light#gl-account-light .ml-workspace #mlAddAction{margin-top:12px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-remove{color:#8e382f!important;border-color:#e5bcb4!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-submit{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:12px!important;flex-wrap:wrap!important;background:#eaeedc!important}
+html#gl-account-light#gl-account-light .ml-workspace :is(.errorlist,.ml-form-errors){color:#9e2d24!important;background:#f9e3dd!important;padding:8px!important;border-radius:8px!important;margin:3px 0!important;list-style-position:inside!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-step-list{display:grid!important;gap:7px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-step-list form{margin:0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-step-list button{display:flex!important;justify-content:flex-start!important;gap:8px!important;width:100%!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-step-add{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;align-items:end!important;margin-top:12px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-history article{border-top:1px solid var(--ml-border)!important;padding:13px 0!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-delegate{grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:end!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-delegate button{grid-column:1/-1!important;justify-self:start!important}
+@media(max-width:850px){html#gl-account-light#gl-account-light .ml-workspace .ml-filter{grid-template-columns:repeat(2,minmax(0,1fr))!important}html#gl-account-light#gl-account-light .ml-workspace .ml-two{grid-template-columns:1fr!important}}
+@media(max-width:520px){html#gl-account-light#gl-account-light .ml-workspace{gap:10px!important;margin-bottom:100px!important}html#gl-account-light#gl-account-light .ml-workspace :is(.ml-head,.ml-card,.ml-filter,.ml-action-form){padding:12px!important;border-radius:12px!important}html#gl-account-light#gl-account-light .ml-workspace :is(.ml-form-grid,.ml-delegate,.ml-status-summary){grid-template-columns:1fr!important}html#gl-account-light#gl-account-light .ml-workspace .ml-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}html#gl-account-light#gl-account-light .ml-workspace .ml-meeting{grid-template-columns:minmax(0,1fr) 15px!important;gap:7px!important}html#gl-account-light#gl-account-light .ml-workspace .ml-meeting .ml-progress{grid-column:1!important;grid-row:2!important}html#gl-account-light#gl-account-light .ml-workspace .ml-meeting .ml-arrow{grid-column:2!important;grid-row:1/3!important}html#gl-account-light#gl-account-light .ml-workspace .ml-submit .ml-button{width:100%!important}html#gl-account-light#gl-account-light .ml-workspace .ml-person-grid>div{grid-template-columns:repeat(2,minmax(0,1fr))!important}html#gl-account-light#gl-account-light .ml-workspace .ml-actions{width:100%!important}}
+
+html#gl-account-light#gl-account-light .ml-workspace .ml-owner-report summary{cursor:pointer!important;font-weight:850!important;color:var(--ml-green)!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-owner-report .ml-stack{margin-top:12px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-owner-row{display:flex!important;align-items:center!important;gap:12px!important;flex-wrap:wrap!important;text-decoration:none!important;color:var(--ml-ink)!important;background:#f6ecd8!important;border:1px solid var(--ml-border)!important;border-radius:10px!important;padding:10px!important;font-size:12px!important}
+html#gl-account-light#gl-account-light .ml-workspace .ml-owner-row strong{min-width:125px!important}

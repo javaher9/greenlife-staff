@@ -1,8 +1,9 @@
-{% load static %}<!doctype html><html lang="fa" dir="rtl">
+{% load static %}<!doctype html><html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="fa" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>فعال‌سازی ربات تلگرام | گرین‌لایف</title>
 <link rel="stylesheet" href="{% static 'core/telegram-setup.css' %}">
-<script src="{% static 'core/telegram-setup.js' %}?v=2" defer></script></head>
+<script src="{% static 'core/telegram-setup.js' %}?v=2" defer></script>{% include "core/_account_light_styles.html" %}
+</head>
 <body><main>
 <a href="{% url 'animated_agents' %}">اتاق ایجنت‌ها</a>
 <h1>فعال‌سازی پاسخ ربات تلگرام</h1><bdi>@Greenlifeclinicsbot</bdi>

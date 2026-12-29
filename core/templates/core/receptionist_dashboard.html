@@ -1,6 +1,6 @@
 {% load static jalali_tags staff_i18n privacy_filters payment_queue intake_tags %}
 <!doctype html>
-<html lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}">
+<html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -155,6 +155,7 @@
     .care-wrap [data-intake-status]{font-size:11px;color:#37564d;line-height:1.6}
     .row-actions [hidden]{display:none!important}
   </style>
+{% include "core/_account_light_styles.html" %}
 </head>
 <body>
 {% if request.session.impersonator_user_id %}

@@ -17,19 +17,20 @@
     <article class="rk rk-time"><span class="rk-icon">◴</span><div><small>میانگین زمان ارسال</small><strong id="rkAverage">—</strong><em>بر اساس موارد نمایش‌داده‌شده</em></div></article>
   </div>
 
-  <div class="reports-toolbar">
-    <label class="reports-search"><span>⌕</span><input id="reportSearch" type="search" placeholder="جستجو در نام پرسنل یا شعبه..." autocomplete="off"></label>
-    <select id="reportStatus" aria-label="فیلتر وضعیت">
-      <option value="all">همه وضعیت‌ها</option>
-      <option value="processed">پردازش‌شده</option>
-      <option value="pending">در انتظار پردازش</option>
-      <option value="failed">خطا</option>
+  {% if manager_report_mode %}<form class="reports-toolbar manager-report-filters" method="get" aria-label="جستجو در تمام گزارش‌ها">{% else %}<div class="reports-toolbar">{% endif %}
+    <label class="reports-search"><span>⌕</span><input id="reportSearch" type="search" {% if manager_report_mode %}name="q" value="{{ report_query }}"{% endif %} placeholder="جستجو در نام پرسنل یا شعبه..." autocomplete="off"></label>
+    <select id="reportStatus" {% if manager_report_mode %}name="status"{% endif %} aria-label="فیلتر وضعیت">
+      <option value="all" {% if manager_report_mode and report_status == "all" %}selected{% endif %}>همه وضعیت‌ها</option>
+      <option value="processed" {% if manager_report_mode and report_status == "processed" %}selected{% endif %}>پردازش‌شده</option>
+      <option value="pending" {% if manager_report_mode and report_status == "pending" %}selected{% endif %}>در انتظار پردازش</option>
+      <option value="failed" {% if manager_report_mode and report_status == "failed" %}selected{% endif %}>خطا</option>
     </select>
+    {% if manager_report_mode %}<button type="submit" class="primary">جستجو</button>{% endif %}
     <div class="reports-view-toggle" aria-label="نوع نمایش">
       <button type="button" class="is-active" id="gridView" aria-label="نمایش کارتی">▦</button>
       <button type="button" id="listView" aria-label="نمایش فهرستی">☷</button>
     </div>
-  </div>
+  {% if manager_report_mode %}</form><p class="manager-report-summary">{{ report_page.paginator.count }} گزارش · صفحه {{ report_page.number }} از {{ report_page.paginator.num_pages }}{% if report_query or report_status != "all" %} <a href="{% url 'report_list' %}">پاک کردن فیلترها</a>{% endif %}</p>{% else %}</div>{% endif %}
 
   <div class="report-card-grid" id="reportCardGrid">
     {% for r in reports %}
@@ -62,9 +63,10 @@
       <a class="rpc-open" href="/reports/{{ r.id }}/"><span>مشاهده کامل گزارش</span><b>〈</b></a>
     </article>
     {% empty %}
-    <div class="reports-empty"><strong>هنوز گزارشی ثبت نشده است.</strong><span>پس از ثبت اولین گزارش، کارت‌ها در این بخش نمایش داده می‌شوند.</span></div>
+    <div class="reports-empty"><strong>{% if manager_report_mode and report_query or manager_report_mode and report_status != "all" %}گزارشی با این فیلتر پیدا نشد.{% else %}هنوز گزارشی ثبت نشده است.{% endif %}</strong><span>{% if manager_report_mode and report_query or manager_report_mode and report_status != "all" %}نام یا وضعیت دیگری را امتحان کنید.{% else %}پس از ثبت اولین گزارش، کارت‌ها در این بخش نمایش داده می‌شوند.{% endif %}</span></div>
     {% endfor %}
   </div>
+  {% if manager_report_mode and report_page.paginator.num_pages > 1 %}<nav class="manager-report-pages" aria-label="صفحات گزارش‌ها">{% if report_page.has_previous %}<a class="mini" href="?{{ report_page_query }}&page={{ report_page.previous_page_number }}">قبلی</a>{% endif %}<span>صفحه {{ report_page.number }} از {{ report_page.paginator.num_pages }}</span>{% if report_page.has_next %}<a class="mini" href="?{{ report_page_query }}&page={{ report_page.next_page_number }}">بعدی</a>{% endif %}</nav>{% endif %}
   <div class="reports-no-match" id="reportsNoMatch" hidden>گزارشی با این فیلتر پیدا نشد.</div>
 </section>
 
@@ -120,7 +122,7 @@ body.gl-page-report_list .reports-premium .reports-search input::placeholder{col
   document.getElementById('rkFailed').textContent=counts.failed.toLocaleString('fa-IR');
   if(minuteCount){const avg=Math.round(minuteSum/minuteCount),h=String(Math.floor(avg/60)).padStart(2,'0'),m=String(avg%60).padStart(2,'0');document.getElementById('rkAverage').textContent=h+':'+m;}
   function apply(){const q=(search.value||'').trim().toLocaleLowerCase('fa-IR'),s=status.value;let shown=0;cards.forEach(c=>{const okQ=!q||(c.dataset.search||'').toLocaleLowerCase('fa-IR').includes(q);const okS=s==='all'||c.dataset.status===s;const show=okQ&&okS;c.hidden=!show;if(show)shown++;});noMatch.hidden=shown!==0||cards.length===0;}
-  search.addEventListener('input',apply);status.addEventListener('change',apply);
+  if(!search.closest('form')){search.addEventListener('input',apply);status.addEventListener('change',apply);}
   gridBtn.addEventListener('click',()=>{grid.classList.remove('is-list');gridBtn.classList.add('is-active');listBtn.classList.remove('is-active');});
   listBtn.addEventListener('click',()=>{grid.classList.add('is-list');listBtn.classList.add('is-active');gridBtn.classList.remove('is-active');});
 })();

@@ -1,6 +1,6 @@
 {% load static %}
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>حسابداری مدیریت | گرین‌لایف</title>
@@ -20,6 +20,7 @@
 
 @media(max-width:950px){.layout{grid-template-columns:minmax(0,1fr)}.main,.side,.nav,.ccm-panel,.ccm-chart,.data-panel,.metric{min-width:0;max-width:100%}.nav,.ccm-chart,.bars{overflow-x:auto}.ccm-panel .data-row{flex-wrap:wrap}.ccm-panel .data-row strong{white-space:normal}}
 </style>
+{% include "core/_account_light_styles.html" %}
 </head><body><div class="layout">
 <aside class="side"><div class="brand">گرین‌لایف <span class="tag">مدیرعامل</span></div><nav class="nav" aria-label="ناوبری مالی"><a class="current" href="{% url 'executive_finance_hub' %}">داشبورد مالی</a><a href="{% url 'finance_dashboard' %}">حسابداری و اسناد</a><a href="{% url 'analytics_dashboard' %}">تحلیل عملکرد</a><a href="{% url 'payroll_dashboard' %}">حقوق و پرسنل</a><a href="{% url 'management_alert_center' %}">هشدارها</a><a href="{% url 'dashboard' %}">بازگشت به مدیریت</a></nav></aside>
 <main class="main"><header class="top"><div><h1>حسابداری مدیریت</h1><p class="sub">مرکز فرماندهی مالی — آمار ثبت‌شده در اپ | ماه {{ month_title }}</p></div><span class="tag">نمایش محرمانه مدیرعامل</span></header>

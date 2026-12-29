@@ -1,5 +1,5 @@
 {% extends 'core/base.html' %}{% load jalali_tags management_dashboard_metrics %}{% block content %}
-{% management_dashboard_metrics selected_branch as metrics %}
+{% if user.profile.role == 'internal_manager' %}{% internal_manager_dashboard_metrics selected_branch as metrics %}{% else %}{% management_dashboard_metrics selected_branch as metrics %}{% endif %}
 <style>
   .cmd{display:grid;gap:18px;padding:18px 0 30px;--mint:#2ee6a6;--cyan:#35bfff;--violet:#aa7cff;--amber:#ffc257;--rose:#ff6e9d}
   .cmd a{text-decoration:none;color:inherit}
@@ -766,7 +766,7 @@ body.gl-page-branch_live_dashboard .cmd-attn i{
     <a class="cmd-kpi sales" href="/action-center/"><div class="cmd-kpi-head"><span class="cmd-kpi-title">نیازمند اقدام</span><span class="cmd-kpi-unit">امروز</span></div><div class="cmd-kpi-value"><strong>{{ data.action_required_count }}</strong><span>مورد</span></div></a>
     {% endif %}
   </section>
-  {{ metrics.executive_cards|json_script:"cmdExecutiveCardsData" }}
+  {% if user.profile.role != 'internal_manager' %}{{ metrics.executive_cards|json_script:"cmdExecutiveCardsData" }}{% endif %}
 
 
   
@@ -785,7 +785,7 @@ body.gl-page-branch_live_dashboard .cmd-attn i{
     <div class="cmd-section-head"><h2>بخش‌های اصلی</h2><span>عددها جای توضیح را گرفته‌اند</span></div>
     <div class="cmd-modules">
       {% if user.profile.role != 'internal_manager' %}<a class="cmd-module" href="/finance/"><div class="cmd-module-head"><strong>▧ مالی و درآمد</strong><span>LIVE</span></div><div class="cmd-module-main"><b>{{ metrics.sales_month_m|floatformat:0 }}</b><small>م.ت ماه</small></div><div class="cmd-module-stats"><span>امروز <b>{{ metrics.sales_today_m|floatformat:0 }}</b></span><span>مراکز <b>{{ metrics.branch_sales|length }}</b></span></div><div class="cmd-module-line"></div></a>{% endif %}
-      <a class="cmd-module" href="/lead-management/"><div class="cmd-module-head"><strong>◉ لیدها</strong><span>LIVE</span></div><div class="cmd-module-main"><b>{{ metrics.leads_open }}</b><small>باز</small></div><div class="cmd-module-stats"><span>کل <b>{{ metrics.leads_total }}</b></span><span>امروز <b>{{ metrics.leads_today }}</b></span></div><div class="cmd-module-line"></div></a>
+      <a class="cmd-module" href="{% if user.profile.role == 'internal_manager' and user.profile.preferred_theme == 'light' %}{% url 'management_all_leads' %}{% else %}/lead-management/{% endif %}"><div class="cmd-module-head"><strong>◉ لیدها</strong><span>LIVE</span></div><div class="cmd-module-main"><b>{{ metrics.leads_open }}</b><small>باز</small></div><div class="cmd-module-stats"><span>کل <b>{{ metrics.leads_total }}</b></span><span>امروز <b>{{ metrics.leads_today }}</b></span></div><div class="cmd-module-line"></div></a>
       {% if phone_center_access %}
       <a class="cmd-module" href="{% url 'phone_center' %}">
         <div class="cmd-module-head"><strong>☎ مرکز تلفن گرین‌لایف</strong><span>پیش‌نمایش</span></div>
@@ -797,7 +797,7 @@ body.gl-page-branch_live_dashboard .cmd-attn i{
       <a class="cmd-module" href="/meeting-minutes/dashboard/"><div class="cmd-module-head"><strong>◈ مصوبات</strong><span>۳۰ روز</span></div><div class="cmd-module-main"><b>{{ metrics.open_meetings }}</b><small>باز</small></div><div class="cmd-module-stats"><span>جلسات <b>{{ metrics.meetings_30d }}</b></span></div><div class="cmd-module-line"></div></a>
       <a class="cmd-module" href="/reports/"><div class="cmd-module-head"><strong>▥ گزارش پرسنل</strong><span>امروز</span></div><div class="cmd-module-main"><b>{{ data.reports_today }}</b><small>ارسال</small></div><div class="cmd-module-stats"><span>ارسال‌نشده <b>{{ data.missing_reports_today }}</b></span><span>نرخ <b>{{ data.report_rate }}٪</b></span></div><div class="cmd-module-line"></div></a>
       <a class="cmd-module" href="/attendance/team/"><div class="cmd-module-head"><strong>◷ حضور و غیاب</strong><span>امروز</span></div><div class="cmd-module-main"><b>{{ data.present_people }}</b><small>حاضر</small></div><div class="cmd-module-stats"><span>نرخ <b>{{ data.attendance_rate }}٪</b></span><span>تأخیر <b>{{ data.counts.late }}</b></span></div><div class="cmd-module-line"></div></a>
-      <a class="cmd-module" href="/tasks/"><div class="cmd-module-head"><strong>✓ وظایف</strong><span>LIVE</span></div><div class="cmd-module-main"><b>{{ metrics.open_tasks }}</b><small>باز</small></div><div class="cmd-module-stats"><span>عقب‌افتاده <b>{{ metrics.overdue_tasks }}</b></span><span>تکمیل امروز <b>{{ data.task_completion_rate }}٪</b></span></div><div class="cmd-module-line"></div></a>
+      <a class="cmd-module" href="/tasks/"><div class="cmd-module-head"><strong>✓ وظایف</strong><span>LIVE</span></div><div class="cmd-module-main"><b>{{ metrics.open_tasks }}</b><small>باز</small></div><div class="cmd-module-stats"><span>عقب‌افتاده <b>{{ metrics.overdue_tasks }}</b></span><span>تکمیل امروز <b>{% if data.tasks_today_total %}{{ data.task_completion_rate }}٪{% else %}—{% endif %}</b></span></div><div class="cmd-module-line"></div></a>
       <a class="cmd-module" href="/device-issues/manage/"><div class="cmd-module-head"><strong>⚒ دستگاه‌ها</strong><span>LIVE</span></div><div class="cmd-module-main"><b>{{ data.device_open }}</b><small>خرابی باز</small></div><div class="cmd-module-stats"><span>جدید <b>{{ data.device_new_count }}</b></span><span>بررسی <b>{{ data.device_reviewing_count }}</b></span></div><div class="cmd-module-line"></div></a>
     </div>
   </section>
@@ -809,7 +809,7 @@ body.gl-page-branch_live_dashboard .cmd-attn i{
 
   <section class="cmd-two">
     <article class="cmd-panel"><div class="cmd-section-head"><h2>آخرین درخواست‌های داخلی</h2><a href="/service-requests/">همه ←</a></div><div class="cmd-list">{% for item in data.request_activity|slice:':5' %}<a href="/service-requests/"><div class="cmd-person"><span class="cmd-avatar">{% if item.avatar %}<img src="{{ item.avatar }}" alt="{{ item.person }}">{% else %}{{ item.person|first }}{% endif %}</span><div class="cmd-person-copy"><strong>{{ item.title|truncatechars:44 }}</strong><small>{{ item.person }} · {{ item.status_label }}</small></div></div><span>←</span></a>{% empty %}<div class="owner-empty-v35">هنوز درخواستی ثبت نشده است.</div>{% endfor %}</div></article>
-    <article class="cmd-panel cmd-note"><div class="cmd-section-head"><h2>یادداشت سریع من</h2><span>✎</span></div><textarea id="ownerQuickNoteV35" rows="4" placeholder="یادداشتی بنویسید..."></textarea><small id="ownerNoteStateV35" style="color:#9cacbf">خودکار روی همین دستگاه ذخیره می‌شود.</small></article>
+    <article class="cmd-panel cmd-note"><div class="cmd-section-head"><h2>یادداشت سریع من</h2><span>✎</span></div><textarea id="ownerQuickNoteV35"{% if user.profile.role == 'internal_manager' %} data-note-account="{{ request.user.pk }}"{% endif %} rows="4" placeholder="یادداشتی بنویسید..."></textarea><small id="ownerNoteStateV35" style="color:#9cacbf">خودکار روی همین دستگاه ذخیره می‌شود.</small></article>
   </section>
 </div>
 <script>
@@ -866,6 +866,6 @@ body.gl-page-branch_live_dashboard .cmd-attn i{
   });
 })();
 
-(function(){const note=document.getElementById('ownerQuickNoteV35'),state=document.getElementById('ownerNoteStateV35');if(!note)return;const key='greenlife_owner_quick_note_v35';note.value=localStorage.getItem(key)||'';let timer;note.addEventListener('input',()=>{clearTimeout(timer);if(state)state.textContent='در حال ذخیره...';timer=setTimeout(()=>{localStorage.setItem(key,note.value);if(state)state.textContent='ذخیره شد ✓';},300);});})();
+(function(){const note=document.getElementById('ownerQuickNoteV35'),state=document.getElementById('ownerNoteStateV35');if(!note)return;const key=note.dataset.noteAccount?'greenlife_internal_manager_quick_note_v1_'+note.dataset.noteAccount:'greenlife_owner_quick_note_v35';note.value=localStorage.getItem(key)||'';let timer;note.addEventListener('input',()=>{clearTimeout(timer);if(state)state.textContent='در حال ذخیره...';timer=setTimeout(()=>{localStorage.setItem(key,note.value);if(state)state.textContent='ذخیره شد ✓';},300);});})();
 </script>
 {% endblock %}
