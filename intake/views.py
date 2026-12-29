@@ -46,6 +46,70 @@ def _repeat_token(invitation, previsit):
     return f'{prefix}.{invitation.pk}.{signature}'
 
 
+def _appointment_sms_phone(appointment):
+    raw = str(appointment.phone or '').strip()
+    if not re.fullmatch(r'[+0-9۰-۹٠-٩ ()\-]+', raw):
+        return ''
+    phone = normalize_lead_phone(raw)
+    return phone if re.fullmatch(r'09[0-9]{9}', phone or '') else ''
+
+
+def _invitation_expiry(appointment, now):
+    expiry = now + timedelta(hours=24)
+    if appointment.status == 'booked':
+        visit_at = timezone.make_aware(datetime.combine(appointment.appointment_date, appointment.appointment_time))
+        expiry = max(expiry, visit_at + timedelta(hours=24))
+    return expiry
+
+
+@login_required
+@never_cache
+@csrf_protect
+@require_http_methods(['POST'])
+def copy_link(request, pk):
+    """Prepare the private, phone-verified appointment link; never send a message."""
+    profile = getattr(request.user, 'profile', None)
+    if not profile or not profile.is_active or not request.user.is_active or profile.role != 'call_center':
+        raise PermissionDenied
+    with transaction.atomic():
+        appointment = get_object_or_404(VisitAppointment.objects.select_for_update().filter(status='booked', appointment_date__gte=timezone.localdate()), pk=pk)
+        if not _can_edit_appointment(request, appointment):
+            raise Http404
+        if not _appointment_sms_phone(appointment):
+            return JsonResponse({'ok': False, 'error': 'شماره موبایل ثبت‌شدهٔ نوبت معتبر نیست؛ ابتدا شماره را بررسی کنید.'}, status=400)
+        invitation = IntakeInvitation.objects.select_for_update().filter(appointment=appointment).first()
+        if invitation and invitation.completed_at:
+            return JsonResponse({'ok': True, 'status': 'complete', 'message': 'فرم اولیه تکمیل شده است.'})
+        if invitation and invitation.delivery_in_progress:
+            return JsonResponse({'ok': False, 'error': 'ارسال پیامک در حال انجام است؛ کمی صبر کنید.'}, status=409)
+        now = timezone.now()
+        expiry = _invitation_expiry(appointment, now)
+        if invitation and invitation.expires_at > now:
+            token = _repeat_token(invitation, previsit=True)
+            invitation.expires_at = max(expiry, invitation.expires_at)
+            if invitation.sms_status not in ('accepted', 'resending', 'qr_ready'):
+                invitation.sms_status = 'link_ready'
+                invitation.sent_at = None
+                invitation.sent_by = None
+            invitation.save(update_fields=['expires_at', 'sms_status', 'sent_at', 'sent_by'])
+        else:
+            token = 'previsit-' + secrets.token_urlsafe(32)
+            if not invitation:
+                invitation = IntakeInvitation(appointment=appointment)
+            invitation.token_hash = _digest(token)
+            invitation.expires_at = expiry
+            invitation.sms_status = 'link_ready'
+            invitation.sent_at = invitation.sent_by = invitation.started_at = None
+            invitation.save()
+        # Log the fact, not the bearer token or a phone number.
+        AuditLog.objects.create(actor=request.user, action='intake_link_prepared', path=request.path,
+                                method='POST', object_type='VisitAppointment', object_id=str(appointment.pk),
+                                summary='آماده‌سازی لینک خصوصی فرم اولیه؛ بدون ارسال پیامک')
+        status = 'started' if invitation.started_at else ('sent' if invitation.sms_status == 'accepted' else 'link_ready')
+    return JsonResponse({'ok': True, 'status': status, 'link': settings.PUBLIC_BASE_URL + reverse('intake_public_form', args=[token]),
+                         'message': 'لینک خصوصی آماده است؛ این اقدام پیامکی ارسال نکرده است.'})
+
+
 @login_required
 @csrf_protect
 def send_link(request, pk):
@@ -86,16 +150,19 @@ def send_link(request, pk):
                 return JsonResponse({'ok': True, 'status': 'sent', 'message': 'لینک فرم قبلاً ارسال شده است.'})
             messages.info(request, 'لینک قبلاً ارسال شده است. برای ارسال دوباره از دکمه مجدد استفاده کنید.')
             return redirect(destination)
+        phone = _appointment_sms_phone(appointment)
+        if not phone:
+            error = 'شماره موبایل ثبت‌شدهٔ نوبت معتبر نیست؛ ابتدا شماره را بررسی کنید.'
+            if ajax:
+                return JsonResponse({'ok': False, 'status': 'failed', 'error': error}, status=400)
+            messages.error(request, error)
+            return redirect(destination)
         dispatch_time = timezone.now()
-        expiry = dispatch_time + timedelta(hours=24)
-        if appointment.status == 'booked':
-            appointment_time = timezone.make_aware(datetime.combine(
-                appointment.appointment_date, appointment.appointment_time,
-            ))
-            expiry = max(expiry, appointment_time + timedelta(hours=24))
+        expiry = _invitation_expiry(appointment, dispatch_time)
         reuse = invitation is not None and invitation.expires_at > dispatch_time
         already_sent = reuse and invitation.sms_status in ('accepted', 'resending')
         qr_only = reuse and invitation.sms_status == 'qr_ready'
+        link_only = reuse and invitation.sms_status == 'link_ready'
         previous_sent_at = invitation.sent_at if already_sent else None
         previous_sender = invitation.sent_by_id if already_sent else None
         if reuse:
@@ -113,7 +180,6 @@ def send_link(request, pk):
         invitation.sent_at = dispatch_time
         invitation.save()
         appointment_id = appointment.pk
-        phone = appointment.phone
         dispatched_hash = invitation.token_hash
     # SMS dispatch occurs only AFTER database commit; a failure does not revert reception.
     public_url = settings.PUBLIC_BASE_URL + reverse('intake_public_form', args=[token])
@@ -125,7 +191,7 @@ def send_link(request, pk):
     try:
         send_sms(phone, text, purpose='intake_link', created_by=request.user, appointment=appointment)
     except SmsGatewayError:
-        previous_status = 'accepted' if already_sent else ('qr_ready' if qr_only else 'failed')
+        previous_status = 'accepted' if already_sent else ('qr_ready' if qr_only else 'link_ready' if link_only else 'failed')
         attempt.update(sms_status=previous_status, sent_at=previous_sent_at, sent_by_id=previous_sender)
         status = 'failed'
         result = 'پیامک ارسال نشد. می‌توانید دوباره تلاش کنید.'
@@ -136,7 +202,7 @@ def send_link(request, pk):
     else:
         attempt.update(sms_status='accepted', sent_at=timezone.now())
         status = 'sent'
-        result = 'لینک فرم اطلاعات اولیه ارسال شد.'
+        result = 'درگاه پیامک لینک فرم اولیه را پذیرفت؛ تحویل به گوشی تأیید نشده است.'
         if not ajax:
             messages.success(request, result)
     AuditLog.objects.create(actor=request.user, action='intake_link_sent' if status == 'sent' else 'intake_link_failed', path=request.path,
@@ -274,6 +340,14 @@ def intake_form(request, token, questions=False):
                                   notification_type='appointment', related_date=locked.appointment.appointment_date)
                 for profile in staff
             ])
+            lead = locked.appointment.lead
+            if lead and lead.assigned_to_id:
+                operator = EmployeeProfile.objects.filter(pk=lead.assigned_to_id, role='call_center',
+                                                           is_active=True, user__is_active=True).first()
+                if operator:
+                    StaffNotification.objects.create(user_id=operator.user_id, title='فرم اولیه نوبت تکمیل شد',
+                        message=f'فرم اطلاعات اولیه نوبت {locked.appointment_id} تکمیل شد.',
+                        notification_type='appointment', related_date=locked.appointment.appointment_date)
     if questions:
         return redirect('intake_public_form', token=token)
     return _confirmation(request, locked)

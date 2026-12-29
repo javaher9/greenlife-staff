@@ -26,6 +26,7 @@ from .device_bundle_checkout import (
     INSTANT, NORMAL, OFFER_KEY, checkout_offer, pending_promo, promo_amount_rial, promo_receipt,
 )
 from .device_pricing import apply_effective_device_tariff, draft_device_tariff_review, from_toman_to_million, to_toman_from_million
+from .crm_income_archive import archived_income_q
 from .models import Announcement, BlackboardMessage, DailyReport, Task, LeaveRequest, SOPDocument, EmployeeProfile, Attendance, KPIRecord, ScoreEvent, WorkShift, ShiftAssignment, Branch, Country, BranchWorkSchedule, EmployeeWorkSchedule, AttendanceCorrectionRequest, StaffNotification, EmployeeDocument, ChecklistTemplate, ChecklistItem, ChecklistCompletion, PersonnelAction, PerformanceGoal, InternalRequest, AuditLog, ManagementEvent, CEOScoreSnapshot, JobDutyTemplate, Guideline, GuidelineAcknowledgement, DeviceIssue, FinancialTransaction, MeetingActionUpdate, StaffCredential, VisitAppointment, TreatmentCatalogItem, DeviceBaseTariff, DeviceTypeSchedule
 from .ai import analyze_finance_receipt, process_report
 from .jalali import format_jalali, gregorian_to_jalali, jalali_to_gregorian, parse_jalali
@@ -2677,7 +2678,7 @@ def _branch_live_payload(branch=None, day=None, *, include_revenue=True):
         })
     revenue=0
     if include_revenue:
-        tx = FinancialTransaction.objects.filter(occurred_at__date=day)
+        tx = FinancialTransaction.objects.filter(occurred_at__date=day).exclude(archived_income_q())
         if branch: tx=tx.filter(branch=branch)
         revenue = tx.aggregate(x=Sum('amount'))['x'] or 0
     overdue_tasks = Task.objects.filter(status__in=('todo','doing'),due_date__lt=day,assigned_to__profile__is_active=True)
@@ -3214,12 +3215,12 @@ def executive_today(request):
         overdue_qs=overdue_qs.filter(assigned_to__profile__branch=branch)
     overdue_tasks=list(overdue_qs.order_by('due_date')[:12])
 
-    tx=FinancialTransaction.objects.filter(occurred_at__date=day)
+    tx=FinancialTransaction.objects.filter(occurred_at__date=day).exclude(archived_income_q())
     if branch: tx=tx.filter(branch=branch)
     revenue_today=tx.aggregate(x=Sum('amount'))['x'] or 0
 
     yesterday=day-timedelta(days=1)
-    tx_y=FinancialTransaction.objects.filter(occurred_at__date=yesterday)
+    tx_y=FinancialTransaction.objects.filter(occurred_at__date=yesterday).exclude(archived_income_q())
     if branch: tx_y=tx_y.filter(branch=branch)
     revenue_yesterday=tx_y.aggregate(x=Sum('amount'))['x'] or 0
     revenue_change=None
@@ -3237,7 +3238,7 @@ def executive_today(request):
         present=Attendance.objects.filter(user__in=bu,date=day,check_in__isnull=False).count()
         late=Attendance.objects.filter(user__in=bu,date=day,status='late').count()
         total=bu.count()
-        btx=FinancialTransaction.objects.filter(branch=b,occurred_at__date=day).aggregate(x=Sum('amount'))['x'] or 0
+        btx=FinancialTransaction.objects.filter(branch=b,occurred_at__date=day).exclude(archived_income_q()).aggregate(x=Sum('amount'))['x'] or 0
         branch_cards.append({'branch':b,'present':present,'late':late,'total':total,'revenue':btx})
 
     risk_count=len(late_people)+len(missing_people)+len(checklist_issues)+len(kpi_issues)+overdue_qs.count()
@@ -3270,7 +3271,7 @@ def morning_brief_data(user, branch=None):
     overdue=Task.objects.filter(status__in=('todo','doing'),due_date__lt=day)
     if branch: overdue=overdue.filter(assigned_to__profile__branch=branch)
     from .models import FinancialTransaction
-    revenue=FinancialTransaction.objects.filter(occurred_at__date=day)
+    revenue=FinancialTransaction.objects.filter(occurred_at__date=day).exclude(archived_income_q())
     if branch: revenue=revenue.filter(branch=branch)
     revenue=revenue.aggregate(x=Sum('amount'))['x'] or 0
     return {'day':day,'team':users.count(),'late':late,'missing':missing,'low_kpi':low_kpi,'overdue':overdue.count(),'revenue':revenue}

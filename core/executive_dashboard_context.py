@@ -2,13 +2,14 @@ from datetime import timedelta
 from decimal import Decimal
 from django.db.models import Count, Sum
 from django.utils import timezone
+from .crm_income_archive import archived_income_q
 from .models import Attendance, DailyReport, FinancialTransaction, StaffNotification, Task, VisitAppointment, ReferralLead, ReferralSale, MeetingMinute
 MILLION=Decimal('10000000')
 COLORS=['#25e0a1','#20a4ff','#8b5cf6','#ffb82e','#ff4f91','#19d4d0']
 
 def build_executive_summary(user):
     today=timezone.localdate(); start=today.replace(day=1)
-    inc=FinancialTransaction.objects.filter(entry_type='inc',review_status='approved')
+    inc=FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').exclude(archived_income_q())
     def m(q): return Decimal(q.aggregate(v=Sum('amount'))['v'] or 0)/MILLION
     daily=[]
     for i in range(29,-1,-1):

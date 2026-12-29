@@ -10,6 +10,7 @@ from core.jalali import gregorian_to_jalali, jalali_to_gregorian
 from core.call_center_identity import call_center_display_name
 from django.contrib.auth.models import User
 
+from core.crm_income_archive import archived_income_q
 from core.models import (
     Branch,
     DeviceIssue,
@@ -193,7 +194,7 @@ def management_dashboard_metrics(selected_branch=None):
 
     finance = FinancialTransaction.objects.filter(
         entry_type='inc', review_status='approved'
-    )
+    ).exclude(archived_income_q())
     leads = ReferralLead.objects.all()
     appointments = VisitAppointment.objects.all()
     sales = ReferralSale.objects.filter(status__in=('approved', 'paid'))

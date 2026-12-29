@@ -283,8 +283,10 @@ def _selected_appointment(request, appointments, *, default_appointments=None):
         for item in appointments:
             if item.pk==int(raw):
                 return item
-    if request.method=='POST':
-        return None  # Never fall back to a different patient when writing clinical data.
+    if raw or request.method=='POST':
+        # A stale, invalid or out-of-branch explicit appointment must not open
+        # another patient's history. Auto-select only when no ID is requested.
+        return None
     if default_appointments is not None:
         appointments=default_appointments
     arrived=next((item for item in appointments if item.status=='arrived' and item.care_stage=='doctor'),None)
@@ -570,8 +572,10 @@ def doctor_dashboard(request):
         )
 
         longitudinal_visits=list(
-            VisitAppointment.objects.filter(phone__in=variants)
-            .exclude(status='cancelled')
+            VisitAppointment.objects.filter(
+                phone__in=variants, status__in=('arrived','completed'),
+                appointment_date__lte=today,
+            )
             .prefetch_related('diet_programs','device_programs','lipolytic_programs','care_notes')
             .order_by('appointment_date','appointment_time','id')
         )

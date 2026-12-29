@@ -11,6 +11,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
+from .crm_income_archive import archived_income_q
 from .models import FinancialTransaction
 from .jalali import gregorian_to_jalali, jalali_to_gregorian
 from .sales_target_views import _deposit_filter
@@ -40,7 +41,7 @@ def totals_snapshot(now=None):
         metrics[key+'_rial']=Sum('amount',filter=condition)
         metrics[key+'_count']=Count('pk',filter=condition)
     relevant=(pending | ((approved|imported)&month))
-    rows=FinancialTransaction.objects.filter(entry_type='inc',amount__gt=0,occurred_at__lte=now).filter(relevant).annotate(
+    rows=FinancialTransaction.objects.filter(entry_type='inc',amount__gt=0,occurred_at__lte=now).exclude(archived_income_q()).filter(relevant).annotate(
         center=Case(When(_deposit_filter(),then=Value('کال‌سنتر')),When(branch__isnull=True,then=Value('بدون انتساب')),default=F('branch__name'),output_field=CharField())
     ).values('center').annotate(**metrics).order_by('center')
     totals={key:(Decimal(0) if key.endswith('_rial') else 0) for key in metrics}
@@ -51,7 +52,7 @@ def totals_snapshot(now=None):
             v=row[key] or (Decimal(0) if key.endswith('_rial') else 0)
             totals[key]+=v;item[key]=str(v) if key.endswith('_rial') else v
         result.append(item)
-    return {'schema':1,'as_of':now.isoformat(),'timezone':'Asia/Tehran','date':str(day),'jalali_month':f'{jy}-{jm:02d}','currency':'IRR','scope':'positive income receipts only; manual and other sources separate; no duplicate source totals combined','centers':result,'total':{key:str(v) if key.endswith('_rial') else v for key,v in totals.items()}}
+    return {'schema':1,'as_of':now.isoformat(),'timezone':'Asia/Tehran','date':str(day),'jalali_month':f'{jy}-{jm:02d}','currency':'IRR','scope':'positive income receipts only; manual and other reportable sources separate; archived CRM receipts from Tehran 1405/10/01 excluded','centers':result,'total':{key:str(v) if key.endswith('_rial') else v for key,v in totals.items()}}
 
 
 @never_cache

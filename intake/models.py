@@ -7,10 +7,11 @@ from django.utils import timezone
 
 class IntakeStatus(models.TextChoices):
     READY = 'ready', 'فرم اولیه ارسال نشده'
+    LINK_READY = 'link_ready', 'لینک خصوصی آماده است · ارسال نشده'
     QR_READY = 'qr_ready', 'کد QR فرم در مطب آماده است'
     QR_STARTED = 'qr_started', 'تکمیل فرم در مطب شروع شده'
     PENDING = 'pending', 'در حال ارسال پیامک فرم اولیه'
-    SENT = 'sent', 'لینک فرم اولیه ارسال شد'
+    SENT = 'sent', 'درگاه پیامک لینک فرم را پذیرفت'
     STARTED = 'started', 'تکمیل فرم اولیه شروع شده'
     COMPLETE = 'complete', 'فرم اولیه تکمیل شد'
     EXPIRED = 'expired', 'لینک فرم اولیه منقضی شد'
@@ -47,6 +48,8 @@ def intake_status(appointment):
         return IntakeStatus.SENT
     if invitation.sms_status == 'qr_ready':
         return IntakeStatus.QR_READY
+    if invitation.sms_status == 'link_ready':
+        return IntakeStatus.LINK_READY
     if invitation.sms_status == 'failed' or invitation.sent_at:
         return IntakeStatus.FAILED
     return IntakeStatus.READY

@@ -21,6 +21,7 @@ from core.finance_payment_methods import (
     payment_channel_expression as _payment_channel,
     payment_method_q as _payment_q,
 )
+from core.crm_income_archive import archived_income_q, archived_income_rows, reportable_income_rows
 from core.finance_reporting import jalali_label, period_days, period_navigation, resolve_reporting_scope
 from core.models import Branch, EmployeeProfile, FinancialTransaction, ReferralLead, VisitAppointment
 
@@ -490,9 +491,9 @@ def receipt_summary_totals(queryset):
 def finance_live_summary(request):
     resolved = receipt_report_context(request)
     scope = resolved['scope']
-    receipts = resolved['receipts'].filter(
+    receipts = reportable_income_rows(resolved['receipts'].filter(
         occurred_at__gte=scope['start'], occurred_at__lt=scope['end'],
-    )
+    ))
     if resolved['scope_valid'] and settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED and resolved['flower_id']:
         receipts=receipts.annotate(verified_owner_id=effective_owner_expression(scope['start'],scope['end'])).filter(verified_owner_id=resolved['flower_id'])
     values = receipt_summary_totals(receipts)
@@ -536,10 +537,16 @@ def finance_intelligence(context):
     def scoped_receipts(scope_start, scope_end):
         qs=resolved['receipts'].filter(occurred_at__gte=scope_start, occurred_at__lt=scope_end)
         if scope_valid and settings.CALL_CENTER_VERIFIED_TARGET_PILOT_ENABLED and flower_id:
-            qs=qs.annotate(verified_owner_id=effective_owner_expression(scope_start,scope_end)).filter(verified_owner_id=flower_id)
+            qs=qs.annotate(verified_owner_id=effective_owner_expression(scope_start,scope_end)).filter(
+                Q(verified_owner_id=flower_id) | (archived_income_q() & Q(
+                    flower_attribution_decision__flower_id=flower_id,
+                    flower_attribution_decision__status='approved',
+                ))
+            )
         return qs
 
-    scoped = scoped_receipts(start, end)
+    all_scoped = scoped_receipts(start, end)
+    scoped = reportable_income_rows(all_scoped)
     income = scoped.filter(review_status='approved')
     summary_totals = receipt_summary_totals(scoped)
     total, count = summary_totals['approved_total'], summary_totals['approved_count']
@@ -786,7 +793,7 @@ def finance_intelligence(context):
     if not scope_valid:
         comparison['valid'] = False
     if comparison['enabled'] and comparison['valid']:
-        previous = scoped_receipts(comparison['start'], comparison['end']).filter(review_status='approved')
+        previous = reportable_income_rows(scoped_receipts(comparison['start'], comparison['end'])).filter(review_status='approved')
         previous_total = _money(previous.aggregate(v=Sum('amount'))['v'])
         previous_count = previous.count()
         comparison.update(total=previous_total, count=previous_count,
@@ -820,7 +827,8 @@ def finance_intelligence(context):
             })
         comparison['unequal_days'] = comparison['day_count'] != scope['day_count']
 
-    ledger_base = scoped
+    # Archive and active ledger share exactly the same scope and drilldowns.
+    ledger_base = all_scoped
     ledger_filters = []
     if params.get('ledger_flower_pending') == '1':
         ledger_base=ledger_base.filter(flower_attribution_decision__status='pending')
@@ -863,16 +871,23 @@ def finance_intelligence(context):
     mode = params.get('ledger') or 'all'
     status_codes = {'approved': ('approved',), 'unapproved': ('pending', 'needs_correction'),
                     'pending': ('pending',), 'correction': ('needs_correction',)}
-    if mode not in {'all', *status_codes}:
+    if mode not in {'all', 'crm_archive', *status_codes}:
         mode = 'all'
+    archive_base = archived_income_rows(ledger_base)
+    active_base = reportable_income_rows(ledger_base)
+    archive_totals = archive_base.aggregate(total=Sum('amount'), count=Count('pk'))
     ledger_modes = []
-    for code, label in [('all', 'همه ثبت‌های دریافت'), ('approved', 'تأییدشده'),
-                        ('unapproved', 'تأییدنشده'),
-                        ('pending', 'در انتظار تأیید'), ('correction', 'نیازمند اصلاح')]:
-        rows = ledger_base if code == 'all' else ledger_base.filter(review_status__in=status_codes[code])
+    for code, label in [('all', 'همه دریافت‌های درآمد'), ('approved', 'تأییدشده'),
+                        ('unapproved', 'تأییدنشده'), ('pending', 'در انتظار تأیید'),
+                        ('correction', 'نیازمند اصلاح'), ('crm_archive', 'بایگانی CRM · خارج از درآمد')]:
+        rows = archive_base if code == 'crm_archive' else (
+            active_base if code == 'all' else active_base.filter(review_status__in=status_codes[code])
+        )
         ledger_modes.append({'code': code, 'label': label, 'count': rows.count(),
                              'url': _report_url(request, ledger=code, ledger_page=1)})
-    ledger_query = ledger_base.filter(review_status__in=status_codes[mode]) if mode != 'all' else ledger_base
+    ledger_query = archive_base if mode == 'crm_archive' else (
+        active_base if mode == 'all' else active_base.filter(review_status__in=status_codes[mode])
+    )
     ledger_total = _money(ledger_query.aggregate(v=Sum('amount'))['v'])
     ledger_query = ledger_query.select_related(
         'branch', 'recorded_by', 'call_center_owner', 'appointment__lead__group',
@@ -881,6 +896,7 @@ def finance_intelligence(context):
     page = paginator.get_page(str(params.get('ledger_page') or '1').translate(LATIN_DIGITS))
     ledger = {
         'mode': mode, 'modes': ledger_modes, 'total_count': paginator.count,
+        'archive_count': archive_totals['count'], 'archive_total': _money(archive_totals['total']),
         'page': page.number, 'num_pages': paginator.num_pages, 'total': ledger_total,
         'has_previous': page.has_previous(), 'has_next': page.has_next(),
         'previous_url': _report_url(request, ledger_page=page.previous_page_number()) if page.has_previous() else '',
@@ -919,6 +935,8 @@ def finance_intelligence(context):
         else:
             direction = 'بیشتر' if total >= comparison['total'] else 'کمتر'
             narrative += f" مبلغ تأییدشده {abs(comparison['percent_change'])}٪ از بازه مقایسه {direction} است."
+    if scope_valid and archived_income_rows(all_scoped).exists():
+        narrative += ' دریافت‌های بایگانی CRM از ۱۴۰۵/۱۰/۰۱ در این درآمد محاسبه نمی‌شوند.'
     if not scope_valid:
         narrative = 'برای مشاهده گزارش، خطاهای تاریخ یا دسترسی شعبه را اصلاح کنید.'
     query_values = {
@@ -962,6 +980,7 @@ def finance_intelligence(context):
         'end_date': scope['end_date'], 'range_label': scope['range_label'],
         'day_count': scope['day_count'], 'comparison': comparison, 'query_values': query_values,
         'ledger': ledger, 'approved_url': approved_url, 'pending_url': pending_url,
+        'crm_archive_url': _report_url(request, **reset_ledger, ledger='crm_archive'),
         'flower_pending_url': _report_url(request, **{**reset_ledger, 'ledger_flower_pending': '1'}, ledger='all'),
         'flower_pending_count': scoped.filter(flower_attribution_decision__status='pending').count(),
         'correction_url': correction_url, 'manual_url': manual_url,

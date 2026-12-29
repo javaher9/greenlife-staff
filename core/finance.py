@@ -3,6 +3,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from django.db.models import Sum, Count, Q
 from django.utils import timezone
+from .crm_income_archive import archived_income_q
 from .models import Branch, EmployeeProfile, FinancialTransaction, IntegrationSyncLog, ReferralLead
 from .jalali import format_jalali, gregorian_to_jalali, jalali_to_gregorian
 from .integration_api import ApiServerError, call_api
@@ -122,7 +123,7 @@ def finance_summary(day=None,branch=None):
     day=day or timezone.localdate(); start=timezone.make_aware(datetime.combine(day,time.min)); end=start+timedelta(days=1)
     qs=FinancialTransaction.objects.filter(
         occurred_at__gte=start,occurred_at__lt=end,review_status='approved'
-    )
+    ).exclude(archived_income_q())
     if branch: qs=qs.filter(branch=branch)
     income=qs.filter(entry_type='inc')
     expenses=qs.filter(entry_type='exp')
@@ -225,7 +226,7 @@ def finance_visual_analytics(day=None,branch=None):
     year_end=timezone.make_aware(datetime.combine(datetime(*jalali_to_gregorian(jy+1,1,1)).date(),time.min))
     day_start=timezone.make_aware(datetime.combine(day,time.min))
     day_end=day_start+timedelta(days=1)
-    qs=FinancialTransaction.objects.filter(review_status='approved')
+    qs=FinancialTransaction.objects.filter(review_status='approved').exclude(archived_income_q())
     if branch:
         qs=qs.filter(branch=branch)
     branches=list(qs.values('branch__name').annotate(

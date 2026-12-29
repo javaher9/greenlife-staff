@@ -17,6 +17,7 @@ from .call_center_identity import call_center_display_name
 from .device_booking_models import DeviceSessionBooking
 from .finance_payment_methods import canonical_payment_method, PAYMENT_LABELS
 from .jalali import LATIN_DIGITS, format_jalali
+from .crm_income_archive import archived_income_q
 from .models import (
     Attendance, Branch, DailyReport, DeviceIssue, EmployeeProfile, ExecutiveDigest,
     FinancialTransaction, InternalRequest, LeadFollowUpLog, LeaveRequest,
@@ -157,7 +158,7 @@ def _periods(day, result, branch, now):
     series(VisitAppointment.objects, 'created_at', 'bookingTrend')
     result['dates'] = [format_jalali(start + i * DAY) for i in range(60)]
     money = FinancialTransaction.objects.filter(occurred_at__gte=start_at, occurred_at__lt=end_at,
-                                               occurred_at__lte=now)
+                                               occurred_at__lte=now).exclude(archived_income_q())
     approved = money.filter(review_status='approved', entry_type='inc')
     # Group by transaction time in Tehran. This is a replay of currently
     # approved income, not a reconstruction of past review decisions.

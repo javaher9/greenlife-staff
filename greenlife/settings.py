@@ -94,3 +94,7 @@ ME_REVIEW_HOSTS = (
 ANIMATED_PUMP_OPERATOR_ID = os.getenv('ANIMATED_PUMP_OPERATOR_ID', '')
 # Separate from SMS, disabled on all environments unless explicitly configured.
 CLINIC_FOLLOWUP_REMINDERS_ENABLED = os.getenv('CLINIC_FOLLOWUP_REMINDERS_ENABLED', '0') == '1'
+
+# Owner-approved accounting cutover: preserve CRM receipts as history from
+# 1405/10/01 and omit them from current revenue totals. Set 0 to roll back.
+CRM_INCOME_ARCHIVE_ENABLED = os.getenv('CRM_INCOME_ARCHIVE_ENABLED', '1') == '1'

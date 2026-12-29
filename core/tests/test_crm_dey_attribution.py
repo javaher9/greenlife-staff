@@ -78,8 +78,30 @@ class CRMReviewTests(TestCase):
         self.assertEqual(self.post(r,self.flower).status_code,403)
     def test_local_date_and_source_display(self):
         r=self.receipt()
-        response=self.client.get(reverse('finance_dashboard'),{'date':'1405/10/01','period':'month'})
+        response=self.client.get(reverse('finance_dashboard'),{'date':'1405/10/01','period':'month','ledger':'crm_archive'})
         self.assertEqual(response.status_code,200)
         self.assertContains(response,'CRM: بنفشه')
         self.assertContains(response,'۱۴۰۵/۱۰/۰۱')
         self.assertNotContains(response,'۱۴۰۵/۰۹/۳۰')
+
+    def test_archived_confirmation_green_dot_and_record_survive_matching_manual_receipt(self):
+        r=self.receipt()
+        q={'date':'1405/10/01','period':'month','ledger':'crm_archive'}
+        initial=self.client.get(reverse('finance_dashboard'),q)
+        self.assertNotContains(initial,'class="flower-crm-origin-dot"')
+        self.assertEqual(self.post(r,self.flower).status_code,200)
+        original=FinancialTransaction.objects.values().get(pk=r.pk)
+        decision=FlowerAttributionDecision.objects.values().get(receipt=r)
+        self.receipt(source='manual',external_id='synthetic-manual-duplicate')
+        page=self.client.get(reverse('finance_dashboard'),q)
+        self.assertContains(page,'class="flower-crm-origin-dot"',count=1)
+        self.assertContains(page,'بایگانی CRM')
+        report=page.context['finance_report']
+        self.assertEqual(report['total'],r.amount)
+        self.assertEqual(report['matrix_reconciled_total'],r.amount)
+        self.assertEqual(report['matrix_attributed_total'],Decimal(0))
+        self.assertEqual({x.pk for x in report['entries']},{r.pk})
+        by_flower=self.client.get(reverse('finance_dashboard'),{**q,'flower':self.flower.pk})
+        self.assertEqual({x.pk for x in by_flower.context['finance_report']['entries']},{r.pk})
+        self.assertEqual(FinancialTransaction.objects.values().get(pk=r.pk),original)
+        self.assertEqual(FlowerAttributionDecision.objects.values().get(receipt=r),decision)

@@ -5,6 +5,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
+from .crm_income_archive import archived_income_q
 from .models import (Attendance, AttendanceCorrectionRequest, DailyReport, LeaveRequest,
                      ScoreEvent, ShiftAssignment, ShiftGroup, StaffNotification, Task, FinancialTransaction,
                      BranchWorkSchedule, EmployeeWorkSchedule)
@@ -248,7 +249,7 @@ def auto_kpi(user, start, end):
     revenue=Decimal('0')
     target=Decimal(os.getenv('BRANCH_REVENUE_TARGET_DAILY','0') or '0') * Decimal(str(total_days))
     if branch:
-        revenue=FinancialTransaction.objects.filter(branch=branch,occurred_at__date__range=(start,end)).aggregate(x=Sum('amount'))['x'] or Decimal('0')
+        revenue=FinancialTransaction.objects.filter(branch=branch,occurred_at__date__range=(start,end)).exclude(archived_income_q()).aggregate(x=Sum('amount'))['x'] or Decimal('0')
         if target>0: revenue_score=max(0,min(120,round(float(revenue/target*100))))
     final=round(attendance_score*.40 + task_score*.25 + report_score*.20 + min(100,revenue_score)*.15)
     return {'score':final,'attendance':attendance_score,'tasks':task_score,'reports':report_score,'revenue':revenue_score,

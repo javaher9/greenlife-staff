@@ -7,6 +7,7 @@ urlpatterns = [
     path('intake/preview/general/', preview.questions, {'general': True}, name='intake_general_preview'),
     path('intake/preview/complete/', preview.complete, name='intake_preview_complete'),
     path('intake/appointments/<int:pk>/send/', views.send_link, name='intake_send_link'),
+    path('intake/appointments/<int:pk>/copy/', views.copy_link, name='intake_copy_link'),
     path('intake/appointments/<int:pk>/qr/', views.reception_qr, name='intake_reception_qr'),
     path('holding/real-estate/', views.real_estate, name='greenlife_real_estate'),
     path('holding/legal/', views.legal_team, name='greenlife_legal_team'),

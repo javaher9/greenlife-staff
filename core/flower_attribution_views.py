@@ -19,6 +19,8 @@ from .models import AuditLog, FinancialTransaction, FlowerAttributionDecision, n
 from .verified_flower_sales import monthly_classification, receipt_snapshot, REASONS, pilot_start
 
 from .crm_dey_attribution import crm_month_rows, source_flower, source_users
+from .crm_income_archive import is_archived_income
+from .verified_flower_sales import decision_valid
 BLOCKED = {'duplicate', 'chronology', 'visit', 'crm_inconsistent', 'crm_duplicate'}
 PROPOSABLE = {'direct', 'missing'}
 
@@ -133,6 +135,19 @@ def annotate_income_rows(entries, actor):
             r.flower_inline_version=inline_version(r,d)
         r.flower_evidence=d.evidence if r.flower_can_review else ''
         r.flower_proposer=d.proposed_by.get_full_name() or d.proposed_by.username if r.flower_can_review else ''
+        # The archived row is never current revenue. Preserve its previously
+        # approved flower in the history even when a matching manual receipt
+        # now correctly blocks a second financial attribution.
+        if is_archived_income(r) and d and d.status == 'approved' and d.reviewed_by_id and d.reviewed_at:
+            r.flower_crm_source = source_flower(r)
+            if decision_valid(d, r):
+                r.flower_label = finance_flower_display_name(d.flower)
+                r.flower_state = 'انتساب تاریخی تأییدشده؛ بایگانی و خارج از درآمد'
+                r.flower_pending = False
+                r.flower_inline = r.flower_action = r.flower_can_review = False
+            else:
+                r.flower_archived_previous = finance_flower_display_name(d.flower)
+                r.flower_state = 'سابقه انتساب قبلی؛ سند بعد از تأیید تغییر کرده است'
     return entries
 
 

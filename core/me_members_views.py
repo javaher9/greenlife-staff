@@ -18,6 +18,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_http_methods
+from .crm_income_archive import archived_income_q
 from .models import FinancialTransaction, lead_phone_variants, CustomerPortalMember, PatientProfile, PatientDietProgram, PatientDeviceProgram, PatientLipolyticProgram, VisitAppointment, CustomerServiceRequest
 from .jalali import parse_jalali, format_jalali, LATIN_DIGITS
 from .me_diet_models import MeMealReport
@@ -129,7 +130,7 @@ def attach_payments(user, rows):
             by_ref[phone].add(m.pk)
     for patient in PatientProfile.objects.filter(phone__in=by_phone).exclude(crm_id='').values('phone','crm_id'):
         if patient['crm_id']:by_ref[patient['crm_id']].update(by_phone[patient['phone']])
-    entries=FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').filter(Q(appointment__phone__in=by_phone)|Q(patient_ref__in=by_ref)).values('amount','appointment_id','appointment__phone','patient_ref')
+    entries=FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').exclude(archived_income_q()).filter(Q(appointment__phone__in=by_phone)|Q(patient_ref__in=by_ref)).values('amount','appointment_id','appointment__phone','patient_ref')
     for entry in entries:
         targets=by_phone.get(entry['appointment__phone'],set()) if entry['appointment_id'] else by_ref.get(entry['patient_ref'],set())
         if len(targets)==1:totals[next(iter(targets))]+=entry['amount']

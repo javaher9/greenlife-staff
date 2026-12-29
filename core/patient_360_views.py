@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
+from .crm_income_archive import archived_income_q, is_archived_income
 from .models import (
     BodyAnalysisRecord, ConsultationPlan, ConsultationPlanItem, DeviceSessionBooking, FinancialTransaction,
     PatientCareNote, PatientDeviceProgram, PatientDietProgram, PatientLipolyticProgram,
@@ -202,7 +203,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
         .select_related('assigned_to__user').order_by('-updated_at','-id').first()
     )
     latest_payment=(
-        FinancialTransaction.objects.filter(entry_type='inc',review_status='approved')
+        FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').exclude(archived_income_q())
         .filter(
             Q(appointment_id__in=appointment_ids)
             | Q(patient_ref__in=variants)
@@ -211,7 +212,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
         .order_by('-occurred_at','-id').first()
     )
     approved_total=(
-        FinancialTransaction.objects.filter(entry_type='inc',review_status='approved')
+        FinancialTransaction.objects.filter(entry_type='inc',review_status='approved').exclude(archived_income_q())
         .filter(
             Q(appointment_id__in=appointment_ids)
             | Q(patient_ref__in=variants)
@@ -334,8 +335,8 @@ def patient_360(request, pk):
         .order_by('-occurred_at','-id')
     )
     deposit_credit = deposit_summary(credit_receipts)
-    approved_paid=finance_qs.filter(review_status='approved').aggregate(v=Sum('amount'))['v'] or Decimal('0')
-    pending_paid=finance_qs.filter(review_status='pending').aggregate(v=Sum('amount'))['v'] or Decimal('0')
+    approved_paid=finance_qs.exclude(archived_income_q()).filter(review_status='approved').aggregate(v=Sum('amount'))['v'] or Decimal('0')
+    pending_paid=finance_qs.exclude(archived_income_q()).filter(review_status='pending').aggregate(v=Sum('amount'))['v'] or Decimal('0')
 
     leads=list(
         ReferralLead.objects.filter(phone__in=variants)
@@ -519,6 +520,7 @@ def patient_360(request, pk):
     medical_intake_summary = compact_medical_summary(latest_intake.answers if latest_intake else {}) if profile.role in {'doctor','admin','internal_manager'} else None
     finance_rows = list(finance_qs[:50])
     for receipt in finance_rows:
+        receipt.archived_crm_income = is_archived_income(receipt)
         receipt.amount_toman = receipt.amount / 10
     independent_requests=IndependentTreatmentRequest.objects.filter(
         patient_id__in=sibling_ids,
