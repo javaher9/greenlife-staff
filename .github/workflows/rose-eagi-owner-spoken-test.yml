@@ -55,21 +55,31 @@ jobs:
                   data=pilot.checked_file(bsrc/(n+'.wav'))
                   if pilot.digest(data)!=item['sha256']:raise SystemExit('Audio digest differs; no call')
                   clips[n]=data
-              d=folder/'rose-eagi-owner-one-test';d.mkdir(mode=0o700)
+              d=folder/'rose-eagi-owner-one-test';d.mkdir(mode=0o700,exist_ok=True)
+              if (d/'outbound-once.claim').exists() or (d/'entered.claim').exists():raise SystemExit('Call claim already exists; no repeat')
               source=P.Path('ops/rose-eagi-owner-test')
               expected={'eagi_rose.py':'4c4c43e0a95861f3c6fe68e4686bba437256d3c287459bd39d966d4bc45ede98','media_adapter.py':'37b85f233a8a6f0cd16e83aa2f511be5d281bac3f7ec605cca93f2f69376a96f','runtime.py':'bcf81130fecd0abbceee6a18fa755fbd16c4553e247f77b00bb5914f2d723aca','permit.py':'03c45d571f39c44e1935a75bed3de9619315320b18bc111d48c1f9eda92baf02'}
               for n,h in expected.items():
                   data=(source/n).read_bytes()
                   if pilot.digest(data)!=h:raise SystemExit('Technical source mismatch; no call')
-                  pilot.write_private(d/n,data)
-              bank=d/'bank'/'rose';bank.mkdir(mode=0o700,parents=True)
-              for n,raw in clips.items():pilot.write_private(bank/(n+'.wav'),raw)
+                  if (d/n).exists():
+                      if pilot.digest(pilot.checked_file(d/n))!=h:raise SystemExit('Existing private source differs')
+                  else:pilot.write_private(d/n,data)
+              bank=d/'bank'/'rose';bank.mkdir(mode=0o700,parents=True,exist_ok=True)
+              for n,raw in clips.items():
+                  target=bank/(n+'.wav')
+                  if target.exists():
+                      if pilot.checked_file(target)!=raw:raise SystemExit('Private audio differs')
+                  else:pilot.write_private(target,raw)
               # Owner requested this exact one-shot test after the identified 11-clip preview was delivered.
               # Approval applies only to this private copy and this call, not the original bank or public use.
               b['owner_reviewed']=True
-              pilot.write_private(bank/'manifest.json',json.dumps(b,ensure_ascii=False).encode())
+              manifest_bytes=json.dumps(b,ensure_ascii=False).encode()
+              if (bank/'manifest.json').exists():
+                  if pilot.checked_file(bank/'manifest.json')!=manifest_bytes:raise SystemExit('Private manifest differs')
+              else:pilot.write_private(bank/'manifest.json',manifest_bytes)
               testcode="""
-          import sys,wave,audioop
+          import sys,wave,struct
           from pathlib import Path
           from media_adapter import ApprovedBank,LocalASR,TestPolicy
           bank,model,root=sys.argv[1:]
@@ -80,13 +90,21 @@ jobs:
            with wave.open(str(p),'rb') as w:
             if (w.getnchannels(),w.getsampwidth())!=(1,2):raise ValueError('synthetic format')
             rate=w.getframerate();pcm=w.readframes(w.getnframes())
-           if rate!=8000:pcm=audioop.ratecv(pcm,2,1,rate,8000,None)[0]
+           if rate!=8000:
+            if rate not in (16000,24000,32000,48000):raise ValueError('unsupported synthetic rate')
+            v=[x[0] for x in struct.iter_unpack('<h',pcm)];step=rate//8000
+            pcm=b''.join(struct.pack('<h',sum(v[i:i+step])//step) for i in range(0,len(v)-step+1,step))
            text,conf=asr.transcribe(pcm);v=TestPolicy('rose').next(text,conf,True)
+           print('SYNTHETIC_RESULT',key,v,round(conf,3))
            if v!=key:raise ValueError('synthetic response not verified')
           print('LOCAL_VOSK_ROSE_PERMISSION_AND_DECLINE_PASS')
           """
               r=S.run([str(venv),'-c',testcode,str(bank.parent),str(model),str(root/'faq-no-record-synthetic-assets-20261223')],cwd=d,capture_output=True,text=True,timeout=45)
-              if r.returncode or 'LOCAL_VOSK_ROSE_PERMISSION_AND_DECLINE_PASS' not in r.stdout:raise SystemExit('Synthetic hearing gate not passed; no call')
+              for l in r.stdout.splitlines():
+                  if l.startswith('SYNTHETIC_RESULT ') and re.fullmatch(r'SYNTHETIC_RESULT [a-z0-9_]+ [a-z0-9_]+ [0-9.]+',l):print(l)
+              if r.returncode or 'LOCAL_VOSK_ROSE_PERMISSION_AND_DECLINE_PASS' not in r.stdout:
+                  if r.stderr:print('SYNTHETIC_ERROR_TYPE',r.stderr.splitlines()[-1].split(':')[0][:50])
+                  raise SystemExit('Synthetic hearing gate not passed; no call')
               print('LOCAL_VOSK_ROSE_PERMISSION_AND_DECLINE_PASS')
               if not pilot.idle(env) or time.time()>cutoff:raise SystemExit('Line busy/approval time passed; no call')
               expiry=min(int(time.time())+480,state['expiry'])
