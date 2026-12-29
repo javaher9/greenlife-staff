@@ -1,0 +1,76 @@
+name: Diagnose temporary 2184 inbound routing without calls
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-pilot-diagnose-signaling.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  diagnose-2184:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read-only pilot route and sanitized recent signaling counters
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import importlib.util, pathlib as P, re, subprocess as S, collections, time
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          state=pilot.load_state(); pid,env=pilot.get_env()
+          print('PILOT_STATE',state.get('access'), 'UNEXPIRED', time.time()<state['expiry'])
+          print('REGISTRATIONS',pilot.registrations(env))
+          print('FILE_STATE',pilot.digest(pilot.checked_file(pilot.EXT))==state['ext_after'],pilot.digest(pilot.checked_file(pilot.PJS))==state['pjs_after'])
+          for n in ('endpoint-2184','reg-2184'):
+              q=pilot.cli(('pjsip show endpoint ' if n.startswith('endpoint') else 'pjsip show registration ')+n,env)
+              for line in q.splitlines():
+                  m=re.match(r'\s*(context|contact_user|identify_by|line|endpoint)\s*:\s*(.*?)\s*$',line)
+                  if m:
+                      k,v=m.groups()
+                      if k=='contact_user':v='EMPTY' if not v else ('MATCHES_DID' if v in ('40332184','02140332184','982140332184','+982140332184','00982140332184') else ('EXT2184' if v=='2184' else 'OTHER'))
+                      elif k=='endpoint':v='EXPECTED' if v=='endpoint-2184' else 'OTHER'
+                      elif k=='context':v='NO_INBOUND' if v=='greenlife-sip-no-inbound' else ('PILOT' if 'bees' in v else 'OTHER')
+                      print('SETTING',n,k,v)
+          for did in ('2184','s'):
+              try:q=pilot.cli('dialplan show '+did+'@greenlife-sip-no-inbound',env)
+              except Exception:q=''
+              print('ROUTE',did,'PILOT_MATCH' if 'greenlife-bees' in q else 'NO_PILOT_MATCH')
+          try:q=pilot.cli('logger show channels',env)
+          except Exception:q=''
+          print('LOGGER_FILE_CONFIGURED',bool(re.search(r'(?im)^\s*\S+\s+File\b',q)))
+          j=S.run(['journalctl','--user','-u','greenlife-sip.service','--since','12 minutes ago','--no-pager','-o','cat'],capture_output=True,text=True,timeout=10).stdout
+          # Never emit journal text, caller IDs, credentials, or unrelated call data.
+          log=j.splitlines()
+          # Read known local Asterisk log tail only, never transmit raw text.
+          conf=P.Path.home()/'.local/greenlife-sip-service-20261222/etc/asterisk.conf'
+          match=re.search(r'(?m)^\s*astlogdir\s*=>\s*([^\n;]+)',conf.read_text())
+          if match:
+              d=P.Path(match.group(1).strip())
+              for name in ('messages','full','security'):
+                  p=d/name
+                  if p.is_file():
+                      with p.open('rb') as f:
+                          f.seek(max(0,p.stat().st_size-300000)); log.extend(f.read().decode(errors='replace').splitlines()[-400:])
+          print('LOCAL_LOG_LINES',len(log))
+          counts=collections.Counter()
+          for line in log:
+              low=line.lower()
+              if not any(x in low for x in ('2184','greenlife-bees','greenlife-sip-no-inbound')):
+                  if 'no matching endpoint' in low and 'invite' in low:counts['generic_unmatched_endpoint_invite']+=1
+                  continue
+              if 'greenlife-bees' in low:counts['pilot_context_events']+=1
+              if 'no matching endpoint' in low:counts['unmatched_endpoint']+=1
+              if 'not found in context' in low or 'extension not found' in low:counts['unmatched_extension']+=1
+              if 'failed to authenticate' in low or 'authentication failed' in low:counts['authentication_failure']+=1
+              if 'invite' in low:counts['invite_related']+=1
+              if 'hangup' in low:counts['hangup_related']+=1
+          print('RECENT_SCOPED_JOURNAL_COUNTS',dict(counts))
+          print('JOURNAL_AVAILABLE',bool(log))
+          PY
