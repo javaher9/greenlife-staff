@@ -1,0 +1,33 @@
+name: Check private Rose v2 spoken test result without dialing
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-eagi-v2-owner-result.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  status:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Confirm one-shot claim and media entry only, no caller data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 - <<'PY'
+          import importlib.util,pathlib as P,subprocess as S
+          private=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          spec=importlib.util.spec_from_file_location('bee_private',private); pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          pid,env=pilot.get_env();d=pilot.STATE/'rose-eagi-owner-test-v2'
+          print('OUTBOUND_ONCE_CLAIM',(d/'outbound-once.claim').is_file())
+          print('EAGI_MEDIA_ENTRY',(d/'entered.claim').is_file())
+          q=pilot.cli('core show channels concise',env)
+          print('ROSE_TEST_ACTIVE',any('PJSIP/endpoint-2175-' in l and 'greenlife-rose-eagi-owner-test' in l for l in q.splitlines()))
+          print('ALL_REGISTERED',pilot.registrations(env))
+          PY
