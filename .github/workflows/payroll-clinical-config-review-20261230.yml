@@ -1,0 +1,43 @@
+name: Private clinical configuration preparation
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/payroll-clinical-config-review-20261230.yml']
+permissions: {}
+jobs:
+  prepare-private-config:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Generate scoped receiving certificate and read minimum catalog metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          umask 077
+          python3 - <<'PY'
+          import base64,hashlib,json,os,pathlib,re,subprocess
+          root=pathlib.Path.home()/'.local/share/greenlife-payroll-private-admin-review-20261230'
+          if root.is_symlink() or root.stat().st_mode & 0o077:raise SystemExit('invalid private directory')
+          fd=os.open(root/'configuration-prepare.claim',os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600);os.close(fd)
+          private=root/'config-recipient-key.pem';public=root/'config-recipient-cert.pem'
+          if private.exists() or public.exists():raise SystemExit('one time key already exists')
+          subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(private),'-out',str(public),'-days','2','-subj','/CN=Payroll private runtime configuration'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20)
+          private.chmod(0o600);public.chmod(0o600)
+          cert=public.read_bytes()
+          print('CONFIG_PUBLIC_CERT '+base64.b64encode(cert).decode())
+          print('CONFIG_PUBLIC_CERT_SHA256 '+hashlib.sha256(cert).hexdigest())
+          (root/'review-recipient.pem').write_text("-----BEGIN CERTIFICATE-----\nMIIDJzCCAg+gAwIBAgIUda2uVIv45gZe01ov2ERtYLsxNQUwDQYJKoZIhvcNAQEL\nBQAwIzEhMB8GA1UEAwwYU3ludGhldGljIEF1ZGlvIFRyYW5zZmVyMB4XDTI2MTIy\nOTIxMjY1MVoXDTI2MTIzMTIxMjY1MVowIzEhMB8GA1UEAwwYU3ludGhldGljIEF1\nZGlvIFRyYW5zZmVyMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz6bf\na3P8+IV08DF6Vh9cZPgVFVr+n+cW0uzE4xqpkg0I1i670VzV/Yq6f4q4vktZQ6ly\n5aT9/xO9GhCEV58exKcdEGIzq5I0JlhTai79fouDKNOTWNjVONTQg20woIfx2c1o\nMUfxVYlFZq19wEARHnqK6MG0PWzkLHOQa4mCb/ez3VLuDQi+VgWY/xJnVsQ50DcC\nJzBTvPp/qU69qadAhtZ8NtPIr9W0xm0LzYQnBsVDF/e2qHG/UWujEc+jse6oacpD\naSRmNAIERxUnN7hD6WQj+5Fx9TraTd00ahXQNIG4Q98iafdiZnYzbBvMZFR699z4\n47w4BEzQUCZUWIHXxwIDAQABo1MwUTAdBgNVHQ4EFgQUWj4iuADSfViMam1Xcho6\n71Vk6m4wHwYDVR0jBBgwFoAUWj4iuADSfViMam1Xcho671Vk6m4wDwYDVR0TAQH/\nBAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAbQ8NYjqi2wjdEMxoA1nEO1q7ScR6\nlOObzwP47sQzC0xsjYnoZV5L7dIayIvgvsxeCERqk6vDaTTXR6maRd7vfl5BRTR3\nUGo8lE1JWv74QRaoKcVLASwF6FSwTsiP8qu6s/Mr4FSpgnlUL7V72zoahkUfTzBq\n9aDzWW0CyQLs2bxrSg5pr3dzIBqRlPk/CPrCHkDR4ymRwVU47FZScCKdCOuOCnla\nj3esgNHM0EKzS5EIuIrp/lqmenj1qqc2J5IkVFxoekm85NQ/+y4ON65r4nzyZI7u\n2WRCryX451KQ61RYoPuR9RQ9o3IID3SczQmTzEo5DEdmRBIZPQjgy43DYw==\n-----END CERTIFICATE-----\n")
+          code="from core.models import TreatmentCatalogItem,EmployeeProfile\nfrom django.conf import settings\nfrom django.db.models import Count\nimport json\nitems=list(TreatmentCatalogItem.objects.filter(category='lipolytic',is_active=True).values_list('name',flat=True).distinct().order_by('name')[:100])\noperators=list(EmployeeProfile.objects.filter(is_active=True,role='employee',job_title__icontains='اپراتور').values('job_title').annotate(count=Count('id')).order_by('job_title')[:30])\nv={'lipolytic_catalog_names':items,'operator_job_titles':operators,'survey_enabled':getattr(settings,'DEVICE_SESSION_SURVEY_ENABLED',False),'clinical_policy_present':bool(getattr(settings,'PAYROLL_CLINICAL_RATE_POLICY_JSON','')),'owner_config_present':bool(getattr(settings,'PAYROLL_OWNER_USERNAMES',set())),'view_config_present':bool(getattr(settings,'PAYROLL_VIEW_USERNAMES',set())),'manage_config_present':bool(getattr(settings,'PAYROLL_MANAGE_USERNAMES',set()))}\nprint('CONFIG_REVIEW_PRIVATE '+json.dumps(v,ensure_ascii=False))"
+          r=subprocess.run(['docker','exec','greenlife-staff-runtime-web-1','python3','manage.py','shell','-c',code],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25,check=False)
+          if r.returncode:raise SystemExit('private catalog query failed')
+          lines=[x for x in r.stdout.decode().splitlines() if x.startswith('CONFIG_REVIEW_PRIVATE ')]
+          if len(lines)!=1:raise SystemExit('private catalog result unavailable')
+          v=json.loads(lines[0].split(' ',1)[1])
+          enc=subprocess.run(['openssl','cms','-encrypt','-binary','-aes-256-gcm','-outform','DER','-recip',str(root/'review-recipient.pem')],input=json.dumps(v,ensure_ascii=False).encode(),capture_output=True,timeout=10)
+          if enc.returncode or not enc.stdout:raise SystemExit('private encryption failed')
+          print('CONFIG_REVIEW_SHA256 '+hashlib.sha256(enc.stdout).hexdigest())
+          print('CONFIG_REVIEW_CIPHER '+base64.b64encode(enc.stdout).decode())
+          print('CONFIG_REVIEW_COMPLETE; no application or database write')
+          PY
