@@ -402,10 +402,10 @@ body.gl-page-finance_dashboard .app-main,body.gl-page-finance_dashboard main,bod
    surface. Only this form is restyled; existing charts, KPI totals,
    access scopes and financial actions retain their established styling. */
 .fin44 .fin-console{
-  display:grid;grid-template-columns:minmax(0,1fr) auto auto;
-  align-items:center;gap:5px 10px;
-  width:100%;box-sizing:border-box;padding:9px 12px;border:0!important;
-  border-radius:10px!important;
+  display:grid;grid-template-columns:minmax(0,480px) minmax(32px,1fr) auto;
+  align-items:center;gap:4px 12px;
+  width:100%;box-sizing:border-box;padding:5px 10px;border:0!important;
+  border-radius:7px!important;
   background:repeating-linear-gradient(0deg,rgba(170,205,230,.023) 0 1px,transparent 1px 4px),
     linear-gradient(180deg,#7590a8 0%,#354f6b 5%,#223b54 17%,#1b344c 78%,#0f2337 95%,#3c5775 100%)!important;
   box-shadow:0 6px 12px rgba(3,12,25,.44),inset 0 1px 0 rgba(217,235,246,.34),inset 0 -3px 0 rgba(1,10,22,.25)!important;
@@ -415,59 +415,59 @@ body.gl-page-finance_dashboard .app-main,body.gl-page-finance_dashboard main,bod
   clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;overflow:hidden;border:0!important;
 }
 .fin44 .fin-console>.fin-console-main{
-  grid-column:1;grid-row:1;display:grid;grid-template-columns:minmax(100px,1.05fr) minmax(112px,1fr) minmax(96px,.9fr);gap:8px;
+  grid-column:1;grid-row:1;display:grid;grid-template-columns:minmax(96px,1.05fr) minmax(108px,1fr) minmax(90px,.9fr);gap:7px;
 }
 .fin44 .fin-console .fin-console-main .fin44-field select,
 #finance-report-filters .fin-console-periods .fin-console-key{
-  min-height:42px!important;height:42px!important;min-width:0;
-  padding:0 12px 4px!important;border:0!important;border-radius:7px!important;
-  color:#eef6fd!important;font-weight:800!important;font-size:13px!important;
+  min-height:32px!important;height:32px!important;min-width:0;
+  padding:0 9px 2px!important;border:0!important;border-radius:5px!important;
+  color:#eef6fd!important;font-weight:700!important;font-size:12px!important;
   background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),
    linear-gradient(180deg,#9eb5c6 0%,#7896ac 8%,#627f98 22%,#4f6c85 76%,#304b65 88%,#233b53 100%)!important;
-  box-shadow:0 3px 0 #0b1b2a,0 5px 6px #08162488,inset 0 1px 0 #d6e6efaa!important;
+  box-shadow:0 2px 0 #0b1b2a,0 3px 4px #08162488,inset 0 1px 0 #d6e6efaa!important;
   text-shadow:0 1px 1px #223c55;transform:none!important;
 }
 .fin44 .fin-console .fin-console-main .fin44-field select:disabled{opacity:.85;cursor:default}
 .fin44 .fin-console input#finance-date{
-  height:42px!important;min-height:42px!important;text-align:center!important;
+  height:32px!important;min-height:32px!important;text-align:center!important;
   border:0!important;border-radius:6px!important;
   background:linear-gradient(180deg,#0b1823,#142d3a 40%,#112634 89%,#4a6679)!important;
   box-shadow:inset 0 2px 5px #020b13!important;
-  color:#bef5e8!important;font-size:14px!important;font-weight:800!important;letter-spacing:.5px!important;
+  color:#bef5e8!important;font-size:13px!important;font-weight:700!important;letter-spacing:.5px!important;
 }
 .fin44 .fin-console>.fin-console-periods{
   grid-column:3;grid-row:1;display:flex!important;flex-wrap:nowrap!important;
   justify-content:flex-end;align-items:center;gap:7px;overflow:visible;padding:0;
 }
-#finance-report-filters .fin-console-periods .fin-console-key{position:relative;width:clamp(62px,6.8vw,112px)}
+#finance-report-filters .fin-console-periods .fin-console-key{position:relative;width:clamp(58px,5.6vw,86px)}
 #finance-report-filters .fin-console-periods .fin-console-key.active{
   color:#172d3c!important;text-shadow:none!important;
   background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),
     linear-gradient(180deg,#ddebf1 0%,#c3d6e1 12%,#a6c0d1 72%,#6d879d 89%,#4b657a 100%)!important;
-  box-shadow:0 3px 0 #0b1b2a,0 0 9px #6de7ca65,inset 0 1px 0 #eefaff!important;
+  box-shadow:0 2px 0 #0b1b2a,0 0 7px #6de7ca65,inset 0 1px 0 #eefaff!important;
 }
 .fin44 .fin-console .fin-console-key.active:after{
   content:"";position:absolute;bottom:3px;left:15%;right:15%;height:2px;border-radius:2px;
   background:#93ffe9;box-shadow:0 0 6px #6bffde;
 }
 #finance-report-filters .fin-console-periods .fin-console-arrow{
-  min-width:34px;width:34px;height:42px!important;display:grid;place-items:center;padding:0!important;
+  min-width:30px;width:30px;height:32px!important;display:grid;place-items:center;padding:0!important;
   background:transparent!important;border:0!important;box-shadow:none!important;color:#d4e7f1!important;transform:none!important;
 }
-.fin44 .fin-console .fin-console-arrow svg{width:18px;height:18px;fill:currentColor;filter:drop-shadow(0 2px 2px #071521)}
+.fin44 .fin-console .fin-console-arrow svg{width:15px;height:15px;fill:currentColor;filter:drop-shadow(0 2px 2px #071521)}
 .fin44 .fin-console .fin-console-arrow:disabled{opacity:.25;cursor:default}
 .fin44 .fin-console .fin-console-arrow:not(:disabled):hover{color:#a6fff0!important}
 .fin44 .fin-console .fin-console-main :is(select,input):focus-visible,
 .fin44 .fin-console .fin-console-periods button:focus-visible,.fin44 .fin-console-advanced summary:focus-visible{
   outline:2px solid #b5f6e5!important;outline-offset:2px;
 }
-.fin44 .fin-console .fin-console-advanced{grid-column:2;grid-row:1;min-width:0;border:0!important;align-self:center;padding:0}
+.fin44 .fin-console .fin-console-advanced{grid-column:2;grid-row:1;min-width:0;border:0!important;align-self:center;justify-self:start;padding:0}
 .fin44 .fin-console .fin-console-advanced summary{
-  display:grid;place-items:center;list-style:none;font-size:24px;line-height:1;width:34px;height:42px;min-height:42px;
+  display:grid;place-items:center;list-style:none;font-size:21px;line-height:1;width:32px;height:32px;min-height:32px;
   padding:0;color:#b5d7e5;cursor:pointer;border:0;background:transparent;box-shadow:none;
 }
 .fin44 .fin-console .fin-console-advanced summary::-webkit-details-marker{display:none}
-.fin44 .fin-console .fin-console-advanced[open]{grid-column:1/-1;grid-row:2;border-top:1px solid #57738b66!important}
+.fin44 .fin-console .fin-console-advanced[open]{grid-column:1/-1;grid-row:2;justify-self:stretch;border-top:1px solid #57738b66!important}
 .fin44 .fin-console .fin-console-advanced[open] .fin48-filter-main{grid-template-columns:repeat(5,minmax(0,1fr))}
 .fin44 .fin-console .fin-console-advanced-actions{display:flex;gap:8px;align-items:center;margin-top:4px}
 .fin44 .fin-console>.fin48-date-panels{grid-column:1/-1;grid-row:3}
@@ -475,7 +475,7 @@ body.gl-page-finance_dashboard .app-main,body.gl-page-finance_dashboard main,bod
 .fin44 .fin-console .fin-console-custom-apply{justify-self:start}
 .fin44 .fin-console .fin48-date-panel[hidden]{display:none!important}
 @media(max-width:1140px){
-  .fin44 .fin-console{gap:5px 7px;padding:8px}
+  .fin44 .fin-console{grid-template-columns:minmax(0,385px) minmax(32px,1fr) auto;gap:4px 8px;padding:5px 8px}
   .fin44 .fin-console .fin-console-periods{gap:5px}
   #finance-report-filters .fin-console-periods .fin-console-key{width:64px;padding-inline:6px!important}
   #finance-report-filters .fin-console-periods .fin-console-arrow{width:30px;min-width:30px}
@@ -483,16 +483,18 @@ body.gl-page-finance_dashboard .app-main,body.gl-page-finance_dashboard main,bod
   .fin44 .fin-console .fin-console-main .fin44-field select{padding-inline:6px!important;font-size:12px!important}
 }
 @media(max-width:880px){
-  .fin44 .fin-console{grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:auto}
+  .fin44 .fin-console{grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:auto;gap:8px}
   .fin44 .fin-console>.fin-console-main{grid-column:1;grid-row:1;grid-template-columns:repeat(3,minmax(0,1fr))}
   .fin44 .fin-console>.fin-console-periods{grid-column:1/-1;grid-row:2;justify-content:flex-end}
+  .fin44 .fin-console .fin-console-main .fin44-field select,.fin44 .fin-console input#finance-date,#finance-report-filters .fin-console-periods :is(.fin-console-key,.fin-console-arrow){min-height:40px!important;height:40px!important}
+  .fin44 .fin-console .fin-console-advanced summary{height:40px;min-height:40px}
   .fin44 .fin-console .fin-console-advanced{grid-column:2;grid-row:1}
   .fin44 .fin-console .fin-console-advanced[open]{grid-column:1/-1;grid-row:3}
   .fin44 .fin-console .fin-console-advanced[open] .fin48-filter-main{grid-template-columns:repeat(2,minmax(0,1fr))}
   .fin44 .fin-console>.fin48-date-panels{grid-row:4}
 }
 @media(max-width:420px){
-  .fin44 .fin-console{padding:7px 6px!important;gap:6px}
+  .fin44 .fin-console{padding:5px 6px!important;gap:7px}
   .fin44 .fin-console .fin-console-main .fin44-field select{font-size:11px!important;padding-inline:3px!important}
   .fin44 .fin-console input#finance-date{font-size:12px!important;padding-inline:3px!important}
   #finance-report-filters .fin-console-periods .fin-console-key{width:58px}

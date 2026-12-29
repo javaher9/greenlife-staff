@@ -82,3 +82,10 @@ class FinanceConsoleViewTests(TestCase):
         self.assertContains(page,'value="custom"')
         self.assertContains(page,'data-fin-step disabled',count=2)
         self.assertFalse(page.context['finance_report']['scope_valid'])
+
+    def test_console_follows_kpi_plaques_and_precedes_breakdowns(self):
+        page=self.client.get('/finance/',{'date':'1405/10/08'})
+        self.assertEqual(page.status_code,200)
+        html=page.content.decode()
+        self.assertLess(html.index('class="fin44-kpis stats fin-kpis"'),html.index('id="finance-report-filters"'))
+        self.assertLess(html.index('id="finance-report-filters"'),html.index('class="fin50-breakdowns"'))
