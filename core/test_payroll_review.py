@@ -187,6 +187,22 @@ class PayrollMissionReviewTests(TestCase):
         self.assertEqual(self.client.get(reverse('payroll_review')).status_code,403)
         self.assertEqual(self.client.get(reverse('payroll_review_employee',args=[self.profile.pk])).status_code,403)
         self.assertEqual(self.client.get(reverse('payroll_mission_workspace')).status_code,200)
+    def test_payroll_route_light_for_default_theme_only_on_payroll(self):
+        from django.test import override_settings
+        from django.urls import reverse
+        self.manager.profile.preferred_theme='default';self.manager.profile.save(update_fields=['preferred_theme'])
+        self.client.force_login(self.manager)
+        with override_settings(PAYROLL_MANAGE_USERNAMES={self.manager.username}):
+            for name,args in [('payroll_review',[]),('payroll_review_employee',[self.profile.pk]),('payroll_dashboard',[])]:
+                r=self.client.get(reverse(name,args=args)+'?jy=1405&jm=10')
+                self.assertContains(r,'id="gl-account-light"')
+                self.assertContains(r,'core/account-light.css?v=2')
+            unrelated=self.client.get(reverse('profile'))
+            self.assertNotContains(unrelated,'id="gl-account-light"')
+            self.assertNotContains(unrelated,'core/account-light.css?v=2')
+            self.manager.profile.refresh_from_db()
+            self.assertEqual(self.manager.profile.preferred_theme,'default')
+
     def test_owner_review_pages_render(self):
         from django.urls import reverse
         from django.test import override_settings

@@ -372,7 +372,7 @@ def payroll_dashboard(request):
         'prev_jy':prev_jy,'prev_jm':prev_jm,'next_jy':next_jy,'next_jm':next_jm,
         'current_jy':current_jy,'current_jm':current_jm,
         'commission_sources':PayrollRule.COMMISSION_SOURCE,
-        'can_manage_global':can_manage_global(request.user),'can_finalize':can_finalize_payroll(request.user) and start<FAMILY_START,'family_reopen_allowed':start<FAMILY_START,'family_review_count':sum(r['family_needs_review'] for r in rows),
+        'payroll_workspace_light':True,'can_manage_global':can_manage_global(request.user),'can_finalize':can_finalize_payroll(request.user) and start<FAMILY_START,'family_reopen_allowed':start<FAMILY_START,'family_review_count':sum(r['family_needs_review'] for r in rows),
         'summary':{
             'base':_money(total_base),'commission':_money(total_commission),
             'extras':_money(total_bonus),'deductions':_money(total_deductions),

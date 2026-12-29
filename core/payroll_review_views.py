@@ -143,7 +143,7 @@ def payroll_review(request):
         hy,hm=_previous_month(ty,tm,offset)
         periods.append({'year':hy,'month':hm,'label':f'{MONTH_NAMES[hm-1]} {hy}'})
     return render(request,'core/payroll_review.html',dict(periods=periods,form=form,cfg=cfg,rows=rows,y=y,m=m,branch=branch,role=role,payment=payment,group=group,
-       summary=combined,roles=EmployeeProfile.ROLE_CHOICES,branches=Branch.objects.filter(is_active=True),can_edit=can_manage_global(request.user),can_bank_export=bank_export_ready(request,start)))
+       payroll_workspace_light=True,summary=combined,roles=EmployeeProfile.ROLE_CHOICES,branches=Branch.objects.filter(is_active=True),can_edit=can_manage_global(request.user),can_bank_export=bank_export_ready(request,start)))
 
 @_payroll_admin
 @never_cache
@@ -204,7 +204,7 @@ def payroll_review_employee(request,pk):
     candidate=calculate_preview(p,start,end,version(None,start),v) if start>=START and not PayrollSnapshot.objects.filter(profile=p,month_start=start).exists() else None
     evidence=current_facts(p,start,end) if start>=START else []
     return render(request,'core/payroll_review_employee.html',dict(p=p,form=form,v=v,history=history,charts=chart_data(history),sessions=sessions,y=y,m=m,candidate=candidate,evidence_form=evidence_form,evidence=evidence,
-        legacy=PayrollRule.objects.filter(profile=p).first(),can_edit=can_manage_global(request.user),bank_form=bank_form,bank=bank,bank_edit=can_manage_global(request.user) and p.user_id!=request.user.pk))
+        payroll_workspace_light=True,legacy=PayrollRule.objects.filter(profile=p).first(),can_edit=can_manage_global(request.user),bank_form=bank_form,bank=bank,bank_edit=can_manage_global(request.user) and p.user_id!=request.user.pk))
 
 @_payroll_admin
 @never_cache
