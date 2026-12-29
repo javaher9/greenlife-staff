@@ -1,0 +1,26 @@
+name: Create temporary recipient for shorter menu spacing
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/bee-voice-v10-recipient.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  prepare-recipient:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Create one-time private pronunciation audio recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          umask 077
+          dir="$HOME/.local/share/greenlife-bees-owner-pilot-20261229/audio-v10-envelope"
+          mkdir -m 700 "$dir"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/key.pem" 2>/dev/null
+          openssl pkey -in "$dir/key.pem" -pubout
+          echo AUDIO_RECIPIENT_READY
