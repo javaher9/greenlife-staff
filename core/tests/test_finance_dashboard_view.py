@@ -75,10 +75,28 @@ class FinanceDashboardViewTests(TestCase):
                                raw_data={"payment_kind":"call_center_deposit"})
         page = self.client.get("/finance/", {"date":"1405/09/11"})
         self.assertEqual(page.status_code, 200)
+        # Check the semantic name/branch pairs in the same actual ledger row,
+        # not bare <td> markup (responsive cells include explicit labels).
+        from html.parser import HTMLParser
+        class LedgerRows(HTMLParser):
+            def __init__(self):
+                super().__init__();self.row={};self.label=None;self.pairs={}
+            def handle_starttag(self,tag,attrs):
+                if tag=='tr':self.row={}
+                if tag=='td':
+                    self.label=dict(attrs).get('data-ledger-label')
+                    if self.label:self.row[self.label]=''
+            def handle_data(self,data):
+                if self.label:self.row[self.label]+=data
+            def handle_endtag(self,tag):
+                if tag=='td':self.label=None
+                if tag=='tr' and 'نام' in self.row and 'شعبه' in self.row:
+                    self.pairs[self.row['نام'].strip()]=self.row['شعبه'].strip()
+        cells=LedgerRows();cells.feed(page.content.decode())
         for item in (deposit, linked, pending):
-            self.assertContains(page, f'<td><strong>{item.person_name}</strong></td><td>کال‌سنتر</td>')
-        self.assertContains(page, '<td><strong>فروش نمونه مرکز</strong></td><td>نیاوران</td>')
-        self.assertContains(page, '<td><strong>فروش نامشخص نمونه</strong></td><td>—</td>')
+            self.assertEqual(cells.pairs[item.person_name],'کال‌سنتر')
+        self.assertEqual(cells.pairs[normal.person_name],'نیاوران')
+        self.assertEqual(cells.pairs[unknown.person_name],'—')
         report = page.context["finance_report"]
         self.assertEqual(report["total"], Decimal("17000000"))
         channel = next(row for row in report["branch_rows"] if row["label"] == "افسریه")
