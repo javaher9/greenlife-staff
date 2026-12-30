@@ -15,7 +15,8 @@ from .models import normalize_lead_phone, Branch, EmployeeProfile, FinancialTran
 from .call_center_identity import active_finance_flower_users, finance_flower_display_name
 from .forms import ConsultantFinanceEntryForm
 from .finance_payment_methods import canonical_payment_method
-from .crm_scoped_payment_mapping import approved_pair, resolve_historical_method, has_cc_g_mapping
+from .staff_dates import format_staff_date, normalize_calendar_country
+from .crm_scoped_payment_mapping import approved_pair, resolve_historical_method, has_cc_g_mapping, COMBINED_RULE
 import csv
 from io import StringIO
 from .treatment_excel_weekly_import import NS, _col_index, _text
@@ -127,8 +128,28 @@ def profile_decision(row, evidence):
     return 'قابل ایجاد', notes or ['پرونده مشتری موفق منبع؛ سابقه قبلی شرط نیست']
 
 
-def build_preview(profile_raw,finance_raw):
-    mapping=approved_pair(profile_raw,finance_raw); mapped_count=Counter()
+_VISIBLE_FINANCE_DATES={'تاریخ پرداخت','تاریخ فیش پرداختی'}
+
+
+def _display_finance_cell(column,value,country):
+    """Display only; never feed this value into identity, receipt or source digests."""
+    if column not in _VISIBLE_FINANCE_DATES:return value
+    if not present(value):return '—'
+    code=normalize_calendar_country(country)
+    if not code:return f'تقویم نامشخص؛ متن منبع: {value}'
+    try:
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',value):raise ValueError
+        parsed=date.fromisoformat(value)
+        if parsed.year<1900:raise ValueError
+    except (ValueError,TypeError):return f'تاریخ نامعتبر/نامشخص؛ متن منبع: {value}'
+    return format_staff_date(parsed,code)
+
+
+def build_preview(profile_raw,finance_raw,*,simulate_historical=False):
+    # Explicit read-only UI simulation. Never reused by approved receipt apply.
+    if type(simulate_historical) is not bool:raise ValueError('حالت پیش‌نمایش نامعتبر است.')
+    from .crm_income_archive import CRM_INCOME_CUTOVER
+    mapping=None if simulate_historical else approved_pair(profile_raw,finance_raw); mapped_count=Counter()
     profiles=read_rows(profile_raw,COLUMNS,required_columns=COLUMNS[:-1]); finance=read_rows(finance_raw,FINANCE,required_columns=('CustomerId','کلینیک',*REQUIRED))
     if not profiles or not finance: raise ValueError('هر دو فایل باید داده داشته باشند.')
     code_count=Counter(v['کد مشتری'] for _,v,_ in profiles); cases=Counter(archive_key(v['شماره پرونده']) for _,v,_ in profiles)
@@ -152,7 +173,7 @@ def build_preview(profile_raw,finance_raw):
     for row in pre:
         if row['number'] in decisions:
             action,notes=decisions[row['number']];row['action']=action;row['issues'].extend(notes)
-    ids={v['CustomerId'] for _,v,_ in finance if present(v['CustomerId'])}; patient_counts=Counter(PatientProfile.objects.filter(crm_id__in=ids).values_list('crm_id',flat=True));lead_counts=Counter(ReferralLead.objects.filter(crm_id__in=ids).values_list('crm_id',flat=True));branches=Counter(Branch.objects.values_list('name',flat=True));existing=defaultdict(list)
+    ids={v['CustomerId'] for _,v,_ in finance if present(v['CustomerId'])}; patient_counts=Counter(PatientProfile.objects.filter(crm_id__in=ids).values_list('crm_id',flat=True));lead_counts=Counter(ReferralLead.objects.filter(crm_id__in=ids).values_list('crm_id',flat=True));branch_rows=list(Branch.objects.values_list('name','country__code'));branches=Counter(n for n,_ in branch_rows);branch_countries={n:c for n,c in branch_rows if branches[n]==1};existing=defaultdict(list)
     for e in FinancialTransaction.objects.filter(patient_ref__in=ids,entry_type='inc').exclude(review_status='cancelled').select_related('branch').only('patient_ref','amount','occurred_at','person_name','payment_method','service','branch__name'):
         existing[e.patient_ref].append(e)
     doctors=Counter(name_key((u.user.get_full_name() or u.user.username).removeprefix('دکتر ').strip()) for u in EmployeeProfile.objects.filter(role='doctor',is_active=True,user__is_active=True).select_related('user'))
@@ -160,7 +181,7 @@ def build_preview(profile_raw,finance_raw):
     methods={k for k,_ in ConsultantFinanceEntryForm.PAYMENT_METHODS}
     reasons={name_key(x):k for k,x in FinancialTransaction.SALE_REASON}
     sig=lambda v:tuple(v[k] for k in ('CustomerId','تاریخ فیش پرداختی','مبلغ فیش پرداختی','نحوه پرداخت فیش','کلینیک'))
-    dups=Counter(sig(v) for _,v,_ in finance); result=[]; eligible=0;total=Decimal(0)
+    dups=Counter(sig(v) for _,v,_ in finance); result=[]; eligible=0;total=Decimal(0); resolved_methods={}
     for n,v,issues in finance:
         notes=[i for i in issues if i.split(':',1)[0] in set(FINANCE)-{'CustomerId','کلینیک',*REQUIRED}];issues=[i for i in issues if i not in notes];code=v['CustomerId'];is_eligible=all(present(v[k]) for k in REQUIRED);eligible+=int(is_eligible);amount=None
         try:
@@ -176,9 +197,25 @@ def build_preview(profile_raw,finance_raw):
         if not doctor_key or doctors[doctor_key]!=1:notes.append('پزشک تعیین نشده یا نیازمند نگاشت')
         if not present(v['گل']) or flowers[name_key(v['گل'])]!=1:notes.append('گل تعیین نشده یا نیازمند نگاشت')
         method=v['نحوه پرداخت فیش']
-        resolved, mapped=resolve_historical_method(method,mapping)
+        row_mapping=mapping
+        if simulate_historical:
+            # Exact source receipt date, verified Iranian branch, before cutover.
+            # Unknown or malformed source date cannot authorize a simulation.
+            raw_day=v['تاریخ فیش پرداختی']
+            try:
+                if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',raw_day):raise ValueError
+                historical_day=date.fromisoformat(raw_day)
+                if historical_day.year<1900:raise ValueError
+            except ValueError:historical_day=None
+            if (historical_day and historical_day<CRM_INCOME_CUTOVER.date() and
+                    normalize_calendar_country(branch_countries.get(v['کلینیک']))=='IR'):
+                row_mapping={'rule':COMBINED_RULE}
+        resolved, mapped=resolve_historical_method(method,row_mapping)
+        resolved_methods[n]=resolved
         if mapped:
-            mapped_count[resolved]+=1;notes.append('نگاشت مالک فقط برای همین فایل تاریخی: '+('کارتخوان → POS-S' if resolved=='Pos S' else 'کارت به کارت → CC-G')+'؛ متن اصلی حفظ می‌شود')
+            mapped_count[resolved]+=1
+            label='شبیه‌سازی تاریخی فقط در پیش‌نمایش: ' if simulate_historical else 'نگاشت مالک فقط برای همین فایل تاریخی: '
+            notes.append(label+('کارتخوان → POS-S' if resolved=='Pos S' else 'کارت به کارت → CC-G')+'؛ متن اصلی حفظ می‌شود')
         if resolved not in methods:issues.append('روش کلی پرداخت، حساب مقصد قطعی نیست')
         if present(v['پرداخت خدمات مرتبط']) and name_key(v['پرداخت خدمات مرتبط']) not in reasons:notes.append('علت دریافت با دسته‌های فعلی تطبیق قطعی ندارد')
         if code not in by_code and not patient_counts[code] and not lead_counts[code] and not present(v['ورودی سرنخ']):issues.append('برای لید جدید ورودی سرنخ لازم است')
@@ -200,9 +237,27 @@ def build_preview(profile_raw,finance_raw):
         elif not (patient_counts[code] or lead_counts[code]):identity='فاقد کد موجود؛ ایجاد خودکار ممنوع'
         else:identity='تعارض چند پرونده؛ متوقف'
         notes.append('مبلغ منبع تومان؛ تبدیل و نگاشت قبل از تأیید ثبت کنترل شود')
-        result.append({'number':n,'data':[v[k] for k in FINANCE],'code':code,'eligible':is_eligible,'identity':identity,'issues':issues,'notes':notes})
+        result.append({'number':n,'data':[v[k] for k in FINANCE],'display_data':[_display_finance_cell(k,v[k],branch_countries.get(v['کلینیک'])) for k in FINANCE],'proposed_method':('POS-S' if resolved=='Pos S' else 'CC-G' if resolved=='CC G' else '') if mapped else '', 'code':code,'eligible':is_eligible,'identity':identity,'issues':issues,'notes':notes})
+    # Independent strict reconciliation diagnostic; never modifies legacy
+    # preview issues, eligibility or the signed/import execution paths.
+    from .crm_receipt_match_preview import candidate_preview,LABELS
+    verified={}
+    if evidence is not None:
+        for row in src:
+            matches=evidence.patients[row.number]
+            if (decisions[row.number][0]!='نیازمند بررسی' and patient_counts[row.code]==1 and
+                    len(matches)==1 and matches[0].crm_id==row.code and
+                    normalize_lead_phone(matches[0].phone)==row.phone and
+                    archive_key(matches[0].case_number)==archive_key(row.case)):
+                verified[row.code]=matches[0]
+    diagnostics,match_summary=candidate_preview(finance,verified=verified,
+            branch_countries=branch_countries,resolved_methods=resolved_methods,known_methods=methods)
+    for row,diagnostic in zip(result,diagnostics):
+        row['match_diagnostic']=diagnostic
+        row['match_label']=LABELS[diagnostic['status']]
+    match_summary['status_labels']=[(LABELS[k],v) for k,v in match_summary['statuses'].items()]
     return {'profiles':pre,'finance':result,'finance_columns':FINANCE,'eligible':eligible,'total':total,'profile_count':len(pre),'finance_count':len(result),'common_count':len(set(by_code)&ids),'profile_actions':dict(Counter(r['action'] for r in pre)),'finance_clear':sum(1 for r in result if r['eligible'] and not r['issues']),
-            'scoped_pos_s_mapping':bool(mapping),'scoped_pos_s_rows':mapped_count['Pos S'],'scoped_cc_g_mapping':has_cc_g_mapping(mapping),'scoped_cc_g_rows':mapped_count['CC G']}
+            'payment_match_summary':match_summary,'simulate_historical':simulate_historical,'scoped_pos_s_mapping':bool(mapping),'scoped_pos_s_rows':mapped_count['Pos S'],'scoped_cc_g_mapping':has_cc_g_mapping(mapping),'scoped_cc_g_rows':mapped_count['CC G']}
 
 
 # Fixed category strings only. Never copy raw rows, messages, names, IDs,
@@ -224,13 +279,21 @@ def _reason_category(message):
 def review_summary_csv(report):
     out=StringIO(newline='')
     writer=csv.writer(out)
-    writer.writerow(['نوع ردیف','شماره سطر فایل','نتیجه پیشنهادی','دسته مانع/دلیل','دسته اطلاعات تکمیلی'])
+    writer.writerow(['نوع ردیف','شماره سطر فایل','نتیجه پیشنهادی','دسته مانع/دلیل','دسته اطلاعات تکمیلی','تطبیق دقیق (بررسی)','ردیف‌های گروه منبع','تعداد فیش منبع','تعداد دریافت موجود','تأییدشده','تأییدنشده','ابطال‌شده','اتصال متعارض','دریافت خارج ایران','دریافت کشور نامشخص','شعبه همسان','روش همسان'])
     profile_labels={'قابل ایجاد','قابل تکمیل','قبلاً ثبت شده','نیازمند بررسی'}
     def categories(values):return ' | '.join(sorted({_reason_category(v) for v in values}))
     for row in report['profiles']:
         status=row['action'] if row['action'] in profile_labels else 'نیازمند بررسی'
-        writer.writerow(['مشتری',int(row['number']),status,categories(row['issues']),''])
+        writer.writerow(['مشتری',int(row['number']),status,categories(row['issues']),'',*(['']*12)])
     for row in report['finance']:
         status='مستثنی' if not row['eligible'] else 'نیازمند بررسی' if row['issues'] else 'واجد شرایط اولیه بدون مانع شناسایی‌شده'
-        writer.writerow(['فیش',int(row['number']),status,categories(row['issues']),categories(row['notes'])])
+        d=row.get('match_diagnostic',{})
+        # Fixed labels; only row indices and counts, never candidate IDs or raw values.
+        from .crm_receipt_match_preview import LABELS
+        writer.writerow(['فیش',int(row['number']),status,categories(row['issues']),categories(row['notes']),
+            LABELS.get(d.get('status'),''),
+            ' | '.join(str(int(n)) for n in d.get('source_group_rows',[])),
+            *[d.get(k,'') if d.get(k) is not None else '' for k in ('source_group_size','candidate_count','approved_count',
+              'unapproved_count','cancelled_count','identity_conflict_count','candidate_non_ir_count',
+              'candidate_unknown_country_count','branch_match_count','method_match_count')]])
     return '\ufeff'+out.getvalue()

@@ -132,13 +132,34 @@ def preview_profiles(profile_raw,finance_raw,manifest_raw):
 
 
 @transaction.atomic
-def apply_profiles(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,expected_digest):
-    if approved is not True or not allowed_actor(actor) or not apply_enabled(manifest_raw):
+def apply_profiles(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,expected_digest,owner_permit=None):
+    from .crm_profiles_permits import decode_permit,verify_permit_files,permit_consumed,PERMIT_ACTION
+    permit=None
+    if approved is not True:raise PermissionDenied
+    # PostgreSQL requires isolation selection before any permission/actor query
+    # in this transaction. No data write or lock before authorization.
+    if connection.vendor=='postgresql' and not connection.savepoint_ids:
+        with connection.cursor() as c:c.execute('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE')
+    if owner_permit is not None:
+        # Do not rely on a permission cache populated at preview time.
+        from django.contrib.auth import get_user_model
+        User=get_user_model()
+        if not actor or not actor.is_authenticated:raise PermissionDenied
+        try:actor=User.objects.get(pk=actor.pk)
+        except User.DoesNotExist:raise PermissionDenied from None
+        permit=verify_permit_files(decode_permit(owner_permit,actor),(profile_raw,finance_raw,manifest_raw))
+    elif not allowed_actor(actor) or not apply_enabled(manifest_raw):
         raise PermissionDenied('فعال‌سازی جداگانه و تأیید صریح همان مانیفست لازم است.')
     if connection.vendor=='postgresql':
         with connection.cursor() as c:
-            if not connection.savepoint_ids:c.execute('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE')
             c.execute("SELECT pg_advisory_xact_lock(hashtext('greenlife-farsicom-purchases')::bigint)")
+    # The existing PostgreSQL transaction-level advisory lock serializes all
+    # approved CRM operations. Check consumption only under that lock; marking
+    # consumption below is atomic with profile/audit writes and rolls back on
+    # any stale digest, identity conflict or error. No durable enable flag.
+    if permit is not None:
+        # A long wait for the lock must not extend permit lifetime.
+        if decode_permit(owner_permit,actor)!=permit or permit_consumed(permit):raise PermissionDenied('این مجوز قبلاً مصرف شده یا معتبر نیست.')
     _,selected=validate_manifest(profile_raw,finance_raw,manifest_raw)
     source_rows,_=_profile_rows(profile_raw,set(selected));lock_numbers([r.phone for r in source_rows])
     plan=preview_profiles(profile_raw,finance_raw,manifest_raw)
@@ -161,4 +182,9 @@ def apply_profiles(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,e
             path='/admin/core/patientprofile/farsicom/profiles-only/',metadata={'batch':expected_digest,'profile_sha256':plan['profile_sha256'],
             'finance_sha256':plan['finance_sha256'],'source_row':selected[code]['row'],'source_row_sha256':selected[code]['row_sha256'],
             'approval_ref':plan['approval_ref'],'fields':sorted(p['changes'])})
+    if permit is not None:
+        AuditLog.objects.create(actor=actor,action=PERMIT_ACTION,object_type='CRMProfilesPermit',object_id=permit['nonce'],method='POST',
+            path='/admin/core/patientprofile/farsicom/profiles-only/',metadata={'manifest_sha256':permit['manifest_sha256'],
+              'profile_sha256':permit['profile_sha256'],'finance_sha256':permit['finance_sha256'],'approval_ref':permit['approval_ref'],
+              'batch':expected_digest,'created':created,'filled':filled,'unchanged':unchanged})
     return {'profiles_created':created,'profiles_filled':filled,'profiles_unchanged':unchanged,'receipts_created':0}
