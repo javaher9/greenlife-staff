@@ -31,7 +31,16 @@ jobs:
               exact=[r for r in matches if r['dst']==d]
               print('Route',n,'exact',len(exact),'correct gateway',sum(r.get('gateway')==gw for r in exact),'other overlaps',len(matches)-len(exact))
           print('Legacy voice route visible:',any(r.get('dst')=='10.3.40.0/22' for r in routes))
+          print('Up interfaces without IPv4:',sum(1 for a in query('addr') if 'UP' in a['flags'] and not any(i['family']=='inet' for i in a['addr_info'])))
           PY
           if command -v docker >/dev/null && docker ps >/dev/null 2>&1; then
             docker ps --format '{{.Names}} {{.Image}}' | awk 'tolower($0) ~ /asterisk/ {n++} END {print "Asterisk container matches:",n+0}'
+          fi
+          if command -v docker >/dev/null && docker ps >/dev/null 2>&1; then
+            docker ps --format '{{.Names}} {{.Image}}' | awk 'tolower($0) ~ /asterisk/ {print $1}' | while read -r name; do
+              docker inspect -f 'Host networking: {{eq .HostConfig.NetworkMode "host"}}' "$name"
+              docker exec "$name" asterisk -rx 'rtp show settings' | grep -Ei 'start|end' || true
+              docker exec "$name" asterisk -rx 'pjsip show registrations' | awk '/Registered/ {n++} END {print "Registered:",n+0}'
+              docker exec "$name" asterisk -rx 'pjsip show endpoints' | awk '/Endpoint: +1[0-9][0-9]\// && !/Unavailable|Invalid/ {n++} END {print "Available extension candidates:",n+0}'
+            done
           fi
