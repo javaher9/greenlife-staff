@@ -14,35 +14,32 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods, require_POST
 
-from core.models import ReferralLead, DuplicateLeadError, normalize_lead_phone
+from core.models import Attendance, EmployeeProfile, ReferralLead, DuplicateLeadError, normalize_lead_phone
 from core.phone_ingestion import authorized_feeder, opaque_call_id, phone_ingest_token
 from core.phone_lock.gate import protected
 from .models import Policy, Callback
 
-DAYS = list(zip('5601234', 'شنبه یکشنبه دوشنبه سه‌شنبه چهارشنبه پنجشنبه جمعه'.split()))
 REMOTE = [('گندم', 'نیاوران'), ('ارغوان', 'پونک'), ('لاله', 'دورکار')]
 DEFAULTS = [dict(name=n, site=s, enabled=False) for n, s in REMOTE]
 TEHRAN = ZoneInfo('Asia/Tehran')
 
 
 class Row(forms.Form):
+    employee = forms.TypedChoiceField(coerce=int, required=False, empty_value=None)
+
+    def __init__(self, *args, employees=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['employee'].choices = [('', 'انتخاب حساب حضور و غیاب'), *employees]
+
     name = forms.CharField(max_length=60)
     site = forms.CharField(max_length=40)
     extension = forms.RegexField(r'\A1[0-9]{2,5}\Z', required=False)
     enabled = forms.BooleanField(required=False)
-    days = forms.MultipleChoiceField(choices=DAYS, widget=forms.CheckboxSelectMultiple, required=False)
-    start = forms.TimeField(required=False, widget=forms.TimeInput(format='%H:%M', attrs={'type':'time'}))
-    end = forms.TimeField(required=False, widget=forms.TimeInput(format='%H:%M', attrs={'type':'time'}))
 
     def clean(self):
         data = super().clean()
-        a, b = data.get('start'), data.get('end')
-        if data.get('enabled') and not all((data.get('extension'), data.get('days'), a, b)):
-            raise forms.ValidationError('برای روشن کردن، داخلی، روز و هر دو ساعت لازم است.')
-        if (a or b) and (not a or not b or a >= b):
-            raise forms.ValidationError('پایان شیفت باید بعد از شروع در همان روز باشد.')
-        for key in ('start', 'end'):
-            data[key] = data[key].strftime('%H:%M') if data.get(key) else ''
+        if data.get('enabled') and not (data.get('employee') and data.get('extension')):
+            raise forms.ValidationError('برای روشن کردن، حساب پرسنلی و شماره داخلی لازم است.')
         return data
 
 
@@ -51,11 +48,20 @@ Rows = forms.formset_factory(Row, extra=0, can_delete=True, max_num=100, validat
 
 def active(policy, now):
     local = now.astimezone(TEHRAN)
-    clock = local.strftime('%H:%M')
-    return [] if policy.closed else [
-        r['extension'] for r in policy.rows if r['enabled']
-        and str(local.weekday()) in r['days'] and r['start'] <= clock < r['end']
+    if policy.closed:
+        return []
+    scheduled = [
+        r for r in policy.rows if r.get('enabled') and r.get('employee')
+        and r.get('extension')
     ]
+    present = set(Attendance.objects.filter(
+        user_id__in=[r['employee'] for r in scheduled],
+        user__is_active=True, user__profile__is_active=True,
+        date=local.date(), status__in=('present', 'late'),
+        check_in__gte=local.replace(hour=0, minute=0, second=0, microsecond=0),
+        check_in__lte=now, check_out__isnull=True, break_started_at__isnull=True,
+    ).order_by().values_list('user_id', flat=True))
+    return [r['extension'] for r in scheduled if r['employee'] in present]
 
 
 @protected
@@ -76,12 +82,21 @@ def desk(request):
         for key in post:
             if key.endswith('-extension'):
                 post[key] = post[key].translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','01234567890123456789'))
-    rows = Rows(post, initial=p.rows)
+    employees = [
+        (e.user_id, f'{e.user.get_full_name()} ({e.user.username})')
+        for e in EmployeeProfile.objects.select_related('user').filter(
+            is_active=True, user__is_active=True
+        ).exclude(role__in=['referrer', 'scan_station']).order_by('user__last_name')
+    ]
+    rows = Rows(post, initial=p.rows, form_kwargs={'employees': employees})
     error = ''
     if post is not None and rows.is_valid():
         values = [d for d in rows.cleaned_data if d and not d.pop('DELETE', False)]
         numbers = [d['extension'] for d in values if d['extension']]
-        if len(set(numbers)) != len(numbers):
+        people = [d['employee'] for d in values if d['enabled']]
+        if len(set(people)) != len(people):
+            error = 'برای هر حساب فقط یک داخلی را روشن کنید.'
+        elif len(set(numbers)) != len(numbers):
             error = 'شماره داخلی تکراری است.'
         elif post.get('form-INITIAL_FORMS') != str(len(p.rows)) or len(rows) < len(p.rows):
             error = 'فهرست تغییر کرده است. صفحه را دوباره باز کنید.'
