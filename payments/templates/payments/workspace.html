@@ -1,4 +1,4 @@
-{% load static tz jalali_tags money_display payment_display %}
+{% load staff_date_tags %}{% load static tz jalali_tags money_display payment_display %}
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -95,7 +95,7 @@
       <thead><tr><th scope="col">شرح درخواست</th><th scope="col">درخواست‌دهنده</th><th scope="col" class="cell-assignee">مسئول پرداخت</th><th scope="col">مبلغ<small>میلیون تومان</small></th><th scope="col">وضعیت</th><th scope="col">رسید پرداخت</th><th scope="col" class="actions-heading">عملیات</th></tr></thead>
       <tbody>{% for p in history_page %}
         <tr class="history-row state-{{ p.state }}" id="payment-{{ p.pk }}">
-          <td class="cell-title" data-label="شرح"><a href="{% url 'payments_detail' p.pk %}" class="request-title" data-payment-detail>{{ p.description|truncatechars:100 }}</a><div class="row-meta"><span class="request-id">#{{ p.pk }}</span><time datetime="{{ p.created_at|date:'c' }}" dir="ltr">{{ p.created_at|jdatetime_en }}</time>{% if p.recipient_name %}<span>گیرنده: {{ p.recipient_name|truncatechars:28 }}</span>{% endif %}</div></td>
+          <td class="cell-title" data-label="شرح"><a href="{% url 'payments_detail' p.pk %}" class="request-title" data-payment-detail>{{ p.description|truncatechars:100 }}</a><div class="row-meta"><span class="request-id">#{{ p.pk }}</span><time datetime="{{ p.created_at|date:'c' }}" dir="ltr">{% gl_date p.created_at country=p.branch.country fallback_country=country_scope with_time=True %}</time>{% if p.recipient_name %}<span>گیرنده: {{ p.recipient_name|truncatechars:28 }}</span>{% endif %}</div></td>
           <td class="cell-person" data-label="درخواست‌دهنده"><span class="person-name">{{ p.requester_name }}</span>{% if p.requester_id == request.user.id %}<span class="self-label">شما</span>{% endif %}</td>
           <td class="cell-assignee" data-label="مسئول پرداخت"><span class="person-name">{{ p.assignee_name|default:'تعیین نشده' }}</span>{% if p.assigned_to_id == request.user.id %}<span class="self-label">شما</span>{% endif %}</td>
           <td class="cell-amount" data-label="مبلغ · میلیون تومان"><bdi class="payment-table-amount">{{ p.amount_toman|toman_million }}</bdi></td>

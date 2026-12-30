@@ -54,3 +54,15 @@ class StaffDateTests(SimpleTestCase):
 <time>{{ row.closed_at }}</time>
 <script>new Date().toISOString();new Date().toLocaleDateString();</script>'''
         self.assertEqual([x['kind'] for x in inspect(source)],['date-filter-visible-review','date-filter-attribute-review','native-date-input-review','legacy-jalali-country-review','raw-date-visible-review','js-date-display-review','js-date-machine-review'])
+    def test_nullable_country_fallback_does_not_raise_or_guess(self):
+        d=date(2026,12,22)
+        template=Template('{% load staff_date_tags %}{% gl_date value country=receipt.branch.country fallback_country=patient.home_branch.country %}|{% gl_date value country=patient.home_branch.country fallback_country=country_scope %}')
+        req=SimpleNamespace(country_scope_code='ALL')
+        ctx={'request':req,'value':d,'receipt':SimpleNamespace(branch=None),'patient':SimpleNamespace(home_branch=None)}
+        self.assertEqual(template.render(Context(ctx)),'تقویم نامشخص|تقویم نامشخص')
+        ctx['patient'].home_branch=SimpleNamespace(country='IR');ctx['country_scope']='TR'
+        self.assertEqual(template.render(Context(ctx)),'1405/10/01|1405/10/01')
+        ctx['receipt'].branch=SimpleNamespace(country='TR')
+        self.assertEqual(template.render(Context(ctx)),'2026/12/22|1405/10/01')
+        ctx['patient'].home_branch=None
+        self.assertEqual(template.render(Context(ctx)),'2026/12/22|2026/12/22')
