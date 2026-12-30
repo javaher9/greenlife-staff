@@ -6,13 +6,15 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404,redirect,render
 from django.urls import reverse
+from urllib.parse import urlsplit
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods,require_GET
 from .models import FinancialTransaction,DoctorAttributionDecision,AuditLog
 from .doctor_receipt_attribution import (clinical_doctor,attribution_edit_allowed,manual_doctor_only_allowed,doctor_choices,snapshot,version,
-    annotate_doctor_rows)
+    annotate_doctor_rows,INLINE_NAME_EVIDENCE)
 from .flower_attribution_views import is_approver,is_consultant
 from .crm_income_archive import CRM_INCOME_CUTOVER
 
@@ -33,6 +35,14 @@ def actors(request,r):
     a=is_approver(request.user);c=is_consultant(request.user,r)
     if not (a or c) or not attribution_edit_allowed(r):raise PermissionDenied
     return a,c
+
+def result_location(request,approve):
+    default=reverse('finance_dashboard')+'#finance-ledger' if approve else reverse('doctor_attribution_mine')
+    value=request.POST.get('next','')
+    allowed={reverse('finance_dashboard')} if approve else {reverse('doctor_attribution_mine'),reverse('finance_entry')}
+    if value.startswith('/') and not value.startswith('//') and url_has_allowed_host_and_scheme(value,allowed_hosts=set()) and urlsplit(value).path in allowed:
+        return value.split('#')[0]+('#finance-ledger' if approve else '#today-finance-entries' if urlsplit(value).path==reverse('finance_entry') else '')
+    return default
 
 def state(d):
     return {} if d is None else {'doctor_id':d.doctor_id,'own_patient':d.own_patient,'status':d.status,'evidence':d.evidence,
@@ -68,12 +78,21 @@ def doctor_attribution(request,pk):
             if action=='reject':
                 if not d:raise PermissionDenied
                 # Idempotent rejection may repeat the exact old request.
-                if d.status=='rejected':return redirect(reverse('finance_dashboard')+'#finance-ledger')
+                if d.status=='rejected':return redirect(result_location(request,approve))
                 if request.POST.get('version')!=version(r,d):return HttpResponse('اطلاعات تغییر کرده است؛ صفحه را تازه‌سازی کنید.',status=409)
                 d.status='rejected';d.reviewed_by=request.user;d.reviewed_at=timezone.now()
                 d.save(update_fields=['status','reviewed_by','reviewed_at','updated_at'])
             else:
-                form=DoctorForm(r,request.POST)
+                post=request.POST
+                if post.get('inline_name_only')=='1':
+                    # A dropdown records only the doctor's name. It may not silently
+                    # replace prior documentary evidence or enable own-patient status.
+                    if d and d.status!='rejected' and d.evidence!=INLINE_NAME_EVIDENCE:
+                        return HttpResponse('این انتساب مستند است؛ بررسی جزئیات لازم است.',status=409)
+                    post=post.copy()
+                    post['own_patient']='no'
+                    post['evidence']=INLINE_NAME_EVIDENCE
+                form=DoctorForm(r,post)
                 if not form.is_valid():return render(request,'core/doctor_attribution.html',{'form':form,'receipt':r,'approver':approve,'decision':d,'clinical':clinical,'clinical_reason':reason,'manual_only':manual_only},status=400)
                 if approve and r.review_status!='approved':return HttpResponse('ابتدا رسید مالی تأیید شود.',status=409)
                 values={'doctor':form.cleaned_data['doctor'],'own_patient':form.cleaned_data['own_patient']=='yes',
@@ -81,7 +100,7 @@ def doctor_attribution(request,pk):
                 status='approved' if approve else 'pending'
                 if (d and d.status==status and d.doctor_id==values['doctor'].pk
                     and d.own_patient==values['own_patient'] and d.evidence==values['evidence'] and d.receipt_snapshot==values['receipt_snapshot']):
-                    return redirect(reverse('finance_dashboard')+'#finance-ledger' if approve else 'doctor_attribution_mine')
+                    return redirect(result_location(request,approve))
                 if form.cleaned_data['version']!=version(r,d):return HttpResponse('اطلاعات تغییر کرده است؛ صفحه را تازه‌سازی کنید.',status=409)
                 # Own patient requires explicit choice and documentary reason,
                 # not just the clinical doctor's completion marker.
@@ -93,7 +112,7 @@ def doctor_attribution(request,pk):
             AuditLog.objects.create(actor=request.user,action='doctor_attribution_review' if approve else 'doctor_attribution_proposal',
                 path=request.path,method='POST',object_type='DoctorAttributionDecision',object_id=str(r.pk),
                 summary='تصمیم پزشک مستقل از گل و مبلغ؛ بدون تغییر مالی',metadata={'before':before,'after':state(d),'identity_missing_manual_only':manual_only})
-            return redirect(reverse('finance_dashboard')+'#finance-ledger' if approve else 'doctor_attribution_mine')
+            return redirect(result_location(request,approve))
     return render(request,'core/doctor_attribution.html',{'form':form,'receipt':r,'approver':approve,'decision':d,'clinical':clinical,'clinical_reason':reason,'manual_only':manual_only})
 
 @never_cache

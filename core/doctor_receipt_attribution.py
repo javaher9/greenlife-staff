@@ -70,6 +70,8 @@ def doctor_choices(receipt):
     return User.objects.filter(is_active=True,profile__is_active=True,profile__role='doctor',
                  profile__branch_id=receipt.branch_id).order_by('first_name','last_name','pk')
 
+INLINE_NAME_EVIDENCE = "انتخاب دستی نام پزشک؛ بدون تأیید بیمار اختصاصی یا پورسانت"
+
 def snapshot(receipt):
     a=receipt.appointment if receipt.appointment_id else None
     # Deliberately independent of flower assignment or sales/creator identity.
@@ -130,5 +132,10 @@ def annotate_doctor_rows(entries,actor):
               and doctor_choices(r).filter(pk=r.doctor_decision.doctor_id).exists())
         r.doctor_can_edit=attribution_edit_allowed(r) and (approver or (is_consultant(actor,r) and
               (r.doctor_decision is None or r.doctor_decision.status in ('pending','rejected'))))
+        r.doctor_can_review=approver
+        r.doctor_inline_version=version(r,r.doctor_decision) if r.doctor_can_edit else ''
+        r.doctor_inline_options=list(doctor_choices(r).values_list('id','first_name','last_name','username')) if r.doctor_can_edit else []
+        r.doctor_inline_selected=r.doctor_decision.doctor_id if r.doctor_decision else (treating.pk if treating else None)
+        r.doctor_inline_name_only=not r.doctor_decision or r.doctor_decision.evidence==INLINE_NAME_EVIDENCE or r.doctor_decision.status=='rejected'
         r.doctor_archived=is_archived_income(r)
     return entries

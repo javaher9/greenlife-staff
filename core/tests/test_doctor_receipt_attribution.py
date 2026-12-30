@@ -107,9 +107,9 @@ class DoctorReceiptAttributionTests(TestCase):
             def __init__(self,path):
                 super().__init__();self.path=path;self.active=False;self.text=''
             def handle_starttag(self,tag,attrs):
-                if tag=='a' and dict(attrs).get('href')==self.path:self.active=True
+                if tag=='summary' and dict(attrs).get('title')=='انتخاب دستی پزشک':self.active=True
             def handle_endtag(self,tag):
-                if tag=='a':self.active=False
+                if tag=='summary':self.active=False
             def handle_data(self,data):
                 if self.active:self.text+=data
         parser=DoctorLinkText(reverse('doctor_attribution',args=[r.pk]));parser.feed(finance_page.content.decode())
@@ -251,3 +251,29 @@ class DoctorReceiptAttributionTests(TestCase):
         self.assertEqual(item.doctor_treating.pk,self.doctor.pk)
         self.assertFalse(item.doctor_can_edit);self.assertFalse(item.doctor_own_candidate)
         self.assertEqual(DoctorAttributionDecision.objects.count(),0)
+
+    def test_inline_name_proposal_owner_approval_no_ownership_or_receipt_change(self):
+        r=self.receipt(appointment=None)
+        original=FinancialTransaction.objects.filter(pk=r.pk).values().get()
+        url=reverse('doctor_attribution',args=[r.pk])
+        def post(client,doctor,action,decision=None):
+            return client.post(url,{'doctor':doctor.pk,'action':action,'inline_name_only':'1',
+                'own_patient':'yes','evidence':'forged','version':version(r,decision)})
+        self.assertEqual(post(self.consultant_client,self.outside_doctor,'propose').status_code,400)
+        self.assertEqual(post(self.consultant_client,self.doctor,'approve').status_code,403)
+        self.assertEqual(post(self.consultant_client,self.doctor,'propose').status_code,302)
+        d=DoctorAttributionDecision.objects.get(receipt=r)
+        self.assertEqual(d.status,'pending');self.assertFalse(d.own_patient)
+        self.assertEqual(post(self.client,self.doctor,'approve',d).status_code,302)
+        d.refresh_from_db();self.assertEqual(d.status,'approved')
+        self.assertEqual(d.proposed_by_id,self.consultant.pk);self.assertFalse(own_patient_candidate(r,d))
+        self.assertEqual(FinancialTransaction.objects.filter(pk=r.pk).values().get(),original)
+        self.assertEqual(AuditLog.objects.filter(object_type='DoctorAttributionDecision').count(),2)
+    def test_inline_does_not_replace_documented_ownership(self):
+        r=self.receipt(appointment=None)
+        self.assertEqual(self.action(self.consultant_client,r,self.doctor).status_code,302)
+        d=DoctorAttributionDecision.objects.get(receipt=r)
+        res=self.client.post(reverse('doctor_attribution',args=[r.pk]),{'doctor':self.other_doctor.pk,
+            'action':'approve','inline_name_only':'1','version':version(r,d)})
+        self.assertEqual(res.status_code,409)
+        d.refresh_from_db();self.assertTrue(d.own_patient);self.assertEqual(d.status,'pending')
