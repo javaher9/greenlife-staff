@@ -1,0 +1,75 @@
+name: Private repeatable editable SIP diagnostic install
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-sip-editable-install-proof-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Verify and install exact private default-passive SIP diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          python3 -B - <<'PY'
+          import base64,hashlib,io,os,pathlib,re,stat,subprocess,sys,tempfile,time,urllib.request,zipfile
+          def require(b):
+              if not b: raise RuntimeError('exact diagnostic package guard')
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          root=pathlib.Path.home()/'.local/share/greenlife-shatel-sip-editable-install-20261230'
+          key=root/'key.pem';cert=root/'cert.pem';created=root/'created';consumed=root/'consuming.pem'
+          def owned_regular(p):
+              s=p.lstat()
+              return stat.S_ISREG(s.st_mode) and not p.is_symlink() and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==0o600
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700)
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink())
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) and 0<=time.time()-int(stamp)<600)
+              require(sha(cert.read_bytes())=='3ff281b5d5af0f3f61a5961fd08ba754c63474d5a7f8926f9da87c0e2a83b189')
+              url='https://raw.githubusercontent.com/javaher9/greenlife-staff/b7cf1eb0654126704338a755bde46fc0a4f78184/deploy/asterisk/private-stage-cipher/shatel-sip-editable-install-20261230-3802c56.cms.b64'
+              with urllib.request.urlopen(url,timeout=15) as resp:payload=resp.read(25000)
+              require(len(payload)==16184)
+              cipher=base64.b64decode(payload,validate=True)
+              require(len(cipher)==12136 and sha(cipher)=='4eb188ee3cd52357fba4370df58bec12d0a314df5928ae6aa8a1cbcc8b72ba51')
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(consumed),'-recip',str(cert)],input=cipher,capture_output=True,timeout=15)
+              require(d.returncode==0 and len(d.stdout)==11696 and sha(d.stdout)=='3802c56f2084ca68005195b559865a9d1aad2cc1ed834007cd7db4be80ece740')
+              archive=d.stdout
+          finally:
+              for p in (consumed,cert,created):p.unlink(missing_ok=True)
+              root.rmdir()
+          print('PRIVATE_SIP_DIAGNOSTIC_PACKAGE_VERIFIED_KEY_REMOVED',flush=True)
+          expected={'install.py':'d58ff3fe000c1b9285fb9117cd7b68f5c3f156c8b3ecb2d556a7ee480e1db116','check-sip.py':'9500f7760095556a9cb8423298ebffa2148c4b824cc9fb563dd3c682f3cc59c9','config.json':'7b99d7354abd7dcd208c5aae3df27f5d2baca3729b3aabd993dbe07152cba996','registration-settings.json':'55c8a967dad8973729332c6d590fe695743ec5a9e4dea499f6fadfd248e52770','test_check_sip.py':'a2e118b8cffe4d9668d78bcca6925e3e7f5b8cb0a490f208a560956d4d62ea70','test_install.py':'4b4c7e38cd6e16f26c3c48fcdaaa7b71f0451a9d3b6ded2346d6c8b5cb698d26'}
+          with tempfile.TemporaryDirectory(prefix='gl-shatel-sip-editable-private-') as td:
+              p=pathlib.Path(td)
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  infos=z.infolist()
+                  require(len(infos)==len(expected) and {i.filename for i in infos}==set(expected) and all(not i.is_dir() and i.file_size<30000 for i in infos))
+                  for n,h in expected.items():
+                      b=z.read(n);require(sha(b)==h);(p/n).write_bytes(b);(p/n).chmod(0o600)
+              env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+              env.update(PYTHONDONTWRITEBYTECODE='1',GREENLIFE_SHATEL_SIP_INSTALL_APPROVED='1')
+              v=subprocess.run([sys.executable,'-B','-m','unittest','-q','test_check_sip','test_install'],cwd=p,env=env,capture_output=True,timeout=10)
+              require(v.returncode==0 and b'Ran 10 tests' in v.stderr)
+              print('10_SYNTHETIC_SIP_DIAGNOSTIC_INSTALL_TESTS_PASS_ON_HOST',flush=True)
+              v=subprocess.run([sys.executable,'-B','install.py'],cwd=p,env=env,capture_output=True,timeout=70)
+              lines=v.stdout.decode(errors='replace').splitlines()
+              good=['SHATEL_DIAGNOSTIC_INSTALLED_NEW_HASHES_VERIFIED','SHATEL_DIAGNOSTIC_ALREADY_EXACT_HASHES_VERIFIED']
+              allowed=good+['NETWORK_ROUTE_READY','NETWORK_ROUTE_NOT_READY','SIP_REACHABILITY_NOT_TESTED_DEFAULT_PASSIVE_NO_PACKET','SHATEL_UDP5060_IS_INFERRED_CHAN_SIP_DEFAULT_NOT_PROVIDER_CONFIRMED','NO_REGISTER_NO_INVITE_NO_AUTH_NO_CONFIG_CHANGE','SHATEL_READONLY_DIAGNOSTIC_GUARD_ERROR_NO_RETRY','SHATEL_DIAGNOSTIC_INSTALL_GUARD_FAILED_NO_SERVICE_CHANGE']
+              pattern=r'SHATEL_ROUTE_FLAGS pbx_local=[01] voice_local=[01] route_exact=[01]{4} route_correct=[01]{4} route_get_egress=[01]{4}'
+              patterns=[pattern,r'SHATEL_EDITABLE_SETTINGS valid=[01] exact_options_target=[01] password_nonempty=[01] registration_disabled_by_tool=1',r'SHATEL_NATIVE_PASSIVE native_instance_exact=[01] native_cli_checked=[01] reg2149=[A-Z]+ reg2175=[A-Z]+ reg2184=[A-Z]+ shatel_native_registration_seen=[01] active_channels=-?[0-9]{1,6} config_baseline_unchanged=[01] provider_transport_found=[01] provider_udp=[01] provider_bind_source=[01] provider_wildcard=[01] provider_port=[0-9]{1,5}',r'SHATEL_SOCKET_PASSIVE socket_checked=[01] udp5060_source=-?[0-9]{1,5} udp5060_wildcard=-?[0-9]{1,5} udp5060_other=-?[0-9]{1,5} tcp5060_source=-?[0-9]{1,5} tcp5060_wildcard=-?[0-9]{1,5} tcp5060_other=-?[0-9]{1,5}',r'SHATEL_SOURCE_AUTH_FIELDS username_present=[01] password_present=[01] register_identity_present=[01] explicit_transport_port=[01]']
+              for l in lines:
+                  if l in allowed or any(re.fullmatch(pat,l) for pat in patterns):print(l,flush=True)
+              require(v.returncode==0 and any(x in lines for x in good) and sum(bool(re.fullmatch(pattern,x)) for x in lines)==1 and 'SIP_REACHABILITY_NOT_TESTED_DEFAULT_PASSIVE_NO_PACKET' in lines)
+          print('PRIVATE_SIP_INSTALL_WRAPPER_CLEANUP_COMPLETE_NO_SERVICE_CONFIG_NO_SIP_NO_PACKET',flush=True)
+          PY
