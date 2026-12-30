@@ -1,0 +1,234 @@
+name: Private loopback Dial fake peer proof
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-loopback-dial-proof-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  local:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Real native Dial into synthetic loopback SIP peer only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_NAME:-}" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -f -- "$d/loopback.py" "$d/status.py"; rmdir -- "$d"' EXIT
+          cat >"$d/loopback.py" <<'PY_LOCAL'
+          import json,hashlib,os,pathlib,re,socket,subprocess,tempfile,time,signal,sys,shutil,runpy,stat,threading,ipaddress
+          from status import Status
+          import datetime
+          P=pathlib.Path; HOME=P.home(); BASE=HOME/'.local/greenlife-sip-service-20261222';ROOT=HOME/'.local/greenlife-voip-native-20261222'; BIN=ROOT/'usr/sbin/asterisk';DIAG=BASE/'diagnostics/shatel-sip-v1/check-sip.py';DSHA='9500f7760095556a9cb8423298ebffa2148c4b824cc9fb563dd3c682f3cc59c9'
+          def req(b):
+           if not b:raise RuntimeError('GUARD')
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def run(cmd,env=None):return subprocess.check_output(cmd,text=True,timeout=5,stderr=subprocess.STDOUT,env=env)
+          def normalize(s):return re.sub(r'\x1b\[[0-9;]*m','',s)
+          def main():
+           req(os.getuid()!=0 and BASE.resolve()==BASE and ROOT.resolve()==ROOT and BIN.is_file() and DIAG.is_file() and not DIAG.is_symlink() and sha(DIAG)==DSHA)
+           d=runpy.run_path(str(DIAG));c=d['read_config']();p0=d['passive_native'](c)
+           req(p0['native_instance_exact']==p0['native_cli_checked']==p0['config_baseline_unchanged']==1 and p0['shatel_native_registration_seen']==0 and all(p0[x]=='REGISTERED' for x in ('reg2149','reg2175','reg2184')))
+           # Never resolve provider, bind actual source or send data outside local loopback.
+           source='127.0.0.1';peer='127.0.0.2';dest='09000000000';h=time.monotonic()
+           files=[BASE/'etc/pjsip.conf',BASE/'etc/extensions.conf']; before=[sha(p) for p in files]
+           # Source-bound UDP5060 and exact source RTP subset of previously documented media range.
+           start,end=20016,20020; probes=[]
+           try:
+            for port in [5060,*range(start,end+1)]:
+             s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);probes.append(s);req(not s.getsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR));s.bind((source,port));req(s.getsockname()==(source,port))
+           finally:
+            for s in probes:s.close()
+           print('LOOPBACK_SOURCE_BIND_RTP_FREE=1; 4033_BEFORE=1',flush=True)
+           arch=run(['dpkg-architecture','-qDEB_HOST_MULTIARCH']).strip();req(re.fullmatch(r'[A-Za-z0-9_-]+',arch))
+           env={k:os.environ[k] for k in ('PATH','HOME','TZ') if k in os.environ};env.update(LC_ALL='C',LD_LIBRARY_PATH=f'{ROOT}/usr/lib/{arch}:{ROOT}/lib/{arch}:{ROOT}/usr/lib')
+           mods=[p for p in (ROOT/'usr/lib/asterisk/modules',ROOT/f'usr/lib/{arch}/asterisk/modules') if p.is_dir()];req(len(mods)==1);mods=mods[0]
+           required=['res_sorcery_config','res_sorcery_memory','res_sorcery_astdb','res_pjproject','res_pjsip','res_pjsip_endpoint_identifier_ip','res_rtp_asterisk','res_pjsip_session','res_pjsip_sdp_rtp','res_pjsip_caller_id','chan_pjsip','app_dial','func_hangupcause','res_pjsip_logger','res_clioriginate','pbx_config','codec_alaw','codec_ulaw']
+           optional=['res_sorcery_memory_cache','res_pjsip_acl']
+           req(all((mods/(m+'.so')).is_file() for m in required)); print('EXACT_NATIVE_MODULES_PRESENT=1',flush=True)
+           with tempfile.TemporaryDirectory(prefix='shatel-call-') as name:
+            t=P(name);req(len(name)<60)
+            for n in ('etc','run','log','db','spool','var','cache','keys','data','agi'):(t/n).mkdir(mode=0o700)
+            docs=next(iter(ROOT.glob('usr/share/**/core-en_US.xml')),None)
+            if docs is None:docs=next(iter(BASE.glob('**/core-en_US.xml')),None)
+            req(docs is not None and docs.is_file());target=t/'data/documentation';target.mkdir(mode=0o700)
+            for f in docs.parent.glob('*.xml'):
+             if f.is_file():shutil.copy2(f,target/f.name)
+            req((target/'core-en_US.xml').is_file()); conf=t/'etc/asterisk.conf';ctl=t/'run/asterisk.ctl'
+            conf.write_text('[directories]\n'+'\n'.join(f'{k} => {v}' for k,v in {'astetcdir':t/'etc','astmoddir':mods,'astvarlibdir':t/'var','astdbdir':t/'db','astkeydir':t/'keys','astdatadir':t/'data','astagidir':t/'agi','astspooldir':t/'spool','astrundir':t/'run','astlogdir':t/'log','astsbindir':BIN.parent}.items())+'\n[options]\nnofork=yes\nverbose=3\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
+            (t/'etc/modules.conf').write_text('[modules]\nautoload=no\n'+''.join('load => '+x+'.so\n' for x in required+optional if (mods/(x+'.so')).is_file()))
+            (t/'etc/logger.conf').write_text('[general]\n[logfiles]\nconsole => warning,error,verbose\n')
+            (t/'etc/stasis.conf').write_text('[threadpool]\ninitial_size=1\nmax_size=5\n[declined_message_types]\n')
+            # Exact static peer, confirmed source and destination; no registration or auth.
+            cid='09000000001'
+            pjsip=f"""[shatel-pilot-transport]
+           type=transport
+           protocol=udp
+           bind={source}:5060
+           allow_reload=no
+           [shatel-pilot-peer]
+           type=endpoint
+           transport=shatel-pilot-transport
+           aors=shatel-pilot-aor
+           context=shatel-pilot-deny
+           identify_by=ip
+           disallow=all
+           allow=alaw
+           allow=ulaw
+           direct_media=no
+           redirect_method=user
+           allow_transfer=no
+           from_user={cid}
+           rtp_symmetric=no
+           force_rport=no
+           rewrite_contact=no
+           media_address={source}
+           bind_rtp_to_media_address=yes
+           [shatel-pilot-aor]
+           type=aor
+           contact=sip:{peer}:5060
+           max_contacts=0
+           qualify_frequency=0
+           [shatel-pilot-identify]
+           type=identify
+           endpoint=shatel-pilot-peer
+           match={peer}/32
+           """
+            pjsip='\n'.join(x.strip() for x in pjsip.splitlines())+'\n'
+            ext=f"""[general]
+           static=yes
+           writeprotect=yes
+           [shatel-pilot-deny]
+           exten => s,1,Hangup(21)
+           exten => _.,1,Hangup(21)
+           [shatel-pilot-control]
+           exten => start,1,Answer()
+           same => n,Set(CALLERID(num)={cid})
+           same => n,Dial(PJSIP/{dest}@shatel-pilot-peer,15,iS(2)g)
+           same => n,NoOp(SHATEL_TEST_DIALSTATUS=${{DIALSTATUS}})
+           same => n,Set(HCK=${{HANGUPCAUSE_KEYS()}})
+           same => n,NoOp(SHATEL_TEST_TECH=${{HANGUPCAUSE(${{HCK}},tech)}})
+           same => n,Hangup()
+           """
+            ext='\n'.join(x.strip() for x in ext.splitlines())+'\n'
+            ext+='\n'+ext.split('[shatel-pilot-control]\n',1)[1].replace('exten => start,1','exten => explicit,1').replace('PJSIP/'+dest+'@shatel-pilot-peer','PJSIP/shatel-pilot-peer/sip:'+dest+'@'+peer+':5060')
+            req(ext.count('Dial(')==2 and 'type=registration' not in pjsip and 'type=auth' not in pjsip)
+            config={'pjsip.conf':pjsip,'extensions.conf':ext,'rtp.conf':f'[general]\nrtpstart={start}\nrtpend={end}\n','cdr.conf':'[general]\nenable=no\n','cel.conf':'[general]\nenable=no\n','manager.conf':'[general]\nenabled=no\nwebenabled=no\n'}
+            for n,v in config.items():(t/'etc'/n).write_text(v)
+            status=Status(peer,dest); marks={'fake_invite':0,'fake_ack':0,'fake_invalid':0};stop=threading.Event();flags={}
+            # Independent local UDP receiver: no external IP, exact source and synthetic URI only.
+            fake=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);req(not fake.getsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR));fake.bind((peer,5060));fake.settimeout(.2)
+            def fake_worker():
+             while not stop.is_set():
+              try:buf,origin=fake.recvfrom(8192)
+              except socket.timeout:continue
+              except OSError:return
+              if origin!=(source,5060):marks['fake_invalid']+=1;continue
+              msg=buf.decode('ascii','replace');lines=msg.split('\r\n');first=lines[0]
+              if first.startswith('ACK '):marks['fake_ack']+=1;continue
+              if not first.startswith('INVITE sip:'+dest+'@'+peer+':5060'):marks['fake_invalid']+=1;continue
+              headers={}
+              for line in lines[1:]:
+               if not line:break
+               k,sep,v=line.partition(':')
+               if sep:headers[k.lower()]=v.strip()
+              if not all(k in headers for k in ('via','from','to','call-id','cseq')):marks['fake_invalid']+=1;continue
+              marks['fake_invite']+=1
+              for code,reason in ((100,'Trying'),(180,'Ringing'),(486,'Busy Here')):
+               to=headers['to']+('' if code==100 or ';tag=' in headers['to'] else ';tag=synthetic-local')
+               reply=f'SIP/2.0 {code} {reason}\r\nVia: {headers["via"]}\r\nFrom: {headers["from"]}\r\nTo: {to}\r\nCall-ID: {headers["call-id"]}\r\nCSeq: {headers["cseq"]}\r\nContent-Length: 0\r\n\r\n'.encode('ascii')
+               fake.sendto(reply,origin);time.sleep(.03)
+            ft=threading.Thread(target=fake_worker,daemon=True);ft.start()
+            patterns={'NO_CHANNEL':r'Unable to create channel of type','ENDPOINT':r'endpoint.{0,60}not found','NO_CONTACT':r'Unable to determine contacts|Unable to retrieve contact|no contacts|no associated AoR','OUTGOING_SESSION':r'Failed to create outgoing session|Unable to create outgoing session|Unable to create dialog','NO_FORMAT':r'No joint capabilities|No translator|Unable to find a codec|Unable to negotiate|Could not negotiate|No formats','RTP_FAILED':r'Unable to create RTP|No RTP engine|Failed to create RTP','TRANSPORT':r'Unable to find transport|No transport|transport.{0,30}not found','BRIDGE':r'No bridge technology|Unable to create bridge','CAUSE_3':r'cause 3 - No route to destination','CAUSE_58':r'cause 58','MISSING_MODULE':r'failed to load module|declined to load|undefined symbol'}
+            def reader(stream):
+             for line in stream:
+              line=normalize(line);status.feed(line)
+              for k,v in patterns.items():
+               if re.search(v,line,re.I):flags[k]=1
+            p=subprocess.Popen([str(BIN),'-f','-vvv','-C',str(conf)],env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1,start_new_session=True)
+            th=threading.Thread(target=reader,args=(p.stdout,),daemon=True);th.start()
+            try:
+             for _ in range(240):
+              if ctl.is_socket():break
+              req(p.poll() is None);time.sleep(.05)
+             req(ctl.is_socket() and ctl.stat().st_uid==os.getuid())
+             def cli(command):
+              allow=['core waitfullybooted','pjsip show endpoint shatel-pilot-peer','pjsip show aor shatel-pilot-aor','pjsip show identify shatel-pilot-identify','pjsip show transports','core show channels count','core show channeltypes','core show codecs audio','pjsip show contacts','core show application Dial','core show function HANGUPCAUSE','module show like chan_pjsip','module show like res_clioriginate','module show like app_dial','module show like res_pjsip_logger','pjsip set logger on','pjsip set logger off','channel originate Local/start@shatel-pilot-control/n application Wait 30','channel originate Local/explicit@shatel-pilot-control/n application Wait 30']
+              req(command in allow);x=normalize(run([str(BIN),'-C',str(conf),'-rx',command],env=env));req(not re.search(r'No such command|Unable to connect|Command .* failed',x,re.I));return x
+             cli('core waitfullybooted');e=cli('pjsip show endpoint shatel-pilot-peer');aor=cli('pjsip show aor shatel-pilot-aor');i=cli('pjsip show identify shatel-pilot-identify');tr=cli('pjsip show transports');app=cli('core show application Dial');hc=cli('core show function HANGUPCAUSE')
+             req('shatel-pilot-peer' in e and 'shatel-pilot-transport' in e and f'{peer}:5060'in aor and peer in i and f'{source}:5060' in tr and all(re.search(r'(?m)^\s*'+k+r'\s*:\s*(false|no)\s*$',e,re.I) for k in ('rtp_symmetric','force_rport','rewrite_contact','allow_transfer')) and re.search(r'\bDial\b',app) and 'HANGUPCAUSE' in hc and all('Running' in cli('module show like '+k) for k in ('chan_pjsip','res_clioriginate','app_dial','res_pjsip_logger')))
+             def idle():return bool(re.search(r'(?m)^\s*0 active channels\s*$',cli('core show channels count')))
+             req(idle() and time.monotonic()-h<60)
+             ch=cli('core show channeltypes');co=cli('core show codecs audio');cts=cli('pjsip show contacts'); print('LOCAL_PREFLIGHT channeltype='+str(int(bool(re.search(r'(?m)^PJSIP\s+',ch))))+'; alaw='+str(int('alaw'in co))+'; ulaw='+str(int('ulaw'in co))+'; contact='+str(int(peer in cts)),flush=True)
+             cli('pjsip set logger on')
+             for label,exten in (('AOR','start'),('EXPLICIT_URI','explicit')):
+              req(idle());status=Status(peer,dest);flags.clear();prior=marks['fake_invite'];cli(f'channel originate Local/{exten}@shatel-pilot-control/n application Wait 30');deadline=time.monotonic()+12
+              while time.monotonic()<deadline:
+               if status.dial and idle():break
+               time.sleep(.2)
+              req(idle());time.sleep(.1);result=status.result();print('LOCAL_'+label+' '+json.dumps({'fake_invite':marks['fake_invite']-prior,'fake_ack':marks['fake_ack'],'result':result,'flags':{k:flags.get(k,0) for k in patterns}}),flush=True)
+              if marks['fake_invite']>prior:break
+             cli('pjsip set logger off')
+            finally:
+             if p.poll() is None:p.terminate()
+             try:p.wait(timeout=6)
+             except subprocess.TimeoutExpired:p.kill();p.wait(timeout=3)
+             stop.set();fake.close();ft.join(timeout=1);th.join(timeout=1);print('ISOLATED_CHILD_STOPPED=1; NO_RAW_LOGS_PERSISTED=1',flush=True)
+           req(before==[sha(p) for p in files]);p1=d['passive_native'](c);req(p1['native_instance_exact']==p1['config_baseline_unchanged']==1 and all(p1[x]=='REGISTERED' for x in ('reg2149','reg2175','reg2184')) and p1['shatel_native_registration_seen']==0);print('NATIVE_4033_UNCHANGED=1; TEMP_CLEANED=1',flush=True)
+          if __name__=='__main__':
+           def stop(signum,frame):raise RuntimeError('BOUNDED_STOP')
+           signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
+           try:main()
+           except Exception as e:
+            print('STOP_SAFE '+type(e).__name__,flush=True);sys.exit(1)
+          PY_LOCAL
+          cat >"$d/status.py" <<'PY_STATUS'
+          """Sanitized SIP status accumulator, in-memory only; no raw lines persisted."""
+          import re,hashlib
+          class Status:
+           def __init__(self,peer,destination):
+            self.peer=peer;self.destination=destination;self.direction=None;self.first=None;self.cid=None;self.cseq=None;self.exact=False;self.txns=set();self.responses=set();self.dial=None;self.tech=None
+           def finish(self):
+            if self.cid and self.cseq is not None:
+             k=(self.cid,self.cseq)
+             if self.direction=='tx' and self.exact:self.txns.add(k)
+             if self.direction=='rx' and isinstance(self.first,int) and k in self.txns:self.responses.add(self.first)
+            self.direction=None;self.first=None;self.cid=None;self.cseq=None;self.exact=False
+           def feed(self,line):
+            m=re.search(r'<--- (Transmitting SIP request|Received SIP response) \(\d+ bytes\) (?:to|from) UDP:([^ ]+):5060 --->',line)
+            if m:
+             self.finish()
+             if m[2]==self.peer:self.direction='tx' if m[1].startswith('Transmitting') else 'rx'
+             return
+            d=re.search(r'SHATEL_TEST_DIALSTATUS=(ANSWER|BUSY|NOANSWER|CANCEL|CONGESTION|CHANUNAVAIL|DONTCALL|TORTURE|INVALIDARGS)(?:[^A-Z]|$)',line)
+            if d:self.dial=d[1]
+            t=re.search(r'SHATEL_TEST_TECH=(?:SIP\s+)?([1-6][0-9]{2})(?:\D|$)',line)
+            if t:self.tech=int(t[1])
+            if not self.direction:return
+            line=line.strip()
+            if self.first is None:
+             if not line:return
+             if self.direction=='tx':
+              m=re.match(r'INVITE sip:([^@; ]+)@([^; >]+)(?:;[^ ]+)? SIP/2\.0$',line)
+              self.first='INVITE' if m else 'OTHER';self.exact=bool(m and m[1]==self.destination and m[2].split(':')[0]==self.peer)
+             else:
+              m=re.match(r'SIP/2\.0 ([1-6][0-9]{2})\b',line);self.first=int(m[1]) if m else 'OTHER'
+            if not line:self.finish();return
+            m=re.match(r'(?:Call-ID|i):\s*(\S+)$',line,re.I)
+            if m:self.cid=hashlib.sha256(m[1].encode()).digest()
+            m=re.match(r'CSeq:\s*(\d+)\s+INVITE\s*$',line,re.I)
+            if m:self.cseq=int(m[1])
+           def result(self):
+            self.finish(); final=[x for x in self.responses if x>=200];status=max(final,default=0)
+            category='LOCAL_NO_INVITE' if not self.txns else ('INVITE_NO_MATCHED_RESPONSE' if not self.responses else ('PROVIDER_FINAL_'+str(status//100)+'XX' if status else 'PROVIDER_PROVISIONAL_ONLY'))
+            return dict(invite_sent=bool(self.txns),unique_transactions=len(self.txns),sip_statuses=sorted(self.responses),dial_status=self.dial or 'UNKNOWN',tech_status=self.tech or 0,category=category)
+          PY_STATUS
+          test "$(sha256sum "$d/loopback.py" | cut -d' ' -f1)" = 2135552d3bb32d1b99beb3d952797ab80d6b3391eeefa3bba6cb2f8f672e5595
+          test "$(sha256sum "$d/status.py" | cut -d' ' -f1)" = dd3b249dcb4f4716005968e7eb6b1cc650f61ceada9a87103a58f101c8e8bae0
+          timeout --kill-after=5s 70s python3 -B "$d/loopback.py"
