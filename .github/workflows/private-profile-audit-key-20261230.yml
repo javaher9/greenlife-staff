@@ -1,0 +1,32 @@
+name: Private one-use profile audit recipient
+on:
+  push:
+    branches: [ops/private-profile-permit-once-20261230]
+    paths: ['.github/workflows/private-profile-audit-key-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-private-profile-permit-once
+  cancel-in-progress: false
+jobs:
+  recipient:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Create one-use read-only audit recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          umask 077
+          old="$HOME/.local/share/greenlife-private-profile-permit-r3-20261230"
+          test ! -e "$old" && test ! -L "$old"
+          echo PERMIT_RECIPIENT_CLEANED
+          dir="$HOME/.local/share/greenlife-private-profile-audit-20261230"
+          mkdir -m 700 "$dir"
+          trap 'rm -f "$dir/key.pem" "$dir/cert.pem" "$dir/created"; rmdir "$dir"' ERR
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=private-profile-audit -keyout "$dir/key.pem" -out "$dir/cert.pem" >/dev/null 2>&1
+          date +%s > "$dir/created"
+          chmod 600 "$dir/"*
+          cat "$dir/cert.pem"
+          echo RECIPIENT_READY_PRIVATE_KEY_NOT_PRINTED
