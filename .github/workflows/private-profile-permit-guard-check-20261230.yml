@@ -1,0 +1,62 @@
+name: Private read-only permit guard diagnostic
+on:
+  push:
+    branches: [ops/private-profile-permit-once-20261230]
+    paths: ['.github/workflows/private-profile-permit-guard-check-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-private-profile-permit-once
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read exact runtime and authority flags only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          umask 077
+          command -v python3 >/dev/null
+          command -v docker >/dev/null
+          python3 - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          expected_image='sha256:205b765e36e77d5b7cdded054f7d3fa19748f37f7984ee56f2691151cf6c662d'
+          expected_rev='349dbe471b4b116f3587ce65bd305257216041f7'
+          names=('greenlife-staff-runtime-web-1','greenlife-staff-runtime-web_lan-1')
+          f='{{.Image}}|{{index .Config.Labels "org.opencontainers.image.revision"}}|{{.State.Running}}|{{.State.Health.Status}}'
+          for i,n in enumerate(names):
+              p=subprocess.run(['docker','inspect','--format',f,n],capture_output=True,timeout=10)
+              out=p.stdout.decode(errors='replace').strip().split('|')
+              print(json.dumps({'container':('public','lan')[i],'inspect_rc':p.returncode,'shape':len(out)==4,'image_match':len(out)==4 and out[0]==expected_image,'revision_match':len(out)==4 and out[1]==expected_rev,'running':len(out)==4 and out[2]=='true','healthy':len(out)==4 and out[3]=='healthy','health_field_missing':len(out)!=4 or out[3] in ('','<no value>')},sort_keys=True))
+          for suffix in ('once','r2'):
+              q=Path.home()/'.local/share'/('greenlife-private-profile-permit-'+suffix+'-20261230')
+              print(json.dumps({'recipient':suffix,'cleaned':not q.exists() and not q.is_symlink()}))
+          code="""
+          import json
+          from django.contrib.auth import get_user_model
+          from django.core.management import get_commands
+          from django.conf import settings
+          from core.crm_profiles_permits import permit_actor,_shape,PERMIT_TTL
+          from core.farsicom_approved_batch import apply_enabled
+          a=get_user_model().objects.filter(username='admin').first()
+          d={'command_present':'mint_crm_profiles_permit' in get_commands(),'actor_exists':a is not None,'actor_active':bool(a and a.is_active),'actor_staff':bool(a and a.is_staff),'actor_superuser':bool(a and a.is_superuser),'actor_permit':permit_actor(a),'receipt_gate':bool(apply_enabled()),'profiles_gate':bool(getattr(settings,'CRM_PROFILES_ONLY_APPLY_ENABLED',False)),'ttl_exact':PERMIT_TTL==900}
+          try:
+              _shape({'manifest_sha256':'0'*64,'profile_sha256':'1'*64,'finance_sha256':'2'*64,'approval_ref':'synthetic-check'})
+              d['shape_ok']=True
+          except Exception:
+              d['shape_ok']=False
+          print('SAFE_GUARD_RESULT:'+json.dumps(d,sort_keys=True))
+          """
+          p=subprocess.run(['docker','exec','-i',names[0],'python','manage.py','shell','-c',code],capture_output=True,timeout=40)
+          matches=[line for line in p.stdout.decode(errors='replace').splitlines() if line.startswith('SAFE_GUARD_RESULT:')]
+          print(json.dumps({'runtime_command_rc':p.returncode,'safe_result_count':len(matches),'extra_stdout':len(p.stdout.decode(errors='replace').splitlines())!=len(matches),'stderr_present':bool(p.stderr)}))
+          if p.returncode==0 and len(matches)==1:
+              d=json.loads(matches[0].split(':',1)[1])
+              expected={'command_present','actor_exists','actor_active','actor_staff','actor_superuser','actor_permit','receipt_gate','profiles_gate','ttl_exact','shape_ok'}
+              assert set(d)==expected and all(isinstance(v,bool) for v in d.values())
+              print(json.dumps(d,sort_keys=True))
+          PY
