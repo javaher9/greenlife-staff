@@ -1,3 +1,4 @@
+from urllib.parse import urlencode
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
@@ -14,6 +15,7 @@ from .payroll_views import _payroll_admin, _month_bounds, _previous_month, _mone
 from .jalali import gregorian_to_jalali
 from .payroll_review_models import PayrollReviewVersion,PayrollBankAccount,PayrollEvidenceReview
 from .payroll_review_forms import GlobalForm, EmployeeForm, PayrollBankForm, PayrollEvidenceForm, normalize_iban, START
+from .payroll_catalog_rates import lipolytic_catalog_rows
 from .payroll_month_preview import preview as calculate_preview, current_facts
 from .payroll_review_charts import chart_data
 from django.db import transaction
@@ -28,10 +30,25 @@ def period(request):
     now=timezone.localdate()
     y,m,_=gregorian_to_jalali(now.year,now.month,now.day)
     try:
-        jy,jm=int(request.GET.get('jy',y)),int(request.GET.get('jm',m))
+        selected=request.GET.get('period','')
+        if selected:
+            jy,jm=map(int,selected.split('-'))
+        else:
+            jy,jm=int(request.GET.get('jy',y)),int(request.GET.get('jm',m))
         if 1390<=jy<=1500 and 1<=jm<=12:y,m=jy,jm
     except (ValueError,TypeError):pass
     return y,m,*_month_bounds(y,m)
+
+def review_query(request,y,m,unit=None):
+    """Preserve only the existing list filters and presentation setting."""
+    params={'jy':y,'jm':m}
+    for key in ('branch','role','payment','group'):
+        value=request.GET.get(key,'')
+        if value:params[key]=value
+    chosen=unit if unit is not None else request.GET.get('unit','million')
+    if chosen=='rial':params['unit']='rial'
+    return urlencode(params)
+
 
 def version(profile,month):
     return PayrollReviewVersion.objects.filter(profile=profile,effective_month__lte=month).first()
@@ -96,9 +113,9 @@ def bank_export_ready(request,start):
 def payroll_review(request):
     y,m,start,end=period(request)
     cfg=version(None,start)
-    form=GlobalForm(request.POST if request.method=='POST' else None,initial={**(cfg.values if cfg else {}),'effective_month':max(start,START),'family_rates_confirmed':False})
+    form=GlobalForm(request.POST if request.method=='POST' else None,catalog_items=lipolytic_catalog_rows(),initial={**(cfg.values if cfg else {}),'effective_month':max(start,START),'family_rates_confirmed':False})
     if request.method=='POST' and form.is_valid() and save(request,form):
-        return redirect(reverse('payroll_review')+f'?jy={y}&jm={m}')
+        return redirect(reverse('payroll_review')+'?'+review_query(request,y,m))
     branch=request.GET.get('branch','')
     role=request.GET.get('role','')
     payment=request.GET.get('payment','')
@@ -142,8 +159,19 @@ def payroll_review(request):
     for offset in range(18):
         hy,hm=_previous_month(ty,tm,offset)
         periods.append({'year':hy,'month':hm,'label':f'{MONTH_NAMES[hm-1]} {hy}'})
+    if not any((o['year'],o['month'])==(y,m) for o in periods):
+        periods.insert(0,{'year':y,'month':m,'label':f'{MONTH_NAMES[m-1]} {y}'})
+    prev_y,prev_m=_previous_month(y,m)
+    next_y,next_m=(y+1,1) if m==12 else (y,m+1)
+    last_y,last_m=_previous_month(ty,tm)
+    unit='rial' if request.GET.get('unit')=='rial' else 'million'
     return render(request,'core/payroll_review.html',dict(periods=periods,form=form,cfg=cfg,rows=rows,y=y,m=m,branch=branch,role=role,payment=payment,group=group,
-       payroll_workspace_light=True,summary=combined,roles=EmployeeProfile.ROLE_CHOICES,branches=Branch.objects.filter(is_active=True),can_edit=can_manage_global(request.user),can_bank_export=bank_export_ready(request,start)))
+       payroll_workspace_light=True,summary=combined,roles=EmployeeProfile.ROLE_CHOICES,branches=Branch.objects.filter(is_active=True),can_edit=can_manage_global(request.user),can_bank_export=bank_export_ready(request,start),
+       unit=unit,unit_label='ریال' if unit=='rial' else 'میلیون تومان',current_query=review_query(request,y,m),
+       prior_query=review_query(request,prev_y,prev_m) if prev_y>=1390 else '',
+       next_query=review_query(request,next_y,next_m) if next_y<=1500 else '',
+       this_month_query=review_query(request,ty,tm),last_month_query=review_query(request,last_y,last_m),
+       toggle_query=review_query(request,y,m,'million' if unit=='rial' else 'rial')))
 
 @_payroll_admin
 @never_cache
@@ -157,7 +185,7 @@ def payroll_review_employee(request,pk):
     if v:init.update(v.values)
     init['effective_month']=max(start,START)
     evidence_action=request.method=='POST' and request.POST.get('action')=='review_evidence'
-    evidence_form=PayrollEvidenceForm(request.POST if evidence_action else None,initial={'event_date':max(start,START)})
+    evidence_form=PayrollEvidenceForm(request.POST if evidence_action else None,catalog_items=lipolytic_catalog_rows(branch_id=p.branch_id),initial={'event_date':max(start,START)})
     if evidence_action and evidence_form.is_valid():
         if not can_manage_global(request.user) or p.user_id==request.user.pk:raise PermissionDenied
         data=evidence_form.cleaned_data
@@ -176,7 +204,7 @@ def payroll_review_employee(request,pk):
                 else:
                     PayrollEvidenceReview.objects.create(profile=p,reviewed_by=request.user,**{k:data[k] for k in ('event_date','kind','source_ref','decision','value','note')})
                     messages.success(request,'مدرک بررسی ثبت شد؛ هیچ فیش قطعی یا پرداختی ساخته نشد.')
-                    return redirect(reverse('payroll_review_employee',args=[pk])+f'?jy={y}&jm={m}')
+                    return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     bank_action=request.method=='POST' and request.POST.get('action')=='verify_iban'
     bank=PayrollBankAccount.objects.filter(profile=p).first()
     bank_form=PayrollBankForm(request.POST if bank_action else None,initial={'bank':bank.bank if bank else 'unknown'})
@@ -186,11 +214,11 @@ def payroll_review_employee(request,pk):
         direct=bank_form.cleaned_data['direct_account']
         PayrollBankAccount.objects.create(profile=p,bank=bank_form.cleaned_data['bank'],direct_account_cipher=encrypt_secret(direct),direct_account_last4=direct[-4:],iban_cipher=encrypt_secret(iban),last4=iban[-4:],verified_by=request.user)
         messages.success(request,'اطلاعات بانکی با تأیید شما ذخیره شد؛ هیچ وجهی انتقال داده نشد.')
-        return redirect(reverse('payroll_review_employee',args=[pk])+f'?jy={y}&jm={m}')
+        return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     bank=PayrollBankAccount.objects.filter(profile=p).first()
     form=EmployeeForm(request.POST if request.method=='POST' and not bank_action and not evidence_action else None,initial=init)
     if request.method=='POST' and not bank_action and not evidence_action and form.is_valid() and save(request,form,p):
-        return redirect(reverse('payroll_review_employee',args=[pk])+f'?jy={y}&jm={m}')
+        return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     history=[]
     for offset in range(11,-1,-1):
         hy,hm=_previous_month(y,m,offset)
@@ -204,7 +232,7 @@ def payroll_review_employee(request,pk):
     candidate=calculate_preview(p,start,end,version(None,start),v) if start>=START and not PayrollSnapshot.objects.filter(profile=p,month_start=start).exists() else None
     evidence=current_facts(p,start,end) if start>=START else []
     return render(request,'core/payroll_review_employee.html',dict(p=p,form=form,v=v,history=history,charts=chart_data(history),sessions=sessions,y=y,m=m,candidate=candidate,evidence_form=evidence_form,evidence=evidence,
-        payroll_workspace_light=True,legacy=PayrollRule.objects.filter(profile=p).first(),can_edit=can_manage_global(request.user),bank_form=bank_form,bank=bank,bank_edit=can_manage_global(request.user) and p.user_id!=request.user.pk))
+        current_query=review_query(request,y,m),payroll_workspace_light=True,legacy=PayrollRule.objects.filter(profile=p).first(),can_edit=can_manage_global(request.user),bank_form=bank_form,bank=bank,bank_edit=can_manage_global(request.user) and p.user_id!=request.user.pk))
 
 @_payroll_admin
 @never_cache

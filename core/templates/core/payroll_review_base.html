@@ -14,6 +14,19 @@ html#gl-account-light .gl-review th,html#gl-account-light .gl-review .group td{b
 html#gl-account-light .gl-review :is(td,th){border-color:#d0dbd2!important}
 html#gl-account-light .gl-review .sticky{background:#f5f7ef!important}
 html#gl-account-light .gl-review input[type=checkbox]{width:auto}
+/* Compact management list only; detailed evidence tables keep their own layout. */
+.gl-review .payroll-compact-top,.gl-review .payroll-list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.gl-review .payroll-compact-top h1{font-size:23px}.gl-review .payroll-compact-top p{margin:2px 0}
+.gl-review .payroll-actions,.gl-review .payroll-month-nav{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.gl-review .payroll-action,.gl-review .payroll-export>summary,.gl-review .payroll-settings>summary{display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:7px 12px;border:1px solid #becfc2;border-radius:8px;background:#fffdf9;color:#285d45;font-weight:700;text-decoration:none}
+.gl-review .payroll-export{position:relative}.gl-review .payroll-export-menu{position:absolute;z-index:5;inset-inline-end:0;min-width:220px;background:#fff;border:1px solid #becfc2;border-radius:10px;padding:12px;box-shadow:0 6px 20px #26382f20;display:grid;gap:10px}
+.gl-review .payroll-export-menu a{display:block}.gl-review .payroll-export-menu small{white-space:normal}
+.gl-review .payroll-settings{margin:10px 0}.gl-review .payroll-settings>summary{width:max-content;max-width:100%;background:#e5eee3}.gl-review .payroll-settings-content{margin-top:8px}
+.gl-review .payroll-notice{margin:8px 0;padding:7px 10px}.gl-review .payroll-list{margin-top:9px;padding:12px}.gl-review .payroll-list h2{margin:0}.gl-review .payroll-month-nav{margin:7px 0}
+.gl-review .payroll-filters>*{min-width:104px}.gl-review .payroll-filters select{padding:6px;margin:2px 0}.gl-review .payroll-filters button{flex:0 0 auto;padding:8px 14px}
+.gl-review .payroll-unit-label{margin:4px 0}.gl-review .payroll-main-table{max-height:none!important;height:auto!important;overflow-x:auto;overflow-y:visible}
+.gl-review .payroll-main-table th{position:static}.gl-review .payroll-main-table th,.gl-review .payroll-main-table td{padding:7px 8px}
+@media(max-width:600px){.gl-review{padding:10px}.gl-review .payroll-list{padding:8px}.gl-review .payroll-export-menu{inset-inline-end:auto;inset-inline-start:0;max-width:260px}.gl-review .payroll-filters>*{min-width:130px}.gl-review .payroll-actions{gap:5px}}
 </style>
 <section class="gl-review" dir="rtl">{% block review %}{% endblock %}</section>
 {% endblock %}
