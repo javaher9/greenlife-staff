@@ -7,30 +7,30 @@
 *{box-sizing:border-box}body{background:#07131d;color:#f8fbff;font:15px/1.85 Tahoma,sans-serif;margin:0;overflow:auto;height:auto}
 main{width:min(1140px,94%);margin:24px auto 90px}a,legend{color:#74e9c2}h1{font-size:clamp(22px,4vw,32px);margin:12px 0 0}
 p,small,label{color:#b7c7d4}fieldset,section,footer{min-width:0;background:#0d1f2c;border:1px solid #254153;border-radius:16px;padding:16px;margin:12px 0}
-.line{display:grid;grid-template-columns:1.5fr 1.2fr 1fr 1.5fr 1fr 1fr;gap:14px;align-items:end}
-input:not([type=checkbox]){background:#07131d;border:1px solid #396070;color:white;display:block;font:inherit;width:100%;height:44px;border-radius:9px;padding:6px;color-scheme:dark;min-width:0}
+.line{display:grid;grid-template-columns:1.5fr 1.2fr 1fr 1.5fr;gap:14px;align-items:end}
+select,input:not([type=checkbox]){background:#07131d;border:1px solid #396070;color:white;display:block;font:inherit;width:100%;height:44px;border-radius:9px;padding:6px;color-scheme:dark;min-width:0}
 input[type=checkbox]{accent-color:#58dfb5;width:18px;height:18px;vertical-align:middle}
 label{min-width:0;cursor:pointer}.toggle{padding:7px;border-radius:10px;background:#192f40;text-align:center}.toggle:has(:checked){background:#115446;color:#c9fff0}
-.days,.days>div,footer,section{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.days{margin-top:16px;border-top:1px solid #254153;padding-top:12px}
+.actions,footer,section{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.actions{margin-top:16px;border-top:1px solid #254153;padding-top:12px}
 .remove{margin-inline-start:auto}button{border:1px solid #45817a;background:#133741;color:#fff;font:inherit;border-radius:10px;cursor:pointer;padding:7px 14px}footer{position:sticky;bottom:6px;justify-content:space-between}footer button:last-child{background:#74e9c2;color:#07131d;font-weight:bold}
 [role=alert],.remove{color:#ffb6ad}b{color:#74e9c2}form{margin:0}article{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:12px;border-bottom:1px solid #254153}
-@media(max-width:850px){.line{grid-template-columns:repeat(2,minmax(0,1fr))}fieldset,section,footer{padding:12px}.days>div,footer{gap:6px}button{padding:7px 9px}}
+@media(max-width:850px){.line{grid-template-columns:repeat(2,minmax(0,1fr))}fieldset,section,footer{padding:12px}footer{gap:6px}button{padding:7px 9px}}
 </style>
 <main><a href="{% url 'phone_center' %}">‹ مرکز تلفن گرین‌لایف</a>
-<h1>برنامه تماس‌های ورودی</h1>
-<p>شاتل · <bdi>02191002000</bdi> · کلید ۱ · ساعت تهران</p>
-<section><strong>طبق برنامه در لحظه بارگذاری</strong><b>{{ current|join:"، "|default:"هیچ داخلی فعالی نیست" }}</b>
+<h1>مدیریت تماس‌های ورودی</h1>
+<p>شاتل · <bdi>02191002000</bdi> · کلید ۱ · بر اساس حضور امروز به وقت تهران</p>
+<section><strong>داخلی‌های مجاز با حضور ثبت‌شده</strong><b>{{ current|join:"، "|default:"هیچ داخلی فعالی نیست" }}</b>
 <small>وضعیت واقعی تلفن‌ها از این صفحه قابل تشخیص نیست.</small></section>
 {% for message in messages %}<b>{{ message }}</b>{% endfor %}
 <form method="post" id="schedule">{% csrf_token %}{{ rows.management_form }}
 <input type="hidden" name="revision" value="{{ revision }}">
 <section><label><input type="checkbox" name="closed" {% if closed %}checked{% endif %}> توقف موقت همه ورودی‌های صف</label>
 <label><input type="checkbox" name="callbacks" {% if callbacks %}checked{% endif %}> پیشنهاد تماس مجدد با تأیید تماس‌گیرنده</label></section>
-<p>فقط داخلی‌های روشن در روز و ساعت انتخاب‌شده زنگ می‌خورند. وقتی هیچ داخلی در برنامه نیست، مرکز تلفن باید پیام خارج از ساعت پخش کند. اجرای این برنامه به اتصال آستریکس نیاز دارد.</p>
+<p>ثبت ورود امروز در هر روز هفته، حتی جمعه، برای داخلی روشن کافی است. هنگام استراحت یا پس از خروج، تماس جدید به داخلی نمی‌رسد. وقتی هیچ داخلی مجاز نیست، مرکز تلفن باید پیام خارج از ساعت پخش کند. اجرای این برنامه به اتصال آستریکس نیاز دارد.</p>
 <div role="alert">{{ error }}{{ rows.non_form_errors }}</div>
 <div id="items">{% for f in rows %}{% include 'inbound/row.html' %}{% endfor %}</div>
 <template id="blank">{% include 'inbound/row.html' with f=rows.empty_form %}</template>
-<footer><button type="button" id="add">＋ افزودن داخلی</button><button>ذخیره برنامه</button></footer>
+<footer><button type="button" id="add">＋ افزودن داخلی</button><button>ذخیره تنظیمات</button></footer>
 </form>
 <h2>درخواست‌های تماس مجدد</h2>
 {% for item in pending %}<article><a dir="ltr" href="tel:{{ item.phone }}">{{ item.phone }}</a>
