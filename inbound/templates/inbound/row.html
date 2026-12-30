@@ -2,11 +2,10 @@
 <legend class="inbound-row-legend">داخلی {{ f.extension.value|default:"جدید" }}</legend>
 <div class="inbound-row-grid">
 <label class="inbound-field"><span>نام و نام خانوادگی</span>{{ f.employee }}</label>
-<label class="inbound-field"><span>نام همکار</span>{{ f.name }}</label>
-<label class="inbound-field"><span>محل کار</span>{{ f.site }}</label>
+<label class="inbound-field"><span>نام گل</span>{{ f.name }}</label>
+<label class="inbound-choice toggle">{{ f.remote }} <span>دورکار</span></label>
 <label class="inbound-field"><span>داخلی</span>{{ f.extension }}</label>
 <label class="inbound-choice toggle">{{ f.enabled }} <span>دریافت ورودی</span></label>
-<label class="inbound-choice">{{ f.backup }} <span>پشتیبان کلید ۱ · کنترل کیفیت</span></label>
 <label class="inbound-choice remove">{{ f.DELETE }} <span>حذف ردیف</span></label>
 {% if f.errors %}<div class="inbound-row-error" role="alert">{{ f.errors }}</div>{% endif %}
 </div>

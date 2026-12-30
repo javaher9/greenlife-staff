@@ -11,9 +11,13 @@ select,input:not([type=checkbox]){background:#07131d;border:1px solid #396070;co
 input[type=checkbox]{accent-color:#58dfb5;width:18px;height:18px;vertical-align:middle}
 label{min-width:0;cursor:pointer}
 #items{position:relative}
+.call-center-plaque{margin:8px 0;padding:9px 12px;border-color:#396070;border-radius:12px;display:grid;grid-template-columns:minmax(125px,1fr) minmax(160px,1.35fr) minmax(220px,2fr);gap:10px;align-items:center}
+.owner-plaque{margin:12px 0;padding:10px 12px;border:1px solid #396070;border-radius:12px;background:#0d1f2c}.owner-plaque h2{margin:0;color:#74e9c2;font-size:16px}.owner-plaque p{margin:2px 0 8px;font-size:12px}.owner-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px}.owner-extension-row{display:flex;align-items:end;gap:7px;border-radius:8px;margin:0;padding:6px;min-width:0}.owner-extension-row .inbound-field{flex:1}.owner-plaque button{padding:5px 10px;font-size:13px}.owner-plaque-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.call-center-plaque h2{font-size:16px;margin:0;color:#74e9c2}.call-center-plaque select{height:34px;font-size:13px;border-radius:6px;padding:3px 6px}.call-center-plaque small{font-size:12px;line-height:1.55}
+@media(max-width:620px){.call-center-plaque{grid-template-columns:1fr;gap:6px}.call-center-plaque select{min-height:40px}}
 .inbound-row{position:relative;padding:7px 10px;margin:6px 0;border-radius:10px}
 .inbound-row-legend{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.inbound-row-grid{display:grid;grid-template-columns:minmax(150px,1.7fr) minmax(90px,1.1fr) minmax(85px,1fr) minmax(60px,.6fr) minmax(75px,.8fr) minmax(96px,.85fr) minmax(50px,.55fr);gap:8px;align-items:end}
+.inbound-row-grid{display:grid;grid-template-columns:minmax(150px,1.7fr) minmax(90px,1.1fr) minmax(85px,1fr) minmax(60px,.6fr) minmax(85px,.85fr) minmax(60px,.65fr);gap:8px;align-items:end}
 .inbound-field{display:flex;flex-direction:column;gap:2px;min-width:0;font:12px/1.35 Tahoma,sans-serif}
 .inbound-field>span{display:block;white-space:normal}
 .inbound-field select,.inbound-field input:not([type=checkbox]){height:32px;padding:3px 6px;border-radius:6px;font:13px/1.3 Tahoma,sans-serif}
@@ -40,10 +44,40 @@ footer,section{display:flex;align-items:center;gap:14px;flex-wrap:wrap}button{bo
 <label><input type="checkbox" name="callbacks" {% if callbacks %}checked{% endif %}> پیشنهاد تماس مجدد با تأیید تماس‌گیرنده</label></section>
 <p>ثبت ورود امروز در هر روز هفته، حتی جمعه، برای داخلی روشن کافی است. هنگام استراحت یا پس از خروج، تماس جدید به داخلی نمی‌رسد. اگر هیچ گل مجاز و حاضری نباشد، کلید ۱ به پشتیبان حاضر و در دسترس می‌رسد. وقتی هیچ داخلی مجاز نیست، مرکز تلفن باید پیام خارج از ساعت پخش کند. اجرای این برنامه به اتصال آستریکس نیاز دارد.</p>
 <div role="alert">{{ error }}{{ rows.non_form_errors }}</div>
+<section class="call-center-plaque" aria-label="تنظیم پشتیبان کال سنتر">
+<h2>کال‌سنتر · کلید ۱</h2>
+<label class="inbound-field" for="call-center-fallback"><span>پشتیبان در صورت نبود همکار حاضر</span>
+<select id="call-center-fallback" name="call_center_fallback">
+<option value="" {% if not fallback_selected %}selected{% endif %}>بدون پشتیبان</option>
+{% for ext, title in fallback_options %}<option value="{{ ext }}" {% if ext == fallback_selected %}selected{% endif %}>{{ title }}</option>{% endfor %}
+</select></label>
+<small>پشتیبان فقط اگر دریافت ورودی‌اش روشن، حاضر و در دسترس باشد تماس می‌گیرد. انتخاب اینجا داخلی را روشن نمی‌کند. پاسخ ندادن به تماس، تنظیم جداگانه‌ای خواهد بود.</small>
+</section>
+<small>دورکار فقط مشخصهٔ کاری است؛ تیک‌نخورده حضوری فرض نمی‌شود. داخلی دورکار پیش‌فرض ورودی نمی‌گیرد و ثبت حضور مستقل است.</small>
 <div id="items">{% for f in rows %}{% include 'inbound/row.html' %}{% endfor %}</div>
 <template id="blank">{% include 'inbound/row.html' with f=rows.empty_form %}</template>
 <footer><button type="button" id="add">＋ افزودن داخلی</button><button>ذخیره تنظیمات</button></footer>
 </form>
+<div class="owner-plaque">
+<h2>دکتر جواهریان</h2>
+<p>داخلی‌های شخصی · فقط اطلاعاتی؛ هیچ مسیر کال‌سنتر یا تماس خودکاری فعال نمی‌شود.</p>
+<form method="post" id="owner-schedule">{% csrf_token %}{{ owner_rows.management_form }}
+<input type="hidden" name="action" value="save_owner_extensions">
+<input type="hidden" name="owner_revision" value="{{ owner_revision }}">
+<div role="alert">{{ owner_error }}{{ owner_rows.non_form_errors }}</div>
+<div class="owner-rows" id="owner-items">{% for f in owner_rows %}
+<fieldset class="owner-extension-row">
+<label class="inbound-field"><span>داخلی شخصی</span>{{ f.extension }}</label>
+<label class="inbound-choice remove">{{ f.DELETE }} <span>حذف</span></label>
+{% if f.errors %}<div role="alert">{{ f.errors }}</div>{% endif %}
+</fieldset>{% endfor %}</div>
+<template id="owner-blank"><fieldset class="owner-extension-row">
+<label class="inbound-field"><span>داخلی شخصی</span>{{ owner_rows.empty_form.extension }}</label>
+<label class="inbound-choice remove">{{ owner_rows.empty_form.DELETE }} <span>حذف</span></label>
+</fieldset></template>
+<div class="owner-plaque-actions"><button type="button" id="add-owner">＋ افزودن داخلی شخصی</button><button>ذخیره داخلی‌های شخصی</button></div>
+</form>
+</div>
 <h2>درخواست‌های تماس مجدد</h2>
 {% for item in pending %}<article><a dir="ltr" href="tel:{{ item.phone }}">{{ item.phone }}</a>
 <time>{{ item.created|date:"Y/m/d H:i" }}</time>
@@ -56,6 +90,13 @@ document.querySelector('#add').onclick=()=>{
  const count=document.querySelector('#id_form-TOTAL_FORMS'), items=document.querySelector('#items');
  if(Number(count.value)>=100)return;
  items.insertAdjacentHTML('beforeend',document.querySelector('#blank').innerHTML.replaceAll('__prefix__',count.value));
+ count.value=Number(count.value)+1;
+ items.lastElementChild.querySelector('input').focus();
+};
+document.querySelector('#add-owner').onclick=()=>{
+ const count=document.querySelector('#id_owner-TOTAL_FORMS'), items=document.querySelector('#owner-items');
+ if(Number(count.value)>=20)return;
+ items.insertAdjacentHTML('beforeend',document.querySelector('#owner-blank').innerHTML.replaceAll('__prefix__',count.value));
  count.value=Number(count.value)+1;
  items.lastElementChild.querySelector('input').focus();
 };

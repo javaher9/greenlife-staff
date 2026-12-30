@@ -13,6 +13,12 @@ on:
       - 'core/tests/test_finance_dashboard_view.py'
       - 'inbound/templates/inbound/desk.html'
       - 'inbound/templates/inbound/row.html'
+      - 'inbound/views.py'
+      - 'inbound/models.py'
+      - 'inbound/group_fallback.py'
+      - 'inbound/migrations/0002_policy_owner_extensions.py'
+      - 'inbound/tests.py'
+      - 'inbound/test_group_fallback.py'
       - '.github/workflows/finance-physician-review.yml'
 
 permissions:
@@ -58,8 +64,8 @@ jobs:
         run: |
           python manage.py check
           python manage.py makemigrations --check --dry-run
-      - name: Migrated physician attribution and finance tests
-        run: python manage.py test core.tests.test_doctor_receipt_attribution core.tests.test_finance_dashboard_view core.tests.test_finance_reporting_scope --verbosity 2
+      - name: Migrated physician attribution, finance and inbound tests
+        run: python manage.py test core.tests.test_doctor_receipt_attribution core.tests.test_finance_dashboard_view core.tests.test_finance_reporting_scope inbound.tests inbound.test_group_fallback --verbosity 2
       - name: Install local browser for synthetic fixture only
         run: |
           pip install playwright==1.51.0
@@ -144,41 +150,79 @@ jobs:
                       browser.close()
           PY
           PYTHONPATH="/tmp/finance-physician-ci:$PWD" python manage.py test test_ledger_browser --verbosity 2
-      - name: Synthetic inbound row layout at eight widths
+      - name: Render actual authenticated inbound desk at eight widths
         run: |
           cat >/tmp/finance-physician-ci/test_inbound_layout.py <<'PY'
-          from pathlib import Path
-          import re
+          from urllib.parse import urlparse
+          from django.conf import settings
+          from django.contrib.auth import get_user_model
+          from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+          from django.test import override_settings
+          from django.urls import reverse
           from playwright.sync_api import sync_playwright
-          p=Path.cwd()
-          desk=(p/'inbound/templates/inbound/desk.html').read_text();row=(p/'inbound/templates/inbound/row.html').read_text();css=(p/'core/static/core/phone-center.css').read_text()
-          inline=desk.split('<style>',1)[1].split('</style>',1)[0]
-          def rendered(i):
-              t=row.replace('{{ f.extension.value|default:"جدید" }}','101')
-              for field in ('employee','name','site','extension','enabled','backup','DELETE'):
-                  ident=f'id_form-{i}-{field}'
-                  if field=='employee':v=f'<select id="{ident}" name="form-{i}-{field}"><option>انتخاب حساب حضور و غیاب</option></select>'
-                  elif field in ('enabled','backup','DELETE'):v=f'<input type="checkbox" id="{ident}" name="form-{i}-{field}">'
-                  else:v=f'<input type="text" id="{ident}" name="form-{i}-{field}" value="نمونه" required>'
-                  t=t.replace('{{ f.'+field+' }}',v)
-              return re.sub(r'{% if f.errors %}.*?{% endif %}','',t,flags=re.S)
-          html='<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'\n'+inline+'</style><main><h1>مدیریت تماس‌های ورودی</h1><form id="schedule"><input id="id_form-TOTAL_FORMS" value="12" type="hidden"><div id="items">'+''.join(rendered(i) for i in range(12))+'</div><template id="blank">'+rendered('__prefix__')+'</template><footer><button type="button" id="add">＋ افزودن داخلی</button><button>ذخیره تنظیمات</button></footer></form></main>'+desk[desk.index('<script>'):desk.index('</script>')+9]+'</html>'
-          with sync_playwright() as w:
-              browser=w.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
-              page=browser.new_page()
-              page.route('**/*',lambda route:route.abort())
-              page.set_content(html)
-              for width in (1440,1280,1024,950,768,620,390,360):
-                  page.set_viewport_size(dict(width=width,height=1000))
-                  v=page.evaluate('''() => {let grid=document.querySelector('.inbound-row-grid');let labels=[...grid.querySelectorAll(':scope>label')];let controls=[...grid.querySelectorAll('input,select')];let box=grid.getBoundingClientRect();return {columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length, height:Math.round(box.height), labels:labels.length, controls:controls.length, visible:controls.every(x=>x.getBoundingClientRect().width>0&&x.getBoundingClientRect().height>0), fits:labels.every(x=>{let b=x.getBoundingClientRect();return b.left>=box.left-1&&b.right<=box.right+1}), scroll:document.documentElement.scrollWidth>innerWidth+1,bottoms:labels.map(x=>Math.round(x.getBoundingClientRect().bottom)), row:document.querySelector('.inbound-row').getBoundingClientRect().height}}''')
-                  assert v['labels']==v['controls']==7 and v['visible'] and v['fits'] and not v['scroll'],(width,v)
-                  if width>=950:assert v['columns']==7 and max(v['bottoms'])-min(v['bottoms'])<=2 and v['row']<=90,(width,v)
-                  elif width>620:assert v['columns']==4,(width,v)
-                  else:assert v['columns']==2,(width,v)
-                  print(f'{width}px columns={v["columns"]} row_height={v["row"]:.0f} all7_visible=1 no_horizontal_overflow=1')
-              page.locator('#add').click()
-              assert page.locator('#items fieldset').count()==13 and page.locator('#items fieldset').last.locator('input,select').count()==7
-              print('add_row_preserves_all_7_controls=yes')
-              browser.close()
+          from core.models import EmployeeProfile
+          from inbound.models import Policy
+
+          @override_settings(EXECUTIVE_USERNAMES={'admin'},TELEPHONE_PIN_ENABLED=False)
+          class InboundDeskBrowserTest(StaticLiveServerTestCase):
+              def setUp(self):
+                  User=get_user_model()
+                  self.actor=User.objects.create_superuser('admin','synthetic@example.invalid','synthetic-test')
+                  EmployeeProfile.objects.update_or_create(user=self.actor,defaults={'role':'admin','is_active':True})
+                  qc=User.objects.create_user(username='synthetic-inbound-qc')
+                  EmployeeProfile.objects.update_or_create(user=qc,defaults={'role':'quality_control','is_active':True})
+                  self.roster=[dict(name='Synthetic row '+str(i),site='Synthetic site',
+                      extension=str(1610+i),employee=qc.pk if i==1 else None,
+                      work_mode='remote' if i==0 else 'unknown',enabled=False,backup=i==1)
+                      for i in range(12)]
+                  self.personal=['1760','1761','1762']
+                  Policy.objects.create(pk=1,rows=self.roster,owner_extensions=self.personal,revision=3)
+                  self.client.force_login(self.actor)
+
+              def test_real_desk_layout_and_isolated_plaques(self):
+                  allowed=urlparse(self.live_server_url).netloc
+                  with sync_playwright() as pw:
+                      browser=pw.chromium.launch()
+                      context=browser.new_context()
+                      context.add_cookies([{'name':settings.SESSION_COOKIE_NAME,'value':self.client.cookies[settings.SESSION_COOKIE_NAME].value,'url':self.live_server_url}])
+                      context.route('**/*',lambda route:route.continue_() if urlparse(route.request.url).netloc==allowed else route.abort())
+                      page=context.new_page()
+                      page.set_viewport_size({'width':1440,'height':1000})
+                      response=page.goto(self.live_server_url+reverse('inbound_desk'),wait_until='load')
+                      self.assertEqual(response.status,200)
+                      self.assertEqual(page.locator('#items .inbound-row').count(),12)
+                      self.assertEqual(page.locator('#schedule #call-center-fallback').count(),1)
+                      self.assertEqual(page.locator('#call-center-fallback').input_value(),'1611')
+                      self.assertEqual(page.locator('#owner-schedule #owner-items fieldset').count(),3)
+                      self.assertEqual(page.locator('#schedule #owner-schedule').count(),0)
+                      self.assertEqual(page.locator('#owner-schedule #call-center-fallback').count(),0)
+                      self.assertTrue(page.locator('#items [name="form-0-remote"]').is_checked())
+                      self.assertFalse(page.locator('#items [name="form-1-remote"]').is_checked())
+                      self.assertEqual(page.locator('#items input[name$="-enabled"]:checked').count(),0)
+                      for width in (1440,1280,1024,950,768,620,390,360):
+                          page.set_viewport_size({'width':width,'height':1000})
+                          v=page.evaluate('''() => {let grid=document.querySelector('#items .inbound-row-grid');let labels=[...grid.querySelectorAll(':scope>label')];let controls=[...grid.querySelectorAll('input,select')];let box=grid.getBoundingClientRect();return {columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length, height:Math.round(box.height), labels:labels.length, controls:controls.length, visible:controls.every(x=>x.getBoundingClientRect().width>0&&x.getBoundingClientRect().height>0), fits:labels.every(x=>{let b=x.getBoundingClientRect();return b.left>=box.left-1&&b.right<=box.right+1}), scroll:document.documentElement.scrollWidth>innerWidth+1,bottoms:labels.map(x=>Math.round(x.getBoundingClientRect().bottom)), row:document.querySelector('.inbound-row').getBoundingClientRect().height, plaques:[...document.querySelectorAll('.call-center-plaque,.owner-plaque')].every(x=>{let b=x.getBoundingClientRect();return b.left>=-1&&b.right<=innerWidth+1})}}''')
+                          self.assertEqual(v['labels'],6)
+                          self.assertEqual(v['controls'],6)
+                          self.assertTrue(v['visible'] and v['fits'] and not v['scroll'] and v['plaques'],(width,v))
+                          if width>=950:
+                              self.assertEqual(v['columns'],6)
+                              self.assertLessEqual(max(v['bottoms'])-min(v['bottoms']),2)
+                              self.assertLessEqual(v['row'],90)
+                          elif width>620:self.assertEqual(v['columns'],4)
+                          else:self.assertEqual(v['columns'],2)
+                          print(f'{width}px columns={v["columns"]} row_height={v["row"]:.0f} all6_visible=1 both_plaques_fit=1 no_horizontal_overflow=1')
+                      page.locator('#add').click()
+                      self.assertEqual(page.locator('#items .inbound-row').count(),13)
+                      self.assertEqual(page.locator('#items .inbound-row').last.locator('input,select').count(),6)
+                      page.locator('#add-owner').click()
+                      self.assertEqual(page.locator('#owner-items fieldset').count(),4)
+                      self.assertEqual(page.locator('#owner-items fieldset').last.locator('input,select').count(),2)
+                      self.assertEqual(page.locator('#items input[name$="-enabled"]:checked').count(),0)
+                      browser.close()
+                  self.assertEqual(Policy.objects.get(pk=1).rows,self.roster)
+                  self.assertEqual(Policy.objects.get(pk=1).owner_extensions,self.personal)
+                  self.assertEqual(Policy.objects.get(pk=1).revision,3)
+                  print('add_rows_preserve_isolated_forms_and_no_writes=yes')
           PY
-          python /tmp/finance-physician-ci/test_inbound_layout.py
+          PYTHONPATH="/tmp/finance-physician-ci:$PWD" python manage.py test test_inbound_layout --verbosity 2
