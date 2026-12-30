@@ -26,7 +26,7 @@ label{min-width:0;cursor:pointer}.toggle{padding:7px;border-radius:10px;backgrou
 <input type="hidden" name="revision" value="{{ revision }}">
 <section><label><input type="checkbox" name="closed" {% if closed %}checked{% endif %}> توقف موقت همه ورودی‌های صف</label>
 <label><input type="checkbox" name="callbacks" {% if callbacks %}checked{% endif %}> پیشنهاد تماس مجدد با تأیید تماس‌گیرنده</label></section>
-<p>ثبت ورود امروز در هر روز هفته، حتی جمعه، برای داخلی روشن کافی است. هنگام استراحت یا پس از خروج، تماس جدید به داخلی نمی‌رسد. وقتی هیچ داخلی مجاز نیست، مرکز تلفن باید پیام خارج از ساعت پخش کند. اجرای این برنامه به اتصال آستریکس نیاز دارد.</p>
+<p>ثبت ورود امروز در هر روز هفته، حتی جمعه، برای داخلی روشن کافی است. هنگام استراحت یا پس از خروج، تماس جدید به داخلی نمی‌رسد. اگر هیچ گل مجاز و حاضری نباشد، کلید ۱ به پشتیبان حاضر و در دسترس می‌رسد. وقتی هیچ داخلی مجاز نیست، مرکز تلفن باید پیام خارج از ساعت پخش کند. اجرای این برنامه به اتصال آستریکس نیاز دارد.</p>
 <div role="alert">{{ error }}{{ rows.non_form_errors }}</div>
 <div id="items">{% for f in rows %}{% include 'inbound/row.html' %}{% endfor %}</div>
 <template id="blank">{% include 'inbound/row.html' with f=rows.empty_form %}</template>
