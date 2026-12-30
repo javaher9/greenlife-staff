@@ -1,0 +1,52 @@
+name: Verify isolated format modules and prepare phase-only synthetic recipient
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-local-pbx-consent-recipient-r4-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  recipient:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read exact isolated module capability and create ephemeral recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          umask 077
+          python3 -B - <<'PY'
+          import json,pathlib
+          p=pathlib.Path.home()/'.local/greenlife-voip-native-20261222'
+          m=next(iter(p.glob('usr/lib/**/app_audiosocket.so')),None)
+          have={n:bool(m and (m.parent/(n+'.so')).is_file()) for n in ('pbx_config','res_clioriginate','res_timing_timerfd','res_audiosocket','app_audiosocket','format_sln','app_playback','app_read','app_senddtmf','res_agi','format_wav','codec_ulaw')}
+          print('PBX_LOCAL_MODULE_CAPABILITY '+json.dumps(have,sort_keys=True),flush=True)
+          if not all(have.values()):raise SystemExit('Missing synthetic-only module; no test')
+          PY
+          parent="$HOME/.local/share"
+          test -d "$parent" && test ! -L "$parent"
+          root="$parent/greenlife-rose-pbx-local-stage-20261230-r4"
+          mkdir -m 700 -- "$root"
+          ok=0
+          cleanup() {
+            if test "$ok" = 0; then
+              rm -f -- "$root/key.pem" "$root/cert.pem" "$root/created"
+              rmdir -- "$root" || true
+            fi
+          }
+          trap cleanup EXIT
+          openssl req -x509 -newkey rsa:3072 -nodes -days 1 -subj '/CN=PBX Local synthetic phase R4 only' -keyout "$root/key.pem" -out "$root/cert.pem" >/dev/null 2>&1
+          chmod 600 "$root/key.pem" "$root/cert.pem"
+          date +%s > "$root/created"
+          chmod 600 "$root/created"
+          printf 'SYNTHETIC_RECIPIENT_CERT_B64 '
+          base64 -w0 "$root/cert.pem"
+          printf '\n'
+          printf 'SYNTHETIC_RECIPIENT_CERT_SHA256 '
+          sha256sum "$root/cert.pem" | cut -d' ' -f1
+          ok=1
+          echo SYNTHETIC_PBX_RECIPIENT_READY_NO_CREDENTIALS_NO_PHONE
