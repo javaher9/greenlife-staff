@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% block content %}
 <style>
 .meal-monitor{--meal-bg:{% if executive %}#102820{% else %}#ffffff{% endif %};--meal-ink:{% if executive %}#edf7f3{% else %}#203f39{% endif %};background:var(--meal-bg)!important;color:var(--meal-ink)!important;padding:20px;border-radius:18px}
 .meal-monitor .panel{background:var(--meal-bg)!important;border:1px solid {% if executive %}#365348{% else %}#dce8e1{% endif %};margin-top:14px}
@@ -11,7 +11,7 @@
 <form method="get"><label>نام مراجع <input name="q" value="{{ q }}" maxlength="100"></label><button type="submit" class="btn">جستجو</button></form>
 {% for meal in page %}<section class="panel"><h2>{{ meal.member.full_name|default:'مراجع' }}</h2>
 {% if meal.patient_id %}<a href="{% url 'patient_360' meal.patient_id %}#p360-meals">پرونده مراجع ←</a>{% endif %}
-<strong>{{ meal.label }} · {{ meal.day|date:'Y/m/d' }}</strong>
+<strong>{{ meal.label }} · {% gl_date meal.day %}</strong>
 <p>{% if meal.adherence_percent != None %}رعایت: {{ meal.adherence_percent }}٪{% else %}درصد رعایت ثبت نشده{% endif %}</p>
 {% if meal.note %}<p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ meal.note }}</p>{% endif %}
 </section>{% empty %}<p>گزارشی برای نمایش وجود ندارد.</p>{% endfor %}

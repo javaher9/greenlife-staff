@@ -1,4 +1,4 @@
-{% load jalali_tags money_display payment_display %}
+{% load staff_date_tags %}{% load jalali_tags money_display payment_display %}
 <div class="payment-detail state-{{ payment.state }}">
   <header class="detail-heading">
     <div><div class="row-meta">درخواست #{{ payment.pk }} · {{ payment.get_kind_display }}</div><h2>{{ payment.description|truncatechars:120 }}</h2><span class="status">{{ payment.history_state_label }}</span></div>
@@ -7,8 +7,8 @@
   <dl class="detail-grid">
     <div><dt>درخواست‌دهنده</dt><dd>{{ payment.requester_name }}{% if payment.requester_id == request.user.id %} <span class="self-label">شما</span>{% endif %}</dd></div>
     <div><dt>مسئول پرداخت</dt><dd>{{ payment.assignee_name|default:'هنوز تعیین نشده' }}{% if payment.assigned_to_id == request.user.id %} <span class="self-label">شما</span>{% endif %}</dd></div>
-    <div><dt>زمان ثبت درخواست</dt><dd><time datetime="{{ payment.created_at|date:'c' }}">{{ payment.created_at|jdatetime_en }}</time></dd></div>
-    <div><dt>اولویت / مهلت پرداخت</dt><dd>{{ payment.get_priority_display }}{% if payment.due_date %} · {{ payment.due_date|jdate_en }}{% else %} · بدون مهلت ثبت‌شده{% endif %}</dd></div>
+    <div><dt>زمان ثبت درخواست</dt><dd><time datetime="{{ payment.created_at|date:'c' }}">{% gl_date payment.created_at country=payment.branch.country fallback_country=country_scope with_time=True %}</time></dd></div>
+    <div><dt>اولویت / مهلت پرداخت</dt><dd>{{ payment.get_priority_display }}{% if payment.due_date %} · {% gl_date payment.due_date country=payment.branch.country fallback_country=country_scope %}{% else %} · بدون مهلت ثبت‌شده{% endif %}</dd></div>
     <div class="span-two"><dt>شرح کامل</dt><dd class="detail-description">{{ payment.description }}</dd></div>
   </dl>
 
@@ -24,7 +24,7 @@
       {% if payment.cost_center %}<div><dt>مرکز هزینه / پروژه</dt><dd>{{ payment.cost_center }}</dd></div>{% endif %}
       {% if payment.beneficiary %}<div><dt>ذی‌نفع</dt><dd>{{ payment.beneficiary|payment_person }}</dd></div>{% endif %}
       {% if payment.approved_by %}<div><dt>تأییدکننده</dt><dd>{{ payment.approved_by|payment_person }}</dd></div>{% endif %}
-      {% if payment.approved_at %}<div><dt>زمان تأیید</dt><dd>{{ payment.approved_at|jdatetime_en }}</dd></div>{% endif %}
+      {% if payment.approved_at %}<div><dt>زمان تأیید</dt><dd>{% gl_date payment.approved_at country=payment.branch.country fallback_country=country_scope with_time=True %}</dd></div>{% endif %}
     </dl>
   </section>
 
@@ -42,7 +42,7 @@
     <h3>اطلاعات پرداخت و رسید</h3>
     {% if payment.state == 'paid' %}
       <dl class="detail-grid">
-        <div><dt>زمان پرداخت</dt><dd>{{ payment.paid_at|jdatetime_en|default:'ثبت نشده' }}</dd></div>
+        <div><dt>زمان پرداخت</dt><dd>{% if payment.paid_at %}{% gl_date payment.paid_at country=payment.branch.country fallback_country=country_scope with_time=True %}{% else %}ثبت نشده{% endif %}</dd></div>
         <div><dt>شماره پیگیری</dt><dd><bdi class="bank-value">{{ payment.payment_reference|default:'ثبت نشده' }}</bdi></dd></div>
         <div><dt>روش پرداخت</dt><dd>{% if payment.payment_method %}{{ payment.get_payment_method_display }}{% else %}ثبت نشده{% endif %}</dd></div>
         <div><dt>حساب مبدأ پرداخت</dt><dd>{% if payment.funding_source %}{{ payment.get_funding_source_display }}{% else %}ثبت نشده{% endif %}</dd></div>
@@ -70,12 +70,12 @@
   <section class="detail-block" aria-labelledby="paymentTimelineTitle">
     <h3 id="paymentTimelineTitle">گردش درخواست</h3>
     {% if timeline %}<ol class="timeline">{% for event in timeline %}
-      <li><div class="timeline-head"><strong>{{ event.action_label }}</strong><time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|jdatetime_en }}</time></div><p class="timeline-actor">{{ event.actor_name }}</p>{% if event.notes %}<p class="timeline-notes">{{ event.notes }}</p>{% endif %}</li>
+      <li><div class="timeline-head"><strong>{{ event.action_label }}</strong><time datetime="{{ event.created_at|date:'c' }}">{% gl_date event.created_at country=payment.branch.country fallback_country=country_scope with_time=True %}</time></div><p class="timeline-actor">{{ event.actor_name }}</p>{% if event.notes %}<p class="timeline-notes">{{ event.notes }}</p>{% endif %}</li>
     {% endfor %}</ol>{% else %}<p class="hint">برای این درخواست رویداد جداگانه‌ای در سامانه ثبت نشده است.</p>{% endif %}
   </section>
 
   {% if clarification_messages %}
-    <section class="detail-block"><h3>توضیحات و پاسخ‌ها</h3>{% for note in clarification_messages %}<div class="clarification-note"><div class="timeline-head"><strong>{{ note.author|payment_person }}</strong><time>{{ note.created_at|jdatetime_en }}</time></div><p>{{ note.message }}</p></div>{% endfor %}</section>
+    <section class="detail-block"><h3>توضیحات و پاسخ‌ها</h3>{% for note in clarification_messages %}<div class="clarification-note"><div class="timeline-head"><strong>{{ note.author|payment_person }}</strong><time>{% gl_date note.created_at country=payment.branch.country fallback_country=country_scope with_time=True %}</time></div><p>{{ note.message }}</p></div>{% endfor %}</section>
   {% endif %}
 
   {% if can_edit %}

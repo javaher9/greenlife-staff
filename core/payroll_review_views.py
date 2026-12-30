@@ -16,6 +16,7 @@ from .jalali import gregorian_to_jalali
 from .payroll_review_models import PayrollReviewVersion,PayrollBankAccount,PayrollEvidenceReview
 from .payroll_review_forms import GlobalForm, EmployeeForm, PayrollBankForm, PayrollEvidenceForm, normalize_iban, START
 from .payroll_catalog_rates import lipolytic_catalog_rows
+from .payroll_calendar import calendar_code
 from .payroll_month_preview import preview as calculate_preview, current_facts
 from .payroll_review_charts import chart_data
 from django.db import transaction
@@ -116,7 +117,8 @@ def bank_export_ready(request,start):
 def payroll_review(request):
     y,m,start,end=period(request)
     cfg=version(None,start)
-    form=GlobalForm(request.POST if request.method=='POST' else None,catalog_items=lipolytic_catalog_rows(),initial={**(cfg.values if cfg else {}),'effective_month':max(start,START),'family_rates_confirmed':False})
+    code=calendar_code(request)
+    form=GlobalForm(request.POST if request.method=='POST' else None,calendar_code=code,catalog_items=lipolytic_catalog_rows(),initial={**(cfg.values if cfg else {}),'effective_month':max(start,START),'family_rates_confirmed':False})
     if request.method=='POST' and form.is_valid() and save(request,form):
         return redirect(reverse('payroll_review')+'?'+review_query(request,y,m))
     branch=request.GET.get('branch','')
@@ -168,7 +170,7 @@ def payroll_review(request):
     next_y,next_m=(y+1,1) if m==12 else (y,m+1)
     last_y,last_m=_previous_month(ty,tm)
     unit='rial' if request.GET.get('unit')=='rial' else 'million'
-    return render(request,'core/payroll_review.html',dict(periods=periods,form=form,cfg=cfg,rows=rows,y=y,m=m,branch=branch,role=role,payment=payment,group=group,
+    return render(request,'core/payroll_review.html',dict(periods=periods,form=form,cfg=cfg,payroll_calendar_code=code,rows=rows,y=y,m=m,branch=branch,role=role,payment=payment,group=group,
        payroll_workspace_light=True,summary=combined,roles=EmployeeProfile.ROLE_CHOICES,branches=Branch.objects.filter(is_active=True),can_edit=can_manage_global(request.user),can_bank_export=bank_export_ready(request,start),
        unit=unit,unit_label='ریال' if unit=='rial' else 'میلیون تومان',current_query=review_query(request,y,m),
        prior_query=review_query(request,prev_y,prev_m) if prev_y>=1390 else '',
@@ -182,6 +184,7 @@ def payroll_review(request):
 def payroll_review_employee(request,pk):
     p=get_object_or_404(scope(request).select_related('user','branch'),pk=pk)
     y,m,start,end=period(request)
+    code=calendar_code(request,p)
     today=timezone.localdate()
     cy,cm,_=gregorian_to_jalali(today.year,today.month,today.day)
     current_start,_=_month_bounds(cy,cm)
@@ -211,7 +214,7 @@ def payroll_review_employee(request,pk):
     if v:init.update(v.values)
     init['effective_month']=max(start,START)
     evidence_action=request.method=='POST' and request.POST.get('action')=='review_evidence'
-    evidence_form=PayrollEvidenceForm(request.POST if evidence_action else None,catalog_items=lipolytic_catalog_rows(branch_id=p.branch_id),initial={'event_date':max(start,START)})
+    evidence_form=PayrollEvidenceForm(request.POST if evidence_action else None,calendar_code=code,catalog_items=lipolytic_catalog_rows(branch_id=p.branch_id),initial={'event_date':max(start,START)})
     if evidence_action and evidence_form.is_valid():
         if not can_manage_global(request.user) or p.user_id==request.user.pk:raise PermissionDenied
         data=evidence_form.cleaned_data
@@ -242,7 +245,7 @@ def payroll_review_employee(request,pk):
         messages.success(request,'اطلاعات بانکی با تأیید شما ذخیره شد؛ هیچ وجهی انتقال داده نشد.')
         return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     bank=PayrollBankAccount.objects.filter(profile=p).first() if not excluded else None
-    form=EmployeeForm(request.POST if request.method=='POST' and not bank_action and not evidence_action and not policy_action else None,initial=init)
+    form=EmployeeForm(request.POST if request.method=='POST' and not bank_action and not evidence_action and not policy_action else None,calendar_code=code,initial=init)
     if request.method=='POST' and not bank_action and not evidence_action and not policy_action and form.is_valid() and save(request,form,p):
         return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     history=[]
@@ -258,7 +261,7 @@ def payroll_review_employee(request,pk):
     candidate=calculate_preview(p,start,end,version(None,start),v) if not excluded and start>=START and not PayrollSnapshot.objects.filter(profile=p,month_start=start).exists() else None
     evidence=current_facts(p,start,end) if not excluded and start>=START else []
     if excluded:sessions=[];bank=None;form=None;evidence_form=None;bank_form=None
-    return render(request,'core/payroll_review_employee.html',dict(p=p,form=form,v=v,history=history,charts=chart_data(history),sessions=sessions,y=y,m=m,candidate=candidate,evidence_form=evidence_form,evidence=evidence,
+    return render(request,'core/payroll_review_employee.html',dict(p=p,form=form,v=v,payroll_calendar_code=code,history=history,charts=chart_data(history),sessions=sessions,y=y,m=m,candidate=candidate,evidence_form=evidence_form,evidence=evidence,
         current_query=review_query(request,y,m),payroll_workspace_light=True,legacy=PayrollRule.objects.filter(profile=p).first() if not excluded else None,can_edit=can_manage_global(request.user) and not excluded,bank_form=bank_form,bank=bank,bank_edit=not excluded and can_manage_global(request.user) and p.user_id!=request.user.pk,excluded=excluded,policy=policy,participation_form=participation_form,can_edit_participation=can_manage_global(request.user) and start==current_start))
 
 @_payroll_admin

@@ -1094,7 +1094,7 @@ def blackboard_edit(request,pk=None):
 
 @login_required
 def leave_list(request):
-    role=role_of(request.user); qs=LeaveRequest.objects.select_related('user').order_by('-created_at')
+    role=role_of(request.user); qs=LeaveRequest.objects.select_related('user__profile__country').order_by('-created_at')
     if role in PERSONNEL_ROLES: qs=qs.filter(user=request.user)
     elif role=='manager': qs=qs.filter(user__profile__branch=request.user.profile.branch)
     return render(request,'core/leave_list.html',{'requests':qs,'can_review':role in MANAGEMENT_ROLES})

@@ -74,7 +74,25 @@ class PayrollCompactPageTests(TestCase):
         self.assertEqual(p.settings_open,[False])
         self.assertContains(r,'<summary><strong>تنظیمات حقوق</strong></summary>',html=True)
         self.assertContains(r,'تاریخ اثر نسخه تنظیمات: 1405/10/01')
-        self.assertContains(r,'value="2026-12-22"')
+        self.assertContains(r,'value="1405/10/01"')
+        self.assertNotContains(r,'value="2026-12-22"')
+
+    def test_daily_attendance_and_evidence_render_jalali_and_keep_canonical(self):
+        from core.models import Attendance
+        from core.payroll_review_models import PayrollEvidenceReview
+        person=self.people[0]
+        PayrollSnapshot.objects.filter(profile=person).delete()
+        Attendance.objects.create(user=person.user,branch=self.branch,date=date(2026,12,22))
+        PayrollEvidenceReview.objects.create(profile=person,event_date=date(2026,12,23),kind='workday',decision='approved',value='regular',source_ref='synthetic-day',note='synthetic',reviewed_by=self.manager)
+        detail=self.client.get(reverse('payroll_review_employee',args=[person.pk]),{'jy':1405,'jm':10})
+        self.assertEqual(detail.status_code,200)
+        self.assertContains(detail,'رسیدگی حضور و غیاب روزانه')
+        self.assertContains(detail,'<td>1405/10/01</td>',html=True)
+        self.assertContains(detail,'<td>1405/10/02</td>',html=True)
+        self.assertNotContains(detail,'<td>2026-12-22</td>',html=True)
+        self.assertNotContains(detail,'<td>2026-12-23</td>',html=True)
+        self.assertEqual(Attendance.objects.get(user=person.user).date,date(2026,12,22))
+        self.assertEqual(PayrollEvidenceReview.objects.get(profile=person).event_date,date(2026,12,23))
 
     def test_detail_back_and_view_only(self):
         self.client.force_login(self.viewer)

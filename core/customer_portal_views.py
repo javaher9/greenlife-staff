@@ -359,7 +359,7 @@ def _staff_gate(request):
 def _visible_staff_requests(request):
     role=_role(request)
     qs=CustomerServiceRequest.objects.select_related(
-        'member','branch','assigned_to','visit_appointment','device_session'
+        'member','branch__country','assigned_to','visit_appointment','device_session'
     )
     if role in ('admin','internal_manager'):
         return qs

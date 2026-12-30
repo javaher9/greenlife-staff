@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags privacy_filters %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags privacy_filters %}
 {% block content %}
 {% if can_view_lipolytic_sessions %}<p><a href="{% url 'patient_lipolytic_sessions' patient.pk %}">جلسات انجام‌شده لیپولیتیک / مزوتراپی</a></p>{% endif %}
 {% if complete_weight_intake %}
@@ -521,7 +521,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
         <div class="p360-avatar">{% if patient.photo %}<img src="{{ patient.photo.url }}" alt="">{% else %}{{ patient.full_name|slice:":1" }}{% endif %}</div>
         <div>
           <h1>{{ patient.full_name }}</h1>
-          <p><bdi class="p360-phone" dir="ltr">{{ patient_phone_display }}</bdi>{% if patient.home_branch %} · شعبه {{ patient.home_branch.name }}{% endif %} · عضو از {{ customer_since|date:"Y/m/d" }} · {{ appointment_count }} مراجعه ثبت‌شده</p>
+          <p><bdi class="p360-phone" dir="ltr">{{ patient_phone_display }}</bdi>{% if patient.home_branch %} · شعبه {{ patient.home_branch.name }}{% endif %} · عضو از {% gl_date customer_since country=patient.home_branch.country fallback_country=country_scope %} · {{ appointment_count }} مراجعه ثبت‌شده</p>
           <div class="p360-tags"><span class="p360-active">● بیمار فعال</span>{% if patient.farsicom_status == "won" %}<span>مشتری با خرید قبلی · فارسیکام</span>{% endif %}{% if patient.is_vip %}<span>VIP</span>{% endif %}{% if linked_profile_count > 1 %}<span>اطلاعات موبایل یکپارچه شده</span>{% endif %}</div>
           {% if can_capture_photo %}
           <div class="p360-photo-actions">
@@ -601,7 +601,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
       {% for req in independent_requests %}
       <a href="{% url 'independent_treatment_detail' req.pk %}" style="display:flex;align-items:center;justify-content:space-between;gap:11px;flex-wrap:wrap;text-decoration:none;border:1px solid #e1ebe6;padding:12px;border-radius:13px;background:#f8fbf9;color:#2e5748">
         <div><strong style="display:block;color:#264e3f">درخواست #{{ req.pk }} · {{ req.branch.name }}</strong>
-          <span style="font-size:10px;color:#73857e">مشاور: {{ req.consultant.get_full_name|default:req.consultant.username }} · گل مالی: {% if req.call_center_owner %}{{ req.call_center_owner.get_full_name|default:req.call_center_owner.username }}{% else %}بدون انتساب{% endif %} · {{ req.created_at|date:"Y/m/d" }}</span>
+          <span style="font-size:10px;color:#73857e">مشاور: {{ req.consultant.get_full_name|default:req.consultant.username }} · گل مالی: {% if req.call_center_owner %}{{ req.call_center_owner.get_full_name|default:req.call_center_owner.username }}{% else %}بدون انتساب{% endif %} · {% gl_date req.created_at country=patient.home_branch.country fallback_country=country_scope %}</span>
         </div>
         <span style="background:#eff0fa;color:#68559d;border-radius:999px;padding:6px 10px;font-size:10px;font-weight:900">{{ req.get_status_display }}</span>
       </a>
@@ -627,7 +627,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
             <table class="p360-table">
               <thead><tr><th>تاریخ</th><th>وزن</th><th>امتیاز آنالیز</th><th>عضلات</th><th>چربی (kg)</th><th>WHR</th><th>چربی احشایی</th></tr></thead>
               <tbody>{% for entry in scan_history_rows %}<tr>
-                <td>{{ entry.date|date:"Y/m/d" }}</td>
+                <td>{% gl_date entry.date country=patient.home_branch.country fallback_country=country_scope %}</td>
                 {% for metric in entry.metrics %}<td>{{ metric.value|default_if_none:"—" }}</td>{% endfor %}
               </tr>{% endfor %}</tbody>
             </table>
@@ -647,7 +647,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
                 {% for v in visit_rows %}
                 <tr>
                   <td><span class="p360-visit-no"><i>{{ v.number }}</i>ویزیت {{ v.number }}</span></td>
-                  <td class="p360-visit-date">{{ v.appointment.appointment_date|jdate }}<br><span class="p360-status">{{ v.appointment.get_status_display }}</span></td>
+                  <td class="p360-visit-date">{% gl_date v.appointment.appointment_date country=v.appointment.branch.country fallback_country=patient.home_branch.country %}<br><span class="p360-status">{{ v.appointment.get_status_display }}</span></td>
                   <td>{{ v.food }}</td><td>{{ v.recommendations }}</td><td>{{ v.prescriptions }}</td><td>{{ v.treatment }}</td>
                 </tr>
                 {% endfor %}
@@ -660,7 +660,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
 
       <section class="p360-card" id="p360-devices">
         <div class="p360-head"><h2>جلسات دستگاه</h2><span>رزرو، انجام، لغو و جابه‌جایی</span></div>
-        <div class="p360-body"><div class="p360-side-list">{% for s in device_sessions %}<div class="p360-row blue"><div><strong>{{ s.device.name }}{% if s.secondary_device %} + {{ s.secondary_device.name }}{% endif %}</strong><small>{{ s.starts_at|date:"Y/m/d H:i" }} · {{ s.display_service }}{% if s.plan_item_id %}<br>جلسه {{ s.progress_completed }} از {{ s.progress_total }} انجام شده{% if s.progress_remaining %} · {{ s.progress_remaining }} جلسه باقی‌مانده{% else %} · خدمت تکمیل شده{% endif %}{% endif %}</small></div><b>{% if s.progress_status == 'completed' %}✓ تکمیل پکیج{% else %}{{ s.get_status_display }}{% endif %}</b></div>{% empty %}<div class="p360-empty">جلسه دستگاهی ثبت نشده است.</div>{% endfor %}</div></div>
+        <div class="p360-body"><div class="p360-side-list">{% for s in device_sessions %}<div class="p360-row blue"><div><strong>{{ s.device.name }}{% if s.secondary_device %} + {{ s.secondary_device.name }}{% endif %}</strong><small>{% gl_date s.starts_at country=s.branch.country with_time=True %} · {{ s.display_service }}{% if s.plan_item_id %}<br>جلسه {{ s.progress_completed }} از {{ s.progress_total }} انجام شده{% if s.progress_remaining %} · {{ s.progress_remaining }} جلسه باقی‌مانده{% else %} · خدمت تکمیل شده{% endif %}{% endif %}</small></div><b>{% if s.progress_status == 'completed' %}✓ تکمیل پکیج{% else %}{{ s.get_status_display }}{% endif %}</b></div>{% empty %}<div class="p360-empty">جلسه دستگاهی ثبت نشده است.</div>{% endfor %}</div></div>
       </section>
 
       {% if followup_rows %}
@@ -670,7 +670,7 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
           {% for f in followup_rows %}
           <div class="p360-followup {% if f.task.status == 'done' %}done{% endif %}">
             <div class="p360-followup-head">
-              <div><strong>{{ f.task.title }}</strong><small>مسئول: {{ f.task.assigned_to.get_full_name|default:f.task.assigned_to.username }} · موعد: {{ f.task.due_date|date:"Y/m/d" }}</small></div>
+              <div><strong>{{ f.task.title }}</strong><small>مسئول: {{ f.task.assigned_to.get_full_name|default:f.task.assigned_to.username }} · موعد: {% gl_date f.task.due_date country=patient.home_branch.country fallback_country=country_scope %}</small></div>
               <span>{% if f.task.status == 'done' %}✓ پیگیری انجام شد{% else %}در انتظار پیگیری{% endif %}</span>
             </div>
             {% if f.task.status == 'done' %}
@@ -725,12 +725,12 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
       <section class="p360-card" id="p360-finance">
         <div class="p360-head"><h2>مالی</h2><span>پرداخت‌های مرتبط · میلیون تومان</span></div>{% if crm_archive_unmatched_toman %}<p style="padding:0 12px">مجموع اسناد تاریخی: {{ historical_gross_approved_toman|toman_million }} میلیون تومان (شامل بایگانی تطبیق‌نیافته؛ قابل استناد برای تسویه نیست).</p>{% endif %}
         {% if deposit_credit.approved or deposit_credit.pending %}{% include 'core/_call_center_deposit_credit.html' %}{% endif %}
-        <div class="p360-body"><div class="p360-side-list">{% for f in finance_rows %}<div class="p360-row {% if f.review_status == 'approved' %}green{% elif f.review_status == 'pending' %}amber{% endif %}"><div><strong>{{ f.amount_toman|toman_million }}</strong><small>{{ f.occurred_at|date:"Y/m/d H:i" }}{% if f.service %} · {{ f.service }}{% endif %}</small></div><b>{{ f.get_review_status_display }}{% if f.archived_crm_income %}<small>بایگانی CRM · خارج از درآمد جاری و جمع پرداخت تأییدشده{% if f.duplicate_archive_payment %} · تکرار تأییدشده؛ خارج از جمع پرداخت{% else %} · سابقه پرداخت، نیازمند تطبیق{% endif %}</small>{% endif %}</b></div>{% empty %}<div class="p360-empty">پرداختی در Staff App پیدا نشد.</div>{% endfor %}</div></div>
+        <div class="p360-body"><div class="p360-side-list">{% for f in finance_rows %}<div class="p360-row {% if f.review_status == 'approved' %}green{% elif f.review_status == 'pending' %}amber{% endif %}"><div><strong>{{ f.amount_toman|toman_million }}</strong><small>{% gl_date f.occurred_at country=f.branch.country fallback_country=patient.home_branch.country with_time=True %}{% if f.service %} · {{ f.service }}{% endif %}</small></div><b>{{ f.get_review_status_display }}{% if f.archived_crm_income %}<small>بایگانی CRM · خارج از درآمد جاری و جمع پرداخت تأییدشده{% if f.duplicate_archive_payment %} · تکرار تأییدشده؛ خارج از جمع پرداخت{% else %} · سابقه پرداخت، نیازمند تطبیق{% endif %}</small>{% endif %}</b></div>{% empty %}<div class="p360-empty">پرداختی در Staff App پیدا نشد.</div>{% endfor %}</div></div>
       </section>
 
       <section class="p360-card" id="p360-leads">
         <div class="p360-head"><h2>تماس‌ها و لید</h2><span>نتایج ثبت‌شده</span></div>
-        <div class="p360-body"><div class="p360-side-list">{% for l in leads %}<div class="p360-row"><div><strong>{{ l.get_contact_result_display|default:l.get_status_display }}</strong><small>{{ l.created_at|date:"Y/m/d H:i" }}{% if l.notes %}<br>{{ l.notes|truncatechars:150 }}{% endif %}</small></div><b>{{ l.get_status_display }}</b></div>{% empty %}<div class="p360-empty">سابقه تماس ثبت‌شده پیدا نشد.</div>{% endfor %}</div></div>
+        <div class="p360-body"><div class="p360-side-list">{% for l in leads %}<div class="p360-row"><div><strong>{{ l.get_contact_result_display|default:l.get_status_display }}</strong><small>{% gl_date l.created_at country=patient.home_branch.country fallback_country=country_scope with_time=True %}{% if l.notes %}<br>{{ l.notes|truncatechars:150 }}{% endif %}</small></div><b>{{ l.get_status_display }}</b></div>{% empty %}<div class="p360-empty">سابقه تماس ثبت‌شده پیدا نشد.</div>{% endfor %}</div></div>
       </section>
 
       <section class="p360-card" id="p360-sms">
@@ -746,12 +746,12 @@ body.gl-patient360-workspace .p360-mini-btn.secondary{
 
       <section class="p360-card">
         <div class="p360-head"><h2>پیامک‌ها</h2><span>{{ sms_count }} پیام</span></div>
-        <div class="p360-body"><div class="p360-side-list">{% for s in sms_rows %}<div class="p360-row"><div><strong>{{ s.get_purpose_display }} · {{ s.get_status_display }}</strong><small>{{ s.created_at|date:"Y/m/d H:i" }}<br>{{ s.body|truncatechars:130 }}</small></div><b>{{ s.masked_number }}</b></div>{% empty %}<div class="p360-empty">پیامکی ثبت نشده است.</div>{% endfor %}</div></div>
+        <div class="p360-body"><div class="p360-side-list">{% for s in sms_rows %}<div class="p360-row"><div><strong>{{ s.get_purpose_display }} · {{ s.get_status_display }}</strong><small>{% gl_date s.created_at country=patient.home_branch.country fallback_country=country_scope with_time=True %}<br>{{ s.body|truncatechars:130 }}</small></div><b>{{ s.masked_number }}</b></div>{% empty %}<div class="p360-empty">پیامکی ثبت نشده است.</div>{% endfor %}</div></div>
       </section>
 
       <section class="p360-card" id="p360-notes">
         <div class="p360-head"><h2>یادداشت‌های بالینی</h2><span>نسخه، توصیه و یادداشت تیم</span></div>
-        <div class="p360-body">{% for n in notes %}<div class="p360-note"><b>{{ n.get_note_type_display }} · {{ n.created_at|date:"Y/m/d" }}</b><p>{{ n.body }}</p></div>{% empty %}<div class="p360-empty">یادداشت بالینی ثبت نشده است.</div>{% endfor %}</div>
+        <div class="p360-body">{% for n in notes %}<div class="p360-note"><b>{{ n.get_note_type_display }} · {% gl_date n.created_at country=patient.home_branch.country fallback_country=country_scope %}</b><p>{{ n.body }}</p></div>{% empty %}<div class="p360-empty">یادداشت بالینی ثبت نشده است.</div>{% endfor %}</div>
       </section>
     </div>
   </div>

@@ -1,4 +1,4 @@
-{% load static money_display jalali_tags %}
+{% load staff_date_tags %}{% load static money_display jalali_tags %}
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -91,7 +91,7 @@ tbody tr:hover{background:#ffffff08}.amount{font-weight:800;font-variant-numeric
  <div class="table-scroll"><table><thead><tr><th>تاریخ</th><th>موضوع</th><th>دسته</th><th>متعلق به</th><th>مرکز / پروژه</th><th>درخواست‌کننده</th><th>گیرنده</th><th>مبلغ (میلیون تومان)</th><th>وضعیت</th><th>مسئول پرداخت</th><th>رسید</th><th class="payment-delete-cell">اقدام</th></tr></thead><tbody>
  {% for p in requests_page %}
  <tr>
-  <td>{{ p.created_at|date:"Y/m/d" }}</td><td><a href="{% url 'payments_detail' p.pk %}?return_to=expenses">{{ p.description|truncatechars:75 }}</a>{% if can_correct_expenses %} <small>#{{ p.pk|stringformat:"d" }}</small>{% endif %}{% if p.kind == 'petty_cash' %}<br><small>شارژ تنخواه (نه هزینه قطعی)</small>{% endif %}</td>
+  <td>{% gl_date p.created_at country=p.branch.country fallback_country=country_scope %}</td><td><a href="{% url 'payments_detail' p.pk %}?return_to=expenses">{{ p.description|truncatechars:75 }}</a>{% if can_correct_expenses %} <small>#{{ p.pk|stringformat:"d" }}</small>{% endif %}{% if p.kind == 'petty_cash' %}<br><small>شارژ تنخواه (نه هزینه قطعی)</small>{% endif %}</td>
   <td>{{ p.get_category_display }}</td><td>{{ p.get_cost_owner_display }}</td>
   <td>{{ p.cost_center|default:p.branch|default:"—" }}</td>
   <td>{{ p.requester.get_full_name|default:p.requester.username }}</td><td>{{ p.recipient_name|default:"—" }}</td>
@@ -118,7 +118,7 @@ tbody tr:hover{background:#ffffff08}.amount{font-weight:800;font-variant-numeric
 <section class="panel">
  <div class="panel-h"><h2>هزینه‌های واقعی تنخواه با رسید</h2><small>اینها هزینه‌اند؛ شارژ تنخواه بالا فقط انتقال وجه است.</small></div>
  <div class="table-scroll"><table><thead><tr><th>تاریخ</th><th>شرح هزینه</th><th>دسته</th><th>متعلق به</th><th>مرکز / پروژه</th><th>دارنده تنخواه</th><th>مبلغ (میلیون تومان)</th><th>رسید</th></tr></thead><tbody>
- {% for e in petty_page %}<tr><td>{{ e.created_at|date:"Y/m/d" }}</td><td>{{ e.description|truncatechars:100 }}</td><td>{{ e.get_category_display }}</td><td>{{ e.get_cost_owner_display }}</td><td>{{ e.cost_center|default:"—" }}</td><td>{{ e.holder.get_full_name|default:e.holder.username }}</td><td class="amount">{{ e.amount_toman|toman_million }}</td><td><a href="{% url 'payments_petty_receipt' e.pk %}">مشاهده</a></td></tr>
+ {% for e in petty_page %}<tr><td>{% gl_date e.created_at country=e.holder.profile.country fallback_country=country_scope %}</td><td>{{ e.description|truncatechars:100 }}</td><td>{{ e.get_category_display }}</td><td>{{ e.get_cost_owner_display }}</td><td>{{ e.cost_center|default:"—" }}</td><td>{{ e.holder.get_full_name|default:e.holder.username }}</td><td class="amount">{{ e.amount_toman|toman_million }}</td><td><a href="{% url 'payments_petty_receipt' e.pk %}">مشاهده</a></td></tr>
  {% empty %}<tr><td colspan="7" class="empty">هزینه ثبت‌شده‌ای وجود ندارد.</td></tr>{% endfor %}
  </tbody></table></div>
  <div class="pager">

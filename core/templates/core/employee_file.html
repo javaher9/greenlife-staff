@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}{% block content %}
 <div class="personnel-file-page">
 <style>
 /* Personnel file polish only. */
@@ -17,7 +17,7 @@
 <section class="hero personnel-file-head">
   <div class="person-cell">
     <div class="avatar-xl">{% if employee.avatar %}<img src="{{ employee.avatar.url }}">{% else %}<span>{{ employee.user.first_name|first|default:employee.user.username|first }}</span>{% endif %}</div>
-    <div><h1>{{ employee.user.get_full_name|default:employee.user.username }}</h1><p>{{ employee.job_title|default:'بدون سمت' }} · {{ employee.branch|default:'بدون شعبه' }} · کد {{ employee.employee_code|default:'—' }}</p><p>{{ employee.phone|default:'بدون تلفن' }}{% if employee.start_date %} · شروع همکاری {{ employee.start_date|jdate }}{% endif %}</p></div>
+    <div><h1>{{ employee.user.get_full_name|default:employee.user.username }}</h1><p>{{ employee.job_title|default:'بدون سمت' }} · {{ employee.branch|default:'بدون شعبه' }} · کد {{ employee.employee_code|default:'—' }}</p><p>{{ employee.phone|default:'بدون تلفن' }}{% if employee.start_date %} · شروع همکاری {% gl_date employee.start_date country=employee.country %}{% endif %}</p></div>
   </div>
   <div class="personnel-file-head-actions"><a class="primary" href="{% url 'employee_edit' employee.id %}">ویرایش مشخصات</a><a class="mini" href="{% url 'employee_family_benefit' employee.pk %}">تأهل و حق اولاد</a><a class="mini" href="/employees/{{ employee.id }}/documents/new/">افزودن مدرک</a><a class="mini" href="/employees/{{ employee.id }}/photo/">تغییر عکس</a></div>
 </section>
@@ -42,27 +42,27 @@
 <div class="grid">
 <section class="panel" id="personnel-documents"><div class="sectionhead"><div><h2>سوابق تحصیلی، آموزشی و مدارک</h2><p class="personnel-doc-guide">مدارک تحصیلی و آموزشی با برچسب مشخص‌تر نمایش داده می‌شوند تا مرور پرونده سریع‌تر باشد.</p></div><a href="/employees/{{ employee.id }}/documents/new/">افزودن</a></div>
 <div class="personnel-doc-list">
-{% for d in documents %}<div class="personnel-doc-row {% if d.document_type == 'certificate' or d.document_type == 'training' %}is-education{% endif %}"><div class="personnel-doc-main"><div class="personnel-doc-titleline"><strong>{{ d.title }}</strong><span class="personnel-doc-type">{{ d.get_document_type_display }}</span></div><div class="personnel-doc-meta">{% if d.issue_date %}<span>تاریخ صدور: {{ d.issue_date|jdate }}</span>{% endif %}{% if d.expiry_date %}<span>تاریخ انقضا: {{ d.expiry_date|jdate }}</span>{% endif %}{% if not d.issue_date and not d.expiry_date %}<span>تاریخ ثبت نشده</span>{% endif %}</div>{% if d.note %}<p class="personnel-doc-note">{{ d.note }}</p>{% endif %}</div><a class="mini personnel-doc-open" href="{{ d.file.url }}" target="_blank">مشاهده</a></div>{% empty %}<p class="muted">هنوز مدرکی ثبت نشده است.</p>{% endfor %}
+{% for d in documents %}<div class="personnel-doc-row {% if d.document_type == 'certificate' or d.document_type == 'training' %}is-education{% endif %}"><div class="personnel-doc-main"><div class="personnel-doc-titleline"><strong>{{ d.title }}</strong><span class="personnel-doc-type">{{ d.get_document_type_display }}</span></div><div class="personnel-doc-meta">{% if d.issue_date %}<span>تاریخ صدور: {% gl_date d.issue_date country=employee.country %}</span>{% endif %}{% if d.expiry_date %}<span>تاریخ انقضا: {% gl_date d.expiry_date country=employee.country %}</span>{% endif %}{% if not d.issue_date and not d.expiry_date %}<span>تاریخ ثبت نشده</span>{% endif %}</div>{% if d.note %}<p class="personnel-doc-note">{{ d.note }}</p>{% endif %}</div><a class="mini personnel-doc-open" href="{{ d.file.url }}" target="_blank">مشاهده</a></div>{% empty %}<p class="muted">هنوز مدرکی ثبت نشده است.</p>{% endfor %}
 </div></section>
-<section class="panel"><h2>وضعیت عملکرد</h2><p>امتیاز خودکار: <strong>{{ kpi.score|fa }}/۱۰۰</strong></p><p class="muted">دوره {{ start|jdate }} تا {{ today|jdate }}</p><div class="metric-line"><span>حضور</span><b>{{ kpi.attendance|fa }}/۱۰۰</b></div>
+<section class="panel"><h2>وضعیت عملکرد</h2><p>امتیاز خودکار: <strong>{{ kpi.score|fa }}/۱۰۰</strong></p><p class="muted">دوره {% gl_date start country=employee.country %} تا {% gl_date today country=employee.country %}</p><div class="metric-line"><span>حضور</span><b>{{ kpi.attendance|fa }}/۱۰۰</b></div>
 <div class="metric-line"><span>Taskها</span><b>{{ kpi.tasks|fa }}/۱۰۰</b></div>
 <div class="metric-line"><span>گزارش روزانه</span><b>{{ kpi.reports|fa }}/۱۰۰</b></div>
 {% if user.profile.role != 'internal_manager' %}<div class="metric-line"><span>درآمد شعبه</span><b>{{ kpi.revenue|fa }}/۱۰۰</b></div>{% endif %}</section>
 </div>
 
 <div class="grid">
-<section class="panel"><h2>حضور اخیر</h2>{% for a in attendance %}<div class="row"><strong>{{ a.date|jdate }}</strong><span>{{ a.check_in|date:'H:i'|default:'—' }} تا {{ a.check_out|date:'H:i'|default:'—' }} · {{ a.get_status_display }}</span></div>{% empty %}<p class="muted">رکوردی نیست.</p>{% endfor %}</section>
-<section class="panel"><h2>مرخصی و مأموریت</h2>{% for l in leaves %}<div class="row"><strong>{{ l.get_request_type_display }}</strong><span>{{ l.start_date|jdate }} تا {{ l.end_date|jdate }} · {{ l.get_status_display }}</span></div>{% empty %}<p class="muted">موردی نیست.</p>{% endfor %}</section>
+<section class="panel"><h2>حضور اخیر</h2>{% for a in attendance %}<div class="row"><strong>{% gl_date a.date country=employee.country %}</strong><span>{{ a.check_in|date:'H:i'|default:'—' }} تا {{ a.check_out|date:'H:i'|default:'—' }} · {{ a.get_status_display }}</span></div>{% empty %}<p class="muted">رکوردی نیست.</p>{% endfor %}</section>
+<section class="panel"><h2>مرخصی و مأموریت</h2>{% for l in leaves %}<div class="row"><strong>{{ l.get_request_type_display }}</strong><span>{% gl_date l.start_date country=employee.country %} تا {% gl_date l.end_date country=employee.country %} · {{ l.get_status_display }}</span></div>{% empty %}<p class="muted">موردی نیست.</p>{% endfor %}</section>
 </div>
 
 <div class="grid">
-<section class="panel"><h2>Taskها</h2>{% for t in tasks %}<div class="row"><strong>{{ t.title }}</strong><span>{{ t.get_status_display }}{% if t.due_date %} · {{ t.due_date|jdate }}{% endif %}</span></div>{% empty %}<p class="muted">Task ثبت نشده.</p>{% endfor %}</section>
-<section class="panel"><h2>امتیازها</h2>{% for s in scores %}<div class="row"><strong>{{ s.points|fa }}</strong><span>{{ s.description|default:s.get_reason_display }} · {{ s.event_date|jdate }}</span></div>{% empty %}<p class="muted">امتیازی ثبت نشده.</p>{% endfor %}</section>
+<section class="panel"><h2>Taskها</h2>{% for t in tasks %}<div class="row"><strong>{{ t.title }}</strong><span>{{ t.get_status_display }}{% if t.due_date %} · {% gl_date t.due_date country=employee.country %}{% endif %}</span></div>{% empty %}<p class="muted">Task ثبت نشده.</p>{% endfor %}</section>
+<section class="panel"><h2>امتیازها</h2>{% for s in scores %}<div class="row"><strong>{{ s.points|fa }}</strong><span>{{ s.description|default:s.get_reason_display }} · {% gl_date s.event_date country=employee.country %}</span></div>{% empty %}<p class="muted">امتیازی ثبت نشده.</p>{% endfor %}</section>
 </div>
 
 <div class="grid">
-<section class="panel"><div class="sectionhead"><h2>گزارش‌های اخیر</h2><a class="personnel-section-link" href="{% url 'employee_reports' employee.id %}">مشاهده همه</a></div>{% for r in reports|slice:':6' %}<div class="row personnel-recent-report"><div><strong>{{ r.created_at|jdatetime }}</strong><p>{{ r.ai_summary|default:r.text|default:r.transcript|truncatechars:110 }}</p></div><span>{{ r.get_process_status_display }}</span></div>{% empty %}<p class="muted">گزارشی ثبت نشده.</p>{% endfor %}</section>
-<section class="panel"><div class="sectionhead"><h2>اقدامات مدیریتی اخیر</h2><a class="personnel-section-link" href="{% url 'personnel_action_add' employee.id %}">ثبت اقدام</a></div>{% for action in actions|slice:':6' %}<div class="row personnel-recent-action"><div><strong>{{ action.get_action_type_display }} · {{ action.title }}</strong><p>{{ action.description|truncatechars:110 }}</p></div><span>{{ action.event_date|jdate }}</span></div>{% empty %}<p class="muted">اقدامی ثبت نشده.</p>{% endfor %}</section>
+<section class="panel"><div class="sectionhead"><h2>گزارش‌های اخیر</h2><a class="personnel-section-link" href="{% url 'employee_reports' employee.id %}">مشاهده همه</a></div>{% for r in reports|slice:':6' %}<div class="row personnel-recent-report"><div><strong>{% gl_date r.created_at country=employee.country with_time=True %}</strong><p>{{ r.ai_summary|default:r.text|default:r.transcript|truncatechars:110 }}</p></div><span>{{ r.get_process_status_display }}</span></div>{% empty %}<p class="muted">گزارشی ثبت نشده.</p>{% endfor %}</section>
+<section class="panel"><div class="sectionhead"><h2>اقدامات مدیریتی اخیر</h2><a class="personnel-section-link" href="{% url 'personnel_action_add' employee.id %}">ثبت اقدام</a></div>{% for action in actions|slice:':6' %}<div class="row personnel-recent-action"><div><strong>{{ action.get_action_type_display }} · {{ action.title }}</strong><p>{{ action.description|truncatechars:110 }}</p></div><span>{% gl_date action.event_date country=employee.country %}</span></div>{% empty %}<p class="muted">اقدامی ثبت نشده.</p>{% endfor %}</section>
 </div>
 </div>
 {% endblock %}

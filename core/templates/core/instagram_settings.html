@@ -1,4 +1,4 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load staff_date_tags %}
 {% block content %}
 <style>
 .ig-wrap{max-width:920px;margin:24px auto;padding:0 14px}
@@ -26,7 +26,7 @@
     <h2>دریافت مستقیم دایرکت</h2>
     {% if meta_app_url %}<a class="ig-btn secondary" href="{{ meta_app_url }}" target="_blank" rel="noopener noreferrer">باز کردن همین برنامه در Meta</a>{% endif %}
     {% if not config.is_enabled %}<p>دریافت غیرفعال است.</p>
-    {% elif last_inbound %}<p>آخرین پیام ورودی امضاشده برای @{{ config.username }} در {{ last_inbound|date:"Y-m-d H:i" }} دریافت شد.</p>
+    {% elif last_inbound %}<p>آخرین پیام ورودی امضاشده برای @{{ config.username }} در {% gl_date last_inbound with_time=True %} دریافت شد.</p>
     {% elif config.instagram_user_id %}<p>در انتظار اولین پیام ورودی برای @{{ config.username }}</p>
     {% else %}<p>برای دریافت، حساب حرفه‌ای را مشخص کنید.</p>{% endif %}
     {% if config.is_configured and not config.access_token_cipher %}

@@ -1,4 +1,4 @@
-{% load jalali_tags staff_i18n %}
+{% load staff_date_tags %}{% load jalali_tags staff_i18n %}
 <!doctype html>
 <html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}">
 <head>
@@ -365,13 +365,13 @@ html,body{background:#0a1520!important}
   <div class="doctor-canvas">
     <section class="doctor-card doctor-intro">
       <div class="doctor-intro-avatar">{% if doctor_profile.avatar %}<img src="{{ doctor_profile.avatar.url }}" alt="عکس پزشک">{% else %}✚{% endif %}</div>
-      <div><a href="{% url 'lipolytic_session_queue' %}">صف تأیید جلسات لیپولیتیک</a><h1>سلام دکتر {{ doctor_name }}</h1><p>به پنل تخصصی پزشکی گرین‌لایف خوش آمدید.</p><div class="doctor-intro-tags"><span>شعبه: {{ doctor_branch|default:"انتخاب نشده" }}</span><span>{{ today|jdate_en }}</span><span>نوبت‌های امروز: {{ appointment_stats.total }}</span></div></div>
+      <div><a href="{% url 'lipolytic_session_queue' %}">صف تأیید جلسات لیپولیتیک</a><h1>سلام دکتر {{ doctor_name }}</h1><p>به پنل تخصصی پزشکی گرین‌لایف خوش آمدید.</p><div class="doctor-intro-tags"><span>شعبه: {{ doctor_branch|default:"انتخاب نشده" }}</span><span>{% gl_date today %}</span><span>نوبت‌های امروز: {{ appointment_stats.total }}</span></div></div>
       <div class="doctor-quick"><a href="#appointments">نوبت‌ها</a><a href="{% if patient %}#diet-panel{% else %}#appointments{% endif %}">پرونده و درمان</a><button type="button" data-open-live-chat>چت پرسنل</button></div>
     </section>
     <header class="doctor-shellbar">
       <div class="doctor-shell-title">
         <span class="doctor-brand-mark" style="width:30px;height:30px;border-radius:9px;font-size:15px">✚</span>
-        <div><strong>{% gl_t 'doc.dashboard' %}</strong><small>{% if doctor_branch %}{{ doctor_branch }}{% else %}{% gl_t 'doc.visit_center_missing' %}{% endif %} · {% gl_t 'doc.header_meta' date=today|jdate_en count=appointment_stats.total %}</small></div>
+        <div><strong>{% gl_t 'doc.dashboard' %}</strong><small>{% if doctor_branch %}{{ doctor_branch }}{% else %}{% gl_t 'doc.visit_center_missing' %}{% endif %} · {% gl_date today as staff_today %}{% gl_t 'doc.header_meta' date=staff_today count=appointment_stats.total %}</small></div>
       </div>
       {% if executive_doctor_mode %}
       <form method="get" class="doctor-branch-form">
@@ -512,7 +512,7 @@ html,body{background:#0a1520!important}
               {% for visit in patient_visit_rows %}
               <tr class="{% if selected_appointment and visit.appointment.id == selected_appointment.id %}current{% endif %}">
                 <td><span class="visit-no"><b>{{ visit.number }}</b>ویزیت {{ visit.number }}</span>{% if selected_appointment and visit.appointment.id == selected_appointment.id %}<br><span class="visit-current">ویزیت جاری</span>{% endif %}</td>
-                <td>{{ visit.appointment.appointment_date|jdate_en }}</td>
+                <td>{% gl_date visit.appointment.appointment_date %}</td>
                 <td>{{ visit.diet }}</td><td>{{ visit.recommendations }}</td><td>{{ visit.prescription }}</td><td>{{ visit.treatment }}</td>
               </tr>
               {% empty %}<tr><td colspan="6">هنوز سابقه ویزیت برای این بیمار ثبت نشده است.</td></tr>{% endfor %}
@@ -549,7 +549,7 @@ html,body{background:#0a1520!important}
             <div class="box-title"><span>{% gl_t 'doc.previous' %}</span><small>{% gl_t 'doc.latest' %}</small></div>
             <div class="history-list">
               {% for item in diet_history %}
-              <div class="history-row"><div><strong>{{ item.diet_name }}</strong><small>{{ item.prescribed_at|jdate_en }}{% if item.recommendation_pack %} · {{ item.recommendation_pack }}{% endif %}</small></div><span class="status-pill {% if item.status == 'active' %}waiting{% else %}done{% endif %}">{{ item.get_status_display }}</span></div>
+              <div class="history-row"><div><strong>{{ item.diet_name }}</strong><small>{% gl_date item.prescribed_at %}{% if item.recommendation_pack %} · {{ item.recommendation_pack }}{% endif %}</small></div><span class="status-pill {% if item.status == 'active' %}waiting{% else %}done{% endif %}">{{ item.get_status_display }}</span></div>
               {% empty %}<div class="history-empty">{% gl_t 'doc.no_diet' %}</div>{% endfor %}
             </div>
           </div>
@@ -692,7 +692,7 @@ html,body{background:#0a1520!important}
           <div class="doctor-card-head"><h3>{% gl_t 'doc.cem_notes' %}</h3><small>{% gl_t 'doc.shared_team_info' %}</small></div>
           <div class="note-list">
             {% for note in care_notes %}
-            <div class="note-item"><div><b>{{ note.get_note_type_display }} · {{ note.author.get_full_name|default:"{% gl_t 'doc.system' %}" }}</b> <small>{{ note.created_at|jdate_en }}</small></div><p>{{ note.body }}</p></div>
+            <div class="note-item"><div><b>{{ note.get_note_type_display }} · {{ note.author.get_full_name|default:"{% gl_t 'doc.system' %}" }}</b> <small>{% gl_date note.created_at %}</small></div><p>{{ note.body }}</p></div>
             {% empty %}<div class="history-empty">{% gl_t 'doc.no_notes' %}</div>{% endfor %}
           </div>
           <form method="post" class="clinical-form">{% csrf_token %}<input type="hidden" name="appointment_id" value="{{ selected_appointment.id }}">{% if doctor_branch %}<input type="hidden" name="branch_id" value="{{ doctor_branch.id }}">{% endif %}<input type="hidden" name="action" value="clinical_note"><input name="body" placeholder="{% gl_t 'doc.short_note' %}"><button type="submit">{% gl_t 'common.record' %}</button></form>
@@ -701,7 +701,7 @@ html,body{background:#0a1520!important}
           <div class="doctor-card-head"><h3>{% gl_t 'doc.staff_chat_title' %}</h3><a class="chat-open" href="#" data-open-live-chat>{% gl_t 'doc.open_live_chat' %} ←</a></div>
           <div class="chat-list">
             {% for msg in direct_messages %}
-            <div class="chat-item"><div><b>{% if msg.sender_id == user.id %}{% gl_t 'msg.to' name=msg.recipient.get_full_name|default:msg.recipient.username %}{% else %}{{ msg.sender.get_full_name|default:msg.sender.username }}{% endif %}</b> <small>{{ msg.created_at|jdate_en }}</small></div><p>{{ msg.body|truncatechars:120 }}</p></div>
+            <div class="chat-item"><div><b>{% if msg.sender_id == user.id %}{% gl_t 'msg.to' name=msg.recipient.get_full_name|default:msg.recipient.username %}{% else %}{{ msg.sender.get_full_name|default:msg.sender.username }}{% endif %}</b> <small>{% gl_date msg.created_at %}</small></div><p>{{ msg.body|truncatechars:120 }}</p></div>
             {% empty %}<div class="history-empty">{% gl_t 'doc.no_direct_messages' %}</div>{% endfor %}
           </div>
         </section>
@@ -722,7 +722,7 @@ html,body{background:#0a1520!important}
           <div class="doctor-card-head"><h3>{% gl_t 'doc.latest_staff_messages' %}</h3><button type="button" class="chat-open" data-open-live-chat style="border:0;background:transparent;cursor:pointer">{% gl_t 'doc.open_live_chat' %} ←</button></div>
           <div class="doctor-recent-list">
             {% for msg in direct_messages %}
-            <div class="doctor-recent-row"><b>{% if msg.sender_id == user.id %}{% gl_t 'msg.to' name=msg.recipient.get_full_name|default:msg.recipient.username %}{% else %}{{ msg.sender.get_full_name|default:msg.sender.username }}{% endif %}</b><p>{{ msg.body|truncatechars:105 }}</p><small>{{ msg.created_at|jdatetime_en }}</small></div>
+            <div class="doctor-recent-row"><b>{% if msg.sender_id == user.id %}{% gl_t 'msg.to' name=msg.recipient.get_full_name|default:msg.recipient.username %}{% else %}{{ msg.sender.get_full_name|default:msg.sender.username }}{% endif %}</b><p>{{ msg.body|truncatechars:105 }}</p><small>{% gl_date msg.created_at with_time=True %}</small></div>
             {% empty %}<div class="history-empty">{% gl_t 'doc.no_direct_messages' %}</div>{% endfor %}
           </div>
         </section>

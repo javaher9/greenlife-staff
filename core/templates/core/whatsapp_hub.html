@@ -1,4 +1,4 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load staff_date_tags %}
 {% block content %}
 <style>
 .wa-page{
@@ -661,7 +661,7 @@
           </div>
           <div class="wa-last">
             <strong>{% if item.last_activity_at %}{{ item.last_activity_at|date:"H:i" }}{% else %}—{% endif %}</strong>
-            <small>{% if item.last_activity_at %}{{ item.last_activity_at|date:"Y/m/d" }}{% else %}هنوز فعالیتی نیست{% endif %}</small>
+            <small>{% if item.last_activity_at %}{% gl_date item.last_activity_at %}{% else %}هنوز فعالیتی نیست{% endif %}</small>
             {% if item.unread_messages %}<span class="wa-unread">{{ item.unread_messages }} خوانده‌نشده</span>{% endif %}
           </div>
           <div>

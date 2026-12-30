@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}
 {% block content %}
 <style>
 .api-page{
@@ -85,7 +85,7 @@
       <h2>آخرین ارسال‌های پیامک</h2><p>شماره‌ها برای حفظ حریم خصوصی به‌صورت ناقص نمایش داده می‌شوند.</p>
       <div class="api-table-wrap">
         {% if sms_logs %}<table class="api-table"><thead><tr><th>زمان</th><th>شماره</th><th>نوع</th><th>وضعیت</th><th>شناسه درگاه</th><th>خطا</th></tr></thead><tbody>
-        {% for log in sms_logs %}<tr><td dir="ltr">{{ log.created_at|date:'Y-m-d H:i' }}</td><td dir="ltr">{{ log.masked_number }}</td><td>{{ log.get_purpose_display }}</td><td><span class="api-badge {{ log.status }}">{{ log.get_status_display }}</span></td><td dir="ltr">{{ log.provider_ids|join:', '|default:'—' }}</td><td dir="ltr">{{ log.error_code|default:'—' }}</td></tr>{% endfor %}
+        {% for log in sms_logs %}<tr><td dir="ltr">{% gl_date log.created_at with_time=True %}</td><td dir="ltr">{{ log.masked_number }}</td><td>{{ log.get_purpose_display }}</td><td><span class="api-badge {{ log.status }}">{{ log.get_status_display }}</span></td><td dir="ltr">{{ log.provider_ids|join:', '|default:'—' }}</td><td dir="ltr">{{ log.error_code|default:'—' }}</td></tr>{% endfor %}
         </tbody></table>{% else %}<div class="api-empty">هنوز پیامکی ارسال نشده است.</div>{% endif %}
       </div>
     </article>

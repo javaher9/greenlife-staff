@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}{% block content %}
 <div class="p360-page">
   <section class="p360-hero">
     <div class="p360-person">
@@ -33,7 +33,7 @@
       <div class="p360-card-head"><div><h2>Timeline عملکرد</h2><p>۹۰ روز اخیر</p></div></div>
       <div class="p360-events">
       {% for e in events %}
-        <div class="p360-event {{ e.type }}"><span class="event-icon">{{ e.icon }}</span><div><strong>{{ e.title }}</strong><p>{{ e.text|default:'—' }}</p><small>{{ e.date|jdate }}</small></div></div>
+        <div class="p360-event {{ e.type }}"><span class="event-icon">{{ e.icon }}</span><div><strong>{{ e.title }}</strong><p>{{ e.text|default:'—' }}</p><small>{% gl_date e.date country=employee.country %}</small></div></div>
       {% empty %}<p class="muted">رویدادی ثبت نشده است.</p>{% endfor %}
       </div>
     </article>
@@ -45,7 +45,7 @@
         <div class="p360-goal">
           <div><strong>{{ g.title }}</strong><span>{{ g.current_value|fa }} / {{ g.target|fa }}</span></div>
           <div class="p360-progress"><i style="width:{% widthratio g.current_value g.target 100 %}%"></i></div>
-          <small>{{ g.start_date|jdate }} تا {{ g.end_date|jdate }}</small>
+          <small>{% gl_date g.start_date country=employee.country %} تا {% gl_date g.end_date country=employee.country %}</small>
         </div>
         {% empty %}<p class="muted">هدف فعالی تعریف نشده است.</p>{% endfor %}
       </article>
@@ -53,7 +53,7 @@
       <article class="p360-card">
         <div class="p360-card-head"><div><h2>حضورهای اخیر</h2><p>۱۰ رکورد آخر</p></div><a href="/attendance/team/">همه</a></div>
         {% for a in attendance_recent %}
-        <div class="p360-mini-row"><span>{{ a.date|jdate }}</span><b>{{ a.check_in|date:'H:i'|default:'—' }}</b><em class="{{ a.status }}">{{ a.get_status_display }}</em></div>
+        <div class="p360-mini-row"><span>{% gl_date a.date country=employee.country %}</span><b>{{ a.check_in|date:'H:i'|default:'—' }}</b><em class="{{ a.status }}">{{ a.get_status_display }}</em></div>
         {% empty %}<p class="muted">رکوردی وجود ندارد.</p>{% endfor %}
       </article>
     </div>
@@ -62,13 +62,13 @@
   <section class="p360-four-grid">
     <article class="p360-card">
       <div class="p360-card-head"><div><h2>گزارش‌های اخیر</h2></div><a href="/reports/">همه</a></div>
-      {% for r in reports_recent %}<a class="p360-list-item" href="/reports/{{ r.id }}/"><div><strong>{{ r.created_at|jdatetime }}</strong><p>{{ r.ai_summary|default:r.text|truncatechars:90 }}</p></div><span>‹</span></a>{% empty %}<p class="muted">گزارشی نیست.</p>{% endfor %}
+      {% for r in reports_recent %}<a class="p360-list-item" href="/reports/{{ r.id }}/"><div><strong>{% gl_date r.created_at country=employee.country with_time=True %}</strong><p>{{ r.ai_summary|default:r.text|truncatechars:90 }}</p></div><span>‹</span></a>{% empty %}<p class="muted">گزارشی نیست.</p>{% endfor %}
     </article>
 
     <article class="p360-card">
       <div class="p360-card-head"><div><h2>درخواست‌ها</h2></div></div>
-      {% for x in leaves %}<div class="p360-list-item"><div><strong>{{ x.get_request_type_display }}</strong><p>{{ x.start_date|jdate }} تا {{ x.end_date|jdate }}</p></div><span class="mini-status {{ x.status }}">{{ x.get_status_display }}</span></div>{% empty %}<p class="muted">درخواستی نیست.</p>{% endfor %}
-      {% for x in corrections %}<div class="p360-list-item"><div><strong>اصلاح حضور</strong><p>{{ x.date|jdate }}</p></div><span class="mini-status {{ x.status }}">{{ x.get_status_display }}</span></div>{% endfor %}
+      {% for x in leaves %}<div class="p360-list-item"><div><strong>{{ x.get_request_type_display }}</strong><p>{% gl_date x.start_date country=employee.country %} تا {% gl_date x.end_date country=employee.country %}</p></div><span class="mini-status {{ x.status }}">{{ x.get_status_display }}</span></div>{% empty %}<p class="muted">درخواستی نیست.</p>{% endfor %}
+      {% for x in corrections %}<div class="p360-list-item"><div><strong>اصلاح حضور</strong><p>{% gl_date x.date country=employee.country %}</p></div><span class="mini-status {{ x.status }}">{{ x.get_status_display }}</span></div>{% endfor %}
     </article>
 
     <article class="p360-card">
@@ -78,7 +78,7 @@
 
     <article class="p360-card">
       <div class="p360-card-head"><div><h2>مدارک پرسنلی</h2></div><a href="/employees/{{ employee.id }}/file/">پرونده</a></div>
-      {% for d in documents %}<div class="p360-list-item"><div><strong>{{ d.title }}</strong><p>{{ d.get_document_type_display }}{% if d.issue_date %} · {{ d.issue_date|jdate }}{% endif %}</p></div><span>▣</span></div>{% empty %}<p class="muted">مدرکی ثبت نشده است.</p>{% endfor %}
+      {% for d in documents %}<div class="p360-list-item"><div><strong>{{ d.title }}</strong><p>{{ d.get_document_type_display }}{% if d.issue_date %} · {% gl_date d.issue_date country=employee.country %}{% endif %}</p></div><span>▣</span></div>{% empty %}<p class="muted">مدرکی ثبت نشده است.</p>{% endfor %}
     </article>
   </section>
 </div>

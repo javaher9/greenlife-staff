@@ -111,7 +111,7 @@ def _state(row):
 
 
 def _rows():
-    return LipolyticPerformedSession.objects.select_related('patient','branch','appointment','appointment__lead',
+    return LipolyticPerformedSession.objects.select_related('patient','branch__country','appointment','appointment__lead',
         'program','program__appointment','program__appointment__lead','performer','recorded_by','reviewed_by')
 
 
@@ -174,7 +174,7 @@ def patient_lipolytic_sessions(request, patient_id):
     programs = []
     if role == 'consultant':
         eligible_visits = [v for v in visits.filter(visit_mode='in_person',status__in=('arrived','completed'),
-                          appointment_date__lte=timezone.localdate()).select_related('lead')[:100] if _identity(v,patient)]
+                          appointment_date__lte=timezone.localdate()).select_related('lead','branch__country')[:100] if _identity(v,patient)]
         programs = PatientLipolyticProgram.objects.filter(patient=patient,appointment__branch_id=profile.branch_id,
                             status__in=('planned','active'),prescribed_by__isnull=False).select_related('appointment')
     rows = list(rows[:100])

@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}{% block content %}
 <section class="employee-form-page employee-form-{{ form_kind }}">
   <header class="employee-form-hero">
     <div class="employee-form-person">
@@ -92,8 +92,8 @@
           {% if task.description %}<p>{{ task.description|truncatechars:170 }}</p>{% endif %}
           <div class="employee-task-meta-row">
             <span>اولویت: <b>{{ task.get_priority_display }}</b></span>
-            <span>مهلت: <b>{% if task.due_date %}{{ task.due_date|jdate }}{% else %}بدون مهلت{% endif %}</b></span>
-            <span>ثبت: <b>{{ task.created_at|date:"Y/m/d H:i" }}</b></span>
+            <span>مهلت: <b>{% if task.due_date %}{% gl_date task.due_date country=employee.country %}{% else %}بدون مهلت{% endif %}</b></span>
+            <span>ثبت: <b>{% gl_date task.created_at country=employee.country with_time=True %}</b></span>
           </div>
         </div>
         <div class="employee-task-row-actions">

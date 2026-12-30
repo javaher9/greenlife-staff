@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}
 {% block content %}
 <section dir="rtl" style="max-width:1100px;margin:20px auto;background:#fff;color:#254639;border:1px solid #d5e4d8;border-radius:16px;padding:20px">
 <h1>جلسات انجام‌شده لیپولیتیک و مزوتراپی</h1>
@@ -6,7 +6,7 @@
 {% if role == 'consultant' and patient %}
 <p>فقط بعد از انجام واقعی خدمت، نوبت حضوری، نسخه موجود و پزشک انجام‌دهنده را انتخاب کنید. ثبت شما به‌معنی تأیید پزشک یا پرداخت نیست.</p>
 <form method="post" style="display:grid;gap:10px;max-width:620px">{% csrf_token %}
-<label>نوبت انجام خدمت <select name="appointment" required><option value="">انتخاب نوبت</option>{% for v in visits %}<option value="{{ v.pk }}" {% if v.pk|stringformat:"s" == selected_visit %}selected{% endif %}>{{ v.appointment_date|jdate }} {{ v.appointment_time|time:"H:i" }} · {{ v.service }}</option>{% endfor %}</select></label>
+<label>نوبت انجام خدمت <select name="appointment" required><option value="">انتخاب نوبت</option>{% for v in visits %}<option value="{{ v.pk }}" {% if v.pk|stringformat:"s" == selected_visit %}selected{% endif %}>{% gl_date v.appointment_date country=v.branch.country %} {{ v.appointment_time|time:"H:i" }} · {{ v.service }}</option>{% endfor %}</select></label>
 <label>نسخه موجود <select name="program" required><option value="">انتخاب نسخه</option>{% for p in programs %}<option value="{{ p.pk }}">{{ p.protocol_name }} · {{ p.area }} · {{ p.sessions_completed }}/{{ p.sessions_prescribed }}</option>{% endfor %}</select></label>
 <label>پزشک انجام‌دهنده <select name="performer" required><option value="">انتخاب پزشک</option>{% for d in doctors %}<option value="{{ d.pk }}">{{ d.get_full_name|default:d.username }}</option>{% endfor %}</select></label>
 <label>علت اصلاح (فقط برای بازگشایی جلسه ردشده یا لغوشده) <input name="reason" maxlength="250"></label>
@@ -17,7 +17,7 @@
 {% if role == 'doctor' %}<p>فقط جلسه‌ای را تأیید کنید که خودتان انجام داده‌اید.</p><a href="{% url 'lipolytic_session_queue' %}">صف تأیید پزشک</a>{% endif %}
 {% for row in rows %}
 <article style="border-top:1px solid #dce8df;padding:14px 0;margin-top:8px">
-<strong>{% if not hide_patient %}{{ row.patient.full_name }} · {{ row.protocol_snapshot }} · {{ row.area_snapshot }} · {% else %}جلسه {{row.pk}} · {% endif %}{{ row.performed_on|jdate }}</strong>
+<strong>{% if not hide_patient %}{{ row.patient.full_name }} · {{ row.protocol_snapshot }} · {{ row.area_snapshot }} · {% else %}جلسه {{row.pk}} · {% endif %}{% gl_date row.performed_on country=row.branch.country %}</strong>
 <p>{{ row.branch.name }} · پزشک انجام‌دهنده: {{ row.performer.get_full_name|default:row.performer.username }} · ثبت مشاور: {{ row.recorded_by.get_full_name|default:row.recorded_by.username }} · {{ row.get_status_display }}</p>
 {% if role == 'reviewer' and payroll_access %}
 <p>{{ row.get_review_status_display }} · نامزد معتبر: {% if row.current_candidate %}{{ row.current_candidate }} تومان{% else %}تعرفه یا استحقاق تأیید نشده{% endif %}</p>
