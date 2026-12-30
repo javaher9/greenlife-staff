@@ -1,0 +1,83 @@
+name: Private static peer local capability
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-static-peer-local-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  local:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Local loopback-only PJSIP capability
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_NAME:-}" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          umask 077
+          f=$(mktemp)
+          trap 'rm -f -- "$f"' EXIT
+          cat >"$f" <<'PY_LOCAL'
+          import json,hashlib,os,pathlib,re,socket,subprocess,tempfile,time,signal,sys
+          P=pathlib.Path
+          HOME=P.home(); BASE=HOME/'.local/greenlife-sip-service-20261222'; ROOT=HOME/'.local/greenlife-voip-native-20261222'; BIN=ROOT/'usr/sbin/asterisk'
+          CFG=BASE/'diagnostics/shatel-sip-v1/config.json'; CFG_SHA='7b99d7354abd7dcd208c5aae3df27f5d2baca3729b3aabd993dbe07152cba996'
+          def req(b):
+           if not b: raise RuntimeError('GUARD')
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def run(cmd,env=None):return subprocess.check_output(cmd,text=True,timeout=5,stderr=subprocess.STDOUT,env=env)
+          def main():
+           req(os.getuid()!=0 and BASE.resolve()==BASE and ROOT.resolve()==ROOT and BIN.is_file() and CFG.is_file() and not CFG.is_symlink())
+           req(sha(CFG)==CFG_SHA); c=json.loads(CFG.read_text()); source=c['pbx']; req(re.fullmatch(r'\d{1,3}(?:\.\d{1,3}){3}',source) and not source.startswith('127.'))
+           files=[BASE/'etc/pjsip.conf',BASE/'etc/extensions.conf']; before=[sha(p) for p in files]
+           s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+           try:
+            req(not s.getsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR));s.bind((source,5060)); req(s.getsockname()==(source,5060));print('EXACT_SOURCE_UDP_BIND_CLOSE=1',flush=True)
+           finally:s.close()
+           arch=run(['dpkg-architecture','-qDEB_HOST_MULTIARCH']).strip();req(re.fullmatch(r'[A-Za-z0-9_-]+',arch))
+           env={k:os.environ[k] for k in ('PATH','HOME','TZ') if k in os.environ};env.update(LC_ALL='C',LD_LIBRARY_PATH=f'{ROOT}/usr/lib/{arch}:{ROOT}/lib/{arch}:{ROOT}/usr/lib')
+           mods=[p for p in (ROOT/'usr/lib/asterisk/modules',ROOT/f'usr/lib/{arch}/asterisk/modules') if p.is_dir()];req(len(mods)==1);mods=mods[0]
+           required=['res_sorcery_config','res_sorcery_memory','res_sorcery_astdb','res_pjproject','res_pjsip','res_pjsip_endpoint_identifier_ip','pbx_config']
+           optional=['res_sorcery_memory_cache','res_pjsip_acl']
+           req(all((mods/(m+'.so')).is_file() for m in required)); print('EXACT_NATIVE_MODULES_PRESENT=1',flush=True)
+           # Numeric loopback only; no external SIP listener, sender, resolver or peer.
+           with tempfile.TemporaryDirectory(prefix='slab-') as name:
+            t=P(name); req(len(name)<60)
+            for n in ('etc','run','log','db','spool','var','cache','keys'): (t/n).mkdir(mode=0o700)
+            conf=t/'etc/asterisk.conf'; ctl=t/'run/asterisk.ctl'
+            conf.write_text('[directories]\nastetcdir => '+str(t/'etc')+'\nastmoddir => '+str(mods)+'\nastvarlibdir => '+str(t/'var')+'\nastdbdir => '+str(t/'db')+'\nastkeydir => '+str(t/'keys')+'\nastdatadir => '+str(t/'var')+'\nastagidir => '+str(t/'var')+'\nastspooldir => '+str(t/'spool')+'\nastrundir => '+str(t/'run')+'\nastlogdir => '+str(t/'log')+'\nastcachedir => '+str(t/'cache')+'\n[options]\nnofork=yes\nquiet=yes\nverbose=0\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
+            m=t/'etc/modules.conf';m.write_text('[modules]\nautoload=no\n'+''.join('load => '+x+'.so\n' for x in required+optional if (mods/(x+'.so')).is_file()))
+            (t/'etc/logger.conf').write_text('[logfiles]\nconsole => error\n')
+            (t/'etc/extensions.conf').write_text('[shatel-lab-deny]\nexten => s,1,Hangup(21)\nexten => _.,1,Hangup(21)\n')
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as reserve:
+             reserve.bind(('127.0.0.1',0));port=reserve.getsockname()[1]
+            (t/'etc/pjsip.conf').write_text(f'[slab-trans]\ntype=transport\nprotocol=udp\nbind=127.0.0.1:{port}\nallow_reload=no\n[slab-peer]\ntype=endpoint\ntransport=slab-trans\naors=slab-aor\ncontext=shatel-lab-deny\nidentify_by=ip\ndisallow=all\ndirect_media=no\nmedia_address=127.0.0.1\nbind_rtp_to_media_address=yes\n[slab-aor]\ntype=aor\ncontact=sip:127.0.0.2:65000\nmax_contacts=0\nqualify_frequency=0\n[slab-ident]\ntype=identify\nendpoint=slab-peer\nmatch=127.0.0.2/32\n')
+            # no autoload, module side effects restricted to private directories and numeric loopback.
+            with open(t/'log/lab.log','wb') as log:
+             p=subprocess.Popen([str(BIN),'-f','-q','-C',str(conf)],env=env,stdout=log,stderr=log,start_new_session=True)
+             try:
+              for _ in range(25):
+               if ctl.is_socket():break
+               req(p.poll() is None);time.sleep(.2)
+              req(ctl.is_socket() and ctl.stat().st_uid==os.getuid())
+              def cli(s):
+               req(s in ['pjsip show endpoint slab-peer','pjsip show aor slab-aor','pjsip show identify slab-ident','pjsip show transports','core show channels count']);return re.sub(r'\x1b\[[0-9;]*m','',run([str(BIN),'-C',str(conf),'-rx',s],env=env))
+              e=cli('pjsip show endpoint slab-peer'); a=cli('pjsip show aor slab-aor'); i=cli('pjsip show identify slab-ident');tr=cli('pjsip show transports');ch=cli('core show channels count')
+              flags={'endpoint':int('slab-peer' in e and 'slab-trans' in e),'aor':int('slab-aor' in a and '127.0.0.2:65000' in a),'identify':int('slab-ident' in i and '127.0.0.2' in i),'loopback_only':int('slab-trans' in tr and f'127.0.0.1:{port}' in tr and '0.0.0.0:' not in tr),'no_channels':int(bool(re.search(r'(?m)^\s*0 active channels\s*$',ch)))}
+              print('LOOPBACK_OBJECT_FLAGS '+' '.join(f'{k}={v}' for k,v in flags.items()),flush=True);req(all(flags.values()))
+             finally:
+              if p.poll() is None:p.terminate()
+              try:p.wait(timeout=5)
+              except subprocess.TimeoutExpired:p.kill();p.wait(timeout=3)
+              req(p.poll() is not None);print('ISOLATED_CHILD_STOPPED=1',flush=True)
+           req(before==[sha(p) for p in files]);print('NATIVE_CONFIG_UNCHANGED=1; TEMP_CLEANED=1; NO_EXTERNAL_SIP_PACKET_SENT_BY_TEST=1',flush=True)
+          if __name__=='__main__':
+           try:main()
+           except Exception as e: print('STOP_SAFE '+type(e).__name__,flush=True);sys.exit(1)
+          PY_LOCAL
+          test "$(sha256sum "$f" | cut -d' ' -f1)" = dc9c5a159e7c623db8bb8f6c776dea0ea4ab53fd9a9bb5fde8f16ddff682d0df
+          timeout --kill-after=5s 70s python3 "$f"
