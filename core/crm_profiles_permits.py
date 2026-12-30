@@ -7,6 +7,7 @@ from hashlib import sha256
 import re,secrets
 from django.core import signing
 from django.core.exceptions import PermissionDenied
+from django.views.decorators.debug import sensitive_variables
 from .farsicom_approved_batch import apply_enabled as receipt_apply_enabled
 
 PERMIT_SALT='core.farsicom.profiles_only.permit.v1'
@@ -37,6 +38,7 @@ def mint_permit(actor,facts):
     return signing.dumps({'schema':1,'scope':'profiles_only','actor':actor.pk,'nonce':secrets.token_hex(32),**facts},salt=PERMIT_SALT,compress=True)
 
 
+@sensitive_variables()
 def decode_permit(token,actor):
     if not permit_actor(actor) or receipt_apply_enabled():raise PermissionDenied
     if not isinstance(token,str) or not 1<=len(token)<=4096:raise PermissionDenied
