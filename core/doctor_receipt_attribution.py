@@ -45,13 +45,26 @@ def clinical_doctor(receipt):
     # Completion evidence only proves treating doctor, never own-patient referral.
     return doctor,'پزشک ویزیت مستند'
 
-def workflow_allowed(receipt):
+def _workflow_scope(receipt):
     data=receipt.raw_data if isinstance(receipt.raw_data,dict) else {}
     return bool(receipt.branch_id and receipt.branch.country_id and receipt.branch.country.code=='IR'
       and receipt.occurred_at>=CRM_INCOME_CUTOVER and not is_archived_income(receipt)
       and receipt.source in ('manual','sheet') and receipt.entry_type=='inc' and receipt.amount>0
       and receipt.review_status in ('approved','pending') and receipt.sale_reason!='skin_care'
-      and data.get('payment_kind')!='call_center_deposit' and patient_identity(receipt)[0])
+      and data.get('payment_kind')!='call_center_deposit')
+
+def workflow_allowed(receipt):
+    # The original ownership/commission gate remains strictly identity-bound.
+    return _workflow_scope(receipt) and bool(patient_identity(receipt)[0])
+
+def manual_doctor_only_allowed(receipt):
+    # Missing identity is not a contrary identity. Never override a linked
+    # appointment conflict or use a manual doctor's name as identity evidence.
+    return (_workflow_scope(receipt) and not receipt.appointment_id
+            and not patient_identity(receipt)[0])
+
+def attribution_edit_allowed(receipt):
+    return workflow_allowed(receipt) or manual_doctor_only_allowed(receipt)
 
 def doctor_choices(receipt):
     return User.objects.filter(is_active=True,profile__is_active=True,profile__role='doctor',
@@ -79,6 +92,19 @@ def decision_valid(receipt,decision):
       and decision.receipt_snapshot==snapshot(receipt)
       and getattr(getattr(decision.doctor,'profile',None),'role',None)=='doctor')
 
+def manual_doctor_decision_valid(receipt,decision):
+    return bool(decision and decision.status=='approved' and decision.reviewed_by_id and decision.reviewed_at
+      and receipt.review_status=='approved' and manual_doctor_only_allowed(receipt)
+      and not decision.own_patient and decision.receipt_snapshot==snapshot(receipt)
+      and doctor_choices(receipt).filter(pk=decision.doctor_id).exists())
+
+def pending_doctor_decision_valid(receipt,decision):
+    # A proposal is not current evidence after any receipt/identity change,
+    # after archival, or when the proposed physician is no longer eligible.
+    return bool(decision and decision.status=='pending' and workflow_allowed(receipt)
+      and decision.receipt_snapshot==snapshot(receipt)
+      and doctor_choices(receipt).filter(pk=decision.doctor_id).exists())
+
 def own_patient_candidate(receipt,decision):
     """Candidate fact for explicit payroll reviewer only; never triggers payment."""
     return bool(decision_valid(receipt,decision) and decision.own_patient)
@@ -94,8 +120,15 @@ def annotate_doctor_rows(entries,actor):
         r.doctor_clinical_state=clinical_state
         r.doctor_decision=decisions.get(r.pk)
         r.doctor_decision_valid=decision_valid(r,r.doctor_decision)
+        r.doctor_pending_valid=pending_doctor_decision_valid(r,r.doctor_decision)
         r.doctor_own_candidate=own_patient_candidate(r,r.doctor_decision)
-        r.doctor_can_edit=workflow_allowed(r) and (approver or (is_consultant(actor,r) and
+        r.doctor_manual_only=manual_doctor_only_allowed(r)
+        r.doctor_manual_valid=manual_doctor_decision_valid(r,r.doctor_decision)
+        r.doctor_manual_pending=bool(r.doctor_manual_only and r.doctor_decision
+              and r.doctor_decision.status=='pending' and not r.doctor_decision.own_patient
+              and r.doctor_decision.receipt_snapshot==snapshot(r)
+              and doctor_choices(r).filter(pk=r.doctor_decision.doctor_id).exists())
+        r.doctor_can_edit=attribution_edit_allowed(r) and (approver or (is_consultant(actor,r) and
               (r.doctor_decision is None or r.doctor_decision.status in ('pending','rejected'))))
         r.doctor_archived=is_archived_income(r)
     return entries
