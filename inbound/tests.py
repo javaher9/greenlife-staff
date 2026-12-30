@@ -8,6 +8,30 @@ from .views import DEFAULTS, TEHRAN, active, feeder, desk
 
 
 class ShatelTests(TestCase):
+    def test_key_one_backup(self):
+        now = datetime(2026, 12, 25, 11, tzinfo=TEHRAN)
+        rows = []
+        for role, ext in [('quality_control', '191'), ('call_center', '192')]:
+            user = get_user_model().objects.create_user(username='routing-'+role)
+            EmployeeProfile.objects.update_or_create(user=user, defaults={'is_active':True, 'role':role})
+            rows.append(dict(employee=user.pk, enabled=True, extension=ext, backup=role=='quality_control'))
+        p = Policy(rows=rows)
+        route = lambda: active(p, now, reachable=['191'])
+        self.assertEqual(route(), [])
+        Attendance.objects.create(user_id=rows[0]['employee'], date=now.date(), check_in=now)
+        self.assertEqual(route(), ['191'])
+        self.assertEqual(active(p, now, reachable=[]), [])
+        primary = Attendance.objects.create(user_id=rows[1]['employee'], date=now.date(), check_in=now)
+        self.assertEqual(route(), ['192'])
+        primary.check_out = now
+        primary.save()
+        self.assertEqual(route(), ['191'])
+        rows[0]['enabled'] = False
+        self.assertEqual(route(), [])
+        rows[0]['enabled'] = True
+        p.closed = True
+        self.assertEqual(route(), [])
+
     def test_attendance_even_on_friday(self):
         p = Policy(rows=DEFAULTS)
         at = lambda h: datetime(2026, 12, 25, h, tzinfo=TEHRAN)
