@@ -41,6 +41,7 @@ def protected(view):
         uid, deadline = request.session.get(KEY, (None, 0))
         if uid != str(request.user.pk) or deadline <= timezone.now().timestamp():
             request.session.pop(KEY, None)
+            request.session['phone_after_pin'] = request.resolver_match.url_name == 'inbound_desk'
             return redirect('telephone_pin')
         return view(request, *args, **kwargs)
     return guard
@@ -58,7 +59,7 @@ class Relock:
             return
         if (request.resolver_match.url_name not in {
                 'telephone_inventory', 'telephone_line_new', 'telephone_line_edit',
-                'telephone_bill_new', 'telephone_bill_edit', 'telephone_pin'}
+                'telephone_bill_new', 'telephone_bill_edit', 'telephone_pin', 'inbound_desk'}
                 and (request.headers.get('Sec-Fetch-Dest') == 'document'
                      or 'text/html' in request.headers.get('Accept', '')
                      or request.resolver_match.url_name == 'phone_center')):
@@ -108,7 +109,7 @@ def unlock(request):
                     lock.save()
                     request.session.cycle_key()
                     request.session[KEY] = [str(request.user.pk), (now + timedelta(minutes=5)).timestamp()]
-                    return redirect('telephone_inventory')
+                    return redirect('inbound_desk' if request.session.pop('phone_after_pin', False) else 'telephone_inventory')
                 lock.failures += 1
                 error = 'اطلاعات واردشده صحیح نیست.'
                 if lock.failures >= 5:
