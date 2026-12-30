@@ -1,0 +1,74 @@
+name: Private bounded inferred transport SIP OPTIONS
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-one-options-proof-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Verify and run one bounded source-bound OPTIONS only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          python3 -B - <<'PY'
+          import base64,hashlib,io,os,pathlib,re,stat,subprocess,sys,tempfile,time,urllib.request,zipfile
+          def require(b):
+              if not b: raise RuntimeError('exact diagnostic package guard')
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          root=pathlib.Path.home()/'.local/share/greenlife-shatel-one-options-20261230'
+          key=root/'key.pem';cert=root/'cert.pem';created=root/'created';consumed=root/'consuming.pem'
+          def owned_regular(p):
+              s=p.lstat()
+              return stat.S_ISREG(s.st_mode) and not p.is_symlink() and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==0o600
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700)
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink())
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) and 0<=time.time()-int(stamp)<600)
+              require(sha(cert.read_bytes())=='6f12147fbfd2b025d6926f72be22a9c2983a764396338d904afef243415edd76')
+              url='https://raw.githubusercontent.com/javaher9/greenlife-staff/42331a170c527e298fdd31db344305a83d404069/deploy/asterisk/private-stage-cipher/shatel-one-options-20261230-5b95b06.cms.b64'
+              with urllib.request.urlopen(url,timeout=15) as resp:payload=resp.read(10000)
+              require(len(payload)==6116)
+              cipher=base64.b64decode(payload,validate=True)
+              require(len(cipher)==4585 and sha(cipher)=='5b54b4dc4104db4979b0485e527dc239000bed5b296fb46caf2a1ebfc46f4886')
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(consumed),'-recip',str(cert)],input=cipher,capture_output=True,timeout=15)
+              require(d.returncode==0 and len(d.stdout)==4159 and sha(d.stdout)=='5b95b0655fa97cd5e92e7a6b82fb3a020e48376b5b37e2115e3a2c58569f1de5')
+              archive=d.stdout
+          finally:
+              for p in (consumed,cert,created):p.unlink(missing_ok=True)
+              root.rmdir()
+          print('ONE_OPTIONS_PRIVATE_PACKAGE_VERIFIED_KEY_REMOVED',flush=True)
+          expected={'one_options.py':'409f4b2b969acee3f63c9e0d67d74520363dc24a4bcfc2e6d5cdc9c97e21434a','test_one_options.py':'96f12ba342ef2994673ef3cc9e0236c7e040ad016abcc11a71640002d1e3e88d'}
+          with tempfile.TemporaryDirectory(prefix='gl-shatel-options-private-') as td:
+              p=pathlib.Path(td)
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  infos=z.infolist()
+                  require(len(infos)==len(expected) and {i.filename for i in infos}==set(expected) and all(not i.is_dir() and i.file_size<18000 for i in infos))
+                  for n,h in expected.items():
+                      b=z.read(n);require(sha(b)==h);(p/n).write_bytes(b);(p/n).chmod(0o600)
+              env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+              env.update(PYTHONDONTWRITEBYTECODE='1',GREENLIFE_SHATEL_ONE_OPTIONS_APPROVED='1')
+              v=subprocess.run([sys.executable,'-B','-m','unittest','-q','test_one_options'],cwd=p,env=env,capture_output=True,timeout=10)
+              require(v.returncode==0 and b'Ran 4 tests' in v.stderr)
+              print('4_SYNTHETIC_ONE_OPTIONS_TESTS_PASS_ON_HOST',flush=True)
+              v=subprocess.run([sys.executable,'-B','one_options.py'],cwd=p,env=env,capture_output=True,timeout=45)
+              lines=v.stdout.decode(errors='replace').splitlines()
+              pattern=r'SHATEL_OPTIONS_PREFLIGHT pbx_local=[01] voice_local=[01] route_exact=[01]{4} route_correct=[01]{4} route_get_egress=[01]{4}'
+              outcome=r'SHATEL_OPTIONS_OUTCOME (?:ROUTE_NOT_READY_NO_PACKET|DNS_AMBIGUOUS_OR_UNAUTHORIZED_NO_PACKET|PEER_EGRESS_UNVERIFIED_NO_PACKET|SEND_UNCERTAIN|SENT_NO_RESPONSE|SENT_UNCERTAIN|SENT_MATCHED_RESPONSE|SENT_UNMATCHED_RESPONSE) sip_status=(?:0|[1-6][0-9]{2})'
+              allowed=['SHATEL_OPTIONS_INFERRED_CHAN_SIP_UDP5060_SOURCE_HASHES_VERIFIED','SHATEL_OPTIONS_EXACT_PEER_EGRESS_VERIFIED','SHATEL_OPTIONS_GUARD_ERROR_NO_RETRY']
+              for l in lines:
+                  if l in allowed or re.fullmatch(pattern,l) or re.fullmatch(outcome,l) or re.fullmatch(r'SHATEL_OPTIONS_DNS unique_count=[0-9]{1,2} exact_authorized_peer=[01]',l):print(l,flush=True)
+              require(v.returncode==0 and sum(bool(re.fullmatch(outcome,l)) for l in lines)==1)
+          print('ONE_OPTIONS_TEMP_WRAPPER_CLEANUP_COMPLETE_NO_REGISTER_NO_INVITE_NO_CONFIG',flush=True)
+          PY
