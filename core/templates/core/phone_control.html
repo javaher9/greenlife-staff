@@ -1,4 +1,4 @@
-{% load static jalali_tags %}
+{% load static jalali_tags staff_date_tags %}
 <!doctype html>
 <html {% if request.user.is_authenticated and request.user.profile.preferred_theme == "light" %}id="gl-account-light"{% endif %} lang="fa" dir="rtl">
 <head>
@@ -80,11 +80,12 @@
           </div>
           <div class="panel">
             <form method="get" action="{% url 'phone_center_control' %}#customer-ratings" class="control-filters">
-              <label for="rating-start">از تاریخ
-                <input id="rating-start" type="date" name="start" value="{{ ratings.start }}" dir="ltr" required>
+              <input type="hidden" name="start" value="{{ ratings.start }}"><input type="hidden" name="end" value="{{ ratings.end }}">
+              <label for="rating-start">از تاریخ شمسی
+                <input id="rating-start" type="text" inputmode="numeric" name="start_local" value="{{ rating_start_local }}" dir="ltr" placeholder="1405/10/01" required>
               </label>
-              <label for="rating-end">تا تاریخ
-                <input id="rating-end" type="date" name="end" value="{{ ratings.end }}" dir="ltr" required>
+              <label for="rating-end">تا تاریخ شمسی
+                <input id="rating-end" type="text" inputmode="numeric" name="end_local" value="{{ rating_end_local }}" dir="ltr" placeholder="1405/10/07" required>
               </label>
               <label for="rating-operator">اپراتور برای گزارش امتیاز
                 <select id="rating-operator" name="operator">
@@ -98,7 +99,7 @@
             </form>
             {% if ratings.error %}<p class="control-status" role="status">{{ ratings.error }}</p>{% endif %}
           </div>
-          <section class="stack" aria-labelledby="volume-heading">
+          {% if not rating_local_error %}<section class="stack" aria-labelledby="volume-heading">
             <div class="spread">
               <h3 id="volume-heading">آمار کل تماس‌ها در این بازه</h3>
               {% if metrics.configured %}
@@ -127,8 +128,8 @@
               <ul class="control-bars control-trend">
                 {% for day in metrics.daily %}
                 <li>
-                  <span>{{ day.date|jdate }}</span>
-                  <progress max="{{ metrics.peak }}" value="{{ day.count }}" aria-label="تعداد تماس‌های {{ day.date|jdate }}"></progress>
+                  <span>{% gl_date day.date country='IR' %}</span>
+                  <progress max="{{ metrics.peak }}" value="{{ day.count }}" aria-label="تعداد تماس‌های {% gl_date day.date country='IR' %}"></progress>
                   <bdi>{{ day.count }} تماس</bdi>
                 </li>
                 {% endfor %}
@@ -168,8 +169,8 @@
                 {% for day in ratings.daily %}
                   {% if day.count %}
                   <li>
-                    <span>{{ day.date|jdate }}</span>
-                    <meter min="0" max="5" value="{{ day.average|stringformat:'s' }}" aria-label="میانگین امتیاز روز {{ day.date|jdate }}"></meter>
+                    <span>{% gl_date day.date country='IR' %}</span>
+                    <meter min="0" max="5" value="{{ day.average|stringformat:'s' }}" aria-label="میانگین امتیاز روز {% gl_date day.date country='IR' %}"></meter>
                     <bdi>{{ day.average|floatformat:2 }} · {{ day.count }} رأی</bdi>
                   </li>
                   {% endif %}
@@ -190,7 +191,7 @@
           </section>
           {% else %}
           <p class="panel small">در بازهٔ انتخاب‌شده امتیازی ثبت نشده است.</p>
-          {% endif %}
+          {% endif %}{% endif %}
         </section>
 
         <section id="assistant-queue" class="stack control-section" aria-labelledby="queue-heading">

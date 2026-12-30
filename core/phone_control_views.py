@@ -1,5 +1,6 @@
 """Advanced phone-center control and private live supervision API."""
 import json
+from datetime import date
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, RequestDataTooBig
@@ -12,6 +13,8 @@ from django.views.decorators.http import require_http_methods, require_safe
 from .phone_call_metrics import metric_report
 from .phone_center_views import can_access_phone_center
 from .phone_ratings import rating_report
+from .staff_date_filters import date_filter
+from .staff_dates import format_staff_date
 from .phone_supervision import SupervisionError, start_supervision, supervision_snapshot
 
 
@@ -21,10 +24,38 @@ from .phone_supervision import SupervisionError, start_supervision, supervision_
 def phone_control(request):
     if not can_access_phone_center(request.user):
         raise PermissionDenied
-    ratings = rating_report(request.GET)
-    metrics = metric_report(ratings['start'], ratings['end'])
-    metrics['peak'] = max((day['count'] for day in metrics['daily']), default=1) or 1
-    return render(request, 'core/phone_control.html', {'ratings': ratings, 'metrics': metrics})
+    # Phone rating and call metric reports are explicitly Tehran-day reports.
+    # Keep start/end ISO links and existing report validators unchanged.
+    localized = 'start_local' in request.GET or 'end_local' in request.GET
+    params = request.GET.copy()
+    local_error = ''
+    if localized:
+        start = date_filter(request, 'start', 'IR')
+        end = date_filter(request, 'end', 'IR')
+        local_error = start.error or end.error
+        if not local_error and (start.value is None or end.value is None):
+            local_error = 'تاریخ شروع و پایان شمسی را کامل کنید.'
+        if not local_error:
+            params['start'], params['end'] = start.iso, end.iso
+        else:
+            # Never silently reuse a hidden previous ISO filter on malformed local input.
+            params.pop('start',None); params.pop('end',None)
+    ratings = rating_report(params)
+    if localized and not local_error:
+        local_error = ratings['error']
+    if local_error:
+        # The existing report may return its default date range on invalid input.
+        # Do not present fallback aggregates as the user's requested local report.
+        ratings = {**ratings, 'error': local_error, 'count': 0, 'average': None,
+                   'daily': [], 'distribution': [], 'by_operator': []}
+        metrics = {}
+    else:
+        metrics = metric_report(ratings['start'], ratings['end'])
+        metrics['peak'] = max((day['count'] for day in metrics['daily']), default=1) or 1
+    start_text = request.GET.get('start_local','') if local_error else format_staff_date(date.fromisoformat(ratings['start']),'IR')
+    end_text = request.GET.get('end_local','') if local_error else format_staff_date(date.fromisoformat(ratings['end']),'IR')
+    return render(request, 'core/phone_control.html', {'ratings': ratings, 'metrics': metrics,
+        'rating_start_local': start_text, 'rating_end_local': end_text, 'rating_local_error': local_error})
 
 
 @login_required

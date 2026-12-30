@@ -1,5 +1,6 @@
 """Operational LIGHT workspace. Uses existing request/booking authorization."""
-from datetime import datetime
+from datetime import datetime, time
+import re
 from urllib.parse import urlencode
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -11,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from .models import CustomerRequestEvent, CustomerIntakePhoto, VisitAppointment
 from .customer_portal_views import _staff_gate, _role, _visible_staff_requests
+from .staff_dates import parse_staff_date,normalize_calendar_country
 
 def rows(request):
     _staff_gate(request)
@@ -35,12 +37,12 @@ def workspace(request):
 
 @require_GET
 def detail(request,pk):
-    row=get_object_or_404(rows(request).select_related('intake'),pk=pk)
+    row=get_object_or_404(rows(request).select_related('intake','visit_appointment__branch__country'),pk=pk)
     intake=getattr(row,'intake',None)
     photos=list(intake.photos.defer('content')) if intake else []
     editable=row.status in ('pending','contacted') and (not row.assigned_to_id or row.assigned_to_id==getattr(getattr(request.user,'profile',None),'pk',None) or _role(request) in ('admin','internal_manager'))
     phone=row.member.phone;variants=[phone,'+98'+phone[1:],'98'+phone[1:]]
-    bookings=VisitAppointment.objects.filter(branch_id=row.branch_id,phone__in=variants,status__in=('booked','arrived','completed')).order_by('-appointment_date','-pk')[:15]
+    bookings=VisitAppointment.objects.filter(branch_id=row.branch_id,phone__in=variants,status__in=('booked','arrived','completed')).select_related('branch__country').order_by('-appointment_date','-pk')[:15]
     history=rows(request).filter(member_id=row.member_id).exclude(pk=row.pk).order_by('-created_at')[:10]
     return private_render(request,'core/me_desk_detail.html',{'row':row,'intake':intake,'photos':photos,'events':row.followup_events.select_related('actor')[:100],'editable':editable,'bookings':bookings,'history':history,'now':timezone.now()})
 
@@ -56,8 +58,18 @@ def followup(request,pk):
         due=None
         try:
             if action not in labels or not note or len(note)>1000: raise ValueError()
-            if raw:
+            if 'next_contact_local_date' in request.POST or 'next_contact_local_time' in request.POST:
+                # Localized UI is only for a verified Iranian branch. Preserve the
+                # legacy ISO submission and existing system/Tehran wall-clock semantics.
+                if raw or normalize_calendar_country(row.branch.country)!='IR':raise ValueError()
+                local_date=request.POST.get('next_contact_local_date','').strip()
+                local_time=request.POST.get('next_contact_local_time','').strip()
+                if local_date or local_time:
+                    if not re.fullmatch(r'[0-9]{2}:[0-9]{2}',local_time):raise ValueError()
+                    due=datetime.combine(parse_staff_date(local_date,'IR'),time.fromisoformat(local_time))
+            elif raw:
                 due=datetime.fromisoformat(raw)
+            if due is not None:
                 if timezone.is_naive(due): due=timezone.make_aware(due)
                 if due<=timezone.now(): raise ValueError()
             if action in ('callback','no_answer') and not due: raise ValueError()
