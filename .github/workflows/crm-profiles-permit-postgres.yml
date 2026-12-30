@@ -1,0 +1,60 @@
+name: Validate profile-only permit replay
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'core/crm_profiles_only.py'
+      - 'core/crm_profiles_only_admin.py'
+      - 'core/crm_profiles_permits.py'
+      - 'core/management/commands/mint_crm_profiles_permit.py'
+      - 'core/templates/admin/core/patientprofile/profiles_only.html'
+      - 'core/tests/test_crm_profiles_permits.py'
+      - 'core/tests/test_crm_profiles_permit_postgres.py'
+      - '.github/workflows/crm-profiles-permit-postgres.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_DB: greenlife
+          POSTGRES_USER: greenlife
+          POSTGRES_PASSWORD: test-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U greenlife -d greenlife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "1"
+      SECRET_KEY: "test-only-profile-permit-replay-ci"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+      POSTGRES_DB: greenlife
+      POSTGRES_USER: greenlife
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      DJANGO_SETTINGS_MODULE: greenlife.settings
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Require actual isolated PostgreSQL
+        run: python manage.py shell -c "from django.db import connection; assert connection.vendor == 'postgresql' and connection.settings_dict['HOST'] == '127.0.0.1'; connection.ensure_connection()"
+      - name: No migration changes and Django check
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Profile-only permit and simultaneous replay tests
+        run: python manage.py test core.tests.test_crm_profiles_only core.tests.test_crm_profiles_permits core.tests.test_crm_profiles_permit_postgres --verbosity 2
