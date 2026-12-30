@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import connection,transaction
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 from .crm_batch_preview import COLUMNS,MAX_FILE,read_rows,present
 from .farsicom_approved_batch import allowed_actor as receipt_actor, digest,_profile_rows,_profile_plan,MANIFEST_LIMIT
 from .lead_contacts import lock_numbers
@@ -131,6 +132,7 @@ def preview_profiles(profile_raw,finance_raw,manifest_raw):
         'summary':{'selected':len(selected),'create':counts['create'],'fill':counts['fill'],'unchanged':counts['unchanged'],'held':len(selected)-len(plans)}}
 
 
+@sensitive_variables()
 @transaction.atomic
 def apply_profiles(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,expected_digest,owner_permit=None):
     from .crm_profiles_permits import decode_permit,verify_permit_files,permit_consumed,PERMIT_ACTION
