@@ -1,0 +1,59 @@
+name: Diagnose isolated synthetic transport runtime and prepare retry recipient
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-local-synthetic-runtime-retry-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  read-only-capability:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read runtime capabilities only and prepare ephemeral synthetic recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          umask 077
+          probe='import asyncio, json, socket, sys; import importlib.util as iu; modules={n:iu.find_spec(n) is not None for n in ("audioop","uuid","wave","ssl","unittest","asyncio")}; s=socket.socket(); s.bind(("127.0.0.1",0)); s.close(); print(json.dumps({"python":list(sys.version_info[:3]),"modules":modules,"loopback_bind":True},sort_keys=True))'
+          echo SYSTEM_PYTHON_CAPABILITIES
+          python3 -B -c "$probe" || echo SYSTEM_PROBE_FAILED
+          venv="$HOME/.local/share/greenlife-voice-pilot/asr-20261223/venv/bin/python"
+          if test -x "$venv"; then
+            echo EXISTING_VOICE_VENV_CAPABILITIES
+            "$venv" -B -c "$probe" || echo EXISTING_VOICE_VENV_PROBE_FAILED
+          else echo EXISTING_VOICE_VENV_UNAVAILABLE; fi
+          python3 -B - <<'PY'
+          import json,pathlib,shutil
+          root=pathlib.Path.home()/'.local/greenlife-voip-native-20261222'
+          m=next(iter(root.glob('usr/lib/**/app_audiosocket.so')),None)
+          have={n:bool(m and (m.parent/(n+'.so')).is_file()) for n in ('pbx_config','res_clioriginate','res_timing_timerfd','res_audiosocket','app_audiosocket','format_sln')}
+          print('ASTERISK_TEMP_LOCAL_CAPABILITY '+json.dumps({'binary':(root/'usr/sbin/asterisk').is_file(),'xml':bool(next(iter(root.glob('usr/share/**/core-en_US.xml')),None)),'modules':have,'dpkg_architecture':bool(shutil.which('dpkg-architecture'))},sort_keys=True))
+          PY
+          parent="$HOME/.local/share"
+          test -d "$parent" && test ! -L "$parent"
+          root="$parent/greenlife-rose-local-stage-20261230-b545dbc-r2"
+          mkdir -m 700 -- "$root"
+          ok=0
+          cleanup() {
+            if test "$ok" = 0; then
+              rm -f -- "$root/key.pem" "$root/cert.pem" "$root/created"
+              rmdir -- "$root" || true
+            fi
+          }
+          trap cleanup EXIT
+          openssl req -x509 -newkey rsa:3072 -nodes -days 1 -subj '/CN=Local synthetic transport retry only' -keyout "$root/key.pem" -out "$root/cert.pem" >/dev/null 2>&1
+          chmod 600 "$root/key.pem" "$root/cert.pem"
+          date +%s > "$root/created"
+          chmod 600 "$root/created"
+          printf 'SYNTHETIC_RECIPIENT_CERT_B64 '
+          base64 -w0 "$root/cert.pem"
+          printf '\n'
+          printf 'SYNTHETIC_RECIPIENT_CERT_SHA256 '
+          sha256sum "$root/cert.pem" | cut -d' ' -f1
+          ok=1
+          echo SYNTHETIC_RUNTIME_AND_RECIPIENT_READY_NO_CREDENTIALS_NO_PHONE
