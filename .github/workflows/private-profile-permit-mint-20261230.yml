@@ -1,0 +1,53 @@
+name: Private exact one-use profile permit
+on:
+  push:
+    branches: [ops/private-profile-permit-once-20261230]
+    paths: ['.github/workflows/private-profile-permit-mint-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-private-profile-permit-once
+  cancel-in-progress: false
+jobs:
+  exact:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Mint one exact short-lived permit with private encrypted return
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          dir="$HOME/.local/share/greenlife-private-profile-permit-once-20261230"
+          test -d "$dir" && test ! -L "$dir"
+          test "$(stat -c '%a:%u' "$dir")" = "700:$(id -u)"
+          test -f "$dir/key.pem" && test ! -L "$dir/key.pem"
+          test ! -e "$dir/consuming"
+          mv "$dir/key.pem" "$dir/consuming"
+          work="$(mktemp -d)"
+          cleanup() {
+            rm -f "$dir/consuming" "$dir/cert.pem" "$dir/created"
+            rmdir "$dir"
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          test -f "$dir/created" && test ! -L "$dir/created"
+          age=$(( $(date +%s) - $(cat "$dir/created") ))
+          test "$age" -ge 0 && test "$age" -lt 600
+          test "$(sha256sum "$dir/cert.pem" | cut -d' ' -f1)" = 'b641eb00f2eae53cd23efeaaa84f5d7d8e666568455690bc40dbf06f64ca5265'
+          printf '%s' 'MIID8QYJKoZIhvcNAQcDoIID4jCCA94CAQAxggFVMIIBUQIBADA5MCExHzAdBgNVBAMMFnByaXZhdGUtcGVybWl0LWZpeHR1cmUCFAdr8rH1xSrrQwa74FLbMOUxKOXmMA0GCSqGSIb3DQEBAQUABIIBABcyIfW9FtnICRe0cQYlRjtcL7+l0JEoFTgjsevWE9QbemzOiXrwzytn7ftCGqWOo73pHpAC2d10gI8wUdoD6K1R0Ep6gqdG+UdouDuoWl5oBzkt/TwpZA/2f08BfwhV/uOu1sNWFiEBj5VNOAVfSkygDXMjyqwrdckbCETMJq0EDF8WgcxBJyCiXL7CFKeWruxHR0h8FQQVi5K689zS0g1mCQGcoKgn/CF4RZ44CcQOrEDw2/PO6WgmAfI62IK0qkN0c9LI3MSSW2cTTloPBdBUOJy0JJMksHJGV3g/wVA55mWZdQUlSXhYLKxH4LvznEf+rUDn4/ZAV37vaPaE7oQwggJ+BgkqhkiG9w0BBwEwHQYJYIZIAWUDBAEqBBBxDNVsmKPbR4r6KfV5kI0pgIICULtoJWLwpDAp0mBwWff0QOJGqJCTUrXq3OTW4kMd9aWYLI52l4rQ5oA9o1ZMVHJ8eUIveDmWy9JhKv4o03IfwSM6pu/Pv6icyrx0ErZUgput1VLvIBxIVWMo6GzbKbfl1wRh4X0AqIe4bDlt7ziAbM9Zy32+EuwQytjyhY3Fo1QXMf1BTZujGUn4d9ICCI9sRWmrKiiNSPoUmdPpLbqlhWujGGcN2b6o1UEE8tCKHwTr+cxsvLa1iAfmtNX7CwFp+f7sBFRvS7WozIEnO205axrRAOnuBwhD2Sjyu+mU2nQGlROKQlHfcLEsWcY5I7Rd8o0aqBaZhZQIdxci7hgKG66EOOaI71VzmBYR+pWp791N4z4ywI9U0boFg9rN0VOUK6O82zdI0Ru17OXG8WQeLszFv5G5U6HvuceuqdPp15Hlf+mwUsvnKQYysLRXeX1oZD+A0/PRxhL+C7MXcwLdxi/IapIm3cb0wvdd5wcq/8LjYgSiv2j8sQE7GH4FuXHsmVkl/TvUBgpgJ/dc8IRhb55uKc+jVpPgitQ4IQqqUbnyHxvgdp1eC3ESdSF9xi++MJpgLAAEPshAgqh2t0tbEyRMgvEiX8vQiYMSpY87suDkg8aCWv8+FUAMqW2GfXqT6aNvz0wFp4irA2+8p2JAOMBwEoz5zBBj+C7e0JtdZq1adjDjpx/TuMyKCzXst27G+IygN+FPlFMfnK0qY4BDvNocQHx5LkGHrqziLe3ILL2Mj7fITEirvgXeH/rgYrCY8ObiwlWKvYEDII3EfH3rcW8=' | base64 -d > "$work/request.cms"
+          printf '%s' 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURKVENDQWcyZ0F3SUJBZ0lVRk0vK1l1MERDeU5ucWJuSUZCUkUvOWJ4c1lZd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0lqRWdNQjRHQTFVRUF3d1hjSEpwZG1GMFpTMXdaWEp0YVhRdGNtVnpjRzl1YzJVd0hoY05Nall4TWpNdwpNVFF6T0RJeFdoY05Nall4TWpNeE1UUXpPREl4V2pBaU1TQXdIZ1lEVlFRRERCZHdjbWwyWVhSbExYQmxjbTFwCmRDMXlaWE53YjI1elpUQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQUo5YytxZFIKWkFoeUl0b1R3YzZQZWlTSnNKRnh6ZmRwSkhLeW5qL0RISjNKSE5ISHZVUURUSlYvSUpDYXZabkxVRzI2M0VyWQpyVTQxLzZ0K25qYTlFVkNURDFYMlZlLy9yNXdpU0V2L05LNkJZaDl1ZE1mYk5RRzYrRVpGQUdiNTBNU2hFYnJECnVGWUpPbkU3ZFNiY1JoanhnOW1SbUpwcm1BY2NZdGRUM3JDTWNZRDZoOWVOZFFUdzRsYkI2UEFOZENDRUJ1clEKRkJGVUFadDVENlc1N2Nyc3BqU1JxWVo4ZGY1VlluMGZVOFZwcWlicVpwTjdWUTdCVlFzWDNOYmk3TGl6RUx1QwpJYk02am8rb1FKM1d3enV5eGJLRmJqUGpxMnBxYzBSdFlWaHBpUWsxRWU2NGpWUmZUSUtobUpXL29uY0lrTWdYCkI5NWFqNmZ3amRqbzB5c0NBd0VBQWFOVE1GRXdIUVlEVlIwT0JCWUVGRmhyVVl2ajliMW1CYjZud0lMQjBCQXkKZ25jc01COEdBMVVkSXdRWU1CYUFGRmhyVVl2ajliMW1CYjZud0lMQjBCQXlnbmNzTUE4R0ExVWRFd0VCL3dRRgpNQU1CQWY4d0RRWUpLb1pJaHZjTkFRRUxCUUFEZ2dFQkFCQ3hCY0NJOTU3ZHo1Tm9Pb1dIR0F4RkcrZmZWODNVCjdMZ0QrbjVPbzBCZEpEWXBnaStQNnBSU1MwYzVpK05VbDNMaWF5WDRFZjM1UG54MFZRUUJSMEFuNis2T3VQdFkKMVF0OEI0YUhicW4xRWoyZ2RjTDlyeXh3eUtzTGRlMWl2MVFqd25pT2JvSklhUk8rUkxmc1FvL2NmcDJ3cDAvMwpoN1Q1ZFpLQ1lIdWk2M1ViMC83R3d4TU5QZndFYkxCTVlZMStOUzZYc0FKUG5kcTgzcUJVei9NN2tWRG5zNExYCmFGR3JOUkNwNXdxWGQ5c3ZtTmgzZEs2S1NadlVvQldIMVJRQ3V2azRSUnR6ZEhZZ0hud3M2M2dzUFpaTUxMRUwKMkE2WlhySmdYSjRYUzZENmVqUXVYVU9vRUwrUUdHRlZGMkpudWNFZ09oZ2psVFAveHFPRk53ND0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=' | base64 -d > "$work/response-cert.pem"
+          printf '%s' 'IiIiUHJpdmF0ZSBob3N0IGhlbHBlci4gUmVhZCBtZXRhZGF0YSBvbmx5OyBvdXRwdXQgbXVzdCBiZSBlbmNyeXB0ZWQgYnkgcmV2aWV3ZWQgdHJhbnNwb3J0LgpOZXZlciBpbnZva2UgdGhpcyBkaXJlY3RseSBpbiBhIHB1YmxpYyBDSSBzaGVsbC4gTm8gc291cmNlIFhMU1ggb3IgbWFuaWZlc3QgYnl0ZXMuCiIiIgppbXBvcnQganNvbiwgcmUsIHN1YnByb2Nlc3MsIHN5cwpIRVg9cmUuY29tcGlsZShyJ1thLWYwLTldezY0fVxaJykKUkVGPXJlLmNvbXBpbGUocidbQS1aYS16MC05Ll86LV17MSwxMDB9XFonKQpTSEE9cmUuY29tcGlsZShyJ1thLWYwLTldezQwfVxaJykKVE9LRU49cmUuY29tcGlsZShyYidbQS1aYS16MC05Xy46LV17MSw0MDk2fVxaJykKRklFTERTPXsnbWFuaWZlc3Rfc2hhMjU2JywncHJvZmlsZV9zaGEyNTYnLCdmaW5hbmNlX3NoYTI1NicsJ2FwcHJvdmFsX3JlZicsJ2FjdG9yJywnb3duZXJfYXBwcm92ZWQnfQpkZWYgdW5pcXVlKHBhaXJzKToKICAgIG91dD17fQogICAgZm9yIGtleSx2YWx1ZSBpbiBwYWlyczoKICAgICAgICBpZiBrZXkgaW4gb3V0OiByYWlzZSBWYWx1ZUVycm9yKCdkdXBsaWNhdGUga2V5JykKICAgICAgICBvdXRba2V5XT12YWx1ZQogICAgcmV0dXJuIG91dAoKZGVmIHJ1bihhcmdzLCByYXc9Tm9uZSk6CiAgICByZXR1cm4gc3VicHJvY2Vzcy5ydW4oYXJncyxpbnB1dD1yYXcsc3Rkb3V0PXN1YnByb2Nlc3MuUElQRSxzdGRlcnI9c3VicHJvY2Vzcy5ERVZOVUxMLGNoZWNrPVRydWUsdGltZW91dD0zMCkuc3Rkb3V0CgpkZWYgbWludChwLCBydW5uZXI9cnVuKToKICAgIGlmIHNldChwKSE9eydyZXZpc2lvbicsJ2ltYWdlJywncHVibGljJywnbGFuJywnZmFjdHMnfTogcmFpc2UgVmFsdWVFcnJvcignaW52YWxpZCBtZXRhZGF0YScpCiAgICBpZiBub3QgU0hBLmZ1bGxtYXRjaChwWydyZXZpc2lvbiddKSBvciBub3QgcmUuZnVsbG1hdGNoKHInc2hhMjU2OlthLWYwLTldezY0fScscFsnaW1hZ2UnXSk6IHJhaXNlIFZhbHVlRXJyb3IoJ2ludmFsaWQgaWRlbnRpdHknKQogICAgaWYgcFsncHVibGljJ109PXBbJ2xhbiddIG9yIGFueShub3QgcmUuZnVsbG1hdGNoKHInW0EtWmEtejAtOV8uLV17MSwxMjh9JyxwW2tdKSBmb3IgayBpbiAoJ3B1YmxpYycsJ2xhbicpKTogcmFpc2UgVmFsdWVFcnJvcignYmFkIGNvbnRhaW5lciBuYW1lcycpCiAgICBmPXBbJ2ZhY3RzJ10KICAgIGlmIHNldChmKSE9RklFTERTIG9yIGZbJ293bmVyX2FwcHJvdmVkJ10gaXMgbm90IFRydWU6IHJhaXNlIFZhbHVlRXJyb3IoJ2ludmFsaWQgYXR0ZXN0YXRpb24nKQogICAgaWYgYW55KG5vdCBIRVguZnVsbG1hdGNoKGZba10pIGZvciBrIGluICgnbWFuaWZlc3Rfc2hhMjU2JywncHJvZmlsZV9zaGEyNTYnLCdmaW5hbmNlX3NoYTI1NicpKSBvciBub3QgUkVGLmZ1bGxtYXRjaChmWydhcHByb3ZhbF9yZWYnXSk6IHJhaXNlIFZhbHVlRXJyb3IoJ2JhZCBleGFjdCBiaW5kaW5nJykKICAgIGlmIG5vdCBpc2luc3RhbmNlKGZbJ2FjdG9yJ10sc3RyKSBvciBub3QgMTw9bGVuKGZbJ2FjdG9yJ10pPD0xNTAgb3IgYW55KG9yZChjKTwzMiBmb3IgYyBpbiBmWydhY3RvciddKTogcmFpc2UgVmFsdWVFcnJvcignYmFkIGFjdG9yJykKICAgICMgSW5zcGVjdCBvbmx5IG5hbWVkIHN0YXR1cyBmaWVsZHM7IG5ldmVyIHJlcXVlc3QgZW52aXJvbm1lbnQgb3IgZnVsbCBpbnNwZWN0LgogICAgZm10PSd7ey5JbWFnZX19fHt7aW5kZXggLkNvbmZpZy5MYWJlbHMgIm9yZy5vcGVuY29udGFpbmVycy5pbWFnZS5yZXZpc2lvbiJ9fXx7ey5TdGF0ZS5SdW5uaW5nfX18e3suU3RhdGUuSGVhbHRoLlN0YXR1c319JwogICAgZXhwZWN0ZWQ9ZiJ7cFsnaW1hZ2UnXX18e3BbJ3JldmlzaW9uJ119fHRydWV8aGVhbHRoeSIuZW5jb2RlKCkKICAgIGZvciBrIGluICgncHVibGljJywnbGFuJyk6CiAgICAgICAgaWYgcnVubmVyKFsnZG9ja2VyJywnaW5zcGVjdCcsJy0tZm9ybWF0JyxmbXQscFtrXV0pLnN0cmlwKCkhPWV4cGVjdGVkOiByYWlzZSBWYWx1ZUVycm9yKCd1bnZlcmlmaWVkIGluc3RhbGxlZCBpZGVudGl0eScpCiAgICAjIEluc3RhbGxlZCBtYW5hZ2VtZW50IGNvbW1hbmQgaW5kZXBlbmRlbnRseSBjaGVja3MgYWN0dWFsIGFjdG9yIHBlcm1zIGFuZCByZWNlaXB0IGdhdGUgT0ZGLgogICAgdG9rZW49cnVubmVyKFsnZG9ja2VyJywnZXhlYycsJy1pJyxwWydwdWJsaWMnXSwncHl0aG9uJywnbWFuYWdlLnB5JywnbWludF9jcm1fcHJvZmlsZXNfcGVybWl0J10sanNvbi5kdW1wcyhmLHNlcGFyYXRvcnM9KCcsJywnOicpKS5lbmNvZGUoKSkucnN0cmlwKGInXG4nKQogICAgaWYgbm90IFRPS0VOLmZ1bGxtYXRjaCh0b2tlbik6IHJhaXNlIFZhbHVlRXJyb3IoJ2ludmFsaWQgdG9rZW4gb3V0cHV0JykKICAgIGZvciBrIGluICgncHVibGljJywnbGFuJyk6CiAgICAgICAgaWYgcnVubmVyKFsnZG9ja2VyJywnaW5zcGVjdCcsJy0tZm9ybWF0JyxmbXQscFtrXV0pLnN0cmlwKCkhPWV4cGVjdGVkOiByYWlzZSBWYWx1ZUVycm9yKCdpZGVudGl0eSBjaGFuZ2VkIGR1cmluZyBtaW50JykKICAgIHJldHVybiB7J21pbnRlZCc6VHJ1ZSwncGVybWl0Jzp0b2tlbi5kZWNvZGUoJ2FzY2lpJyksJ3R0bF9zZWNvbmRzJzo5MDB9CgpkZWYgbWFpbigpOgogICAgdHJ5OgogICAgICAgIGRhdGE9c3lzLnN0ZGluLmJ1ZmZlci5yZWFkKDgxOTMpCiAgICAgICAgaWYgbm90IDA8bGVuKGRhdGEpPD04MTkyOiByYWlzZSBWYWx1ZUVycm9yCiAgICAgICAgb3V0PW1pbnQoanNvbi5sb2FkcyhkYXRhLG9iamVjdF9wYWlyc19ob29rPXVuaXF1ZSkpCiAgICAgICAgIyBQcml2YXRlIHN0ZG91dDsgcmV2aWV3ZWQgQ01TIHdyYXBwZXIgbXVzdCBjYXB0dXJlL2VuY3J5cHQsIG5vdCBwcmludCBwbGFpbnRleHQuCiAgICAgICAgc3lzLnN0ZG91dC53cml0ZShqc29uLmR1bXBzKG91dCxzZXBhcmF0b3JzPSgnLCcsJzonKSkpCiAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgIHN5cy5zdGRlcnIud3JpdGUoJ0V4YWN0IG1pbnQgZGVuaWVkLiBObyB0b2tlbiBlbWl0dGVkLlxuJyk7cmV0dXJuIDIKICAgIHJldHVybiAwCmlmIF9fbmFtZV9fPT0nX19tYWluX18nOiByYWlzZSBTeXN0ZW1FeGl0KG1haW4oKSkK' | base64 -d > "$work/mint_once.py"
+          test "$(sha256sum "$work/request.cms" | cut -d' ' -f1)" = '9c6a1dc72e4a7ce3c434f059aff4befc885e7f8c4a5d5b8fc8f46d453ba10e7c'
+          test "$(sha256sum "$work/response-cert.pem" | cut -d' ' -f1)" = 'cefb3a6c97d935ef6a91f31607d53300cd0c403af350cde77c86641726c8d855'
+          test "$(sha256sum "$work/mint_once.py" | cut -d' ' -f1)" = '096598f2a26742fb8045dd56120fb343d8a91fc4342bfa4894dff2d37a60adb4'
+          test "$(stat -c %s "$work/request.cms")" -le 16384
+          timeout 90 bash -o pipefail -c 'openssl cms -decrypt -binary -inform DER -in "$1/request.cms" -recip "$2/cert.pem" -inkey "$2/consuming" | python "$1/mint_once.py" | openssl cms -encrypt -binary -aes-256-cbc -outform DER -out "$1/response.cms" "$1/response-cert.pem"' _ "$work" "$dir"
+          test "$(stat -c %s "$work/response.cms")" -le 16384
+          echo PRIVATE_ENCRYPTED_RESPONSE_SHA=$(sha256sum "$work/response.cms" | cut -d' ' -f1)
+          echo PRIVATE_ENCRYPTED_RESPONSE_BEGIN
+          base64 -w0 "$work/response.cms"
+          echo
+          echo PRIVATE_ENCRYPTED_RESPONSE_END
