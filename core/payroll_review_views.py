@@ -118,7 +118,9 @@ def payroll_review(request):
     y,m,start,end=period(request)
     cfg=version(None,start)
     code=calendar_code(request)
-    form=GlobalForm(request.POST if request.method=='POST' else None,calendar_code=code,catalog_items=lipolytic_catalog_rows(),initial={**(cfg.values if cfg else {}),'effective_month':max(start,START),'family_rates_confirmed':False})
+    unit='rial' if request.GET.get('unit')=='rial' else 'million'
+    if request.method=='POST' and unit!='rial':raise PermissionDenied('Exact Rial settings mode required.')
+    form=GlobalForm(request.POST if request.method=='POST' else None,calendar_code=code,exact_rial=(unit=='rial'),catalog_items=lipolytic_catalog_rows(),initial={**(cfg.values if cfg else {}),'effective_month':max(start,START),'family_rates_confirmed':False})
     if request.method=='POST' and form.is_valid() and save(request,form):
         return redirect(reverse('payroll_review')+'?'+review_query(request,y,m))
     branch=request.GET.get('branch','')
@@ -169,10 +171,10 @@ def payroll_review(request):
     prev_y,prev_m=_previous_month(y,m)
     next_y,next_m=(y+1,1) if m==12 else (y,m+1)
     last_y,last_m=_previous_month(ty,tm)
-    unit='rial' if request.GET.get('unit')=='rial' else 'million'
     return render(request,'core/payroll_review.html',dict(periods=periods,form=form,cfg=cfg,payroll_calendar_code=code,rows=rows,y=y,m=m,branch=branch,role=role,payment=payment,group=group,
        payroll_workspace_light=True,summary=combined,roles=EmployeeProfile.ROLE_CHOICES,branches=Branch.objects.filter(is_active=True),can_edit=can_manage_global(request.user),can_bank_export=bank_export_ready(request,start),
        unit=unit,unit_label='ریال' if unit=='rial' else 'میلیون تومان',current_query=review_query(request,y,m),
+       rial_query=review_query(request,y,m,'rial'),million_query=review_query(request,y,m,'million'),settings_open=request.GET.get('settings')=='1',
        prior_query=review_query(request,prev_y,prev_m) if prev_y>=1390 else '',
        next_query=review_query(request,next_y,next_m) if next_y<=1500 else '',
        this_month_query=review_query(request,ty,tm),last_month_query=review_query(request,last_y,last_m),
@@ -245,7 +247,7 @@ def payroll_review_employee(request,pk):
         messages.success(request,'اطلاعات بانکی با تأیید شما ذخیره شد؛ هیچ وجهی انتقال داده نشد.')
         return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     bank=PayrollBankAccount.objects.filter(profile=p).first() if not excluded else None
-    form=EmployeeForm(request.POST if request.method=='POST' and not bank_action and not evidence_action and not policy_action else None,calendar_code=code,initial=init)
+    form=EmployeeForm(request.POST if request.method=='POST' and not bank_action and not evidence_action and not policy_action else None,calendar_code=code,exact_rial=True,initial=init)
     if request.method=='POST' and not bank_action and not evidence_action and not policy_action and form.is_valid() and save(request,form,p):
         return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     history=[]

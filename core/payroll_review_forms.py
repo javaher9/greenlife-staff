@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from django import forms
 from .jalali import gregorian_to_jalali
 
@@ -63,22 +64,74 @@ GROUPS = [
   ('survey5','پاداش پنج ستاره','','money'),
  ]),
 ]
+# Payroll money values are persisted in exact Toman decimals for compatibility.
+# Only this human-facing entry form uses integer Rials; no generic browser-side
+# scaling or binary floating point conversion is permitted.
+RIAL_ENTRY_MODE='rial-exact-v1'
+
+def _rial_initial(value):
+    rial=Decimal(str(value))*10
+    return str(int(rial)) if rial == rial.to_integral_value() else format(rial,'f')
+
+class RialEntryField(forms.DecimalField):
+    def clean(self,value):
+        rial=super().clean(value)
+        return rial / Decimal('10') if rial is not None else None
+
+
+def configure_exact_payroll_entry(form,money_names,*,enabled,units=None):
+    if not enabled:
+        return
+    units=units or {}
+    for key,field in form.fields.items():
+        # Bypass the legacy global money heuristic for ALL fields, including
+        # percentages whose labels happen to include فروش or پورسانت.
+        field.widget.attrs['data-money-exempt']='1'
+        if key in units and key not in money_names:
+            field.label=f'{field.label} ({units[key]})'
+    for key in money_names:
+        old=form.fields[key]
+        label=old.label.replace('(تومان)','').strip()+' (ریال دقیق)'
+        if key.startswith('archived_'):
+            old.label=label
+            initial=form.initial.get(key,old.initial)
+            if initial not in ('',None):
+                form.initial[key]=_rial_initial(initial)
+            continue
+        initial=form.initial.get(key,old.initial)
+        if initial not in ('',None):
+            # Keep even a legacy fractional Rial visible, never round. The
+            # integer field refuses it on save until separately reviewed.
+            form.initial[key]=_rial_initial(initial)
+        attrs={**old.widget.attrs,'data-money-exempt':'1','step':'1','inputmode':'numeric'}
+        form.fields[key]=RialEntryField(label=label,required=old.required,
+            min_value=Decimal('0'),max_value=old.max_value*10,
+            max_digits=18,decimal_places=0,widget=forms.NumberInput(attrs=attrs))
+    form.fields['currency_entry_mode']=forms.ChoiceField(
+        choices=[(RIAL_ENTRY_MODE,RIAL_ENTRY_MODE)],initial=RIAL_ENTRY_MODE,
+        widget=forms.HiddenInput,required=True,
+        error_messages={'required':'واحد ورود مبالغ تغییر کرده؛ صفحه را تازه‌سازی کنید.'})
+
 class MonthForm(forms.Form):
     effective_month=forms.DateField(label='تاریخ اثر (میلادی؛ روز اول ماه شمسی)',widget=forms.DateInput(attrs={'type':'date'}))
     def __init__(self,*args,calendar_code="IR",**kwargs):
         super().__init__(*args,**kwargs)
         configure_date(self,"effective_month","تاریخ اثر (شمسی؛ روز اول ماه)",calendar_code)
+    def clean_currency_entry_mode(self):
+        if hasattr(self.data,'getlist') and len(self.data.getlist('currency_entry_mode'))!=1:
+            raise forms.ValidationError('واحد ورود مبالغ باید دقیقاً یک بار مشخص شود.')
+        return self.cleaned_data['currency_entry_mode']
     def clean_effective_month(self):
         value=self.cleaned_data['effective_month']
         if value<START or gregorian_to_jalali(value.year,value.month,value.day)[2]!=1:
             raise forms.ValidationError('روز اول ماه شمسی از دی ۱۴۰۵ به بعد انتخاب شود.')
         return value
     def serial(self):
-        return {key: (str(val) if val is not None else '') for key,val in self.cleaned_data.items() if key !='effective_month'}
+        return {key: (str(val) if val is not None else '') for key,val in self.cleaned_data.items() if key not in ('effective_month','currency_entry_mode')}
 
 class GlobalForm(MonthForm):
     family_rates_confirmed=forms.BooleanField(label='پس از بررسی قانونی، نرخ حق تأهل و اولاد همین نسخه را برای محاسبه تأیید می‌کنم (بدون تغییر فیش بسته)',required=False)
-    def __init__(self,*args,catalog_items=(),**kwargs):
+    def __init__(self,*args,catalog_items=(),exact_rial=False,**kwargs):
         super().__init__(*args,**kwargs)
         self.catalog_items=list(catalog_items)
         self.active_items=[item for item in self.catalog_items if item.is_active]
@@ -107,7 +160,7 @@ class GlobalForm(MonthForm):
                 # Exact legacy match is evidence for a suggestion, not approval to
                 # move a rate into a new material ID. Require explicit entry.
                 suggested=self.previous_material_values.get(slot+'_'+kind,'') if slot else ''
-                if suggested not in ('',None):label+=' (نرخ قبلی پیشنهادی: '+str(suggested)+'؛ بررسی و وارد کنید)'
+                if suggested not in ('',None):label+=' (نرخ قبلی پیشنهادی: '+str(suggested)+' تومان؛ بررسی و وارد کنید)'
                 self.fields[field]=forms.DecimalField(label=label,required=False,min_value=0,max_value=1000000000000,max_digits=17,decimal_places=3,initial=initial)
                 fields.append(field)
             label=catalog_label(item)
@@ -122,6 +175,11 @@ class GlobalForm(MonthForm):
                 self.fields[field]=forms.CharField(label=label,required=False,disabled=True,initial=record.get(kind,''))
                 fields.append(field)
             self.material_groups.append((str(record['name'])+' (نسخه تاریخی؛ غیرفعال در کاتالوگ فعلی)',fields,None))
+        money_names={name for _,items in GROUPS for name,_,_,kind in items if kind=='money'}
+        money_names.update(name for name in self.fields if name.startswith(('catalog_','archived_')))
+        units={name: {'percent':'درصد','hours':'ساعت','hours_minutes':'دقیقه'}[kind]
+            for _,items in GROUPS for name,_,_,kind in items if kind in ('percent','hours','hours_minutes')}
+        configure_exact_payroll_entry(self,money_names,enabled=exact_rial,units=units)
     def serial(self):
         values={k:v for k,v in super().serial().items() if not k.startswith('archived_')}
         for slot in MATERIAL_SLOTS:
@@ -144,6 +202,21 @@ class GlobalForm(MonthForm):
                 value=data.get(k)
                 if value is None or value*10!=(value*10).to_integral_value():self.add_error(k,'برای نرخ تأییدشده، مبلغ با دقت ریال لازم است.')
         return data
+    def display_groups(self):
+        """Unbound canonical Toman values, for presentation-only million mode."""
+        kinds={name:kind for _,items in GROUPS for name,_,_,kind in items}
+        groups=[]
+        for title,fields in self.grouped():
+            rows=[]
+            for field in fields:
+                kind=kinds.get(field.name,'money' if field.name.startswith(('catalog_','archived_')) else 'text')
+                value=field.value()
+                label=field.label.split(' (نرخ قبلی پیشنهادی:')[0]
+                if kind=='switch':value=dict(field.field.choices).get(value,'تعیین نشده')
+                rows.append({'label':label,'value':value,'money':kind=='money',
+                    'suffix':{'percent':'٪','hours':' ساعت','hours_minutes':' دقیقه'}.get(kind,'')})
+            groups.append((title,rows))
+        return groups
     def grouped(self):
         groups=[(label,[self[name] for name,_,_,_ in fields]) for label,fields in GROUPS]
         groups[2:2]=[(label + (' (تطبیق دقیق نرخ قدیمی؛ بررسی شود)' if slot else ''),[self[name] for name in names]) for label,names,slot in self.material_groups]
@@ -166,6 +239,10 @@ class EmployeeForm(MonthForm):
     attendance_deduction=forms.ChoiceField(label='کسر خودکار حضور و غیاب',choices=[('off','غیرفعال / بررسی دستی'),('on','فعال')])
     daily_target=forms.ChoiceField(label='تارگت روزانه (فعال = پاداش و جریمه با هم، مستقل از تنظیم پایه)',choices=[('off','غیرفعال'),('on','فعال')])
     memo=forms.CharField(label='یادداشت قرارداد (بدون اطلاعات بانکی)',required=False,max_length=500,widget=forms.Textarea(attrs={'rows':2}))
+    def __init__(self,*args,exact_rial=False,**kwargs):
+        super().__init__(*args,**kwargs)
+        configure_exact_payroll_entry(self,{'fixed','overtime_override','deduction_override'},
+            enabled=exact_rial,units={'percent':'درصد','shift_minutes':'دقیقه'})
     def clean(self):
         data=super().clean()
         if data.get('base_mode')=='fixed' and data.get('fixed') is None:

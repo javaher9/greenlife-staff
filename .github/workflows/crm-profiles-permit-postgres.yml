@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        image: docker.io/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_DB: greenlife
           POSTGRES_USER: greenlife
@@ -57,4 +57,5 @@ jobs:
           python manage.py check
           python manage.py makemigrations --check --dry-run
       - name: Profile-only permit and simultaneous replay tests
-        run: python manage.py test core.tests.test_crm_profiles_only core.tests.test_crm_profiles_permits core.tests.test_crm_profiles_permit_postgres core.tests.test_crm_receipt_match_preview core.tests.test_crm_preview_calendar core.tests.test_crm_historical_preview_simulation core.tests.test_crm_batch_preview core.tests.test_crm_scoped_payment_mapping --verbosity 2
+        run: python manage.py test core.tests.test_crm_profiles_only core.tests.test_crm_profiles_permits core.tests.test_crm_profiles_permit_file core.tests.test_crm_profiles_permit_postgres core.tests.test_crm_receipt_match_preview core.tests.test_crm_preview_calendar core.tests.test_crm_historical_preview_simulation core.tests.test_crm_batch_preview core.tests.test_crm_scoped_payment_mapping core.tests.test_payroll_exact_rial_entry core.test_payroll_review core.tests.test_payroll_catalog_rates core.tests.test_payroll_calendar core.tests.test_payroll_compact_display --verbosity 2
+      - run: python scripts/test_staff_release_preseed.py

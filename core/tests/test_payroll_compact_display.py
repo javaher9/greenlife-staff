@@ -74,6 +74,13 @@ class PayrollCompactPageTests(TestCase):
         self.assertEqual(p.settings_open,[False])
         self.assertContains(r,'<summary><strong>تنظیمات حقوق</strong></summary>',html=True)
         self.assertContains(r,'تاریخ اثر نسخه تنظیمات: 1405/10/01')
+        self.assertNotContains(r,'name="currency_entry_mode"')
+        self.assertNotContains(r,'name="effective_month"')
+        self.assertNotContains(r,'value="2026-12-22"')
+        r,p=self.read(unit='rial')
+        self.assertEqual(p.settings_open,[False])
+        self.assertContains(r,'تاریخ اثر نسخه تنظیمات: 1405/10/01')
+        self.assertContains(r,'name="currency_entry_mode"')
         self.assertContains(r,'value="1405/10/01"')
         self.assertNotContains(r,'value="2026-12-22"')
 

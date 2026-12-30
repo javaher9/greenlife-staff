@@ -4,6 +4,7 @@
 <div class="payroll-compact-top">
   <div><h1>حقوق پرسنل</h1><p class="muted">مرور و تنظیمات ماهانه · بدون ثبت پرداخت</p></div>
   <div class="payroll-actions">
+    <div role="group" aria-label="نوع نمایش" class="payroll-actions"><strong>نوع نمایش:</strong> <a class="payroll-action payroll-unit-switch" href="?{{rial_query}}"{% if unit == 'rial' %} aria-current="true"{% endif %}>ریال</a><a class="payroll-action payroll-unit-switch" href="?{{million_query}}"{% if unit == 'million' %} aria-current="true"{% endif %}>میلیون تومان</a></div>
     <button type="button" class="payroll-action payroll-wide-toggle" id="payroll-wide-toggle" aria-expanded="true" aria-label="تمام‌صفحه؛ پنهان کردن موقت منوی کناری">تمام‌صفحه</button>
     <a class="payroll-action" href="{% url 'payroll_dashboard' %}?jy={{y}}&jm={{m}}">سوابق حقوق</a>
     {% if can_edit %}<details class="payroll-export"><summary>گرفتن خروجی ▾</summary><div class="payroll-export-menu">
@@ -14,20 +15,25 @@
     </div></details>{% endif %}
   </div>
 </div>
-<details class="payroll-settings" {% if form.errors %}open{% endif %}>
+<details class="payroll-settings" id="payroll-settings" {% if form.errors or settings_open %}open{% endif %}>
 <summary><strong>تنظیمات حقوق</strong></summary>
 <div class="panel payroll-settings-content">
 <p class="muted" id="payroll-effective-version">{% if cfg %}تاریخ اثر نسخه تنظیمات: {{cfg.effective_month|payroll_date:payroll_calendar_code}}{% else %}هنوز نسخه تنظیمات ثبت نشده است.{% endif %}</p>
-<form method="post">{% csrf_token %}{{form.non_field_errors}}
+{% if unit == "rial" %}<form method="post">{% csrf_token %}{{form.non_field_errors}}{{form.currency_entry_mode}}{{form.currency_entry_mode.errors}}<p class="muted">همه مبالغ را به ریال دقیق (بدون گرد کردن) وارد کنید؛ درصد و ساعت طبق عنوان هر فیلد.</p>
 <label>{{form.effective_month.label}}</label>{{form.effective_month}}{{form.effective_month.errors}}
 {% for title,fields in form.grouped %}<fieldset><legend>{{title}}</legend><div class="grid">{% for field in fields %}<div>{{field.label_tag}}{{field}}{{field.errors}}</div>{% endfor %}</div></fieldset>{% endfor %}
 <p class="muted">نرخ نظرسنجی و تزریق در این فرم بر مبنای نسخه تاریخ‌دار حقوق ثبت می‌شود. برای هر جلسه، تعرفه بالینی خصوصیِ مؤثر بر تاریخ انجام و در تزریق، مبلغ نامزد تأییدشده نیز باید دقیقاً یکسان باشند؛ مغایرت یا نرخ نامشخص وارد جمع حقوق نمی‌شود و نیازمند بررسی است. نرخ جدید را با تاریخ اثر مجزا ثبت و ابتدا با تعرفه بالینی تطبیق دهید؛ فیش قطعی گذشته تغییر نمی‌کند.</p>
 <p class="muted">حق اولاد/تأهل تنها در صورت تأیید صریح بررسی قانونی همین فرم وارد نرخ محاسبه می‌شود؛ داده واجد شرایط در پرونده خانواده جدا بررسی می‌شود. مالیات خودکار تا بررسی قانونی اعمال نمی‌شود. نرخ و ساعات هر دستگاه باید جداگانه تأیید شوند.</p>
-{{form.family_rates_confirmed.label_tag}}{{form.family_rates_confirmed}}{{form.family_rates_confirmed.errors}}{% if can_edit %}<button type="submit">ذخیره نسخه تنظیمات پیش‌نمایش</button>{% else %}<p>دسترسی فقط مشاهده است</p>{% endif %}</form>
+{{form.family_rates_confirmed.label_tag}}{{form.family_rates_confirmed}}{{form.family_rates_confirmed.errors}}{% if can_edit %}<button type="submit">ذخیره نسخه تنظیمات پیش‌نمایش</button>{% else %}<p>دسترسی فقط مشاهده است</p>{% endif %}</form>{% else %}
+<p class="muted">مبالغ به میلیون تومان · حداکثر دو رقم اعشار، فقط برای مشاهده. برای ویرایش مبلغ دقیق، ریال را انتخاب کنید.</p>
+<a class="payroll-action" href="?{{rial_query}}&amp;settings=1#payroll-settings">ویرایش در حالت ریال</a>
+{% for title,rows in form.display_groups %}<fieldset><legend>{{title}}</legend><div class="grid">{% for row in rows %}<div><span>{{row.label}}</span><br><strong>{% if row.money %}{{row.value|payroll_amount:"million"}}{% elif row.value == None or row.value == "" %}—{% else %}{{row.value}}{{row.suffix}}{% endif %}</strong></div>{% endfor %}</div></fieldset>{% endfor %}
+<p class="muted">تأیید قانونی مزایای خانوادگی و ثبت نسخه جدید فقط در حالت ریال انجام می‌شود.</p>
+{% endif %}
 </div></details>
 <p class="warning payroll-notice">پیش‌نمایش اقلام مستند، نه فیش قطعی. موارد نامشخص صفر نیستند؛ بستن فیش جدید تا تطبیق منابع متوقف است.</p>
 <div class="panel payroll-list">
-<div class="payroll-list-head"><h2>پرسنل</h2><a class="payroll-action" href="?{{toggle_query}}">نمایش {% if unit == 'rial' %}میلیون تومان{% else %}ریال دقیق{% endif %}</a></div>
+<div class="payroll-list-head"><h2>پرسنل</h2></div>
 <div class="payroll-month-nav" aria-label="انتخاب ماه">
 {% if prior_query %}<a class="payroll-action" href="?{{prior_query}}" aria-label="ماه قبلی">❮</a>{% endif %}
 <a class="payroll-action" href="?{{this_month_query}}">این ماه</a>
@@ -43,7 +49,7 @@
 <label>گروه‌بندی<select name="group"><option value="">بدون گروه‌بندی</option><option value="branch" {% if group == 'branch' %}selected{% endif %}>شعبه</option><option value="role" {% if group == 'role' %}selected{% endif %}>سمت</option></select></label>
 <button type="submit">اعمال فیلتر</button></form>
 <p class="subtle">جمع فیش قطعی: <b>{{summary.closed|payroll_amount:unit}}</b> {{unit_label}} ({{summary.closed_count}} نفر) · جمع اقلام مستند: <b>{{summary.known|payroll_amount:unit}}</b> {{unit_label}} ({{summary.pending_count}} نفر، نه حقوق قطعی) · نمایش {{rows|length}} نفر</p>
-<p class="muted payroll-unit-label">واحد تمام ستون‌های مبلغ: {{unit_label}}{% if unit == "million" %} (نمایش گرد شده تا دو رقم؛ برای مبلغ دقیق ریال را انتخاب کنید){% endif %}</p>
+<p class="payroll-unit-label"><strong>مبالغ به {{unit_label}}</strong>{% if unit == "million" %}<small> · نمایش حداکثر دو رقم اعشار؛ برای مبلغ دقیق ریال را انتخاب کنید.</small>{% endif %}</p>
 <div class="scroll payroll-main-table {% if unit == 'million' %}payroll-fit-million{% else %}payroll-exact-rial{% endif %}" tabindex="0" role="region" aria-label="جدول حقوق پرسنل، قابل پیمایش افقی"><table><thead><tr><th class="payroll-row-index" scope="col">ردیف</th><th>پرسنل / تفصیل</th><th>شعبه</th><th>سمت</th><th>بیمه</th><th>نوع<br class="payroll-head-break"> پرداخت</th><th>قرارداد<br class="payroll-head-break"> اختصاصی</th><th>درصد</th><th>فروش<br class="payroll-head-break"> مستند</th><th>عودت<br class="payroll-head-break"> مستند</th><th>پایه</th><th>پورسانت<br class="payroll-head-break"> فروش</th><th>مزو</th><th>اضافه‌کار<br class="payroll-head-break"> برنامه‌ای</th><th>اضافه‌کار<br class="payroll-head-break"> اختیاری</th><th>تعطیل‌کاری</th><th>مأموریت</th><th>پاداش</th><th>بیمه</th><th>کسر<br class="payroll-head-break"> حضور</th><th>جمع اقلام<br class="payroll-head-break"> مستند</th><th>حقوق قطعی<br class="payroll-head-break"> این ماه</th><th>حقوق قطعی<br class="payroll-head-break"> ماه قبل</th><th>دریافتی<br class="payroll-head-break"> واقعی</th></tr></thead>
 <tbody>{% for r in rows %}{% ifchanged r.group %}{% if r.group %}<tr class="group"><td colspan="24">{{r.group}} · فیش قطعی <bdi class="payroll-value">{{r.group_total.closed|payroll_amount:unit}}</bdi> {{unit_label}} / اقلام شناخته‌شده فیش باز <bdi class="payroll-value">{{r.group_total.known|payroll_amount:unit}}</bdi> {{unit_label}}</td></tr>{% endif %}{% endifchanged %}<tr>
 <td class="payroll-row-index">{{forloop.counter}}</td><td class="sticky"><a href="{% url 'payroll_review_employee' r.profile.pk %}?{{current_query}}">{{r.profile}}</a></td><td>{{r.profile.branch|default:"—"}}</td><td>{{r.profile.get_role_display}}</td>
@@ -56,6 +62,7 @@
 {% endblock %}
 {% block extra_js %}{{ block.super }}
 <script>
+document.querySelectorAll(".payroll-unit-switch").forEach(link=>link.addEventListener("click",()=>{const settings=document.getElementById("payroll-settings");if(settings&&settings.open){const href=new URL(link.href,location.href);href.searchParams.set("settings","1");href.hash="payroll-settings";link.href=href.toString();}}));
 (function(){
   var button=document.getElementById('payroll-wide-toggle'), sidebar=document.querySelector('.app-sidebar');
   if(!button || !sidebar || !document.body.classList.contains('gl-page-payroll_review')) return;
