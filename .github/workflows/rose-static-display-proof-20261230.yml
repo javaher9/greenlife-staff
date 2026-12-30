@@ -1,0 +1,103 @@
+name: Private isolated static read-only display diagnostic
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-static-display-proof-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Verify and display static isolated fixture only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          python3 -B - <<'PY'
+          import base64, hashlib, io, os, pathlib, re, signal, stat, subprocess, sys, tempfile, time, urllib.request, zipfile
+          def require(b, label):
+              if not b: raise RuntimeError(label)
+          def digest(b): return hashlib.sha256(b).hexdigest()
+          root=pathlib.Path.home()/'.local/share/greenlife-rose-static-display-20261230'
+          key=root/'key.pem'; cert=root/'cert.pem'; created=root/'created'; consumed=root/'consuming.pem'
+          def owned_regular(p):
+              st=p.lstat()
+              return stat.S_ISREG(st.st_mode) and not p.is_symlink() and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o600
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700,'synthetic recipient directory invalid')
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink(),'one-use synthetic recipient invalid')
+          # Expired/uncertain package may not be rerun. Consume exactly once.
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) is not None and 0<=time.time()-int(stamp)<600,'synthetic recipient expired')
+              require(digest(cert.read_bytes())=='e54c0d654a1d24002ad61eab8e97559421691e7f78cc34486b43863a57e4d35d','recipient certificate mismatch')
+              url='https://raw.githubusercontent.com/javaher9/greenlife-staff/890e2a7d7dd3a2578fe82c0d2f24cb8fb798a558/deploy/asterisk/private-stage-cipher/rose-static-display-20261230-4d61185.cms.b64'
+              with urllib.request.urlopen(url,timeout=20) as resp:
+                  payload=resp.read(400000)
+              require(len(payload)==366612,'cipher text length mismatch')
+              cipher=base64.b64decode(b''.join(payload.split()),validate=True)
+              require(len(cipher)==274958 and digest(cipher)=='0c74859134422028a76147c02c0641534b4e4b7474339f6532f76e767f7283dc','cipher digest mismatch')
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(consumed),'-recip',str(cert)],input=cipher,capture_output=True,timeout=20)
+              require(d.returncode==0 and len(d.stdout)==274522 and digest(d.stdout)=='4d6118502ac1b7a0863bfa76c4555d903b8d506b5a382884dad55c0336b1e2cf','private stage digest mismatch')
+              archive=d.stdout
+          finally:
+              for p in (consumed,cert,created):
+                  p.unlink(missing_ok=True)
+              root.rmdir()
+          print('STAGE_CIPHERTEXT_PACKAGE_SHA256_VERIFIED_AND_EPHEMERAL_KEY_REMOVED',flush=True)
+          names={"README.md","agi_stream_consent.py","bridge.py","consent_receipt_agi.py","dialogue.py","direct_peer_agi.py","direct_shape_probe_agi.py","direct_test_agi.py","failover.py","g711.py","host_direct_probe.py","host_direct_shape.py","host_local_ast_test.py","host_pause_fake.py","host_runtime_local.py","host_static_display.py","hybrid.py","local_turn.py","native_local_acceptance.py","owner_extension_plan.py","owner_extension_receipt.py","owner_phone_receipt.py","owner_route_guard.py","owner_transport.py","pause_commit.py","pbx_receipt.py","qa.txt","runtime_local_agi.py","runtime_local_peer.py","test_agi_stream_consent.py","test_dialogue.py","test_direct_shape.py","test_direct_shape_probe.py","test_g711.py","test_hybrid.py","test_local_turn.py","test_native_local_acceptance.py","test_owner_extension_plan.py","test_owner_phone_receipt.py","test_owner_route_guard.py","test_owner_transport.py","test_pause_commit.py","test_pbx_receipt.py","test_phase_filter.py","test_runtime_local.py","test_static_display.py","turn1.wav","turn2.wav","turn3.wav","turn4.wav","wait_test_ready.py","SHA256SUMS"}
+          with tempfile.TemporaryDirectory(prefix='gl-rose-stage-wrapper-') as td:
+              p=pathlib.Path(td)
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  infos=z.infolist()
+                  require(len(infos)==len(names) and {i.filename for i in infos}==names and all(not i.is_dir() and i.file_size<500000 for i in infos),'unexpected package member')
+                  for n in names:(p/n).write_bytes(z.read(n))
+              sums={}
+              for line in (p/'SHA256SUMS').read_text().splitlines():
+                  m=re.fullmatch(r'([a-f0-9]{64})  ([A-Za-z0-9_.-]+)',line)
+                  require(m is not None and m[2] not in sums,'manifest invalid')
+                  sums[m[2]]=m[1]
+              require(set(sums)==names-{'SHA256SUMS'} and all(digest((p/n).read_bytes())==h for n,h in sums.items()),'file integrity failed')
+              require(sums['host_static_display.py']=='2eb3bad1dbf86a7f3da740eff14d288cd7c7e802125dd33f5f7613fcb1d9bddf','host script digest mismatch')
+              run_tmp=p/'run-tmp';run_tmp.mkdir(mode=0o700)
+              env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+              env.update(PYTHONDONTWRITEBYTECODE='1',GREENLIFE_ROSE_STATIC_DISPLAY_APPROVED='1',TMPDIR=str(run_tmp))
+              # No provider key, no runner/GitHub credential passed to test subprocess.
+              def cleanup_exact_temp_asterisk():
+                  for f in run_tmp.glob('gl-rose-local-only-*/run/asterisk.pid'):
+                      try:
+                          raw=f.read_text().strip()
+                          if not raw.isdigit() or int(raw)<=1:continue
+                          pid=int(raw); args=pathlib.Path('/proc',raw,'cmdline').read_bytes().split(b'\0')
+                          conf=str(f.parent.parent/'etc/asterisk.conf').encode()
+                          if conf in args and any(a.endswith(b'/.local/greenlife-voip-native-20261222/usr/sbin/asterisk') for a in args):
+                              os.kill(pid,signal.SIGTERM)
+                              for _ in range(25):
+                                  if not pathlib.Path('/proc',raw).exists():break
+                                  time.sleep(.1)
+                              else:
+                                  args2=pathlib.Path('/proc',raw,'cmdline').read_bytes().split(b'\0')
+                                  if conf in args2 and any(a.endswith(b'/.local/greenlife-voip-native-20261222/usr/sbin/asterisk') for a in args2):os.kill(pid,signal.SIGKILL)
+                      except (FileNotFoundError,ProcessLookupError,PermissionError):pass
+              try:
+                  v=subprocess.run([sys.executable,'-B','-m','unittest','-q','test_static_display'],cwd=p,env=env,capture_output=True,timeout=20)
+                  require(v.returncode==0 and b'Ran 3 tests' in v.stderr,'3 offline diagnostic tests not passed on host')
+                  print('3_STATIC_DISPLAY_TESTS_PASS_ON_HOST',flush=True)
+                  v=subprocess.run([sys.executable,'-B','host_static_display.py'],cwd=p,env=env,capture_output=True,timeout=36)
+                  lines=v.stdout.decode(errors='replace').splitlines()
+                  pattern=r'STATIC_READONLY_DISPLAY_FLAGS rawrows=[0-9]{1,2} cleanrows=[0-9]{1,2} rawshape=[01] cleanshape=[01] ansi=[01] priorities=[01] apps=[01]{8} data=[01]{8} agi_expected=[0-9]{1,4} agi_line=[0-9]{1,4} agishort=[01] headers=[01] peer_raw_unchanged=[01] peer_clean_unchanged=[01] zero_channels=[01]'
+                  flags=[l for l in lines if re.fullmatch(pattern,l)]
+                  for line in lines:
+                      if line in ('AGI_MODULE_READY','STATIC_READONLY_TEMP_STOPPED=1','STATIC_READONLY_TEMP_STOPPED=0') or re.fullmatch(pattern,line) or re.fullmatch(r'STATIC_READONLY_FAILED_CLASS=[A-Za-z]+Error',line):print(line,flush=True)
+                  require(v.returncode==0 and len(flags)==1 and flags[0].endswith('zero_channels=1') and 'STATIC_READONLY_TEMP_STOPPED=1' in lines,'static read-only display diagnostic not passed')
+              finally:
+                  cleanup_exact_temp_asterisk()
+          print('TEMPORARY_LOCAL_TEST_CLEANUP_COMPLETE_NO_LIVE_ROUTE_NO_SIP_NO_RECORD_NO_API',flush=True)
+          PY
