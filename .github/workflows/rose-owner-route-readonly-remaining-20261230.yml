@@ -1,0 +1,51 @@
+name: Private owner route remaining read-only status
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-owner-route-readonly-remaining-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  readiness:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Read-only fixed module and route status
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          python3 -B - <<'PY'
+          import importlib.util,pathlib as P,re,os,stat
+          p=P.Path.home()/'.local/share/greenlife-bee-owner-envelope-20261229-r2/pilot.py'
+          if not p.is_file() or p.is_symlink() or p.stat().st_uid!=os.getuid() or stat.S_IMODE(p.stat().st_mode)&0o077:raise SystemExit('PRIVATE_SOURCE_UNAVAILABLE')
+          spec=importlib.util.spec_from_file_location('bee_private',p);pilot=importlib.util.module_from_spec(spec);spec.loader.exec_module(pilot)
+          pid,env=pilot.get_env()
+          def flag(k,v):print(k+'='+str(int(bool(v))),flush=True)
+          def query(tag,cmd):
+              try:
+                  raw=re.sub(r'\x1b\[[0-9;]*m','',pilot.cli(cmd,env))
+                  flag(tag+'_QUERY_OK',1);return raw
+              except Exception:flag(tag+'_QUERY_OK',0);return ''
+          for app in ['Read','Playback','WaitExten','SendDTMF']:
+              tag='LIVE_'+app.upper()
+              raw=query(tag,'core show application '+app)
+              flag(tag+'_APP_REGISTERED',re.search(r'(?im)^\s*\[Syntax\]\s*$',raw) and re.search(r'(?im)^\s*'+app+r'\(',raw) and not re.search(r'not registered|not found|no application',raw,re.I))
+          raw=query('LIVE_READ_MODULE','module show like app_read.so')
+          flag('LIVE_READ_MODULE_RUNNING',re.search(r'(?im)^\s*app_read\.so\b[^\n]*?\s+\d+\s+Running\b',raw))
+          raw=query('LIVE_ENDPOINT_2175','pjsip show endpoint endpoint-2175')
+          flag('LIVE_ENDPOINT_2175_PRESENT',re.search(r'(?im)^\s*Endpoint:\s*endpoint-2175\b',raw))
+          flag('LIVE_ENDPOINT_2175_UNAVAILABLE',re.search(r'(?im)^\s*Endpoint:\s*endpoint-2175[^\n]*\bUnavailable\b',raw))
+          flag('LIVE_ENDPOINT_2175_IDLE',re.search(r'(?im)^\s*Endpoint:\s*endpoint-2175[^\n]*Not in use',raw))
+          raw=query('LIVE_CHANNELS','core show channels count')
+          flag('LIVE_ZERO_ACTIVE_CHANNELS',re.search(r'(?m)^\s*0 active channels\s*$',raw))
+          # Prior idle helper is existing exact route owner-pilot guard, read-only.
+          try:flag('LIVE_PRIOR_IDLE_GUARD',pilot.idle(env))
+          except Exception:print('LIVE_PRIOR_IDLE_GUARD_UNKNOWN')
+          print('READONLY_REMAINING_NO_ORIGINATE_NO_PROVIDER_NO_CONFIG_CHANGE',flush=True)
+          PY
