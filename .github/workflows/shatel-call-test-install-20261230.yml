@@ -1,0 +1,92 @@
+name: Private standalone no-call diagnostic install
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-call-test-install-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  install:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Install new private standalone tool and passive verify only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          python3 -B - <<'PY'
+          import base64,hashlib,io,os,pathlib,re,stat,subprocess,sys,tempfile,time,zipfile,json
+          def require(b):
+              if not b: raise RuntimeError('exact package guard')
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          root=pathlib.Path.home()/'.local/share/greenlife-shatel-call-tool-install-20261230'
+          key=root/'key.pem';cert=root/'cert.pem';created=root/'created';consumed=root/'consuming.pem'
+          def owned_regular(p):
+              s=p.lstat()
+              return stat.S_ISREG(s.st_mode) and not p.is_symlink() and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==0o600
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700)
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink())
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) and 0<=time.time()-int(stamp)<600)
+              require(sha(cert.read_bytes())=='ec2cf647f84537b709ff410cf6e39a70bb4250f3cee118f0818feb729b1843ac')
+              payload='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'
+              require(len(payload)==11020)
+              cipher=base64.b64decode(payload,validate=True)
+              require(len(cipher)==8265 and sha(cipher)=='d86153359181fd356c1e7173d189e48f358ac984ffeb9697d39419a1836c9ddd')
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(consumed),'-recip',str(cert)],input=cipher,capture_output=True,timeout=15)
+              require(d.returncode==0 and len(d.stdout)==7829 and sha(d.stdout)=='9ae43e6d0f5a95bdd7436a78274858af4cbdddd670384a5d69ca495b2c86d841')
+              archive=d.stdout
+          finally:
+              for p in (consumed,cert,created):p.unlink(missing_ok=True)
+              root.rmdir()
+          print('PRIVATE_CALL_TOOL_PACKAGE_VERIFIED_KEY_REMOVED',flush=True)
+          expected={'check-call.py':'4916e69b2aada8df12acf524d25924eb16edbd48d71f3d76056624e95440b9d6','status.py':'dd3b249dcb4f4716005968e7eb6b1cc650f61ceada9a87103a58f101c8e8bae0','test_status.py':'ccd191b6d4005cff07ff09635419f020ed4b1ef6db4b1375a862296d06f291a7','README.txt':'672677b3a9a4550589666bfe184b6985aa0d2f09a2794d20793f0eacfcebfc53'}
+          with tempfile.TemporaryDirectory(prefix='gl-shatel-call-install-') as td:
+              p=pathlib.Path(td)
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  infos=z.infolist()
+                  require(len(infos)==len(expected) and {i.filename for i in infos}==set(expected) and all(not i.is_dir() and i.file_size<30000 for i in infos))
+                  for n,h in expected.items():
+                      b=z.read(n);require(sha(b)==h);(p/n).write_bytes(b);(p/n).chmod(0o600)
+              env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+              env.update(PYTHONDONTWRITEBYTECODE='1')
+              v=subprocess.run([sys.executable,'-B','-m','unittest','-q','test_status'],cwd=p,env=env,capture_output=True,timeout=10)
+              require(v.returncode==0 and b'Ran 9 tests' in v.stderr)
+              print('9_SYNTHETIC_STATUS_TESTS_PASS_ON_HOST',flush=True)
+              parent=pathlib.Path.home()/'.local/greenlife-sip-service-20261222/diagnostics'
+              require(parent.is_dir() and parent.resolve()==parent and parent.stat().st_uid==os.getuid())
+              dest=parent/'shatel-call-test-v1';require(not dest.exists() and not dest.is_symlink())
+              dest.mkdir(mode=0o700)
+              try:
+                  for n,h in expected.items():
+                      fd=os.open(str(dest/n),os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
+                      try:os.write(fd,(p/n).read_bytes())
+                      finally:os.close(fd)
+                      require(owned_regular(dest/n) and sha((dest/n).read_bytes())==h)
+              except Exception:
+                  for n in expected:
+                      if (dest/n).is_file() and not (dest/n).is_symlink():(dest/n).unlink()
+                  dest.rmdir()
+                  raise
+              print('EXACT_NEW_STANDALONE_FILES_INSTALLED_NO_OVERWRITE',flush=True)
+              v=subprocess.run([sys.executable,'-B',str(dest/'check-call.py')],cwd=dest,env=env,capture_output=True,timeout=35)
+              lines=v.stdout.decode(errors='replace').splitlines()
+              safe=None
+              for l in lines:
+                  try:
+                      a=json.loads(l)
+                      if set(a)=={'utc','mode','route_ready','native_4033','active_channels'} and a['mode']=='PASSIVE_NO_PACKET' and isinstance(a['active_channels'],int):safe=a
+                  except (ValueError,TypeError):pass
+              require(v.returncode==0 and safe is not None and owned_regular(dest/'status.jsonl'))
+              print('DEFAULT_PASSIVE_RUN_VERIFIED route_ready='+str(int(safe['route_ready']))+' native_4033='+str(int(safe['native_4033']))+' active_channels='+str(safe['active_channels'])+' NO_PACKET_NO_CALL',flush=True)
+              print('PRIVATE_STATUS_LOG_MODE600_VERIFIED',flush=True)
+          print('PRIVATE_WRAPPER_CLEANED',flush=True)
+          PY
