@@ -11,6 +11,7 @@ from .crm_income_archive import reportable_income_rows
 from .device_session_survey import validate_snapshot,operator_title_allowed,configured_operator_titles
 from .lipolytic_session_views import approved_candidate_toman
 from .private_payroll_policy import survey_toman as private_survey_toman, injection_toman as private_injection_toman
+from .payroll_catalog_rates import material_record, LEGACY_SLOTS
 from .family_benefits import family_allowance, START
 from .payroll_attendance_review import attendance_review_rows,attendance_evidence
 
@@ -34,8 +35,8 @@ class Candidate:
         groups={}
         for line in self.lines:
             if line['component'] not in ('injection','meso_rx','meso_sale') or not line.get('material'):continue
-            key=(line['component'],line['material'],line['rial'])
-            row=groups.setdefault(key,{'kind':key[0],'material':key[1],'rate_rial':key[2],'count':0,'subtotal_rial':ZERO})
+            key=(line['component'],line.get('material_id') or line['material'],line['rial'])
+            row=groups.setdefault(key,{'kind':key[0],'material':line['material'],'material_id':line.get('material_id'),'rate_rial':key[2],'count':0,'subtotal_rial':ZERO})
             row['count']+=1;row['subtotal_rial']+=line['rial']
         self.meso_summary=list(groups.values())
         self.amounts['net_known']=sum((v for k,v in self.amounts.items() if k not in (*MONEY,'net_known') and v is not None),ZERO)
@@ -226,10 +227,21 @@ def preview(profile,start,end,global_version,individual_version):
         elif f.kind in ('meso_rx','meso_sale'):
             if f.kind=='meso_rx' and role!='doctor':c.issue('تجویز فقط برای پزشک');continue
             if f.kind=='meso_sale' and role=='doctor':c.issue('پیشنهاد دیگران برای پزشک قابل جمع نیست');continue
-            label=cfg.get(f.value+'_name')
-            if not label:c.issue('نام/کد کاتالوگ ماده هنوز در تنظیمات خصوصی تعریف نشده');continue
-            v=rate(cfg,f.value+('_rx' if f.kind=='meso_rx' else '_other'),c)
-            if v is not None:c.add(f.kind,v,source);c.lines[-1]['material']=label
+            kind='rx' if f.kind=='meso_rx' else 'other'
+            if f.value.startswith('catalog:'):
+                match=material_record(cfg,f.value)
+                if not match:c.issue('نرخ تاریخ‌دار ماده کاتالوگ هنوز مشخص نشده؛ مبلغ وارد نشد');continue
+                material_id,record=match;label=record['name']
+                v=rate(record,kind,c)
+            elif f.value in LEGACY_SLOTS:
+                # Explicit old slot facts continue to use their historical version;
+                # do not reinterpret a historic slot as a newly named product.
+                label=cfg.get(f.value+'_name');material_id='legacy:'+f.value
+                if not label:c.issue('ماده قدیمی بدون نام تأییدشده نیازمند تطبیق است');continue
+                v=rate(cfg,f.value+'_'+kind,c)
+            else:c.issue('شناسه ماده نامعتبر؛ مبلغ وارد نشد');continue
+            if v is not None:
+                c.add(f.kind,v,source);c.lines[-1].update(material=label,material_id=material_id)
     if p.get('daily_target')=='on':c.issue('روزهای مشمول تارگت باید تطبیق داده شوند')
     base=cfg.get('base_hours')
     scheduled=p.get('shift_minutes')

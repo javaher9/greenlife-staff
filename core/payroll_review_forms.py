@@ -6,7 +6,7 @@ from .family_benefits import START
 
 # Technical schema only. All organization-specific amounts, classifications,
 # names and assignments are entered through authorized private runtime settings.
-MATERIAL_SLOTS=tuple('material_'+str(i) for i in range(1,9))
+from .payroll_catalog_rates import LEGACY_SLOTS as MATERIAL_SLOTS, catalog_label, existing_rates, legacy_match
 RATE_GROUPS=(('group_a','گروه A'),('group_b','گروه B'),('group_c','گروه C'))
 GROUPS = [
  ('حقوق پایه، ساعت و پورسانت', [
@@ -34,9 +34,7 @@ GROUPS = [
   ('fixed_devices','دستگاه ثابت (نام/کد دقیق)','','text'),
   ('nonfixed_devices','دستگاه غیرثابت (نام/کد دقیق و تأییدشده)','','text'),
   ('nonfixed_default_minutes','مدت پیش‌فرض دستگاه غیرثابت','','hours_minutes'),
- ] + [(slot+'_'+key,'ماده '+str(i)+' · '+label,'',kind)
-      for i,slot in enumerate(MATERIAL_SLOTS,1)
-      for key,label,kind in [('name','نام/کد کاتالوگ خصوصی','text'),('rx','تجویز پزشک','money'),('other','پیشنهاد سایر پرسنل','money')]]),
+ ]),
  ('مأموریت، تعطیل، مزایا', [
   ('mission','مأموریت عادی روزانه','','money'),
   ('mission_driver','مأموریت همراه رانندگی روزانه','','money'),
@@ -76,8 +74,13 @@ class MonthForm(forms.Form):
 
 class GlobalForm(MonthForm):
     family_rates_confirmed=forms.BooleanField(label='پس از بررسی قانونی، نرخ حق تأهل و اولاد همین نسخه را برای محاسبه تأیید می‌کنم (بدون تغییر فیش بسته)',required=False)
-    def __init__(self,*args,**kwargs):
+    def __init__(self,*args,catalog_items=(),**kwargs):
         super().__init__(*args,**kwargs)
+        self.catalog_items=list(catalog_items)
+        self.active_items=[item for item in self.catalog_items if item.is_active]
+        self.previous_material_values=dict(self.initial)
+        self.material_rates=existing_rates(self.previous_material_values)
+        self.material_groups=[]
         for group, items in GROUPS:
             for name,label,default,kind in items:
                 if kind=='switch':
@@ -88,6 +91,48 @@ class GlobalForm(MonthForm):
                     maximum={'percent':100,'hours':24,'hours_minutes':1440,'money':1000000000000}[kind]
                     self.fields[name]=forms.DecimalField(label=label,required=False,min_value=0,max_value=maximum,max_digits=17,decimal_places=3)
                 self.fields[name].initial=default
+        for item in self.active_items:
+            key=str(item.pk)
+            saved=self.material_rates.get(key,{})
+            if not isinstance(saved,dict):saved={}
+            slot=legacy_match(item,self.catalog_items,self.previous_material_values) if not saved else None
+            fields=[]
+            for kind,label in [('rx','پورسانت تجویز پزشک'),('other','پورسانت پیشنهاد فروش سایر پرسنل')]:
+                field=f'catalog_{key}_{kind}'
+                initial=saved.get(kind,'') if saved else ''
+                # Exact legacy match is evidence for a suggestion, not approval to
+                # move a rate into a new material ID. Require explicit entry.
+                suggested=self.previous_material_values.get(slot+'_'+kind,'') if slot else ''
+                if suggested not in ('',None):label+=' (نرخ قبلی پیشنهادی: '+str(suggested)+'؛ بررسی و وارد کنید)'
+                self.fields[field]=forms.DecimalField(label=label,required=False,min_value=0,max_value=1000000000000,max_digits=17,decimal_places=3,initial=initial)
+                fields.append(field)
+            label=catalog_label(item)
+            if saved.get('name') and saved['name']!=item.name:label+=' (نام نسخه پیشین: '+str(saved['name'])+')'
+            self.material_groups.append((label,fields,slot))
+        active_ids={str(item.pk) for item in self.active_items}
+        for key,record in sorted(self.material_rates.items()):
+            if key in active_ids or not isinstance(record,dict) or not record.get('name'):continue
+            fields=[]
+            for kind,label in [('rx','پورسانت تجویز پزشک'),('other','پورسانت پیشنهاد فروش سایر پرسنل')]:
+                field=f'archived_{key}_{kind}'
+                self.fields[field]=forms.CharField(label=label,required=False,disabled=True,initial=record.get(kind,''))
+                fields.append(field)
+            self.material_groups.append((str(record['name'])+' (نسخه تاریخی؛ غیرفعال در کاتالوگ فعلی)',fields,None))
+    def serial(self):
+        values={k:v for k,v in super().serial().items() if not k.startswith('archived_')}
+        for slot in MATERIAL_SLOTS:
+            for suffix in ('name','rx','other'):
+                key=slot+'_'+suffix
+                if key in self.previous_material_values:values[key]=self.previous_material_values[key]
+        rates=existing_rates(self.previous_material_values)
+        for item in self.active_items:
+            key=str(item.pk);record={'name':item.name,'branch_id':item.branch_id}
+            for kind in ('rx','other'):
+                field=f'catalog_{key}_{kind}'
+                record[kind]=values.pop(field,'')
+            rates[key]=record
+        values['catalog_rates']=rates
+        return values
     def clean(self):
         data=super().clean()
         if data.get('family_rates_confirmed'):
@@ -96,7 +141,9 @@ class GlobalForm(MonthForm):
                 if value is None or value*10!=(value*10).to_integral_value():self.add_error(k,'برای نرخ تأییدشده، مبلغ با دقت ریال لازم است.')
         return data
     def grouped(self):
-        return [(label,[self[name] for name,_,_,_ in fields]) for label,fields in GROUPS]
+        groups=[(label,[self[name] for name,_,_,_ in fields]) for label,fields in GROUPS]
+        groups[2:2]=[(label + (' (تطبیق دقیق نرخ قدیمی؛ بررسی شود)' if slot else ''),[self[name] for name in names]) for label,names,slot in self.material_groups]
+        return groups
 
 class EmployeeForm(MonthForm):
     # Modes distinguish explicit blank (none), inheritance and unresolved.
@@ -172,8 +219,8 @@ EVIDENCE_KINDS=[
  ('deduction','کسری دستی مصوب (تومان، مثبت)'),
  ('insurance','سهم بیمه قطعی ماه (تومان، مثبت)'),
  ('salary_paid','دریافت حقوق تأییدشده (تومان)'),
- ('meso_rx','تجویز تأییدشده (material_1 تا material_8)'),
- ('meso_sale','پیشنهاد فروش تأییدشده (material_1 تا material_8)'),
+ ('meso_rx','تجویز تأییدشده (ماده کاتالوگ)'),
+ ('meso_sale','پیشنهاد فروش تأییدشده (ماده کاتالوگ)'),
  ('coverage','تطبیق کامل منابع ماه (confirmed)'),
 ]
 class PayrollEvidenceForm(forms.Form):
@@ -184,11 +231,21 @@ class PayrollEvidenceForm(forms.Form):
     value=forms.CharField(label='مقدار یا کد (طبق نوع رویداد)',max_length=40,required=False)
     note=forms.CharField(label='شرح بررسی، نام/شناسه تأییدکننده اصلی (بدون اطلاعات بیمار)',max_length=500)
     attested=forms.BooleanField(label='سند را بررسی کرده‌ام و این مورد قبلاً در قلم دیگری شمرده نشده است.')
+    def __init__(self,*args,catalog_items=(),**kwargs):
+        super().__init__(*args,**kwargs)
+        self.fields['material']=forms.ChoiceField(label='ماده کاتالوگ؛ فقط برای تجویز/پیشنهاد',required=False,choices=[('','انتخاب ماده')]+[('catalog:'+str(item.pk),catalog_label(item)) for item in catalog_items if item.is_active])
     def clean(self):
         from decimal import Decimal
         data=super().clean()
         if data.get('decision')=='void':return data
         kind,value=data.get('kind'),str(data.get('value','')).strip()
+        if kind in ('meso_rx','meso_sale'):
+            material=data.get('material')
+            if not material:self.add_error('material','ماده فعال کاتالوگ را انتخاب کنید.')
+            elif value:self.add_error('value','برای ماده، کد دستی وارد نکنید.')
+            else:data['value']=material
+            return data
+        if data.get('material'):self.add_error('material','انتخاب ماده فقط برای تجویز یا پیشنهاد است.')
         money=('attendance','return','bonus','deduction','insurance','salary_paid')
         if kind=='attendance_minutes':
             if not value.isascii() or not value.isdigit() or not 0<=int(value)<=1440:self.add_error('value','دقایق مجاز: عدد صحیح بین صفر و ۱۴۴۰.')
@@ -199,7 +256,6 @@ class PayrollEvidenceForm(forms.Form):
             except (ValueError,ArithmeticError):self.add_error('value','عدد تومان غیرمنفی با حداکثر یک رقم اعشار لازم است.')
         else:
             codes={'mission':('normal','driver'),'holiday':('worked','off'),'target':('zero','red','normal','blue','endblue'),
-                   'coverage':('confirmed',),'super_payment':('single',),'workday':('regular',),'meso_rx':MATERIAL_SLOTS,
-                   'meso_sale':MATERIAL_SLOTS}
+                   'coverage':('confirmed',),'super_payment':('single',),'workday':('regular',)}
             if value not in codes.get(kind,()):self.add_error('value','کد معتبر مطابق عنوان نوع رویداد لازم است.')
         return data
