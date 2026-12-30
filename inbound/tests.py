@@ -1,4 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+from django.contrib.auth import get_user_model
+from core.models import Attendance, EmployeeProfile
 from unittest.mock import patch
 from django.test import TestCase, RequestFactory
 from .models import Callback, Policy
@@ -6,13 +8,36 @@ from .views import DEFAULTS, TEHRAN, active, feeder, desk
 
 
 class ShatelTests(TestCase):
-    def test_schedule(self):
+    def test_attendance_even_on_friday(self):
         p = Policy(rows=DEFAULTS)
-        at = lambda h: datetime(2026, 12, 26, h, tzinfo=TEHRAN)
+        at = lambda h: datetime(2026, 12, 25, h, tzinfo=TEHRAN)
         self.assertEqual(active(p, at(9)), [])
         p.rows = [dict(enabled=True, days=['5'], extension='111', start='08:00', end='16:00')]
+        self.assertEqual(active(p, at(8)), [])
+        user = get_user_model().objects.create_user(username='shatel-test-agent')
+        EmployeeProfile.objects.update_or_create(user=user, defaults={'is_active':True, 'role':'call_center'})
+        p.rows[0]['employee'] = user.pk
+        self.assertEqual(active(p, at(8)), [])
+        record = Attendance.objects.create(user=user, date=at(8).date(), check_in=at(8))
         self.assertEqual(active(p, at(8)), ['111'])
-        self.assertEqual(active(p, at(16)), [])
+        for status, pause, out, expected in [
+            ('late', None, None, ['111']), ('leave', None, None, []),
+            ('absent', None, None, []), ('present', at(9), None, []),
+            ('present', None, None, ['111']), ('present', None, at(10), []),
+        ]:
+            record.status, record.break_started_at, record.check_out = status, pause, out
+            record.save()
+            self.assertEqual(active(p, at(11)), expected)
+        record.check_out = None
+        record.save()
+        self.assertEqual(active(p, at(8) + timedelta(days=7)), [])
+        p.rows[0]['enabled'] = False
+        self.assertEqual(active(p, at(9)), [])
+        p.rows[0]['enabled'] = True
+        self.assertEqual(at(23).weekday(), 4)
+        self.assertEqual(active(p, at(23)), ['111'])
+        self.assertEqual(active(p, at(7)), [])
+        self.assertEqual(active(p, at(8) + timedelta(days=1)), [])
         p.closed = True
         self.assertEqual(active(p, at(9)), [])
 
