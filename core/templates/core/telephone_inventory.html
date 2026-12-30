@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}
 {% load jalali_tags %}
 {% block content %}
 <style>
@@ -40,8 +40,8 @@
 <button class="tlinv-primary">ذخیره</button></form></section>
 {% if line.pk %}
 <section class="tlinv-panel"><div class="tlinv-group"><h2>قبض‌ها و پرداخت‌ها</h2><a class="tlinv-btn" href="{% url 'telephone_bill_new' %}?line={{ line.pk }}">ثبت قبض یا شارژ</a><button class="tlinv-pay" disabled>پرداخت آنلاین · غیرفعال</button></div>
-{% for bill in bills %}<p><a class="tlinv-btn" href="{% url 'telephone_bill_edit' bill.pk %}">{{ bill.reference }}</a> · {{ bill.amount }} تومان · {{ bill.get_payer_display }}{% if bill.paid_on %} · پرداخت {{ bill.paid_on }} · {{ bill.receipt }}{% elif bill.due_on %} · سررسید {{ bill.due_on }}{% endif %}</p>{% empty %}<p>قبضی ثبت نشده.</p>{% endfor %}</section>
-<section class="tlinv-panel"><h2>سابقهٔ تحویل و برگشت</h2>{% for event in history %}<p>{{ event.changed_at|date:"Y-m-d H:i" }} · قبل: {{ event.previous.custodian|default:"—" }} · بعد: {{ event.current.custodian|default:"—" }} · رسید: {{ event.current.handover_receipt|default:"—" }}{% if event.current.sim_returned %} · سیم‌کارت برگشت{% endif %}{% if event.current.accounts_returned %} · دسترسی حساب‌ها برگشت{% endif %}</p>{% empty %}<p>سابقه‌ای ثبت نشده.</p>{% endfor %}</section>
+{% for bill in bills %}<p><a class="tlinv-btn" href="{% url 'telephone_bill_edit' bill.pk %}">{{ bill.reference }}</a> · {{ bill.amount }} تومان · {{ bill.get_payer_display }}{% if bill.paid_on %} · پرداخت {% gl_date bill.paid_on %} · {{ bill.receipt }}{% elif bill.due_on %} · سررسید {% gl_date bill.due_on %}{% endif %}</p>{% empty %}<p>قبضی ثبت نشده.</p>{% endfor %}</section>
+<section class="tlinv-panel"><h2>سابقهٔ تحویل و برگشت</h2>{% for event in history %}<p>{% gl_date event.changed_at with_time=True %} · قبل: {{ event.previous.custodian|default:"—" }} · بعد: {{ event.current.custodian|default:"—" }} · رسید: {{ event.current.handover_receipt|default:"—" }}{% if event.current.sim_returned %} · سیم‌کارت برگشت{% endif %}{% if event.current.accounts_returned %} · دسترسی حساب‌ها برگشت{% endif %}</p>{% empty %}<p>سابقه‌ای ثبت نشده.</p>{% endfor %}</section>
 {% endif %}
 {% else %}
 <div class="tlinv-cardgrid"><div class="tlinv-stat"><strong>{{ total }}</strong>خط در این نما</div><div class="tlinv-stat gold"><strong>{{ review_count }}</strong>نیاز به پیگیری</div><div class="tlinv-stat purple"><strong>{{ unassigned_count }}</strong>تخصیص‌نیافته</div></div>
@@ -69,8 +69,8 @@
 <td>{{ line.get_center_display }}</td>
 <td title="{{ line.owner_label }}">{{ line.owner_label }}</td>
 <td><span class="tlinv-badge {{ line.state }}">{{ line.get_state_display }}</span></td>
-<td>{% if line.last_payment %}<span title="{{ line.last_payment.amount }} تومان">{{ line.last_payment.paid_on }}</span>{% else %}—{% endif %}</td>
-<td>{% if line.next_bill %}<a {% if line.next_bill.due_on < today %}class="late" title="عقب‌افتاده"{% endif %} href="{% url 'telephone_bill_edit' line.next_bill.pk %}">{% if line.next_bill.due_on < today %}⚠ {% endif %}{{ line.next_bill.due_on }}</a>{% else %}—{% endif %}</td>
+<td>{% if line.last_payment %}<span title="{{ line.last_payment.amount }} تومان">{% gl_date line.last_payment.paid_on %}</span>{% else %}—{% endif %}</td>
+<td>{% if line.next_bill %}<a {% if line.next_bill.due_on < today %}class="late" title="عقب‌افتاده"{% endif %} href="{% url 'telephone_bill_edit' line.next_bill.pk %}">{% if line.next_bill.due_on < today %}⚠ {% endif %}{% gl_date line.next_bill.due_on %}</a>{% else %}—{% endif %}</td>
 <td><button type="button" popovertarget="line-info-{{ line.pk }}" aria-label="جزئیات {{ line.number }}">جزئیات</button>
 <div popover id="line-info-{{ line.pk }}" class="line-info" dir="rtl">
 <div class="tlinv-tools"><bdi dir="ltr">{{ line.number }}</bdi><button type="button" popovertarget="line-info-{{ line.pk }}" popovertargetaction="hide">بستن</button></div>
@@ -82,8 +82,8 @@
 <dt>اتصال به دستیار</dt><dd>{{ line.get_assistant_connection_display }}</dd>
 <dt>سابقهٔ استفاده</dt><dd>{{ line.get_usage_display }}</dd>
 {% if line.kind == "sip" %}<dt>آزمون ورودی</dt><dd>{{ line.get_inbound_test_display }}</dd><dt>آزمون خروجی</dt><dd>{{ line.get_outbound_test_display }}</dd>{% endif %}
-{% if line.last_payment %}<dt>آخرین پرداخت</dt><dd>{{ line.last_payment.amount }} تومان · {{ line.last_payment.paid_on }}</dd>{% endif %}
-{% if line.next_bill %}<dt>سررسید باز</dt><dd><a href="{% url 'telephone_bill_edit' line.next_bill.pk %}">{{ line.next_bill.due_on }}{% if line.next_bill.due_on < today %} · عقب‌افتاده{% endif %}</a></dd>{% endif %}
+{% if line.last_payment %}<dt>آخرین پرداخت</dt><dd>{{ line.last_payment.amount }} تومان · {% gl_date line.last_payment.paid_on %}</dd>{% endif %}
+{% if line.next_bill %}<dt>سررسید باز</dt><dd><a href="{% url 'telephone_bill_edit' line.next_bill.pk %}">{% gl_date line.next_bill.due_on %}{% if line.next_bill.due_on < today %} · عقب‌افتاده{% endif %}</a></dd>{% endif %}
 </dl><a href="{% url 'telephone_line_edit' line.pk %}">ویرایش خط</a>
 </div></td>
 </tr>

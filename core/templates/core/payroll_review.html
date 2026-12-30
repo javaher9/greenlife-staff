@@ -1,5 +1,5 @@
 {% extends 'core/payroll_review_base.html' %}
-{% load payroll_display jalali_tags %}
+{% load payroll_calendar_tags payroll_display jalali_tags %}
 {% block review %}
 <div class="payroll-compact-top">
   <div><h1>حقوق پرسنل</h1><p class="muted">مرور و تنظیمات ماهانه · بدون ثبت پرداخت</p></div>
@@ -17,7 +17,7 @@
 <details class="payroll-settings" {% if form.errors %}open{% endif %}>
 <summary><strong>تنظیمات حقوق</strong></summary>
 <div class="panel payroll-settings-content">
-<p class="muted" id="payroll-effective-version">{% if cfg %}تاریخ اثر نسخه تنظیمات: {{cfg.effective_month|jdate_en}}{% else %}هنوز نسخه تنظیمات ثبت نشده است.{% endif %}</p>
+<p class="muted" id="payroll-effective-version">{% if cfg %}تاریخ اثر نسخه تنظیمات: {{cfg.effective_month|payroll_date:payroll_calendar_code}}{% else %}هنوز نسخه تنظیمات ثبت نشده است.{% endif %}</p>
 <form method="post">{% csrf_token %}{{form.non_field_errors}}
 <label>{{form.effective_month.label}}</label>{{form.effective_month}}{{form.effective_month.errors}}
 {% for title,fields in form.grouped %}<fieldset><legend>{{title}}</legend><div class="grid">{% for field in fields %}<div>{{field.label_tag}}{{field}}{{field.errors}}</div>{% endfor %}</div></fieldset>{% endfor %}

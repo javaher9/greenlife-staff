@@ -3,6 +3,7 @@ from django import forms
 from .jalali import gregorian_to_jalali
 
 from .family_benefits import START
+from .payroll_calendar import configure_date
 
 # Technical schema only. All organization-specific amounts, classifications,
 # names and assignments are entered through authorized private runtime settings.
@@ -64,6 +65,9 @@ GROUPS = [
 ]
 class MonthForm(forms.Form):
     effective_month=forms.DateField(label='تاریخ اثر (میلادی؛ روز اول ماه شمسی)',widget=forms.DateInput(attrs={'type':'date'}))
+    def __init__(self,*args,calendar_code="IR",**kwargs):
+        super().__init__(*args,**kwargs)
+        configure_date(self,"effective_month","تاریخ اثر (شمسی؛ روز اول ماه)",calendar_code)
     def clean_effective_month(self):
         value=self.cleaned_data['effective_month']
         if value<START or gregorian_to_jalali(value.year,value.month,value.day)[2]!=1:
@@ -231,8 +235,9 @@ class PayrollEvidenceForm(forms.Form):
     value=forms.CharField(label='مقدار یا کد (طبق نوع رویداد)',max_length=40,required=False)
     note=forms.CharField(label='شرح بررسی، نام/شناسه تأییدکننده اصلی (بدون اطلاعات بیمار)',max_length=500)
     attested=forms.BooleanField(label='سند را بررسی کرده‌ام و این مورد قبلاً در قلم دیگری شمرده نشده است.')
-    def __init__(self,*args,catalog_items=(),**kwargs):
+    def __init__(self,*args,catalog_items=(),calendar_code="IR",**kwargs):
         super().__init__(*args,**kwargs)
+        configure_date(self,"event_date","تاریخ رویداد (شمسی)",calendar_code)
         self.fields['material']=forms.ChoiceField(label='ماده کاتالوگ؛ فقط برای تجویز/پیشنهاد',required=False,choices=[('','انتخاب ماده')]+[('catalog:'+str(item.pk),catalog_label(item)) for item in catalog_items if item.is_active])
     def clean(self):
         from decimal import Decimal

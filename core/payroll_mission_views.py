@@ -49,6 +49,8 @@ def locked(profile,day):
     start,_=_month_bounds(y,m)
     return PayrollSnapshot.objects.filter(profile=profile,month_start=start).exists()
 
+from .payroll_calendar import calendar_code, configure_date, display_date
+
 class MissionForm(forms.Form):
     request=forms.ModelChoiceField(label='درخواست مأموریت تأییدشده',queryset=LeaveRequest.objects.none(),empty_label='انتخاب درخواست')
     day=forms.DateField(label='تاریخ واقعی انجام (میلادی)',widget=forms.DateInput(attrs={'type':'date'}))
@@ -57,7 +59,9 @@ class MissionForm(forms.Form):
     completion_note=forms.CharField(label='شرح انجام / شناسه مدرک',max_length=500,widget=forms.Textarea(attrs={'rows':2}))
     def __init__(self,*args,profile,**kwargs):
         super().__init__(*args,**kwargs);self.profile=profile
-        self.fields['request'].label_from_instance=lambda r:f'ماموریت {r.start_date} تا {r.end_date} · {r.reason[:60]}'
+        code=calendar_code(None,profile)
+        configure_date(self,"day","تاریخ واقعی انجام (شمسی)",code)
+        self.fields['request'].label_from_instance=lambda r:f'ماموریت {display_date(r.start_date,code)} تا {display_date(r.end_date,code)} · {r.reason[:60]}'
         self.fields['request'].queryset=LeaveRequest.objects.filter(user=profile.user,request_type='mission',
             status='approved',reviewed_by__isnull=False,end_date__gte=START).exclude(reviewed_by=profile.user).order_by('-start_date')
     def clean(self):
@@ -70,6 +74,10 @@ class MissionFilterForm(forms.Form):
     from_day=forms.DateField(label='از تاریخ انجام (میلادی)',required=False,input_formats=['%Y-%m-%d'],widget=forms.DateInput(format='%Y-%m-%d',attrs={'type':'date'}))
     to_day=forms.DateField(label='تا تاریخ انجام (میلادی)',required=False,input_formats=['%Y-%m-%d'],widget=forms.DateInput(format='%Y-%m-%d',attrs={'type':'date'}))
     status=forms.ChoiceField(label='وضعیت روزهای من',required=False,choices=[('', 'همه'),*PayrollMissionDay._meta.get_field('status').choices])
+    def __init__(self,*args,calendar_code="IR",**kwargs):
+        super().__init__(*args,**kwargs)
+        configure_date(self,"from_day","از تاریخ انجام (شمسی)",calendar_code)
+        configure_date(self,"to_day","تا تاریخ انجام (شمسی)",calendar_code)
     def clean(self):
         d=super().clean()
         if d.get('from_day') and d.get('to_day') and d['from_day']>d['to_day']:
@@ -77,7 +85,7 @@ class MissionFilterForm(forms.Form):
         return d
 
 def mission_filters(request):
-    form=MissionFilterForm(request.GET)
+    form=MissionFilterForm(request.GET,calendar_code=calendar_code(request,getattr(request.user,"profile",None)))
     values=form.cleaned_data if form.is_valid() else {}
     params={k:(v.isoformat() if hasattr(v,'isoformat') else v) for k,v in values.items() if v}
     return form,values,urlencode(params)
@@ -116,7 +124,7 @@ def mission_workspace(request):
     filters,values,current_query=mission_filters(request)
     rows=date_filter(PayrollMissionDay.objects.filter(profile=p),values)
     if values.get('status'):rows=rows.filter(status=values['status'])
-    rows=rows.select_related('request','reviewed_by')[:100]
+    rows=rows.select_related('request','reviewed_by','profile__country','branch__country')[:100]
     queue=PayrollMissionDay.objects.none()
     if can_manage_global(request.user):
         queue=PayrollMissionDay.objects.filter(status='pending').exclude(profile=p)
@@ -126,7 +134,7 @@ def mission_workspace(request):
     if getattr(request,'country_scope',None):queue=queue.filter(profile__country=request.country_scope)
     can_review=can_manage_global(request.user) or p.role=='manager'
     pending_total=queue.count() if can_review else 0
-    queue=date_filter(queue,values).select_related('profile__user','branch','request')[:100]
+    queue=date_filter(queue,values).select_related('profile__user','profile__country','branch__country','request')[:100]
     return render(request,'core/payroll_mission_workspace.html',dict(form=form,rows=rows,queue=queue,
                   filters=filters,current_query=current_query,can_review=can_review,pending_total=pending_total))
 

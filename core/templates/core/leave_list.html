@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}{% block content %}
 <style>
 .leave-page{max-width:920px;margin:18px auto 90px;padding:0 12px;display:grid;gap:12px}
 .leave-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;border-radius:20px;background:#fff;border:1px solid #dfe7ea;box-shadow:0 10px 28px rgba(35,54,68,.06)}
@@ -23,7 +23,7 @@
   <div class="leave-list">
     {% for r in requests %}
     <article class="leave-item">
-      <div class="leave-main"><strong>{{ r.get_request_type_display }}</strong><small>{{ r.start_date|jdate }} تا {{ r.end_date|jdate }}{% if r.reason %}<br>{{ r.reason|truncatechars:100 }}{% endif %}{% if r.manager_note %}<br>پاسخ مدیر: {{ r.manager_note|truncatechars:100 }}{% endif %}</small></div>
+      <div class="leave-main"><strong>{{ r.get_request_type_display }}</strong><small>{% gl_date r.start_date country=r.user.profile.country|default:country_scope %} تا {% gl_date r.end_date country=r.user.profile.country|default:country_scope %}{% if r.reason %}<br>{{ r.reason|truncatechars:100 }}{% endif %}{% if r.manager_note %}<br>پاسخ مدیر: {{ r.manager_note|truncatechars:100 }}{% endif %}</small></div>
       <div class="leave-side"><span class="leave-status {{ r.status }}">{{ r.get_status_display }}</span>{% if can_review and r.status == 'pending' %}<a class="leave-review" href="/requests/{{ r.id }}/review/">بررسی</a>{% endif %}</div>
     </article>
     {% empty %}<div class="leave-empty">هنوز درخواستی ثبت نکرده‌اید.</div>{% endfor %}

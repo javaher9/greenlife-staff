@@ -48,6 +48,24 @@ class MissionPersonnelTests(TestCase):
         self.assertLess(nav.index('href="/attendance/"'),nav.index('class="mission-personnel-nav'))
         self.assertContains(r,'href="/requests/"')
         self.assertEqual(self.client.get(reverse('payroll_review')).status_code,403)
+    def test_jalali_submission_filter_and_visible_rows(self):
+        self.client.force_login(self.staff)
+        r=self.client.get(self.url)
+        self.assertContains(r,'1405/10/01 تا 1405/10/02')
+        payload={**self.payload(),'day':'1405/10/01'}
+        response=self.client.post(self.url+'?from_day=1405/10/01',payload)
+        self.assertRedirects(response,self.url+'?from_day=2026-12-22',fetch_redirect_response=False)
+        r=self.client.get(self.url+'?from_day=2026-12-22')
+        self.assertContains(r,'<td>1405/10/01</td>',html=True)
+        self.assertContains(r,'value="1405/10/01"')
+        self.assertNotContains(r,'<td>2026-12-22</td>',html=True)
+        self.assertEqual(PayrollMissionDay.objects.get(profile=self.profile).day,self.day)
+        # Legacy persisted mission branch without a country: do not guess Iran.
+        Branch.objects.filter(pk=self.a.pk).update(country=None)
+        r=self.client.get(self.url+'?from_day=2026-12-22')
+        self.assertEqual(r.status_code,200)
+        self.assertContains(r,'<td>تقویم نامشخص</td>',html=True)
+
     def test_claimant_register_two_days_rates_and_duplicate_no_write(self):
         before=self.counts();r=self.register(self.day,False,self.query);self.assertRedirects(r,self.url+'?'+self.query,fetch_redirect_response=False)
         r=self.register(self.next,True,self.query);self.assertRedirects(r,self.url+'?'+self.query,fetch_redirect_response=False)

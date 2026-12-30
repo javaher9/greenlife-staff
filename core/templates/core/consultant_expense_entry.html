@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags staff_i18n %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags staff_i18n %}{% block content %}
 <style>
 .cons-expense{max-width:1180px;margin:12px auto 32px;color:#eef5fb;font-family:"Noto Sans Arabic",Tahoma,sans-serif}
 .cons-expense *{box-sizing:border-box}
@@ -62,7 +62,7 @@
 <div class="exp-field wide"><label for="{{ form.receipt_image.id_for_label }}">{{ form.receipt_image.label }}</label>{{ form.receipt_image }}{% for error in form.receipt_image.errors %}<span class="exp-error">{{ error }}</span>{% endfor %}<span class="exp-help">{% gl_t 'expense.receipt_help' %}</span></div>
 </div><button class="exp-save" id="consultantExpenseSubmit" type="submit">{% gl_t 'expense.submit' %}</button><div class="exp-help" id="consultantExpenseStatus" hidden>{% gl_t 'expense.submitting_help' %}</div></form></section>
 <aside class="exp-card"><h2>{% gl_t 'expense.recent' %}</h2>
-{% for entry in recent_expenses %}<div class="exp-row"><div><strong>{{ entry.localized_heading }}</strong><small>{{ entry.created_at|date:"Y/m/d H:i" }} · {{ entry.description|truncatechars:55 }}</small><span class="exp-status">{% gl_choice 'review_status' entry.review_status entry.get_review_status_display %}</span></div><b>{{ entry.amount_toman_display }} {% gl_t 'common.toman' %}</b></div>{% empty %}<p class="exp-help">{% gl_t 'expense.empty' %}</p>{% endfor %}
+{% for entry in recent_expenses %}<div class="exp-row"><div><strong>{{ entry.localized_heading }}</strong><small>{% gl_date entry.created_at with_time=True %} · {{ entry.description|truncatechars:55 }}</small><span class="exp-status">{% gl_choice 'review_status' entry.review_status entry.get_review_status_display %}</span></div><b>{{ entry.amount_toman_display }} {% gl_t 'common.toman' %}</b></div>{% empty %}<p class="exp-help">{% gl_t 'expense.empty' %}</p>{% endfor %}
 </aside></div></div>
 <script>
 (function(){

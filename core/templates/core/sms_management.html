@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}
 {% block content %}
 <style>
 .sms-center{direction:rtl;color:#ecf7fb;max-width:1480px;margin:0 auto;padding:10px 6px 56px;display:grid;gap:16px;font-family:Tahoma,Arial,sans-serif}
@@ -60,13 +60,13 @@
           </div>
           <div class="sms-field" style="margin-top:12px"><label>متن پیامک</label><textarea name="message_template" maxlength="1600" placeholder="گرین لایف&#10;{name} عزیز، ...">{{ item.rule.message_template|default:'' }}</textarea><small>متغیرها: {name}، {branch}، {address}، {date}، {time}، {amount}، {service}، {staff}، {phone}، {notes}، {event}، {username}، {login_url}</small></div>
           <label class="sms-switch"><input type="checkbox" name="is_enabled" {% if item.rule and item.rule.is_enabled %}checked{% endif %} {% if not item.connected %}disabled{% endif %}> فعال‌سازی ارسال خودکار {% if not item.connected %}(پس از اتصال رویداد قابل انتخاب است){% endif %}</label>
-          <button class="sms-save" type="submit">ذخیره تنظیمات</button>{% if item.rule %}<span class="sms-saved">آخرین ویرایش: {{ item.rule.updated_at|date:'Y/m/d H:i' }}</span>{% endif %}
+          <button class="sms-save" type="submit">ذخیره تنظیمات</button>{% if item.rule %}<span class="sms-saved">آخرین ویرایش: {% gl_date item.rule.updated_at with_time=True %}</span>{% endif %}
         </form>
       </details>
       {% endfor %}
     </div>
   </section>
   {% endfor %}
-  <section class="sms-section"><h2>سوابق صف پیامک‌های زمان‌دار</h2><p>«پذیرفته‌شده» یعنی درگاه پیامک درخواست را پذیرفته است، نه تأیید تحویل به موبایل.</p><div class="sms-table-wrap"><table class="sms-table"><thead><tr><th>رویداد</th><th>گیرنده</th><th>زمان برنامه‌ریزی‌شده</th><th>وضعیت</th></tr></thead><tbody>{% for entry in recent_queue %}<tr><td>{{ entry.rule.get_event_display }}</td><td>{{ entry.number|slice:':4' }}***{{ entry.number|slice:'-4:' }}</td><td>{{ entry.due_at|date:'Y/m/d H:i' }}</td><td>{{ entry.get_status_display }}</td></tr>{% empty %}<tr><td colspan="4">هنوز پیامک زمان‌داری ثبت نشده است.</td></tr>{% endfor %}</tbody></table></div></section>
+  <section class="sms-section"><h2>سوابق صف پیامک‌های زمان‌دار</h2><p>«پذیرفته‌شده» یعنی درگاه پیامک درخواست را پذیرفته است، نه تأیید تحویل به موبایل.</p><div class="sms-table-wrap"><table class="sms-table"><thead><tr><th>رویداد</th><th>گیرنده</th><th>زمان برنامه‌ریزی‌شده</th><th>وضعیت</th></tr></thead><tbody>{% for entry in recent_queue %}<tr><td>{{ entry.rule.get_event_display }}</td><td>{{ entry.number|slice:':4' }}***{{ entry.number|slice:'-4:' }}</td><td>{% gl_date entry.due_at with_time=True %}</td><td>{{ entry.get_status_display }}</td></tr>{% empty %}<tr><td colspan="4">هنوز پیامک زمان‌داری ثبت نشده است.</td></tr>{% endfor %}</tbody></table></div></section>
 </section>
 {% endblock %}

@@ -761,8 +761,8 @@ def expenses_dashboard(request):
     if not executive(request.user):
         raise PermissionDenied()
 
-    base_requests = PaymentRequest.objects.select_related('requester', 'assigned_to', 'branch')
-    base_expenses = PettyCashExpense.objects.select_related('holder', 'created_by')
+    base_requests = PaymentRequest.objects.select_related('requester', 'assigned_to', 'branch__country')
+    base_expenses = PettyCashExpense.objects.select_related('holder__profile__country', 'created_by')
     def amount(qs):
         return qs.aggregate(total=Sum('amount_toman'))['total'] or 0
 

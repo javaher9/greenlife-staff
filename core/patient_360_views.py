@@ -287,7 +287,7 @@ def patient_360_from_appointment(request, appointment_id):
 def patient_360(request, pk):
     profile=_profile(request)
     patient=get_object_or_404(
-        PatientProfile.objects.select_related('home_branch','created_by'),
+        PatientProfile.objects.select_related('home_branch__country','created_by'),
         pk=pk,
     )
     variants=lead_phone_variants(patient.phone)
@@ -299,7 +299,7 @@ def patient_360(request, pk):
     appointment_qs=(
         VisitAppointment.objects
         .filter(phone__in=variants)
-        .select_related('branch','doctor_completed_by','created_by','lead')
+        .select_related('branch__country','doctor_completed_by','created_by','lead')
         .order_by('-appointment_date','-appointment_time','-id')
     )
     appointments=list(appointment_qs[:100])
@@ -324,7 +324,7 @@ def patient_360(request, pk):
                 | (Q(patient_ref=patient.crm_id) if patient.crm_id else Q(pk__in=[]))))
         )
         .exclude(review_status='cancelled')
-        .select_related('branch','appointment','recorded_by')
+        .select_related('branch__country','appointment','recorded_by')
         .order_by('-occurred_at','-id')
     )
     deposit_credit = deposit_summary(credit_receipts)
@@ -382,7 +382,7 @@ def patient_360(request, pk):
     my_rating=PatientTeamRating.objects.filter(patient=patient,author=request.user).first()
     device_sessions=list(
         DeviceSessionBooking.objects.filter(Q(appointment_id__in=appointment_ids)|Q(patient_id__in=sibling_ids))
-        .select_related('device','secondary_device','appointment','plan_item')
+        .select_related('device','secondary_device','appointment','plan_item','branch__country')
         .order_by('-starts_at')[:60]
     )
     plan_item_ids={item.plan_item_id for item in device_sessions if item.plan_item_id}

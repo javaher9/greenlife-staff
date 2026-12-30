@@ -41,7 +41,7 @@ def visible_payments(user, is_executive):
 
 def presentation_queryset(queryset):
     return queryset.select_related(
-        'requester', 'assigned_to', 'approved_by', 'beneficiary', 'branch',
+        'requester', 'assigned_to', 'approved_by', 'beneficiary', 'branch__country',
     ).annotate(
         history_cancelled=Exists(PaymentEvent.objects.filter(
             payment_id=OuterRef('pk'), action='executive_cancel',
