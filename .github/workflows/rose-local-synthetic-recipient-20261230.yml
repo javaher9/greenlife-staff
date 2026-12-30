@@ -1,0 +1,44 @@
+name: Create one-shot recipient for synthetic Local transport
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-local-synthetic-recipient-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  recipient:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Generate only ephemeral public transport recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = ubuntu
+          test "${RUNNER_NAME}" = greenlife-prod-ubuntu
+          umask 077
+          parent="$HOME/.local/share"
+          test -d "$parent" && test ! -L "$parent"
+          root="$parent/greenlife-rose-local-stage-20261230-b545dbc"
+          mkdir -m 700 -- "$root"
+          ok=0
+          cleanup() {
+            if test "$ok" = 0; then
+              rm -f -- "$root/key.pem" "$root/cert.pem" "$root/created"
+              rmdir -- "$root" || true
+            fi
+          }
+          trap cleanup EXIT
+          openssl req -x509 -newkey rsa:3072 -nodes -days 1 -subj '/CN=Local synthetic transport only' -keyout "$root/key.pem" -out "$root/cert.pem" >/dev/null 2>&1
+          chmod 600 "$root/key.pem" "$root/cert.pem"
+          date +%s > "$root/created"
+          chmod 600 "$root/created"
+          printf 'SYNTHETIC_RECIPIENT_CERT_B64 '
+          base64 -w0 "$root/cert.pem"
+          printf '\n'
+          printf 'SYNTHETIC_RECIPIENT_CERT_SHA256 '
+          sha256sum "$root/cert.pem" | cut -d' ' -f1
+          ok=1
+          echo SYNTHETIC_TRANSPORT_RECIPIENT_READY_NO_CREDENTIALS_NO_PHONE
