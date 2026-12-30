@@ -114,7 +114,7 @@ jobs:
       actions: read
     # Register the Ubuntu runner with these labels: self-hosted, linux, greenlife-prod
     runs-on: [self-hosted, linux, greenlife-prod]
-    timeout-minutes: 100
+    timeout-minutes: 185
 
     steps:
       - name: Safe production disk cleanup
@@ -264,8 +264,8 @@ jobs:
           else
             status=$?
             [[ "$status" == 3 ]] || exit "$status"
-            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-              --retry 2 --retry-max-time 2100 --connect-timeout 15 --max-time 4200 \
+            curl --fail --progress-bar --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 0 --connect-timeout 20 --max-time 9000 --speed-limit 1024 --speed-time 300 \
               -H "Authorization: Bearer $ARTIFACT_TOKEN" \
               -H 'Accept: application/vnd.github+json' \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
