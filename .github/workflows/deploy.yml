@@ -68,6 +68,7 @@ jobs:
     timeout-minutes: 25
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
       archive_sha256: ${{ steps.image.outputs.archive_sha256 }}
       image_id: ${{ steps.image.outputs.image_id }}
       config_id: ${{ steps.image.outputs.config_id }}
@@ -244,6 +245,7 @@ jobs:
         shell: bash
         env:
           ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact_digest }}
           ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
           IMAGE_ID: ${{ needs.build.outputs.image_id }}
           CONFIG_ID: ${{ needs.build.outputs.config_id }}
@@ -251,24 +253,37 @@ jobs:
         run: |
           set -Eeuo pipefail
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ARCHIVE_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          artifact_digest="${ARTIFACT_DIGEST#sha256:}"
+          [[ "$artifact_digest" =~ ^[a-f0-9]{64}$ ]]
           [[ "$IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ && "$CONFIG_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
           transport="$(mktemp -d "$RUNNER_TEMP/staff-image.XXXXXXXX")"
           trap 'rm -rf "$transport"' EXIT
-          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --retry 2 --retry-max-time 2100 --connect-timeout 15 --max-time 4200 \
-            -H "Authorization: Bearer $ARTIFACT_TOKEN" \
-            -H 'Accept: application/vnd.github+json' \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
-            -o "$transport/image.zip"
+          echo "Artifact $ARTIFACT_ID for $GITHUB_SHA; ZIP SHA256 $artifact_digest"
+          if python3 scripts/staff_release_preseed.py "$GITHUB_SHA" "$artifact_digest" "$transport"; then
+            echo "Using verified owner-staged transport."
+          else
+            status=$?
+            [[ "$status" == 3 ]] || exit "$status"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 2 --retry-max-time 2100 --connect-timeout 15 --max-time 4200 \
+              -H "Authorization: Bearer $ARTIFACT_TOKEN" \
+              -H 'Accept: application/vnd.github+json' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+              -o "$transport/image.zip"
+          fi
+          python3 -c 'import sys; from scripts.staff_release_preseed import check_zip_size; check_zip_size(sys.argv[1])' "$transport/image.zip"
+          (cd "$transport" && printf '%s  %s\n' "$artifact_digest" image.zip | sha256sum -c -)
           python3 - "$transport" <<'PYTHON'
           from pathlib import Path
           import shutil
           import sys
           import zipfile
+          from scripts.staff_release_preseed import check_zip_member
 
           root = Path(sys.argv[1])
           with zipfile.ZipFile(root / "image.zip") as archive:
-              with archive.open("staff-image.tar.gz") as source, (root / "staff-image.tar.gz").open("xb") as target:
+              member = check_zip_member(archive)
+              with archive.open(member) as source, (root / "staff-image.tar.gz").open("xb") as target:
                   shutil.copyfileobj(source, target)
           PYTHON
           (cd "$transport" && printf '%s  %s\n' "$ARCHIVE_SHA256" staff-image.tar.gz | sha256sum -c -)

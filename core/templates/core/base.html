@@ -589,6 +589,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
       <div class="gl-settings-submenu">
         <a href="{% url 'phone_center' %}" class="{% if request.resolver_match.url_name == 'phone_center' %}is-active{% endif %}"><span class="nav-ico">☎</span><span>مرکز تلفن</span></a>
         <a href="{% url 'phone_center_control' %}" class="{% if request.resolver_match.url_name == 'phone_center_control' %}is-active{% endif %}"><span class="nav-ico">◎</span><span>کنترل تماس</span></a>
+        {% if phone_inventory_access %}<a href="{% url 'inbound_desk' %}" class="{% if request.resolver_match.url_name == 'inbound_desk' %}is-active{% endif %}"><span class="nav-ico">◷</span><span>مدیریت داخلی‌ها</span></a>{% endif %}
         {% if phone_inventory_access %}<a href="{% url 'telephone_inventory' %}" class="{% if request.resolver_match.url_name == 'telephone_inventory' %}is-active{% endif %}"><span class="nav-ico">▤</span><span>لیست همه تلفن‌ها</span></a>{% endif %}
         <a href="{% url 'phone_assistant_desk' %}" class="{% if request.resolver_match.url_name == 'phone_assistant_desk' %}is-active{% endif %}"><span class="nav-ico">◉</span><span>دستیارهای گرین‌لایف</span></a>
         <a href="{% url 'phone_assistant_desk' %}#history"><span class="nav-ico">♫</span><span>تاریخچه و ضبط مکالمات</span></a>

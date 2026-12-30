@@ -1,3 +1,4 @@
+from inbound import views as inbound_views
 from . import me_members_views
 from . import me_diet_views, me_meal_monitor
 from . import me_nutrition_views
@@ -60,6 +61,8 @@ from . import animated_agents, instagram_room_receipt, franchise_views, agent_of
 from . import creative_ideas_views
 
 urlpatterns = [
+    path("management/phone-center/inbound/", inbound_views.desk, name="inbound_desk"),
+    path("api/private/phone-center/shatel/", inbound_views.feeder, name="shatel_feeder"),
     path("management/my-office/", internal_manager_office_views.office, name="internal_manager_office"),
     path("creative-ideas/", creative_ideas_views.submit, name="creative_idea_submit"),
     path("management/creative-ideas/", creative_ideas_views.inbox, name="creative_ideas_inbox"),
