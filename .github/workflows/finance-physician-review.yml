@@ -82,7 +82,7 @@ jobs:
               receipt=DoctorReceiptAttributionTests.receipt
               def setUp(self):
                   DoctorReceiptAttributionTests.setUp(self)
-                  self.receipt(appointment=None,patient_ref='',person_name='Synthetic long receipt display name')
+                  self.document_receipt=self.receipt(appointment=None,patient_ref='',person_name='Synthetic long receipt display name',receipt_image='synthetic-receipt-icon.png',analysis_status='failed')
                   self.receipt(review_status='pending',person_name='Synthetic pending receipt display name')
               def test_real_render_widths(self):
                   allowed=urlparse(self.live_server_url).netloc
@@ -99,6 +99,18 @@ jobs:
                           self.assertEqual(response.status,200)
                           page.locator('#finance-ledger .fin44-table tbody tr').first.wait_for()
                           page.locator('#finance-ledger details.flower-inline').evaluate_all('(items) => items.forEach(item => item.open = true)')
+                          eye=page.locator('#finance-ledger a.fin44-receipt[aria-label="مشاهده سند"]')
+                          self.assertEqual(eye.count(),1)
+                          self.assertEqual(eye.inner_text().strip(),'')
+                          self.assertTrue(eye.locator('svg').is_visible())
+                          self.assertEqual(eye.get_attribute('title'),'مشاهده سند')
+                          self.assertEqual(eye.get_attribute('href'),self.document_receipt.receipt_image.url)
+                          self.assertEqual(eye.get_attribute('target'),'_blank')
+                          self.assertIn('noopener',eye.get_attribute('rel'))
+                          analysis=page.locator('#finance-ledger form[action="'+reverse('finance_entry_analyze',args=[self.document_receipt.pk])+'"]')
+                          self.assertEqual(analysis.count(),1)
+                          self.assertEqual(analysis.locator('button').inner_text().strip(),'تحلیل')
+                          self.assertEqual(analysis.locator('input[name="csrfmiddlewaretoken"]').count(),1)
                           result=page.locator('#finance-ledger').evaluate('''section => {
                             const wrap=section.querySelector('.fin44-table-wrap');
                             const table=section.querySelector('table');
