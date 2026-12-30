@@ -1,0 +1,102 @@
+name: Private isolated runtime Local synthetic proof R2
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-runtime-local-proof-r2-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Verify and execute isolated synthetic-only fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          python3 -B - <<'PY'
+          import base64, hashlib, io, os, pathlib, re, signal, stat, subprocess, sys, tempfile, time, urllib.request, zipfile
+          def require(b, label):
+              if not b: raise RuntimeError(label)
+          def digest(b): return hashlib.sha256(b).hexdigest()
+          root=pathlib.Path.home()/'.local/share/greenlife-rose-runtime-local-r2-20261230'
+          key=root/'key.pem'; cert=root/'cert.pem'; created=root/'created'; consumed=root/'consuming.pem'
+          def owned_regular(p):
+              st=p.lstat()
+              return stat.S_ISREG(st.st_mode) and not p.is_symlink() and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o600
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700,'synthetic recipient directory invalid')
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink(),'one-use synthetic recipient invalid')
+          # Expired/uncertain package may not be rerun. Consume exactly once.
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) is not None and 0<=time.time()-int(stamp)<600,'synthetic recipient expired')
+              require(digest(cert.read_bytes())=='6dda8ae6a0ea3114b426d79e791bda6141960891526439497886c1663d80c83a','recipient certificate mismatch')
+              url='https://raw.githubusercontent.com/javaher9/greenlife-staff/3289be1228c5907bbac484744f866489d220a7de/deploy/asterisk/private-stage-cipher/rose-runtime-local-20261230-d0d2156-r2.cms.b64'
+              with urllib.request.urlopen(url,timeout=20) as resp:
+                  payload=resp.read(400000)
+              require(len(payload)==362408,'cipher text length mismatch')
+              cipher=base64.b64decode(b''.join(payload.split()),validate=True)
+              require(len(cipher)==271806 and digest(cipher)=='2261afa8e104a247b74eaf670a1e91089397d088bf868cd58d5af5976927cd36','cipher digest mismatch')
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(consumed),'-recip',str(cert)],input=cipher,capture_output=True,timeout=20)
+              require(d.returncode==0 and len(d.stdout)==271369 and digest(d.stdout)=='d0d2156fa2d352657e84c86e6eb859e81309a2d8e63127b3c0de62ac19b75245','private stage digest mismatch')
+              archive=d.stdout
+          finally:
+              for p in (consumed,cert,created):
+                  p.unlink(missing_ok=True)
+              root.rmdir()
+          print('STAGE_CIPHERTEXT_PACKAGE_SHA256_VERIFIED_AND_EPHEMERAL_KEY_REMOVED',flush=True)
+          names={"SHA256SUMS","README.md","qa.txt","owner_transport.py","host_local_ast_test.py","hybrid.py","bridge.py","failover.py","dialogue.py","g711.py","pbx_receipt.py","consent_receipt_agi.py","test_pbx_receipt.py","test_g711.py","test_owner_transport.py","test_hybrid.py","test_dialogue.py","test_phase_filter.py","turn1.wav","turn2.wav","turn3.wav","turn4.wav","native_local_acceptance.py","test_native_local_acceptance.py","agi_stream_consent.py","test_agi_stream_consent.py","local_turn.py","test_local_turn.py","wait_test_ready.py","pause_commit.py","test_pause_commit.py","host_pause_fake.py","direct_test_agi.py","direct_peer_agi.py","test_direct_shape.py","host_direct_shape.py","direct_shape_probe_agi.py","host_direct_probe.py","test_direct_shape_probe.py","owner_route_guard.py","owner_phone_receipt.py","owner_extension_plan.py","owner_extension_receipt.py","test_owner_route_guard.py","test_owner_phone_receipt.py","test_owner_extension_plan.py","runtime_local_agi.py","runtime_local_peer.py","host_runtime_local.py","test_runtime_local.py"}
+          with tempfile.TemporaryDirectory(prefix='gl-rose-stage-wrapper-') as td:
+              p=pathlib.Path(td)
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  infos=z.infolist()
+                  require(len(infos)==len(names) and {i.filename for i in infos}==names and all(not i.is_dir() and i.file_size<500000 for i in infos),'unexpected package member')
+                  for n in names:(p/n).write_bytes(z.read(n))
+              sums={}
+              for line in (p/'SHA256SUMS').read_text().splitlines():
+                  m=re.fullmatch(r'([a-f0-9]{64})  ([A-Za-z0-9_.-]+)',line)
+                  require(m is not None and m[2] not in sums,'manifest invalid')
+                  sums[m[2]]=m[1]
+              require(set(sums)==names-{'SHA256SUMS'} and all(digest((p/n).read_bytes())==h for n,h in sums.items()),'file integrity failed')
+              require(sums['host_runtime_local.py']=='d95e1724203cda2097d3bf6bc4676652be7cace6a6b347bc6342db4e2a69ba35','host script digest mismatch')
+              run_tmp=p/'run-tmp';run_tmp.mkdir(mode=0o700)
+              env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+              env.update(PYTHONDONTWRITEBYTECODE='1',GREENLIFE_ROSE_RUNTIME_FAKE_APPROVED='1',TMPDIR=str(run_tmp))
+              # No provider key, no runner/GitHub credential passed to test subprocess.
+              def cleanup_exact_temp_asterisk():
+                  for f in run_tmp.glob('gl-rose-local-only-*/run/asterisk.pid'):
+                      try:
+                          raw=f.read_text().strip()
+                          if not raw.isdigit() or int(raw)<=1:continue
+                          pid=int(raw); args=pathlib.Path('/proc',raw,'cmdline').read_bytes().split(b'\0')
+                          conf=str(f.parent.parent/'etc/asterisk.conf').encode()
+                          if conf in args and any(a.endswith(b'/.local/greenlife-voip-native-20261222/usr/sbin/asterisk') for a in args):
+                              os.kill(pid,signal.SIGTERM)
+                              for _ in range(25):
+                                  if not pathlib.Path('/proc',raw).exists():break
+                                  time.sleep(.1)
+                              else:
+                                  args2=pathlib.Path('/proc',raw,'cmdline').read_bytes().split(b'\0')
+                                  if conf in args2 and any(a.endswith(b'/.local/greenlife-voip-native-20261222/usr/sbin/asterisk') for a in args2):os.kill(pid,signal.SIGKILL)
+                      except (FileNotFoundError,ProcessLookupError,PermissionError):pass
+              try:
+                  v=subprocess.run([sys.executable,'-B','-m','unittest','-q',"test_pbx_receipt","test_owner_transport","test_hybrid","test_dialogue","test_g711","test_phase_filter","test_native_local_acceptance","test_agi_stream_consent","test_local_turn","test_pause_commit","test_direct_shape","test_direct_shape_probe","test_owner_route_guard","test_owner_phone_receipt","test_owner_extension_plan","test_runtime_local"],cwd=p,env=env,capture_output=True,timeout=20)
+                  require(v.returncode==0 and b'Ran 108 tests' in v.stderr,'108 offline tests not passed on host')
+                  print('108_SYNTHETIC_RUNTIME_TESTS_PASS_ON_HOST',flush=True)
+                  v=subprocess.run([sys.executable,'-B','host_runtime_local.py'],cwd=p,env=env,capture_output=True,timeout=82)
+                  good=['RUNTIME_LOCAL_CONTEXT_EXACT_ADDED_DENY','RUNTIME_LOCAL_CONTEXT_EXACT_ADDED_ALLOW','RUNTIME_LOCAL_LATE_ZERO_DEFAULT_HANGUP_PASS','RUNTIME_LOCAL_LATE_ONE_SIGNED_FAKE_PCM_AND_HANGUP_PASS','RUNTIME_LOCAL_CONTEXT_REMOVED_BASELINE_EXACT_DENY','RUNTIME_LOCAL_CONTEXT_REMOVED_BASELINE_EXACT_ALLOW','RUNTIME_LOCAL_TEMP_STOPPED_DENY=1','RUNTIME_LOCAL_TEMP_STOPPED_ALLOW=1']
+                  lines=v.stdout.decode(errors='replace').splitlines()
+                  for line in lines:
+                      if line in good or re.fullmatch(r'AGI_MODULE_READY(?: [A-Z0-9_]{1,60})?|RUNTIME_STAGE_FAILED_CLASS=[A-Za-z]+Error|(?:RUNTIME_LOCAL_FAKE_PCM_EGRESS|LOCAL_PBX_PCM_INGRESS1) [A-Za-z0-9_ =]{1,200}',line): print(line,flush=True)
+                  require(v.returncode==0 and all(m in lines for m in good),'runtime Local isolated test not passed; no actual call/provider')
+              finally:
+                  cleanup_exact_temp_asterisk()
+          print('TEMPORARY_LOCAL_TEST_CLEANUP_COMPLETE_NO_LIVE_ROUTE_NO_SIP_NO_RECORD_NO_API',flush=True)
+          PY
