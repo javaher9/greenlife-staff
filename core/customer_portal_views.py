@@ -306,7 +306,7 @@ def customer_request(request,kind):
                     ))
                 StaffNotification.objects.bulk_create(rows)
                 return redirect('customer_request',kind=kind)
-    requests=list(member.requests.filter(kind=kind).select_related('branch').order_by('-created_at')[:8])
+    requests=list(member.requests.filter(kind=kind).select_related('branch__country').order_by('-created_at')[:8])
     response=render(request,'core/customer_portal/request.html',{
         'kind':kind,'member':member,'active':active,'requests':requests,
         'branches':_branches(),'error':error,

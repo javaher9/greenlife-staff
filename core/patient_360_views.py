@@ -21,7 +21,7 @@ from .models import (
 from .consultation_deposits import appointment_deposits, deposit_summary
 from .reception_patient import ensure_patient_for_contact
 from .sms import SmsGatewayError, send_sms
-from .jalali import format_jalali
+from .staff_dates import format_staff_date
 from intake.models import IntakeInvitation
 from .intake_summary import compact_medical_summary
 from .me_diet_models import MeMealReport
@@ -186,7 +186,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
 
     appointment_qs=(
         VisitAppointment.objects.filter(phone__in=variants)
-        .select_related('branch','created_by')
+        .select_related('branch__country','created_by')
         .order_by('-appointment_date','-appointment_time','-id')
     )
     appointment_ids=list(appointment_qs.values_list('id',flat=True)[:120])
@@ -209,7 +209,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
             | (Q(patient_ref=patient.crm_id) if patient.crm_id else Q(pk__in=[]))))
     )
     payment_summary=patient_receipt_totals(payment_qs.values(*RECEIPT_FIELDS))
-    latest_payment=payment_qs.filter(pk__in=payment_summary['confirmed_ids']).order_by('-occurred_at','-id').first()
+    latest_payment=payment_qs.filter(pk__in=payment_summary['confirmed_ids']).select_related('branch__country').order_by('-occurred_at','-id').first()
     approved_total=payment_summary['approved']
     latest_plan=(
         ConsultationPlan.objects.filter(appointment_id__in=appointment_ids)
@@ -223,7 +223,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
 
     def appt_row(item):
         return {
-            'date':format_jalali(item.appointment_date,persian_digits=False),
+            'date':format_staff_date(item.appointment_date,item.branch.country if item.branch_id else None),
             'time':item.appointment_time.strftime('%H:%M'),
             'branch':item.branch.name if item.branch_id else '—',
             'status':item.get_status_display(),
@@ -251,7 +251,7 @@ def patient_360_quick_from_appointment(request, appointment_id):
             'latest_note':latest_staff_note.body[:260] if latest_staff_note else '',
             'latest_payment':{
                 'amount':str(latest_payment.amount),
-                'date':format_jalali(timezone.localdate(latest_payment.occurred_at),persian_digits=False),
+                'date':format_staff_date(latest_payment.occurred_at,latest_payment.branch.country if latest_payment.branch_id else None),
             } if latest_payment else None,
             'package':{
                 'status':latest_plan.get_status_display(),

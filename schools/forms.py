@@ -1,6 +1,18 @@
 from django import forms
 from django.utils import timezone
 from .models import SchoolProgram, Child, GrowthRecord, FamilyEnrollment
+from core.staff_dates import StaffDateField,normalize_calendar_country
+
+def localize_date_fields(form,country,fields):
+    code=normalize_calendar_country(country)
+    if not code:return
+    label='شمسی' if code=='IR' else 'میلادی'
+    for key in fields:
+        old=form.fields[key]
+        form.fields[key]=StaffDateField(country=code,allow_iso=True,required=old.required,
+            label=(old.label or key).replace('(میلادی)','').strip()+' ('+label+')',
+            help_text=old.help_text,validators=old.validators)
+
 
 
 class ProgramForm(forms.ModelForm):
@@ -24,6 +36,9 @@ class ProgramForm(forms.ModelForm):
 
 
 class ChildForm(forms.ModelForm):
+    def __init__(self,*args,country=None,**kwargs):
+        super().__init__(*args,**kwargs)
+        localize_date_fields(self,country,('birth_date',))
     class Meta:
         model = Child
         fields = ['name', 'birth_date', 'sex']
@@ -33,7 +48,7 @@ class ChildForm(forms.ModelForm):
         value = self.cleaned_data['birth_date']
         age = (timezone.localdate() - value).days / 365.2425
         if not 2 <= age < 20:
-            raise forms.ValidationError('این طرح ویژهٔ سنین ۲ تا ۱۹ سال است؛ تاریخ تولد را به میلادی وارد کنید.')
+            raise forms.ValidationError('این طرح ویژهٔ سنین ۲ تا ۱۹ سال است؛ تاریخ تولد را بررسی کنید.')
         return value
 
 
@@ -71,6 +86,9 @@ class CoordinationForm(forms.ModelForm):
 
 
 class GrowthForm(forms.ModelForm):
+    def __init__(self,*args,country=None,**kwargs):
+        super().__init__(*args,**kwargs)
+        localize_date_fields(self,country,('measured_on','follow_up_on'))
     class Meta:
         model = GrowthRecord
         fields = ['measured_on', 'height_cm', 'weight_kg', 'interpretation', 'follow_up_on']

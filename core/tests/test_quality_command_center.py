@@ -399,6 +399,38 @@ class QualityCommandCenterTests(TestCase):
         self.assertEqual(label, "جلسه ثبت‌شده")
 
 
+    def test_quality_dates_follow_authoritative_country_without_changing_scope(self):
+        from core.models import Country
+        from core.staff_dates import format_staff_date
+        ir=Country.objects.get(code='IR');tr=Country.objects.get(code='TR')
+        self.niavaran.country=ir;self.niavaran.save(update_fields=['country'])
+        self.punak.country=ir;self.punak.save(update_fields=['country'])
+        hidden=Branch.objects.create(name='Synthetic Turkey QC',country=tr)
+        issue=DeviceIssue.objects.create(reporter=self.admin,branch=self.niavaran,device_name='Synthetic date issue',description='Synthetic issue')
+        DeviceIssue.objects.create(reporter=self.admin,branch=hidden,device_name='Synthetic hidden Turkey issue',description='Synthetic hidden')
+        actor=self.person('qc-calendar-synthetic','call_center',self.niavaran)
+        source_user=User.objects.create_user(username='qc-calendar-source-synthetic')
+        source=ReferralProfile.objects.create(user=source_user,referral_code='SYNTHQCDATE')
+        due=timezone.localdate()-timedelta(days=2)
+        for country,phone in [(ir,'09129997901'),(tr,'09129997902')]:
+            ReferralLead.objects.create(referrer=source,full_name='Synthetic due '+country.code,phone=phone,country=country,assigned_to=actor.profile,next_follow_up=due,status='contacted')
+        self.client.force_login(self.naderi)
+        response=self.client.get(reverse('quality_command_center'));self.assertEqual(response.status_code,200)
+        snapshot=response.context['snapshot']
+        self.assertEqual(snapshot['date_label'],format_staff_date(timezone.localdate(),'IR'))
+        self.assertEqual(snapshot['issue_count'],1);self.assertEqual(snapshot['overdue_followups'],2)
+        self.assertEqual(snapshot['attention_issues'][0]['date'],format_staff_date(issue.created_at,'IR'))
+        dates={row['name']:row['due_date'] for row in snapshot['attention_overdue']}
+        self.assertEqual(dates['Synthetic due IR'],format_staff_date(due,'IR'))
+        self.assertEqual(dates['Synthetic due TR'],format_staff_date(due,'TR'))
+        self.assertNotContains(response,'Synthetic hidden Turkey issue')
+        fragment=self.client.get(reverse('quality_command_data')).json()['html']
+        self.assertIn(format_staff_date(due,'IR'),fragment);self.assertIn(format_staff_date(due,'TR'),fragment)
+        self.assertNotIn('Synthetic hidden Turkey issue',fragment)
+        issue.refresh_from_db();self.assertEqual(issue.branch_id,self.niavaran.pk)
+        self.assertEqual(ReferralLead.objects.filter(referrer=source,next_follow_up=due).count(),2)
+
+
 from pathlib import Path
 from django.template.loader import get_template
 from django.test import SimpleTestCase

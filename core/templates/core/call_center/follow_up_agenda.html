@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}
 {% load jalali_tags %}
 {% block content %}
 <style>
@@ -43,7 +43,7 @@
   <form class="ag-filter" method="get">
     <input type="hidden" name="tab" value="{{ tab }}">
     <input type="search" name="q" value="{{ query }}" placeholder="نام یا شماره مشتری" aria-label="جستجوی پیگیری‌ها">
-    {% if tab == 'future' %}<label>تاریخ مشخص <input type="date" name="date" value="{{ exact_date }}"></label>{% endif %}
+    {% if tab == 'future' %}<label>تاریخ مشخص {% if not filter_country_fixed %}<label>تقویم<select name="filter_calendar"><option value="">انتخاب تقویم</option><option value="IR" {% if filter_country == 'IR' %}selected{% endif %}>شمسی</option><option value="TR" {% if filter_country == 'TR' %}selected{% endif %}>میلادی</option></select></label>{% endif %}<input type="hidden" name="date" value="{{ exact_date }}"><input type="text" inputmode="numeric" name="date_local" value="{{ exact_date_local }}" dir="ltr" placeholder="{% if filter_country == 'IR' %}1405/10/01{% elif filter_country == 'TR' %}2026/12/22{% else %}سال/ماه/روز{% endif %}">{% if date_filter_error %}<span role="alert">{{ date_filter_error }}</span>{% endif %}</label>{% endif %}
     <button type="submit">جستجو</button>
   </form>
   <div class="ag-list">
@@ -51,7 +51,7 @@
     <article class="ag-row">
       <div><strong>{{ row.lead.full_name }}</strong><small>شماره: <span dir="ltr">{{ row.lead.phone }}</span></small></div>
       <div class="ag-due">
-        {% if row.lead.next_follow_up %}{{ row.lead.next_follow_up|jdate }}{% else %}موعد تعیین نشده{% endif %}
+        {% if row.lead.next_follow_up %}{% gl_date row.lead.next_follow_up country=row.lead.country %}{% else %}موعد تعیین نشده{% endif %}
         <small>ساعت: {% if row.lead.next_follow_up_time %}{{ row.lead.next_follow_up_time|time:"H:i" }}{% else %}ثبت نشده{% endif %}</small>
       </div>
       <div><small>آخرین نتیجه: {{ row.lead.get_contact_result_display|default:"—" }}</small>
@@ -59,9 +59,9 @@
       <div class="ag-actions"><a href="tel:{{ row.lead.phone }}" data-call-plaque-url="{% url 'call_center_call_plaque' row.lead.pk %}" data-call-start-url="{% url 'call_center_mark_call_started' row.lead.pk %}" data-call-phone="{{ row.lead.phone }}" data-lead-name="{{ row.lead.full_name }}" data-lead-group="{{ row.lead.group.name|default:'' }}">☎ پلاک تماس</a></div>
       <details><summary>سابقه ثبت و تغییر پیگیری ({{ row.history|length }} مورد آخر)</summary>
         <ol class="ag-history">{% for e in row.history %}
-          <li>{{ e.created_at|jdate }} · {{ e.created_at|date:"H:i" }} —
+          <li>{% gl_date e.created_at country=row.lead.country %} · {{ e.created_at|date:"H:i" }} —
           {{ e.get_action_display }}{% if e.actor %} توسط {{ e.actor.get_full_name|default:e.actor.username }}{% endif %}
-          {% if e.scheduled_for %} · موعد {{ e.scheduled_for|jdate }}{% if e.scheduled_time %} ساعت {{ e.scheduled_time|time:"H:i" }}{% endif %}{% endif %}
+          {% if e.scheduled_for %} · موعد {% gl_date e.scheduled_for country=row.lead.country %}{% if e.scheduled_time %} ساعت {{ e.scheduled_time|time:"H:i" }}{% endif %}{% endif %}
           {% if e.note %}<small>{{ e.note|truncatechars:180 }}</small>{% endif %}</li>
         {% empty %}<li>برای این لید، سابقه ساختاریافته‌ای ثبت نشده؛ تاریخ موعد فعلی همچنان معتبر است.</li>{% endfor %}</ol>
       </details>

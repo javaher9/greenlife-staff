@@ -14,6 +14,8 @@ from django.views.decorators.http import require_GET
 from .call_center_identity import call_center_display_name
 from .follow_up_agenda import due_follow_up_scope
 from .models import EmployeeProfile, LeadFollowUpLog, ReferralLead
+from .staff_date_filters import date_filter,filter_country
+from .staff_dates import calendar_country
 
 
 MANAGEMENT_TABS = {
@@ -82,7 +84,7 @@ def _date_from(request):
         return None
 
 
-def _query_string(tab, query, due_date, operator=''):
+def _query_string(tab, query, due_date, operator='', calendar=''):
     params = {'tab': tab}
     if query:
         params['q'] = query
@@ -90,6 +92,7 @@ def _query_string(tab, query, due_date, operator=''):
         params['date'] = due_date.isoformat()
     if operator:
         params['operator'] = operator
+    if calendar:params['filter_calendar']=calendar
     return urlencode(params)
 
 
@@ -124,15 +127,14 @@ def call_center_follow_up_agenda(request):
             Q(full_name__icontains=query)|Q(phone__icontains=query)|
             Q(alternate_phone__icontains=query)
         )
-    exact=(request.GET.get('date') or '').strip()
-    try:
-        exact_date=date.fromisoformat(exact) if exact else None
-    except ValueError:
-        exact_date=None
+    filter_code=filter_country(request)
+    chosen=date_filter(request,'date',filter_code)
+    exact_date=chosen.value
+    if chosen.error and tab=='future':rows=rows.none()
     if exact_date and tab=='future':
         rows=rows.filter(next_follow_up=exact_date)
 
-    rows=rows.select_related('group','assigned_to__user').order_by(
+    rows=rows.select_related('group','assigned_to__user','country').order_by(
         'next_follow_up','next_follow_up_time','pk',
     )
     page=Paginator(rows,40).get_page(request.GET.get('page'))
@@ -145,9 +147,13 @@ def call_center_follow_up_agenda(request):
     cards=[{'lead':lead,'history':history[lead.pk]} for lead in page.object_list]
     params=request.GET.copy()
     params.pop('page',None)
+    if not chosen.error:
+        params.pop('date_local',None)
+        if chosen.iso:params['date']=chosen.iso
+        else:params.pop('date',None)
     return render(request,'core/call_center/follow_up_agenda.html',{
         'tab':tab,'counts':counts,'today':today,'cards':cards,'page':page,
-        'query':query,'exact_date':exact,'page_query':params.urlencode(),
+        'query':query,'exact_date':chosen.iso,'exact_date_local':chosen.text,'filter_country':filter_code or '', 'filter_country_fixed':bool(calendar_country(request)),'date_filter_error':chosen.error,'page_query':params.urlencode(),
     })
 
 
@@ -174,7 +180,10 @@ def management_follow_up_agenda(request):
     if tab not in MANAGEMENT_TABS:
         tab = 'today'
     query = request.GET.get('q', '').strip()[:100]
-    exact_date = _date_from(request) if tab in MANAGEMENT_DATE_TABS else None
+    filter_code=filter_country(request)
+    chosen=date_filter(request,'date',filter_code)
+    exact_date=chosen.value if tab in MANAGEMENT_DATE_TABS else None
+    calendar_param=filter_code if not calendar_country(request) else ''
     operator_filter = request.GET.get('operator', '').strip()
     if operator_filter != 'unassigned' and operator_filter not in operators:
         operator_filter = ''
@@ -208,7 +217,7 @@ def management_follow_up_agenda(request):
             'operator_id': key, 'name': name,
             **{category: active_per_operator.get(int(key), {}).get(category, 0) for category in due},
             'done': handled_per_operator.get(key, 0),
-            'url': '?' + _query_string(tab, query, exact_date, key) + '#follow-up-list',
+            'url': '?' + _query_string(tab, query, exact_date, key, calendar_param) + '#follow-up-list',
         }
         for key, name in operators.items()
     ]
@@ -232,13 +241,14 @@ def management_follow_up_agenda(request):
         )
         if operator_filter:
             rows = rows.filter(assigned_to_id=None if operator_filter == 'unassigned' else operator_filter)
-        if exact_date:
+        if chosen.error and tab in MANAGEMENT_DATE_TABS:rows=rows.none()
+        elif exact_date:
             rows = rows.filter(next_follow_up=exact_date)
     if query:
         rows = rows.filter(full_name__icontains=query)
 
-    page = Paginator(rows.select_related('assigned_to__user').only(
-        'full_name', 'contact_result', 'next_follow_up', 'next_follow_up_time',
+    page = Paginator(rows.select_related('assigned_to__user','country').only(
+        'country__code','full_name', 'contact_result', 'next_follow_up', 'next_follow_up_time',
         'assigned_to__user__first_name', 'assigned_to__user__last_name', 'assigned_to__user__username',
     ), 50).get_page(request.GET.get('page'))
     page.object_list = list(page.object_list)
@@ -253,7 +263,7 @@ def management_follow_up_agenda(request):
     for lead in page.object_list:
         event = handled.get(getattr(lead, 'handled_log_id', None))
         cards.append({
-            'id': lead.pk, 'full_name': lead.full_name,
+            'id': lead.pk, 'full_name': lead.full_name, 'country': lead.country,
             'assigned_name': call_center_display_name(lead.assigned_to),
             'next_follow_up': event.previous_date if event else lead.next_follow_up,
             'next_follow_up_time': event.previous_time if event else lead.next_follow_up_time,
@@ -269,7 +279,7 @@ def management_follow_up_agenda(request):
     tabs = [
         {
             'key': key, 'label': label, 'count': counts[key],
-            'url': '?' + _query_string(key, query, exact_date, operator_filter),
+            'url': '?' + _query_string(key, query, exact_date, operator_filter, calendar_param),
         }
         for key, label in MANAGEMENT_TABS.items()
     ]
@@ -277,11 +287,11 @@ def management_follow_up_agenda(request):
         'today': today, 'tab': tab, 'counts': counts, 'totals': totals, 'page': page,
         'q': query, 'operator_filter': operator_filter,
         'operator_options': [{'id': key, 'name': name} for key, name in operators.items()],
-        'exact_date_input': exact_date.isoformat() if exact_date else '',
+        'exact_date_input': exact_date.isoformat() if exact_date else '', 'exact_date_local':chosen.text,'filter_country':filter_code or '', 'filter_country_fixed':bool(calendar_country(request)),'date_filter_error':chosen.error,
         'date_filter_allowed': tab in MANAGEMENT_DATE_TABS,
         'has_filters': bool(query or operator_filter or exact_date),
         'unassigned': unassigned,
-        'unassigned_url': '?' + _query_string('all', query, exact_date, 'unassigned') + '#follow-up-list',
+        'unassigned_url': '?' + _query_string('all', query, exact_date, 'unassigned', calendar_param) + '#follow-up-list',
         'tabs': tabs,
-        'page_query': _query_string(tab, query, exact_date, operator_filter),
+        'page_query': _query_string(tab, query, exact_date, operator_filter, calendar_param),
     })

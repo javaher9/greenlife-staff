@@ -32,13 +32,13 @@ def select(request, programs):
     if state:
         programs = programs.filter(state=state)
     families = FamilyEnrollment.objects.filter(program__in=programs)
-    for key, lookup in [('from', 'created_at__date__gte'), ('to', 'created_at__date__lte')]:
-        try:
-            value = parse_date(request.GET.get(key, ''))
-        except ValueError:
-            value = None
-        if value:
-            families = families.filter(**{lookup: value})
+    from core.staff_date_filters import filter_country,range_filter
+    start,end,error=range_filter(request,filter_country(request))
+    if error:
+        families=families.none()
+    else:
+        for value,lookup in [(start.value,'created_at__date__gte'),(end.value,'created_at__date__lte')]:
+            if value:families=families.filter(**{lookup:value})
     return programs, families
 
 def metric_cards(request, families, keys=METRICS):

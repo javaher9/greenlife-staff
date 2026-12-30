@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}
 {% load jalali_tags l10n %}
 {% block content %}
 <div class="cc-target-details">
@@ -22,7 +22,7 @@
         <thead><tr><th>مراجع</th><th>شعبه</th><th>تاریخ ثبت</th><th>وضعیت</th></tr></thead>
         <tbody>
           {% for receipt in deposits %}
-          <tr><td>{{ receipt.person_name }}</td><td>{{ receipt.branch.name|default:"—" }}</td><td>{{ receipt.occurred_at|jdatetime }}</td>
+          <tr><td>{{ receipt.person_name }}</td><td>{{ receipt.branch.name|default:"—" }}</td><td>{% gl_date receipt.occurred_at country=receipt.branch.country with_time=True %}</td>
             <td>{{ receipt.get_review_status_display }}</td></tr>
           {% empty %}<tr><td colspan="4">برای این دوره بیعانه‌ای ثبت نشده است.</td></tr>{% endfor %}
         </tbody>
