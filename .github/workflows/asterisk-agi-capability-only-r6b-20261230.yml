@@ -1,0 +1,104 @@
+name: AGI application capability only corrected parser
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/asterisk-agi-capability-only-r6b-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  capability:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Temporary no-channel module inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import tempfile,subprocess as S,os,re,time,shutil,signal
+          require=lambda b: None if b else (_ for _ in ()).throw(RuntimeError('CAPABILITY_GUARD_FAILED'))
+          root=Path.home()/'.local/greenlife-voip-native-20261222'
+          bin=root/'usr/sbin/asterisk'
+          mods=list(root.glob('usr/lib/**/app_audiosocket.so'))
+          require(bin.is_file() and len(mods)==1)
+          moddir=mods[0].parent
+          names=('pbx_config','res_clioriginate','res_timing_timerfd','res_audiosocket','app_audiosocket','format_sln','app_playback','app_read','app_senddtmf','res_speech','res_agi','format_wav','codec_ulaw')
+          require(all((moddir/(n+'.so')).is_file() for n in names))
+          arch=S.check_output(['dpkg-architecture','-qDEB_HOST_MULTIARCH'],text=True,timeout=5).strip()
+          env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+          env['LD_LIBRARY_PATH']=f'{root}/usr/lib/{arch}:{root}/lib/{arch}:{root}/usr/lib'
+          env['LC_ALL']='C'
+          with tempfile.TemporaryDirectory(prefix='asterisk-agi-readiness-only-') as td:
+              p=Path(td)
+              def put(path,txt): path.write_text(txt);path.chmod(0o600)
+              ds={n:p/n for n in ('etc','run','log','db','var','spool','keys','agi','data')}
+              for d in ds.values(): d.mkdir(mode=0o700)
+              docs=next(iter(root.glob('usr/share/**/core-en_US.xml')),None)
+              if docs is None: docs=next(iter((Path.home()/'.local/greenlife-sip-service-20261222').glob('**/core-en_US.xml')),None)
+              require(docs is not None and docs.is_file())
+              target=p/'data/documentation';target.mkdir(mode=0o700)
+              for f in docs.parent.glob('*.xml'):
+                  if f.is_file():shutil.copy2(f,target/f.name)
+              conf=p/'etc/asterisk.conf'
+              dirs={'astetcdir':ds['etc'],'astmoddir':moddir,'astvarlibdir':ds['var'],'astdbdir':ds['db'],'astkeydir':ds['keys'],'astdatadir':ds['data'],'astagidir':ds['agi'],'astspooldir':ds['spool'],'astrundir':ds['run'],'astlogdir':ds['log'],'astsbindir':bin.parent}
+              put(conf,'[directories]\n'+'\n'.join(f'{k} => {v}' for k,v in dirs.items())+'\n[options]\nnofork=yes\nverbose=3\ndebug=0\n[files]\nastctl=asterisk.ctl\nastctlpermissions=0600\n')
+              put(p/'etc/modules.conf','[modules]\nautoload=no\n'+'\n'.join('load => '+n+'.so' for n in names)+'\n')
+              put(p/'etc/logger.conf','[general]\n[logfiles]\nconsole => warning,error,verbose\n')
+              put(p/'etc/manager.conf','[general]\nenabled=no\nwebenabled=no\n')
+              put(p/'etc/stasis.conf','[threadpool]\ninitial_size=1\nmax_size=5\n[declined_message_types]\n')
+              put(p/'etc/extensions.conf','[general]\nstatic=yes\nwriteprotect=yes\n')
+              console=p/'c'
+              proc=None
+              def flag(name,v): print(name+'='+str(int(bool(v))),flush=True)
+              def cli(cmd):
+                  require(cmd in {'module show like chan_','module show like app_mixmonitor','core show channels count','module show like res_agi.so','module show like res_speech.so','core show application AGI','core show applications like AGI'})
+                  q=S.run([str(bin),'-C',str(conf),'-rx',cmd],env=env,capture_output=True,text=True,timeout=5)
+                  require(q.returncode==0)
+                  return re.sub(r'\x1b\[[0-9;]*m','',q.stdout)
+              try:
+                  with console.open('wb') as out:
+                      console.chmod(0o600);proc=S.Popen([str(bin),'-f','-vvv','-C',str(conf)],env=env,stdin=S.DEVNULL,stdout=out,stderr=S.STDOUT,start_new_session=True)
+                  end=time.monotonic()+12
+                  while time.monotonic()<end and not (p/'run/asterisk.ctl').is_socket():
+                      require(proc.poll() is None);time.sleep(.05)
+                  require((p/'run/asterisk.ctl').is_socket())
+                  require(not re.search(r'\bchan_(pjsip|sip|iax2|dahdi)\.so\b',cli('module show like chan_')))
+                  require(not re.search(r'\bapp_mixmonitor\.so\b',cli('module show like app_mixmonitor')))
+                  require(re.search(r'(?m)^\s*0 active channels\s*$',cli('core show channels count')))
+                  print('CAPABILITY_NO_EXTERNAL_DRIVERS_NO_ACTIVE_CHANNELS',flush=True)
+                  for tag,module in (('AGI','res_agi.so'),('SPEECH','res_speech.so')):
+                      raw=cli('module show like '+module)
+                      rows=[l.strip() for l in raw.splitlines() if l.strip().startswith(module+' ')]
+                      flag(tag+'_ROW_PRESENT',len(rows)==1)
+                      row=rows[0] if len(rows)==1 else ''
+                      match=re.search(r'\s+\d+\s+(Running|Not Running|Stopped|Declined|Unknown)\s+(core|extended|deprecated|unknown|unsupported)\s*$',row,re.I)
+                      flag(tag+'_STATUS_ENUM_PARSED',match)
+                      print(tag+'_STATUS='+({'running':'RUNNING','not running':'NOT_RUNNING','stopped':'STOPPED','declined':'DECLINED','unknown':'UNKNOWN'}.get(match[1].lower(),'UNPARSED') if match else 'UNPARSED'),flush=True)
+                      flag(tag+'_WORD_RUNNING',re.search(r'(?<!Not )\bRunning\b',row,re.I))
+                      flag(tag+'_STATUS_LEADING_NUMBER',re.search(r'\s+\d+\s+Running\b',row,re.I))
+                      for suffix in ('CORE','EXTENDED','DEPRECATED','UNKNOWN','UNSUPPORTED'):
+                          flag(tag+'_SUPPORT_'+suffix,re.search(r'\b'+suffix+r'\s*$',row,re.I))
+                  app=cli('core show application AGI'); apps=cli('core show applications like AGI')
+                  flag('AGI_APP_SYNTAX_HEADING',re.search(r'(?im)^\s*\[Syntax\]\s*$',app))
+                  flag('AGI_APP_SYNTAX_CALL',re.search(r'(?im)^\s*AGI\(',app))
+                  flag('AGI_APP_NOT_REGISTERED',re.search(r'not registered|not found|no application',app,re.I))
+                  flag('AGI_EXACT_APP_LISTED',re.search(r'(?im)^\s*AGI\s*:',apps))
+                  flag('AGI_EXACT_HEADING',re.search(r'(?im)^\s*(?:-= Info about application|Application:)\s+[^A-Za-z]*AGI\b',app))
+                  raw=console.read_text(errors='replace')[:2000000]
+                  flag('AGI_MODULE_FAILURE',re.search(r'(?:Unable to load module|Error loading module|Error loading binary module)[^\n]*res_agi',raw,re.I))
+                  flag('SPEECH_MODULE_FAILURE',re.search(r'(?:Unable to load module|Error loading module|Error loading binary module)[^\n]*res_speech',raw,re.I))
+                  flag('UNRESOLVED_SPEECH_SYMBOL',re.search(r'undefined symbol:[^\n]*ast_speech_',raw,re.I))
+                  require(re.search(r'(?m)^\s*0 active channels\s*$',cli('core show channels count')))
+              finally:
+                  if proc and proc.poll() is None:
+                      os.killpg(proc.pid,signal.SIGTERM)
+                      try:proc.wait(timeout=3)
+                      except S.TimeoutExpired:os.killpg(proc.pid,signal.SIGKILL);proc.wait(timeout=3)
+                  flag('TEMP_PROCESS_STOPPED',proc is not None and proc.poll() is not None)
+          print('NO_ORIGINATE_NO_PROVIDER_NO_RECORD_NO_SIP_NO_PRODUCTION',flush=True)
+          PY
