@@ -4,6 +4,7 @@
 <h1>انتساب مستقل پزشک</h1>
 <p>رسید شماره {{ receipt.pk }} · {{ receipt.person_name }} · {% gl_date receipt.occurred_at country=receipt.branch.country %} · {{ receipt.amount|million_toman }} میلیون تومان</p>
 <p>{% if clinical %}پزشک ویزیت مستند: {{ clinical.get_full_name|default:clinical.username }}{% else %}{{ clinical_reason }}{% endif %}</p>
+{% if manual_only %}<p role="status">هویت بیمار در سند هنوز کامل نیست. فقط با مرجع مستند نام پزشک را ثبت کنید؛ این انتخاب هویت بیمار یا اختصاصی‌بودن او را تأیید نمی‌کند و خارج از پورسانت است. پس از تطبیق هویت، بررسی دوباره لازم است.</p>{% endif %}
 <p>پزشک ویزیت به‌تنهایی مالک بیمار نیست. فقط با مدرک، پزشک و اختصاصی‌بودن بیمار را مشخص کنید. این بررسی مستقل از گل است و هیچ مبلغی به حقوق اضافه نمی‌کند.</p>
 {% if decision %}<p>وضعیت: {{ decision.get_status_display }} · {{ decision.doctor.get_full_name|default:decision.doctor.username }}</p>{% endif %}
 <form method="post">{% csrf_token %}{{ form.as_p }}

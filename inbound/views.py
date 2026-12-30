@@ -18,6 +18,9 @@ from core.models import Attendance, EmployeeProfile, ReferralLead, DuplicateLead
 from core.phone_ingestion import authorized_feeder, opaque_call_id, phone_ingest_token
 from core.phone_lock.gate import protected
 from .models import Policy, Callback
+from .group_fallback import (current_fallback, fallback_options, apply_group_fallback,
+                             validate_owner_extensions, row_work_mode, remote_mode_after,
+                             revision_matches, inbound_work_mode_allowed)
 
 REMOTE = [('گندم', 'نیاوران'), ('ارغوان', 'پونک'), ('لاله', 'دورکار')]
 DEFAULTS = [dict(name=n, site=s, enabled=False) for n, s in REMOTE]
@@ -32,7 +35,10 @@ class Row(forms.Form):
         self.fields['employee'].choices = [('', 'انتخاب حساب حضور و غیاب'), *employees]
 
     name = forms.CharField(max_length=60)
-    site = forms.CharField(max_length=40)
+    # Geographic association comes only from server-owned initial metadata.
+    # No visible site control and forged POST values cannot change it.
+    site = forms.CharField(max_length=40, required=False, disabled=True, initial='نامشخص')
+    remote = forms.BooleanField(required=False)
     extension = forms.RegexField(r'\A1[0-9]{2,5}\Z', required=False)
     backup = forms.BooleanField(required=False)
     enabled = forms.BooleanField(required=False)
@@ -47,13 +53,21 @@ class Row(forms.Form):
 Rows = forms.formset_factory(Row, extra=0, can_delete=True, max_num=100, validate_max=True)
 
 
+class OwnerRow(forms.Form):
+    extension = forms.RegexField(r'\A1[0-9]{2,5}\Z')
+
+
+OwnerRows = forms.formset_factory(OwnerRow, extra=0, can_delete=True, max_num=20, validate_max=True)
+
+
+
 def active(policy, now, *, reachable=None):
     local = now.astimezone(TEHRAN)
     if policy.closed:
         return []
     scheduled = [
         r for r in policy.rows if r.get('enabled') and r.get('employee')
-        and r.get('extension')
+        and r.get('extension') and inbound_work_mode_allowed(r)
     ]
     present = set(Attendance.objects.filter(
         user_id__in=[r['employee'] for r in scheduled],
@@ -89,20 +103,75 @@ def desk(request):
         for key in post:
             if key.endswith('-extension'):
                 post[key] = post[key].translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','01234567890123456789'))
+    owner_post = post is not None and post.get('action') == 'save_owner_extensions'
+    owner_rows = OwnerRows(post if owner_post else None, prefix='owner',
+                           initial=[{'extension': ext} for ext in p.owner_extensions])
+    owner_error = ''
+    if owner_post:
+        if not revision_matches(p.revision, p.revision, post.get('owner_revision')):
+            return render(request, 'inbound/conflict.html', status=409)
+        if owner_rows.is_valid():
+            owner_values = [d['extension'] for d in owner_rows.cleaned_data if d and not d.get('DELETE')]
+            if post.get('owner-INITIAL_FORMS') != str(len(p.owner_extensions)) or len(owner_rows) < len(p.owner_extensions):
+                owner_error = 'فهرست داخلی‌های شخصی تغییر کرده است. صفحه را دوباره باز کنید.'
+            else:
+                with transaction.atomic():
+                    locked, _ = Policy.objects.select_for_update().get_or_create(pk=1, defaults={'rows': p.rows})
+                    if (not revision_matches(p.revision, locked.revision, post.get('owner_revision'))
+                            or locked.rows != p.rows or locked.owner_extensions != p.owner_extensions
+                            or post.get('owner-INITIAL_FORMS') != str(len(locked.owner_extensions))):
+                        return render(request, 'inbound/conflict.html', status=409)
+                    try:
+                        owner_values = validate_owner_extensions(owner_values, [r.get('extension') for r in locked.rows])
+                    except ValueError as exc:
+                        owner_error = str(exc)
+                    else:
+                        locked.owner_extensions = owner_values
+                        locked.editor_id = request.user.pk
+                        locked.revision += 1
+                        locked.save(update_fields=['owner_extensions', 'editor_id', 'revision'])
+                if not owner_error:
+                    messages.success(request, 'داخلی‌های شخصی ذخیره شد؛ هیچ مسیر تماسی فعال نشد.')
+                    return redirect('inbound_desk')
+        # The call-center form remains unbound; owner metadata is a distinct action.
+        post = None
     employees = [
         (e.user_id, f'{e.user.get_full_name()} ({e.user.username})')
         for e in EmployeeProfile.objects.select_related('user').filter(
             is_active=True, user__is_active=True
         ).exclude(role__in=['referrer', 'scan_station']).order_by('user__last_name')
     ]
-    rows = Rows(post, initial=p.rows, form_kwargs={'employees': employees})
+    if post is not None and not revision_matches(p.revision, p.revision, post.get('revision')):
+        return render(request, 'inbound/conflict.html', status=409)
+    initial_rows = [dict(r, remote=row_work_mode(r) == 'remote') for r in p.rows]
+    rows = Rows(post, initial=initial_rows, form_kwargs={'employees': employees})
     error = ''
-    if post is not None and rows.is_valid():
-        values = [d for d in rows.cleaned_data if d and not d.pop('DELETE', False)]
+    eligible_ids = {pk for pk, _ in employees}
+    group_options = fallback_options(p.rows, eligible_ids)
+    try:
+        group_selected = current_fallback(p.rows)
+    except ValueError as exc:
+        group_selected = ''
+        error = str(exc)
+    if post is not None and post.get('call_center_fallback') in {ext for ext, _ in group_options} | {''}:
+        group_selected = post.get('call_center_fallback')
+    if post is not None and rows.is_valid() and not error:
+        values = []
+        for i, d in enumerate(rows.cleaned_data):
+            if d and not d.get('DELETE'):
+                previous = p.rows[i] if i < len(p.rows) else {}
+                value = {k: v for k, v in d.items() if k not in ('DELETE', 'remote')}
+                value['work_mode'] = remote_mode_after(previous, d.get('remote'))
+                values.append(value)
         numbers = [d['extension'] for d in values if d['extension']]
         people = [d['employee'] for d in values if d['enabled']]
-        if sum(d['backup'] for d in values) > 1:
-            error = 'فقط یک داخلی را برای پشتیبانی کلید ۱ انتخاب کنید.'
+        try:
+            values = apply_group_fallback(p.rows, values, post.get('call_center_fallback'), eligible_ids)
+            validate_owner_extensions(p.owner_extensions, numbers)
+        except ValueError as exc:
+            error = str(exc)
+        if error:
+            pass
         elif len(set(people)) != len(people):
             error = 'برای هر حساب فقط یک داخلی را روشن کنید.'
         elif len(set(numbers)) != len(numbers):
@@ -111,19 +180,30 @@ def desk(request):
             error = 'فهرست تغییر کرده است. صفحه را دوباره باز کنید.'
         else:
             with transaction.atomic():
-                locked, _ = Policy.objects.select_for_update().get_or_create(pk=1)
-                if str(locked.revision) != post.get('revision'):
+                locked, _ = Policy.objects.select_for_update().get_or_create(pk=1, defaults={'rows': p.rows})
+                if (not revision_matches(p.revision, locked.revision, post.get('revision'))
+                        or locked.rows != p.rows or locked.owner_extensions != p.owner_extensions
+                        or post.get('form-INITIAL_FORMS') != str(len(locked.rows))):
                     return render(request, 'inbound/conflict.html', status=409)
-                locked.rows = values
-                locked.closed = 'closed' in post
-                locked.callbacks = 'callbacks' in post
-                locked.editor_id = request.user.pk
-                locked.revision += 1
-                locked.save()
-            messages.success(request, 'برنامه در استاف ذخیره شد.')
-            return redirect('inbound_desk')
+                try:
+                    locked_values = apply_group_fallback(locked.rows, values, post.get('call_center_fallback'), eligible_ids)
+                    validate_owner_extensions(locked.owner_extensions, numbers)
+                except ValueError as exc:
+                    error = str(exc)
+                else:
+                    locked.rows = locked_values
+                    locked.closed = 'closed' in post
+                    locked.callbacks = 'callbacks' in post
+                    locked.editor_id = request.user.pk
+                    locked.revision += 1
+                    locked.save()
+            if not error:
+                messages.success(request, 'برنامه در استاف ذخیره شد.')
+                return redirect('inbound_desk')
     return render(request, 'inbound/desk.html', dict(
         rows=rows, policy=p, error=error, current=active(p, timezone.now()),
+        fallback_options=group_options, fallback_selected=group_selected,
+        owner_rows=owner_rows, owner_error=owner_error, owner_revision=p.revision,
         pending=Callback.objects.filter(resolved=False).order_by('created')[:100],
         closed=p.closed if post is None else 'closed' in post,
         callbacks=p.callbacks if post is None else 'callbacks' in post,

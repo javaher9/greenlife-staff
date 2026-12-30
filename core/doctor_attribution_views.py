@@ -11,7 +11,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods,require_GET
 from .models import FinancialTransaction,DoctorAttributionDecision,AuditLog
-from .doctor_receipt_attribution import (clinical_doctor,workflow_allowed,doctor_choices,snapshot,version,
+from .doctor_receipt_attribution import (clinical_doctor,attribution_edit_allowed,manual_doctor_only_allowed,doctor_choices,snapshot,version,
     annotate_doctor_rows)
 from .flower_attribution_views import is_approver,is_consultant
 from .crm_income_archive import CRM_INCOME_CUTOVER
@@ -25,11 +25,13 @@ class DoctorForm(forms.Form):
         super().__init__(*args,**kwargs)
         self.fields['doctor'].queryset=doctor_choices(receipt)
         self.fields['doctor'].label_from_instance=lambda u:u.get_full_name() or u.username
+        if manual_doctor_only_allowed(receipt):
+            self.fields['own_patient'].choices=[('', 'انتخاب کنید'),('no','فقط نام پزشک؛ اختصاصی‌بودن هنوز نامشخص است')]
 
 def actors(request,r):
     if request.session.get('impersonator_user_id'):raise PermissionDenied
     a=is_approver(request.user);c=is_consultant(request.user,r)
-    if not (a or c) or not workflow_allowed(r):raise PermissionDenied
+    if not (a or c) or not attribution_edit_allowed(r):raise PermissionDenied
     return a,c
 
 def state(d):
@@ -46,6 +48,7 @@ def doctor_attribution(request,pk):
     approve,consultant=actors(request,r)
     d=DoctorAttributionDecision.objects.filter(receipt=r).first()
     clinical,reason=clinical_doctor(r)
+    manual_only=manual_doctor_only_allowed(r)
     if consultant and not approve and d and d.status=='approved':raise PermissionDenied
     initial={'doctor':d.doctor_id if d else (clinical.pk if clinical else None),
              'own_patient':'yes' if d and d.own_patient else ('no' if d else ''),
@@ -55,6 +58,8 @@ def doctor_attribution(request,pk):
         with transaction.atomic():
             r=get_object_or_404(qs.select_for_update(of=('self',)),pk=pk)
             approve,consultant=actors(request,r)
+            manual_only=manual_doctor_only_allowed(r)
+            clinical,reason=clinical_doctor(r)
             d=DoctorAttributionDecision.objects.select_for_update().filter(receipt=r).first()
             if consultant and not approve and d and d.status=='approved':raise PermissionDenied
             action=request.POST.get('action')
@@ -69,7 +74,7 @@ def doctor_attribution(request,pk):
                 d.save(update_fields=['status','reviewed_by','reviewed_at','updated_at'])
             else:
                 form=DoctorForm(r,request.POST)
-                if not form.is_valid():return render(request,'core/doctor_attribution.html',{'form':form,'receipt':r,'approver':approve,'decision':d,'clinical':clinical,'clinical_reason':reason},status=400)
+                if not form.is_valid():return render(request,'core/doctor_attribution.html',{'form':form,'receipt':r,'approver':approve,'decision':d,'clinical':clinical,'clinical_reason':reason,'manual_only':manual_only},status=400)
                 if approve and r.review_status!='approved':return HttpResponse('ابتدا رسید مالی تأیید شود.',status=409)
                 values={'doctor':form.cleaned_data['doctor'],'own_patient':form.cleaned_data['own_patient']=='yes',
                     'evidence':form.cleaned_data['evidence'].strip(),'receipt_snapshot':snapshot(r)}
@@ -87,9 +92,9 @@ def doctor_attribution(request,pk):
                 d,_=DoctorAttributionDecision.objects.update_or_create(receipt=r,defaults=values)
             AuditLog.objects.create(actor=request.user,action='doctor_attribution_review' if approve else 'doctor_attribution_proposal',
                 path=request.path,method='POST',object_type='DoctorAttributionDecision',object_id=str(r.pk),
-                summary='تصمیم پزشک مستقل از گل و مبلغ؛ بدون تغییر مالی',metadata={'before':before,'after':state(d)})
+                summary='تصمیم پزشک مستقل از گل و مبلغ؛ بدون تغییر مالی',metadata={'before':before,'after':state(d),'identity_missing_manual_only':manual_only})
             return redirect(reverse('finance_dashboard')+'#finance-ledger' if approve else 'doctor_attribution_mine')
-    return render(request,'core/doctor_attribution.html',{'form':form,'receipt':r,'approver':approve,'decision':d,'clinical':clinical,'clinical_reason':reason})
+    return render(request,'core/doctor_attribution.html',{'form':form,'receipt':r,'approver':approve,'decision':d,'clinical':clinical,'clinical_reason':reason,'manual_only':manual_only})
 
 @never_cache
 @login_required

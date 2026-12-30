@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 from core.crm_income_archive import CRM_INCOME_CUTOVER
 from core.models import (AuditLog,Branch,Country,FinancialTransaction,PatientProfile,VisitAppointment,DoctorAttributionDecision)
-from core.doctor_receipt_attribution import clinical_doctor,own_patient_candidate,version
+from core.doctor_receipt_attribution import clinical_doctor,own_patient_candidate,manual_doctor_decision_valid,pending_doctor_decision_valid,annotate_doctor_rows,version
 
 @override_settings(EXECUTIVE_USERNAMES={'doctor-review-admin'})
 class DoctorReceiptAttributionTests(TestCase):
@@ -94,8 +94,114 @@ class DoctorReceiptAttributionTests(TestCase):
         old=self.receipt(occurred_at=CRM_INCOME_CUTOVER-timedelta(seconds=1))
         self.assertEqual(self.action(self.client,old,self.doctor,'approve').status_code,403)
         no_patient=self.receipt(appointment=None,patient_ref='')
-        self.assertEqual(self.action(self.consultant_client,no_patient,self.doctor).status_code,403)
+        self.assertEqual(self.action(self.consultant_client,no_patient,self.doctor).status_code,400)
         self.assertFalse(DoctorAttributionDecision.objects.exists())
+
+    def test_missing_identity_manual_doctor_only_and_later_identity_requires_review(self):
+        r=self.receipt(appointment=None,patient_ref='')
+        original=list(FinancialTransaction.objects.filter(pk=r.pk).values())[0]
+        finance_page=self.client.get('/finance/',{'date':'1405/10/01'})
+        self.assertContains(finance_page,'انتخاب دستی پزشک')
+        from html.parser import HTMLParser
+        class DoctorLinkText(HTMLParser):
+            def __init__(self,path):
+                super().__init__();self.path=path;self.active=False;self.text=''
+            def handle_starttag(self,tag,attrs):
+                if tag=='a' and dict(attrs).get('href')==self.path:self.active=True
+            def handle_endtag(self,tag):
+                if tag=='a':self.active=False
+            def handle_data(self,data):
+                if self.active:self.text+=data
+        parser=DoctorLinkText(reverse('doctor_attribution',args=[r.pk]));parser.feed(finance_page.content.decode())
+        self.assertEqual(parser.text.strip(),'نامشخص')
+        self.assertContains(self.consultant_client.get(reverse('doctor_attribution_mine')),'انتخاب دستی پزشک')
+        url=reverse('doctor_attribution',args=[r.pk])
+        self.assertContains(self.consultant_client.get(url),'فقط نام پزشک')
+        self.assertEqual(self.action(self.consultant_client,r,self.doctor,own='yes').status_code,400)
+        self.assertEqual(self.action(self.client,r,self.doctor,'approve',own='yes').status_code,400)
+        self.assertEqual(self.action(self.consultant_client,r,self.doctor,own='no').status_code,302)
+        d=DoctorAttributionDecision.objects.get(receipt=r)
+        self.assertFalse(own_patient_candidate(r,d));self.assertFalse(manual_doctor_decision_valid(r,d))
+        self.assertContains(self.client.get('/finance/',{'date':'1405/10/01'}),'پیشنهاد دستی پزشک')
+        self.assertEqual(self.action(self.client,r,self.doctor,'approve',own='no').status_code,302)
+        d.refresh_from_db()
+        self.assertTrue(manual_doctor_decision_valid(r,d));self.assertFalse(own_patient_candidate(r,d))
+        page=self.client.get('/finance/',{'date':'1405/10/01'})
+        self.assertContains(page,'هویت بیمار در سند کامل نیست')
+        self.assertContains(page,'انتساب دستی پزشک')
+        self.assertContains(page,'خارج از پورسانت')
+        parser=DoctorLinkText(url);parser.feed(page.content.decode())
+        self.assertEqual(parser.text.strip(),self.doctor.get_full_name())
+        self.assertEqual(AuditLog.objects.filter(object_type='DoctorAttributionDecision').count(),2)
+        self.assertEqual(self.action(self.client,r,self.doctor,'approve',own='no').status_code,302)
+        self.assertEqual(AuditLog.objects.filter(object_type='DoctorAttributionDecision').count(),2)
+        self.assertEqual(self.action(self.client,r,self.other_doctor,'approve',own='no',evidence='Synthetic corrected physician reference').status_code,302)
+        d.refresh_from_db();self.assertEqual(d.doctor_id,self.other_doctor.pk)
+        self.assertTrue(manual_doctor_decision_valid(r,d));self.assertFalse(own_patient_candidate(r,d))
+        self.assertEqual(AuditLog.objects.filter(object_type='DoctorAttributionDecision').count(),3)
+        self.assertTrue(AuditLog.objects.filter(object_type='DoctorAttributionDecision').latest('pk').metadata['identity_missing_manual_only'])
+        self.assertEqual(list(FinancialTransaction.objects.filter(pk=r.pk).values())[0],original)
+        r.patient_ref=self.patient.phone;r.save(update_fields=['patient_ref'])
+        self.assertFalse(manual_doctor_decision_valid(r,d));self.assertFalse(own_patient_candidate(r,d))
+        self.assertContains(self.client.get('/finance/',{'date':'1405/10/01'}),'سند تغییر کرده؛ نیازمند تأیید دوباره')
+
+    def test_stale_pending_manual_and_normal_names_not_current_on_ledger(self):
+        from django.template.loader import render_to_string
+        for changes in ({'patient_ref':self.patient.phone},
+                        {'appointment':self.appt,'patient_ref':'09001111009'},
+                        {'source':'crm'}):
+            r=self.receipt(appointment=None,patient_ref='')
+            self.assertEqual(self.action(self.consultant_client,r,self.other_doctor,own='no').status_code,302)
+            row=annotate_doctor_rows([r],self.admin)[0]
+            self.assertTrue(row.doctor_manual_pending)
+            self.assertContains(self.client.get('/finance/',{'date':'1405/10/01'}),'پیشنهاد دستی پزشک')
+            for key,value in changes.items():setattr(r,key,value)
+            r.save(update_fields=list(changes));r.refresh_from_db()
+            row=annotate_doctor_rows([r],self.admin)[0]
+            self.assertFalse(row.doctor_manual_pending);self.assertFalse(row.doctor_pending_valid)
+            cell=render_to_string('core/_doctor_receipt_cell.html',{'x':row})
+            self.assertNotIn(self.other_doctor.get_full_name(),cell)
+            self.assertIn('نامشخص',cell)
+            self.assertIn('بایگانی CRM' if r.source=='crm' else 'سند تغییر کرده؛ نیازمند تأیید دوباره',cell)
+        r=self.receipt(appointment=None)
+        self.assertEqual(self.action(self.consultant_client,r,self.other_doctor).status_code,302)
+        d=DoctorAttributionDecision.objects.get(receipt=r)
+        self.assertTrue(pending_doctor_decision_valid(r,d))
+        self.other_doctor.profile.branch=self.other_branch;self.other_doctor.profile.save(update_fields=['branch'])
+        row=annotate_doctor_rows([r],self.admin)[0]
+        self.assertFalse(row.doctor_pending_valid)
+        self.assertNotIn(self.other_doctor.get_full_name(),render_to_string('core/_doctor_receipt_cell.html',{'x':row}))
+
+    def test_manual_only_denies_wrong_scope_conflict_and_csrf(self):
+        r=self.receipt(appointment=None,patient_ref='')
+        c=Client();c.force_login(self.other_consultant)
+        url=reverse('doctor_attribution',args=[r.pk])
+        self.assertEqual(c.get(url).status_code,403)
+        self.assertEqual(self.action(self.consultant_client,r,self.outside_doctor,own='no').status_code,400)
+        self.assertEqual(self.action(self.consultant_client,r,self.doctor,action='approve',own='no').status_code,403)
+        self.assertEqual(self.action(self.client,r,self.doctor,'approve',own='no',evidence='').status_code,400)
+        conflict=self.receipt(patient_ref='09001111009')
+        self.assertEqual(self.action(self.client,conflict,self.doctor,'approve',own='no').status_code,403)
+        archive=self.receipt(source='crm',appointment=None,patient_ref='')
+        self.assertEqual(self.action(self.client,archive,self.doctor,'approve',own='no').status_code,403)
+        browser=Client(enforce_csrf_checks=True);browser.force_login(self.consultant)
+        browser.get(url)
+        denied=self.action(browser,r,self.doctor,own='no')
+        # Staff stale/missing CSRF tokens intentionally recover via a same-path
+        # GET redirect; that 302 is NOT approval. Prove no decision/audit write.
+        self.assertEqual(denied.status_code,302)
+        self.assertEqual(denied['Location'],url)
+        self.assertIn('no-store',denied['Cache-Control'])
+        self.assertFalse(DoctorAttributionDecision.objects.exists())
+        self.assertEqual(AuditLog.objects.filter(object_type='DoctorAttributionDecision').count(),0)
+        from django.conf import settings
+        csrf=browser.cookies[settings.CSRF_COOKIE_NAME].value
+        accepted=browser.post(url,{'doctor':self.doctor.pk,'own_patient':'no',
+            'evidence':'Synthetic documented ownership review','action':'propose','version':version(r,None)},HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(accepted.status_code,302)
+        self.assertEqual(accepted['Location'],reverse('doctor_attribution_mine'))
+        self.assertEqual(DoctorAttributionDecision.objects.get(receipt=r).status,'pending')
+        self.assertEqual(AuditLog.objects.filter(object_type='DoctorAttributionDecision').count(),1)
 
     def test_finance_status_and_receipt_change_invalidates_commission(self):
         r=self.receipt(appointment=None,review_status='pending')

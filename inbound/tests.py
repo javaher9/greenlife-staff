@@ -79,3 +79,130 @@ class ShatelTests(TestCase):
         self.assertEqual(Callback.objects.count(), 1)
         event['confirmed'] = False
         self.assertEqual(send('x'*32), 400)
+
+    @patch('core.phone_lock.gate.eligible', return_value=True)
+    @patch('core.phone_lock.gate.pin_enabled', return_value=False)
+    def test_owner_metadata_only_save_and_collision(self, _pin, _eligible):
+        user = get_user_model().objects.create_user(username='synthetic-owner-ui')
+        self.client.force_login(user)
+        roster = [dict(name='test flower', site='test', extension='104', employee=None, enabled=False, backup=False)]
+        p = Policy.objects.create(pk=1, rows=roster, revision=3)
+        data = {'action':'save_owner_extensions', 'owner_revision':'3',
+                'owner-TOTAL_FORMS':'2', 'owner-INITIAL_FORMS':'0',
+                'owner-0-extension':'193', 'owner-1-extension':'194'}
+        r = self.client.post('/management/phone-center/inbound/', data)
+        self.assertEqual(r.status_code, 302)
+        p.refresh_from_db()
+        self.assertEqual(p.rows, roster)
+        self.assertEqual(p.owner_extensions, ['193','194'])
+        self.assertEqual(p.revision, 4)
+        self.assertEqual(active(p, datetime(2026,12,25,11,tzinfo=TEHRAN)), [])
+        page = self.client.get('/management/phone-center/inbound/')
+        self.assertContains(page, 'دکتر جواهریان')
+        self.assertContains(page, 'داخلی شخصی')
+        data.update({'owner_revision':'4', 'owner-INITIAL_FORMS':'2',
+                     'owner-0-extension':'104', 'owner-1-extension':'194'})
+        self.assertEqual(self.client.post('/management/phone-center/inbound/', data).status_code, 200)
+        p.refresh_from_db()
+        self.assertEqual(p.owner_extensions, ['193','194'])
+        self.assertEqual(p.rows, roster)
+        self.assertEqual(p.revision, 4)
+
+    @patch('core.phone_lock.gate.eligible', return_value=True)
+    @patch('core.phone_lock.gate.pin_enabled', return_value=False)
+    def test_group_fallback_maps_one_disabled_row_and_preserves_owner_metadata(self, _pin, _eligible):
+        user = get_user_model().objects.create_user(username='synthetic-group-ui')
+        qc = get_user_model().objects.create_user(username='synthetic-qc')
+        EmployeeProfile.objects.update_or_create(user=qc, defaults={'is_active':True, 'role':'quality_control'})
+        self.client.force_login(user)
+        roster = [dict(name='test QC', site='test', extension=ext, employee=qc.pk, enabled=False, backup=False)
+                  for ext in ('125','130')]
+        p = Policy.objects.create(pk=1, rows=roster, owner_extensions=['193'], revision=3)
+        data = {'revision':'3', 'form-TOTAL_FORMS':'2', 'form-INITIAL_FORMS':'2',
+                'call_center_fallback':'130'}
+        for i, row in enumerate(roster):
+            for field in ('name','site','extension','employee'):
+                data[f'form-{i}-{field}'] = str(row[field])
+            data[f'form-{i}-site'] = 'forged'  # disabled field must preserve persisted geographic site
+        # Tampered old per-row flag cannot override the group selector.
+        data['form-0-backup'] = 'on'
+        r = self.client.post('/management/phone-center/inbound/', data)
+        self.assertEqual(r.status_code, 302)
+        p.refresh_from_db()
+        self.assertEqual([r['backup'] for r in p.rows], [False, True])
+        self.assertTrue(all(not r['enabled'] for r in p.rows))
+        self.assertEqual(p.owner_extensions, ['193'])
+        self.assertEqual([r['site'] for r in p.rows], ['test', 'test'])
+        self.assertEqual([r['work_mode'] for r in p.rows], ['unknown', 'unknown'])
+        self.assertEqual(p.revision, 4)
+        self.assertEqual(active(p, datetime(2026,12,25,11,tzinfo=TEHRAN)), [])
+
+
+    def test_default_remote_exclusion_with_actual_attendance(self):
+        now = datetime(2026,12,25,11,tzinfo=TEHRAN)
+        rows = []
+        for role, ext, mode, backup in [('quality_control','191','unknown',True), ('call_center','192','remote',False)]:
+            user = get_user_model().objects.create_user(username='synthetic-remote-'+role)
+            EmployeeProfile.objects.update_or_create(user=user, defaults={'is_active':True, 'role':role})
+            Attendance.objects.create(user=user, date=now.date(), check_in=now)
+            rows.append(dict(employee=user.pk, enabled=True, extension=ext, work_mode=mode, backup=backup))
+        policy = Policy(rows=rows)
+        self.assertEqual(active(policy, now, reachable=['191','192']), ['191'])
+        rows[0]['work_mode'] = 'remote'
+        self.assertEqual(active(policy, now, reachable=['191','192']), [])
+        rows[1]['work_mode'] = 'unknown'
+        self.assertEqual(active(policy, now, reachable=['191','192']), ['192'])
+
+    @patch('core.phone_lock.gate.eligible', return_value=True)
+    @patch('core.phone_lock.gate.pin_enabled', return_value=False)
+    def test_guessed_future_revision_both_scopes_no_write(self, _pin, _eligible):
+        user = get_user_model().objects.create_user(username='synthetic-stale-ui')
+        self.client.force_login(user)
+        roster = [dict(name='test flower', site='test', extension='104', employee=None, enabled=False, backup=False)]
+        p = Policy.objects.create(pk=1, rows=roster, owner_extensions=['193'], revision=3)
+        main = {'revision':'4','form-TOTAL_FORMS':'1','form-INITIAL_FORMS':'1','call_center_fallback':'',
+                'form-0-name':'test flower','form-0-extension':'193'}
+        owner = {'action':'save_owner_extensions','owner_revision':'4','owner-TOTAL_FORMS':'1',
+                 'owner-INITIAL_FORMS':'1','owner-0-extension':'104'}
+        for payload in (main, owner):
+            self.assertEqual(self.client.post('/management/phone-center/inbound/', payload).status_code, 409)
+            p.refresh_from_db()
+            self.assertEqual((p.rows,p.owner_extensions,p.revision),(roster,['193'],3))
+
+
+    @patch('core.phone_lock.gate.eligible', return_value=True)
+    @patch('core.phone_lock.gate.pin_enabled', return_value=False)
+    def test_concurrent_owner_change_rejects_callcenter_before_save(self, _pin, _eligible):
+        user = get_user_model().objects.create_user(username='synthetic-race-main')
+        self.client.force_login(user)
+        roster = [dict(name='test flower', site='test', extension='104', employee=None, enabled=False, backup=False)]
+        p = Policy.objects.create(pk=1, rows=roster, owner_extensions=['193'], revision=3)
+        original = Policy.objects.select_for_update
+        def concurrent_change():
+            Policy.objects.filter(pk=1).update(owner_extensions=['105'], revision=4)
+            return original()
+        data = {'revision':'3','form-TOTAL_FORMS':'1','form-INITIAL_FORMS':'1','call_center_fallback':'',
+                'form-0-name':'test flower','form-0-extension':'105'}
+        with patch.object(Policy.objects, 'select_for_update', side_effect=concurrent_change):
+            self.assertEqual(self.client.post('/management/phone-center/inbound/', data).status_code, 409)
+        p.refresh_from_db()
+        self.assertEqual((p.rows,p.owner_extensions,p.revision),(roster,['105'],4))
+
+    @patch('core.phone_lock.gate.eligible', return_value=True)
+    @patch('core.phone_lock.gate.pin_enabled', return_value=False)
+    def test_concurrent_callcenter_change_rejects_owner_before_save(self, _pin, _eligible):
+        user = get_user_model().objects.create_user(username='synthetic-race-owner')
+        self.client.force_login(user)
+        roster = [dict(name='test flower', site='test', extension='104', employee=None, enabled=False, backup=False)]
+        p = Policy.objects.create(pk=1, rows=roster, owner_extensions=['193'], revision=3)
+        concurrent = [dict(roster[0], extension='194')]
+        original = Policy.objects.select_for_update
+        def concurrent_change():
+            Policy.objects.filter(pk=1).update(rows=concurrent, revision=4)
+            return original()
+        data = {'action':'save_owner_extensions','owner_revision':'3','owner-TOTAL_FORMS':'1',
+                'owner-INITIAL_FORMS':'1','owner-0-extension':'194'}
+        with patch.object(Policy.objects, 'select_for_update', side_effect=concurrent_change):
+            self.assertEqual(self.client.post('/management/phone-center/inbound/', data).status_code, 409)
+        p.refresh_from_db()
+        self.assertEqual((p.rows,p.owner_extensions,p.revision),(concurrent,['193'],4))

@@ -1,0 +1,228 @@
+name: Finance physician review and responsive ledger
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'core/doctor_attribution_views.py'
+      - 'core/doctor_receipt_attribution.py'
+      - 'core/templates/core/_doctor_receipt_cell.html'
+      - 'core/templates/core/doctor_attribution.html'
+      - 'core/templates/core/finance_dashboard.html'
+      - 'core/tests/test_doctor_receipt_attribution.py'
+      - 'core/tests/test_finance_dashboard_view.py'
+      - 'inbound/templates/inbound/desk.html'
+      - 'inbound/templates/inbound/row.html'
+      - 'inbound/views.py'
+      - 'inbound/models.py'
+      - 'inbound/group_fallback.py'
+      - 'inbound/migrations/0002_policy_owner_extensions.py'
+      - 'inbound/tests.py'
+      - 'inbound/test_group_fallback.py'
+      - '.github/workflows/finance-physician-review.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-physician-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: docker.io/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_DB: greenlife
+          POSTGRES_USER: greenlife
+          POSTGRES_PASSWORD: test-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U greenlife -d greenlife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "1"
+      SECRET_KEY: "synthetic-finance-physician-ci-only"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+      POSTGRES_DB: greenlife
+      POSTGRES_USER: greenlife
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      DJANGO_SETTINGS_MODULE: greenlife.settings
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Require actual isolated PostgreSQL
+        run: python manage.py shell -c "from django.db import connection; assert connection.vendor == 'postgresql' and connection.settings_dict['HOST'] == '127.0.0.1'; connection.ensure_connection()"
+      - name: Django system and migration consistency
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Migrated physician attribution, finance and inbound tests
+        run: python manage.py test core.tests.test_doctor_receipt_attribution core.tests.test_finance_dashboard_view core.tests.test_finance_reporting_scope inbound.tests inbound.test_group_fallback --verbosity 2
+      - name: Install local browser for synthetic fixture only
+        run: |
+          pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Render actual authenticated Finance page on desktop and phone
+        run: |
+          mkdir -p /tmp/finance-physician-ci
+          cat >/tmp/finance-physician-ci/test_ledger_browser.py <<'PY'
+          from urllib.parse import urlparse
+          from django.conf import settings
+          from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+          from django.test import override_settings
+          from django.urls import reverse
+          from playwright.sync_api import sync_playwright
+          from core.tests.test_doctor_receipt_attribution import DoctorReceiptAttributionTests
+
+          @override_settings(EXECUTIVE_USERNAMES={'doctor-review-admin'})
+          class FinanceLedgerBrowserTest(StaticLiveServerTestCase):
+              user=DoctorReceiptAttributionTests.user
+              receipt=DoctorReceiptAttributionTests.receipt
+              def setUp(self):
+                  DoctorReceiptAttributionTests.setUp(self)
+                  self.document_receipt=self.receipt(appointment=None,patient_ref='',person_name='Synthetic long receipt display name',receipt_image='synthetic-receipt-icon.png',analysis_status='failed')
+                  self.receipt(review_status='pending',person_name='Synthetic pending receipt display name')
+              def test_real_render_widths(self):
+                  allowed=urlparse(self.live_server_url).netloc
+                  with sync_playwright() as pw:
+                      browser=pw.chromium.launch()
+                      context=browser.new_context()
+                      context.add_cookies([{'name':settings.SESSION_COOKIE_NAME,'value':self.client.cookies[settings.SESSION_COOKIE_NAME].value,'url':self.live_server_url}])
+                      context.route('**/*',lambda route:route.continue_() if urlparse(route.request.url).netloc==allowed else route.abort())
+                      page=context.new_page()
+                      url=self.live_server_url+reverse('finance_dashboard')+'?date=1405/10/01&period=today'
+                      for width in (1024,1280,1366,390,320):
+                          page.set_viewport_size({'width':width,'height':900})
+                          response=page.goto(url,wait_until='load')
+                          self.assertEqual(response.status,200)
+                          page.locator('#finance-ledger .fin44-table tbody tr').first.wait_for()
+                          page.locator('#finance-ledger details.flower-inline').evaluate_all('(items) => items.forEach(item => item.open = true)')
+                          eye=page.locator('#finance-ledger a.fin44-receipt[aria-label="مشاهده سند"]')
+                          self.assertEqual(eye.count(),1)
+                          self.assertEqual(eye.inner_text().strip(),'')
+                          self.assertTrue(eye.locator('svg').is_visible())
+                          self.assertEqual(eye.get_attribute('title'),'مشاهده سند')
+                          self.assertEqual(eye.get_attribute('href'),self.document_receipt.receipt_image.url)
+                          self.assertEqual(eye.get_attribute('target'),'_blank')
+                          self.assertIn('noopener',eye.get_attribute('rel'))
+                          analysis=page.locator('#finance-ledger form[action="'+reverse('finance_entry_analyze',args=[self.document_receipt.pk])+'"]')
+                          self.assertEqual(analysis.count(),1)
+                          bulb=analysis.get_by_role('button',name='تحلیل',exact=True)
+                          self.assertEqual(bulb.count(),1)
+                          self.assertEqual(bulb.inner_text().strip(),'')
+                          self.assertTrue(bulb.locator('svg').is_visible())
+                          self.assertEqual(bulb.get_attribute('title'),'تحلیل')
+                          self.assertEqual(bulb.get_attribute('aria-label'),'تحلیل')
+                          self.assertTrue('receipt-analysis-icon' in bulb.get_attribute('class'))
+                          bulb.evaluate('(button) => button.disabled = true')
+                          self.assertTrue(bulb.is_disabled())
+                          self.assertEqual(bulb.evaluate('(button) => getComputedStyle(button).opacity'),'0.5')
+                          bulb.evaluate('(button) => button.disabled = false')
+                          self.assertIn('receipt-document-icon',eye.get_attribute('class'))
+                          self.assertEqual(analysis.locator('input[name="csrfmiddlewaretoken"]').count(),1)
+                          result=page.locator('#finance-ledger').evaluate('''section => {
+                            const wrap=section.querySelector('.fin44-table-wrap');
+                            const table=section.querySelector('table');
+                            const rows=[...table.querySelectorAll('tbody tr')].filter(row=>row.cells.length===12);
+                            const clipped=[];
+                            for(const row of rows) for(const [index,cell] of [...row.cells].entries()) {
+                              const cr=cell.getBoundingClientRect();
+                              for(const element of cell.querySelectorAll('a,button,select')){
+                                const r=element.getBoundingClientRect();
+                                if(r.width && r.height && (r.left<cr.left-1 || r.right>cr.right+1))clipped.push(index+1);
+                              }
+                            }
+                            return {client:wrap.clientWidth,scroll:wrap.scrollWidth,rows:rows.length,columns:table.querySelectorAll('thead th').length,clipped};
+                          }''')
+                          print('Synthetic ledger width',width,result)
+                          self.assertGreater(result['rows'],0)
+                          self.assertEqual(result['columns'],12)
+                          self.assertLessEqual(result['scroll'],result['client']+1)
+                          self.assertEqual(result['clipped'],[])
+                      browser.close()
+          PY
+          PYTHONPATH="/tmp/finance-physician-ci:$PWD" python manage.py test test_ledger_browser --verbosity 2
+      - name: Render actual authenticated inbound desk at eight widths
+        run: |
+          cat >/tmp/finance-physician-ci/test_inbound_layout.py <<'PY'
+          from urllib.parse import urlparse
+          from django.conf import settings
+          from django.contrib.auth import get_user_model
+          from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+          from django.test import override_settings
+          from django.urls import reverse
+          from playwright.sync_api import sync_playwright
+          from core.models import EmployeeProfile
+          from inbound.models import Policy
+
+          @override_settings(EXECUTIVE_USERNAMES={'admin'},TELEPHONE_PIN_ENABLED=False)
+          class InboundDeskBrowserTest(StaticLiveServerTestCase):
+              def setUp(self):
+                  User=get_user_model()
+                  self.actor=User.objects.create_superuser('admin','synthetic@example.invalid','synthetic-test')
+                  EmployeeProfile.objects.update_or_create(user=self.actor,defaults={'role':'admin','is_active':True})
+                  qc=User.objects.create_user(username='synthetic-inbound-qc')
+                  EmployeeProfile.objects.update_or_create(user=qc,defaults={'role':'quality_control','is_active':True})
+                  self.roster=[dict(name='Synthetic row '+str(i),site='Synthetic site',
+                      extension=str(1610+i),employee=qc.pk if i==1 else None,
+                      work_mode='remote' if i==0 else 'unknown',enabled=False,backup=i==1)
+                      for i in range(12)]
+                  self.personal=['1760','1761','1762']
+                  Policy.objects.create(pk=1,rows=self.roster,owner_extensions=self.personal,revision=3)
+                  self.client.force_login(self.actor)
+
+              def test_real_desk_layout_and_isolated_plaques(self):
+                  allowed=urlparse(self.live_server_url).netloc
+                  with sync_playwright() as pw:
+                      browser=pw.chromium.launch()
+                      context=browser.new_context()
+                      context.add_cookies([{'name':settings.SESSION_COOKIE_NAME,'value':self.client.cookies[settings.SESSION_COOKIE_NAME].value,'url':self.live_server_url}])
+                      context.route('**/*',lambda route:route.continue_() if urlparse(route.request.url).netloc==allowed else route.abort())
+                      page=context.new_page()
+                      page.set_viewport_size({'width':1440,'height':1000})
+                      response=page.goto(self.live_server_url+reverse('inbound_desk'),wait_until='load')
+                      self.assertEqual(response.status,200)
+                      self.assertEqual(page.locator('#items .inbound-row').count(),12)
+                      self.assertEqual(page.locator('#schedule #call-center-fallback').count(),1)
+                      self.assertEqual(page.locator('#call-center-fallback').input_value(),'1611')
+                      self.assertEqual(page.locator('#owner-schedule #owner-items fieldset').count(),3)
+                      self.assertEqual(page.locator('#schedule #owner-schedule').count(),0)
+                      self.assertEqual(page.locator('#owner-schedule #call-center-fallback').count(),0)
+                      self.assertTrue(page.locator('#items [name="form-0-remote"]').is_checked())
+                      self.assertFalse(page.locator('#items [name="form-1-remote"]').is_checked())
+                      self.assertEqual(page.locator('#items input[name$="-enabled"]:checked').count(),0)
+                      for width in (1440,1280,1024,950,768,620,390,360):
+                          page.set_viewport_size({'width':width,'height':1000})
+                          v=page.evaluate('''() => {let grid=document.querySelector('#items .inbound-row-grid');let labels=[...grid.querySelectorAll(':scope>label')];let controls=[...grid.querySelectorAll('input,select')];let box=grid.getBoundingClientRect();return {columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length, height:Math.round(box.height), labels:labels.length, controls:controls.length, visible:controls.every(x=>x.getBoundingClientRect().width>0&&x.getBoundingClientRect().height>0), fits:labels.every(x=>{let b=x.getBoundingClientRect();return b.left>=box.left-1&&b.right<=box.right+1}), scroll:document.documentElement.scrollWidth>innerWidth+1,bottoms:labels.map(x=>Math.round(x.getBoundingClientRect().bottom)), row:document.querySelector('.inbound-row').getBoundingClientRect().height, plaques:[...document.querySelectorAll('.call-center-plaque,.owner-plaque')].every(x=>{let b=x.getBoundingClientRect();return b.left>=-1&&b.right<=innerWidth+1})}}''')
+                          self.assertEqual(v['labels'],6)
+                          self.assertEqual(v['controls'],6)
+                          self.assertTrue(v['visible'] and v['fits'] and not v['scroll'] and v['plaques'],(width,v))
+                          if width>=950:
+                              self.assertEqual(v['columns'],6)
+                              self.assertLessEqual(max(v['bottoms'])-min(v['bottoms']),2)
+                              self.assertLessEqual(v['row'],90)
+                          elif width>620:self.assertEqual(v['columns'],4)
+                          else:self.assertEqual(v['columns'],2)
+                          print(f'{width}px columns={v["columns"]} row_height={v["row"]:.0f} all6_visible=1 both_plaques_fit=1 no_horizontal_overflow=1')
+                      page.locator('#add').click()
+                      self.assertEqual(page.locator('#items .inbound-row').count(),13)
+                      self.assertEqual(page.locator('#items .inbound-row').last.locator('input,select').count(),6)
+                      page.locator('#add-owner').click()
+                      self.assertEqual(page.locator('#owner-items fieldset').count(),4)
+                      self.assertEqual(page.locator('#owner-items fieldset').last.locator('input,select').count(),2)
+                      self.assertEqual(page.locator('#items input[name$="-enabled"]:checked').count(),0)
+                      browser.close()
+                  self.assertEqual(Policy.objects.get(pk=1).rows,self.roster)
+                  self.assertEqual(Policy.objects.get(pk=1).owner_extensions,self.personal)
+                  self.assertEqual(Policy.objects.get(pk=1).revision,3)
+                  print('add_rows_preserve_isolated_forms_and_no_writes=yes')
+          PY
+          PYTHONPATH="/tmp/finance-physician-ci:$PWD" python manage.py test test_inbound_layout --verbosity 2
