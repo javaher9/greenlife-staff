@@ -1,0 +1,120 @@
+name: Finance physician review and responsive ledger
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'core/doctor_attribution_views.py'
+      - 'core/doctor_receipt_attribution.py'
+      - 'core/templates/core/_doctor_receipt_cell.html'
+      - 'core/templates/core/doctor_attribution.html'
+      - 'core/templates/core/finance_dashboard.html'
+      - 'core/tests/test_doctor_receipt_attribution.py'
+      - '.github/workflows/finance-physician-review.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-physician-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: docker.io/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_DB: greenlife
+          POSTGRES_USER: greenlife
+          POSTGRES_PASSWORD: test-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U greenlife -d greenlife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "1"
+      SECRET_KEY: "synthetic-finance-physician-ci-only"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+      POSTGRES_DB: greenlife
+      POSTGRES_USER: greenlife
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      DJANGO_SETTINGS_MODULE: greenlife.settings
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Require actual isolated PostgreSQL
+        run: python manage.py shell -c "from django.db import connection; assert connection.vendor == 'postgresql' and connection.settings_dict['HOST'] == '127.0.0.1'; connection.ensure_connection()"
+      - name: Django system and migration consistency
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Migrated physician attribution and finance tests
+        run: python manage.py test core.tests.test_doctor_receipt_attribution core.tests.test_finance_dashboard_view core.tests.test_finance_reporting_scope --verbosity 2
+      - name: Install local browser for synthetic fixture only
+        run: |
+          pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Render actual authenticated Finance page on desktop and phone
+        run: |
+          mkdir -p /tmp/finance-physician-ci
+          cat >/tmp/finance-physician-ci/test_ledger_browser.py <<'PY'
+          from urllib.parse import urlparse
+          from django.conf import settings
+          from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+          from django.test import override_settings
+          from django.urls import reverse
+          from playwright.sync_api import sync_playwright
+          from core.tests.test_doctor_receipt_attribution import DoctorReceiptAttributionTests
+
+          @override_settings(EXECUTIVE_USERNAMES={'doctor-review-admin'})
+          class FinanceLedgerBrowserTest(StaticLiveServerTestCase):
+              user=DoctorReceiptAttributionTests.user
+              receipt=DoctorReceiptAttributionTests.receipt
+              def setUp(self):
+                  DoctorReceiptAttributionTests.setUp(self)
+                  self.receipt(appointment=None,patient_ref='',person_name='Synthetic long receipt display name')
+                  self.receipt(review_status='pending',person_name='Synthetic pending receipt display name')
+              def test_real_render_widths(self):
+                  allowed=urlparse(self.live_server_url).netloc
+                  with sync_playwright() as pw:
+                      browser=pw.chromium.launch()
+                      context=browser.new_context()
+                      context.add_cookies([{'name':settings.SESSION_COOKIE_NAME,'value':self.client.cookies[settings.SESSION_COOKIE_NAME].value,'url':self.live_server_url}])
+                      context.route('**/*',lambda route:route.continue_() if urlparse(route.request.url).netloc==allowed else route.abort())
+                      page=context.new_page()
+                      url=self.live_server_url+reverse('finance_dashboard')+'?date=1405/10/01&period=today'
+                      for width in (1024,1280,1366,390,320):
+                          page.set_viewport_size({'width':width,'height':900})
+                          response=page.goto(url,wait_until='load')
+                          self.assertEqual(response.status,200)
+                          page.locator('#finance-ledger .fin44-table tbody tr').first.wait_for()
+                          page.locator('#finance-ledger details.flower-inline').evaluate_all('(items) => items.forEach(item => item.open = true)')
+                          result=page.locator('#finance-ledger').evaluate('''section => {
+                            const wrap=section.querySelector('.fin44-table-wrap');
+                            const table=section.querySelector('table');
+                            const rows=[...table.querySelectorAll('tbody tr')].filter(row=>row.cells.length===12);
+                            const clipped=[];
+                            for(const row of rows) for(const [index,cell] of [...row.cells].entries()) {
+                              const cr=cell.getBoundingClientRect();
+                              for(const element of cell.querySelectorAll('a,button,select')){
+                                const r=element.getBoundingClientRect();
+                                if(r.width && r.height && (r.left<cr.left-1 || r.right>cr.right+1))clipped.push(index+1);
+                              }
+                            }
+                            return {client:wrap.clientWidth,scroll:wrap.scrollWidth,rows:rows.length,columns:table.querySelectorAll('thead th').length,clipped};
+                          }''')
+                          print('Synthetic ledger width',width,result)
+                          self.assertGreater(result['rows'],0)
+                          self.assertEqual(result['columns'],12)
+                          self.assertLessEqual(result['scroll'],result['client']+1)
+                          self.assertEqual(result['clipped'],[])
+                      browser.close()
+          PY
+          PYTHONPATH="/tmp/finance-physician-ci:$PWD" python manage.py test test_ledger_browser --verbosity 2
