@@ -2,11 +2,11 @@
 <legend>داخلی {{ f.extension.value|default:"جدید" }}</legend>
 <label>حساب حضور و غیاب {{ f.employee }}</label>
 <div class="line">
-<label>نام گل {{ f.name }}</label><label>محل کار {{ f.site }}</label>
+<label>نام همکار {{ f.name }}</label><label>محل کار {{ f.site }}</label>
 <label>داخلی {{ f.extension }}</label>
 <label class="toggle">{{ f.enabled }} دریافت ورودی</label>
 
 </div>
-<div class="actions"><label class="remove">{{ f.DELETE }} حذف ردیف</label></div>
+<div class="actions"><label>{{ f.backup }} پشتیبان کلید ۱ · کنترل کیفیت</label><label class="remove">{{ f.DELETE }} حذف ردیف</label></div>
 {% if f.errors %}<div role="alert">{{ f.errors }}</div>{% endif %}
 </fieldset>
