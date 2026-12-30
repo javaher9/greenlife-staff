@@ -107,9 +107,9 @@ class DoctorReceiptAttributionTests(TestCase):
             def __init__(self,path):
                 super().__init__();self.path=path;self.active=False;self.text=''
             def handle_starttag(self,tag,attrs):
-                if tag=='summary' and dict(attrs).get('title')=='انتخاب دستی پزشک':self.active=True
+                if (tag=='summary' and dict(attrs).get('title')=='انتخاب دستی پزشک') or (tag=='a' and dict(attrs).get('href')==self.path):self.active=True
             def handle_endtag(self,tag):
-                if tag=='summary':self.active=False
+                if tag in ('summary','a'):self.active=False
             def handle_data(self,data):
                 if self.active:self.text+=data
         parser=DoctorLinkText(reverse('doctor_attribution',args=[r.pk]));parser.feed(finance_page.content.decode())
