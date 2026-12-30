@@ -1,0 +1,32 @@
+name: One-use synthetic stage recipient R6
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-local-pbx-stage-key-r6-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  ephemeral:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Ephemeral stage public certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          umask 077
+          dest="$HOME/.local/share/greenlife-rose-pbx-local-stage-20261230-r6"
+          mkdir -m 700 "$dest"
+          trap 'rm -f "$dest/key.pem" "$dest/cert.pem" "$dest/created"; rmdir "$dest"' ERR
+          openssl req -x509 -newkey rsa:3072 -nodes -days 1 -subj '/CN=synthetic-local-stage-r6' -keyout "$dest/key.pem" -out "$dest/cert.pem" >/dev/null 2>&1
+          chmod 600 "$dest/key.pem" "$dest/cert.pem"
+          date +%s >"$dest/created"
+          echo SYNTHETIC_PUBLIC_CERTIFICATE_BEGIN
+          cat "$dest/cert.pem"
+          echo SYNTHETIC_PUBLIC_CERTIFICATE_END
+          (sleep 600; rm -f "$dest/key.pem" "$dest/cert.pem" "$dest/created"; rmdir "$dest" 2>/dev/null || true) </dev/null >/dev/null 2>&1 &
+          disown || true
