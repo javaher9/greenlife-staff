@@ -9,10 +9,10 @@
 <ul>{% for r in rows %}<li>سطر {{r.row}}: {% if r.status == 'create' %}قابل ایجاد{% elif r.status == 'fill' %}قابل تکمیل{% else %}از قبل موجود{% endif %} · ورودی سرنخ: {% if r.source_status == "preserved" %}حفظ می‌شود{% elif r.source_status == "review" %}نیازمند بررسی؛ بدون تغییر{% else %}نامشخص؛ بدون تغییر{% endif %}</li>{% endfor %}</ul>{% endif %}
 {% if issues %}<h3>مغایرت‌ها</h3><ul>{% for i in issues %}<li>سطر {{i.row}}: {{i.reason}}</li>{% endfor %}</ul>{% endif %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
-{% if permit_mode %}{% if owner_permit %}<input type="hidden" name="owner_permit" value="{{owner_permit}}">{% else %}<p><label>مجوز موقت مالک <input type="password" name="owner_permit" autocomplete="off" required maxlength="4096"></label></p>{% endif %}{% endif %}
+{% if permit_mode %}<p><label>مجوز موقت مالک <input type="password" name="owner_permit" autocomplete="off" maxlength="4096"></label></p><p><label>یا فایل خصوصی مجوز <input type="file" name="owner_permit_file" accept=".txt,text/plain"></label> <small>فقط یکی از این دو روش را انتخاب کنید.</small></p>{% endif %}
 <p><label>فایل مشتری اصلی (XLSX) <input name="profiles" type="file" accept=".xlsx" required></label></p>
 <p><label>فایل مالی اصلی (XLSX، فقط برای بررسی شعبه) <input name="finance" type="file" accept=".xlsx" required></label></p>
 <p><label>مانیفست تأییدشده فقط پرونده (JSON) <input name="manifest" type="file" accept=".json" required></label></p>
 <button name="action" value="preview">فقط پیش‌نمایش پرونده‌ها</button>
-{% if review_token %}<input type="hidden" name="review_token" value="{{review_token}}"><p>برای ثبت دقیقاً همان سه فایل را دوباره انتخاب کنید. هر اختلاف، ثبت را متوقف می‌کند.</p><label><input type="checkbox" name="confirm" value="approve-profile-only"> فقط همین پرونده‌ها و اثر انگشت بسته را تأیید می‌کنم؛ بدون ثبت فیش یا خدمت.</label><button name="action" value="apply">ثبت همان پرونده‌های تأییدشده</button>{% endif %}
+{% if review_token %}<input type="hidden" name="review_token" value="{{review_token}}"><p>برای ثبت دقیقاً همان سه فایل را دوباره انتخاب کنید. {% if permit_mode %}همان مجوز موقت را نیز دوباره وارد یا فایل آن را انتخاب کنید. {% endif %}هر اختلاف، ثبت را متوقف می‌کند.</p><label><input type="checkbox" name="confirm" value="approve-profile-only"> فقط همین پرونده‌ها و اثر انگشت بسته را تأیید می‌کنم؛ بدون ثبت فیش یا خدمت.</label><button name="action" value="apply">ثبت همان پرونده‌های تأییدشده</button>{% endif %}
 </form></div>{% endblock %}
