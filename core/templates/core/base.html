@@ -398,6 +398,15 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
 @media(max-width:1050px){.gl-idea-quick{display:inline-flex!important}}
 </style>
 {% include "core/_account_light_styles.html" %}
+<style>
+.doctor-inline{min-width:0;max-width:100%;text-align:right}
+.doctor-inline summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:4px;list-style:none;border:1px solid #829b9a;border-radius:7px;padding:4px 6px;font-size:11px}
+.doctor-inline summary:after{content:"▾"}.doctor-inline[open] summary:after{content:"▴"}
+.doctor-inline summary::-webkit-details-marker{display:none}
+.doctor-inline form{display:grid;gap:4px;margin-top:4px}
+.doctor-inline select{min-width:0;width:100%;max-width:100%;font:inherit;padding:4px}
+.doctor-inline button{font:inherit;padding:4px 6px;cursor:pointer}
+</style>
 </head>
 <body class="{% if executive_access or user.profile.role == 'admin' %}gl-executive-nav-enabled gl-executive-dark-surfaces {% endif %}gl-app {% if request.resolver_match.url_name == 'patient_360' or request.resolver_match.url_name == 'patient_360_search' or request.resolver_match.url_name == 'patient_360_from_appointment' or request.resolver_match.url_name == 'patient_360_from_lead' %}gl-patient360-workspace{% else %}gl-premium-dark{% endif %} gl-lang-{{ ui_language|default:'fa' }} gl-dir-{{ ui_direction|default:'rtl' }} gl-page-{{ request.resolver_match.url_name|default:'unknown' }} {% if user.is_authenticated %}gl-authenticated {% if user.profile.role == 'employee' or user.profile.role == 'call_center' or user.profile.role == 'consultant' or user.profile.role == 'doctor' or user.profile.role == 'receptionist' or user.profile.role == 'quality_control' %}gl-role-employee{% endif %} {% if user.profile.role == 'call_center' %}gl-role-call-center{% endif %} {% if user.profile.role == 'consultant' %}gl-role-consultant{% endif %} {% if user.profile.role == 'receptionist' %}gl-role-receptionist{% endif %}{% else %}gl-guest{% endif %} {% if request.resolver_match.url_name == 'branch_live_dashboard' %}gl-manager-dashboard{% endif %}">
 {% if request.session.impersonator_user_id %}
