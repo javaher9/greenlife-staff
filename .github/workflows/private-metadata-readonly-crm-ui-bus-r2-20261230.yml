@@ -1,0 +1,67 @@
+name: Private one-use metadata check CRM UI bus check R2
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/private-metadata-readonly-crm-ui-bus-r2-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  read-only:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: One-use encrypted metadata-only check
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          python3 -B - <<'PYCODE'
+          import base64,hashlib,os,pathlib as P,re,stat,subprocess,time,sys,json,tempfile
+          def require(v,label):
+              if not v:raise RuntimeError(label)
+          def digest(b):return hashlib.sha256(b).hexdigest()
+          def owned_regular(p):
+              st=p.lstat()
+              return stat.S_ISREG(st.st_mode) and not p.is_symlink() and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o600
+          root=P.Path.home()/'.local/share/greenlife-private-metadata-crm-ui-bus-r2-20261230'
+          key=root/'key.pem'; cert=root/'cert.pem'; created=root/'created'; consumed=root/'consuming.pem'
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700,'recipient invalid')
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink(),'one-use recipient invalid')
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) and 0<=time.time()-int(stamp)<600,'recipient expired')
+              require(digest(cert.read_bytes())=='b9969df502349ee02e01cceac24eb75684791b3ba33037aff79fb881a56f5806','certificate mismatch')
+              cipher=base64.b64decode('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',validate=True)
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-recip',str(cert),'-inkey',str(consumed)],input=cipher,capture_output=True,timeout=10)
+              require(d.returncode==0 and digest(d.stdout)=='a7a7e32f23a01aa543c856ef1b8e80a611b31184407d61c3cf91769ac08276d4' and len(d.stdout)<10000,'probe integrity mismatch')
+              payload=d.stdout
+          finally:
+              for p in (consumed,cert,created):p.unlink(missing_ok=True)
+              root.rmdir()
+          env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+          env.update(PYTHONDONTWRITEBYTECODE='1')
+          result=subprocess.run([sys.executable,'-I','-B','-c',payload.decode()],env=env,capture_output=True,timeout=55)
+          require(result.returncode==0 and 0<len(result.stdout)<4096,'metadata verification incomplete')
+          # Only validated, bounded JSON objects are accepted, without arbitrary text/logs.
+          lines=result.stdout.decode('utf-8').splitlines()
+          require(1<=len(lines)<=2,'metadata envelope invalid')
+          for line in lines:
+              obj=json.loads(line)
+              require(type(obj) is dict and 1<=len(obj)<=30,'metadata envelope invalid')
+              for k,v in obj.items():
+                  require(re.fullmatch(r'[A-Za-z0-9_]{1,60}',k) and type(v) in (str,int,bool),'metadata field invalid')
+                  require(type(v)!=str or bool(re.fullmatch(r'[A-Za-z0-9_:/.-]{1,180}',v)),'metadata text invalid')
+                  require(type(v)!=int or 0<=v<=1000000000,'metadata count invalid')
+          with tempfile.TemporaryDirectory(prefix='private-metadata-response-') as tmp:
+              response=P.Path(tmp)/'cert.pem'
+              response.write_bytes(base64.b64decode('LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVLekNDQXBPZ0F3SUJBZ0lVU1hRa3N2Tnd1QnpRZWx5RXMwU3g0ZlZSamhFd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0pURWpNQ0VHQTFVRUF3d2FjSEpwZG1GMFpTMXlaWE53YjI1elpTMXlaV05wY0dsbGJuUXdIaGNOTWpZeApNak13TURreU16QXhXaGNOTWpZeE1qTXhNRGt5TXpBeFdqQWxNU013SVFZRFZRUUREQnB3Y21sMllYUmxMWEpsCmMzQnZibk5sTFhKbFkybHdhV1Z1ZERDQ0FhSXdEUVlKS29aSWh2Y05BUUVCQlFBRGdnR1BBRENDQVlvQ2dnR0IKQU15VzdJYnRRdU9VSExDa1p5dHFFU1lyT2hHTG9OY2lUVzNrbE1oWkZYTVRyVnBsMkl1T0oyNk92WXkzWXFHVQpGQ3N6d3l4QnhiYkFNMTZ5M1pVWGJXZkdUcEtXT3VWNWhtUDlObmpaZnNNNVhGdURvdE9xZzExbytVc3RBWDMvCmFSQ2hRTGdjdmY5L25Nd0RyVUZoRndMVmRLZ2x2dXVyVWdnQ2dXTzJUSktGRW1xam96ZmNUU0NQbEhFVmtoK1cKQXdHNVViZWQvUEtLZkFPWm9kUEtDd0s0eVlyRmgvZjhpUlVaZzBjQnc4V3Nic0hHa01TV0VZVUl5dmdrUlhlLwpwQWNLQVZldXNuTXA2eDRQQXg0aHFDRkoza3dBclplaDNxSnd2aWlnVHlSR2lkbkJaZWUwaFNuY0R1S2RBb1k5CkI0OCtaeFJGYkU4NzV6Rk5yUVBHTEpWdXlibmlNNjc0bmdnZW82SnJld053VVVtbXJxeGlTdFYramhXT0x3NmsKSjZsdUhKcDJkYzNWaXllakl6MEJvSlExVjZCYnJyMzh6OXZqVTFtZGRuWU95c2VKQjlwMHBkc0hpY05UUUZregpaeDN6STdBN29zTFJvREYyMFlUaVpjSWZqd2ZEU2lSRGg0d2c5aVJ2M0YzdEJIc3diMWRzTG5iM0IrbFA4UGVJCnJRSURBUUFCbzFNd1VUQWRCZ05WSFE0RUZnUVV5UTAwVk9RRElZQnhjNzJIbjRGdzA4Y1FOeTR3SHdZRFZSMGoKQkJnd0ZvQVV5UTAwVk9RRElZQnhjNzJIbjRGdzA4Y1FOeTR3RHdZRFZSMFRBUUgvQkFVd0F3RUIvekFOQmdrcQpoa2lHOXcwQkFRc0ZBQU9DQVlFQURWNWM4QXNtVnkzamFDTlZqTzdjaXdBVVB4Q2FGajBURkxES1B1RjkyWmx5CnFZbUVYVGthSTkxSGZXZVdmT1VRRXg4dXR4Y3ZGMjVLcDBTd2JyZ0RJTjMzWVlieWJ6UTUzU2wrN0x4VHI4ZmoKdllDTnd3QU5YTmlqeE9VK1N1a0EwZ0x6dC9HREszdlpZb0t1cGxFSlM2bHE0OC9EYmNJUEpaSTk1TThLSVM3SQpxRE5MWUFVdStPcGczeXUxdFBYc0M2ZGNQdFNXL0ZjZDBveGlTaTc3TmF1Tml1YzVKclhaMGtCd1VIRXM1R2JCClorM0loZERMd2RTNVBGOTJaYXBVYkdaN0tWekV4MEdoRkgycVhHZngvVWhFQWEzTUF1RndCY2lLcUtmVXArTCsKU054Ky9KZGszOE9qWGJDNDZJZzlSYjBpaUZ0K1NUeldkOTY2THFraGxXZFJoekp4RDFKOE1Sc3hMNUhGTGlzNQpORFVDYlNNcDNCT1JVMVNlM3JZKzExZExOWDYrNWZOMTQxNjF6YW1YSlZaeHJMSW9JS0pCWlA2UEVkQ1MwUG1lCkpiUVA4QndQZFlzbjMvOWV4WmZnV1ZvQlA4Y2RkRlJlYUo5ZEE5OUlxdnFqL0Zrb2RSTHRjSDR6VW5UZS9uS0YKTHRMQ3hMSFdpK0NlZGRrNk5UNUsKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=',validate=True))
+              require(digest(response.read_bytes())=='f325cbf412d1bcbc4410a9f8b7e3c6236b60fef196921c38b5bd9de8549e4380','response certificate mismatch')
+              e=subprocess.run(['openssl','cms','-encrypt','-binary','-aes-256-cbc','-outform','DER',str(response)],input=result.stdout,capture_output=True,timeout=10)
+              require(e.returncode==0 and 0<len(e.stdout)<10000,'metadata response unavailable')
+              print('METADATA_ENCRYPTED_RESPONSE='+base64.b64encode(e.stdout).decode(),flush=True)
+          print('ONLY_METADATA_NO_PRODUCTION_CHANGE',flush=True)
+          PYCODE
