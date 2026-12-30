@@ -7,7 +7,7 @@
 {% if applied %}<h2>نتیجه ثبت همان بسته</h2><ul>{% for k,v in applied.items %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul>{% endif %}
 {% if summary %}<h2>پیش‌نمایش بدون ثبت</h2><p>جمع فیش‌های واجد مبلغ در منبع انتخابی: {{ summary.source_selected_toman }} تومان؛ قابل ایجاد: {{ summary.create_toman }}؛ از قبل موجود: {{ summary.unchanged_toman }}؛ مبلغ متوقف: {{ summary.held_toman }}. جمع ردیف‌های قابل بررسی قبل از دی: {{ summary.before_cutover_toman }}؛ آرشیو از دی: {{ summary.archived_from_cutover_toman }}؛ موارد توقف: {{ summary.blocked }}.</p>
 <p>مشتری انتخابی {{ summary.selected_profiles }}؛ نتیجه مشتری: {{ summary.profiles }}؛ نتیجه فیش: {{ summary.receipts }}؛ مشتری متوقف {{ summary.held_profiles }}؛ فیش متوقف {{ summary.held_receipt_rows }}.</p>
-<p>اثر انگشت بسته: <code>{{ digest }}</code></p>
+{% if summary.scoped_pos_s_rows %}<p>نگاشت تاریخی تأییدشده کارتخوان → POS-S در {{ summary.scoped_pos_s_rows }} فیش قابل بررسی، بدون بازنویسی متن منبع.</p>{% endif %}<p>اثر انگشت بسته: <code>{{ digest }}</code></p>
 {% endif %}
 {% if issues %}<h3>مغایرت‌ها (شماره سطر فایل)</h3><ul>{% for i in issues %}<li>{{ i.type }} · سطر {{ i.row }}: {{ i.reason }}</li>{% endfor %}</ul>{% endif %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}

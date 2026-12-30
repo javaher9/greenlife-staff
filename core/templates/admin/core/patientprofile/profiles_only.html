@@ -1,0 +1,17 @@
+{% extends 'admin/base_site.html' %}
+{% block content %}<div dir="rtl" style="max-width:950px">
+<h2>انتقال کنترل‌شده فقط پرونده مشتری (حداکثر ۱۰ نفر)</h2>
+<p>دو فایل اصلی و مانیفست تأییدشده پرونده را انتخاب کنید. فایل مالی فقط مرجع بررسی شعبه و ورودی سرنخ است؛ هیچ فیش، درآمد، لید، نوبت، پیامک یا درمانی ثبت نمی‌شود. اطلاعات موجود فقط در صورت تطبیق و خالی بودن فیلد تکمیل می‌شود.</p>
+{% if not apply_enabled %}<p role="status">فقط پیش‌نمایش فعال است؛ ثبت واقعی نیازمند مجوز جداگانه برای همین مانیفست است.</p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if applied %}<h3>نتیجه ثبت پرونده‌های تأییدشده</h3><p>ایجاد {{ applied.profiles_created }} · تکمیل {{ applied.profiles_filled }} · از قبل موجود {{ applied.profiles_unchanged }} · فیش جدید {{ applied.receipts_created }}</p>{% endif %}
+{% if summary %}<h3>پیش‌نمایش بدون ثبت</h3><p>انتخاب {{summary.selected}} · قابل ایجاد {{summary.create}} · قابل تکمیل {{summary.fill}} · موجود {{summary.unchanged}} · متوقف {{summary.held}}</p><p>اثر انگشت بسته: <code>{{digest}}</code></p>
+<ul>{% for r in rows %}<li>سطر {{r.row}}: {% if r.status == 'create' %}قابل ایجاد{% elif r.status == 'fill' %}قابل تکمیل{% else %}از قبل موجود{% endif %} · ورودی سرنخ: {% if r.source_status == "preserved" %}حفظ می‌شود{% elif r.source_status == "review" %}نیازمند بررسی؛ بدون تغییر{% else %}نامشخص؛ بدون تغییر{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if issues %}<h3>مغایرت‌ها</h3><ul>{% for i in issues %}<li>سطر {{i.row}}: {{i.reason}}</li>{% endfor %}</ul>{% endif %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<p><label>فایل مشتری اصلی (XLSX) <input name="profiles" type="file" accept=".xlsx" required></label></p>
+<p><label>فایل مالی اصلی (XLSX، فقط برای بررسی شعبه) <input name="finance" type="file" accept=".xlsx" required></label></p>
+<p><label>مانیفست تأییدشده فقط پرونده (JSON) <input name="manifest" type="file" accept=".json" required></label></p>
+<button name="action" value="preview">فقط پیش‌نمایش پرونده‌ها</button>
+{% if review_token %}<input type="hidden" name="review_token" value="{{review_token}}"><p>برای ثبت دقیقاً همان سه فایل را دوباره انتخاب کنید. هر اختلاف، ثبت را متوقف می‌کند.</p><label><input type="checkbox" name="confirm" value="approve-profile-only"> فقط همین پرونده‌ها و اثر انگشت بسته را تأیید می‌کنم؛ بدون ثبت فیش یا خدمت.</label><button name="action" value="apply">ثبت همان پرونده‌های تأییدشده</button>{% endif %}
+</form></div>{% endblock %}

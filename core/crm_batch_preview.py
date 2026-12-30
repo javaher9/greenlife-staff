@@ -15,6 +15,9 @@ from .models import normalize_lead_phone, Branch, EmployeeProfile, FinancialTran
 from .call_center_identity import active_finance_flower_users, finance_flower_display_name
 from .forms import ConsultantFinanceEntryForm
 from .finance_payment_methods import canonical_payment_method
+from .crm_scoped_payment_mapping import approved_pair, resolve_historical_method
+import csv
+from io import StringIO
 from .treatment_excel_weekly_import import NS, _col_index, _text
 
 FINANCE = ('CustomerId','کلینیک','تاریخ پرداخت','مبلغ فیش پرداختی','نحوه پرداخت فیش','تاریخ فیش پرداختی','پرداخت خدمات مرتبط','مشتری','پزشک','گل','ورودی سرنخ')
@@ -125,6 +128,7 @@ def profile_decision(row, evidence):
 
 
 def build_preview(profile_raw,finance_raw):
+    mapping=approved_pair(profile_raw,finance_raw); mapped_count=0
     profiles=read_rows(profile_raw,COLUMNS,required_columns=COLUMNS[:-1]); finance=read_rows(finance_raw,FINANCE,required_columns=('CustomerId','کلینیک',*REQUIRED))
     if not profiles or not finance: raise ValueError('هر دو فایل باید داده داشته باشند.')
     code_count=Counter(v['کد مشتری'] for _,v,_ in profiles); cases=Counter(archive_key(v['شماره پرونده']) for _,v,_ in profiles)
@@ -172,7 +176,10 @@ def build_preview(profile_raw,finance_raw):
         if not doctor_key or doctors[doctor_key]!=1:notes.append('پزشک تعیین نشده یا نیازمند نگاشت')
         if not present(v['گل']) or flowers[name_key(v['گل'])]!=1:notes.append('گل تعیین نشده یا نیازمند نگاشت')
         method=v['نحوه پرداخت فیش']
-        if canonical_payment_method(method) not in methods:issues.append('روش کلی پرداخت، حساب مقصد قطعی نیست')
+        resolved, mapped=resolve_historical_method(method,mapping)
+        if mapped:
+            mapped_count+=1;notes.append('نگاشت مالک فقط برای همین فایل تاریخی: کارتخوان → POS-S؛ متن اصلی حفظ می‌شود')
+        if resolved not in methods:issues.append('روش کلی پرداخت، حساب مقصد قطعی نیست')
         if present(v['پرداخت خدمات مرتبط']) and name_key(v['پرداخت خدمات مرتبط']) not in reasons:notes.append('علت دریافت با دسته‌های فعلی تطبیق قطعی ندارد')
         if code not in by_code and not patient_counts[code] and not lead_counts[code] and not present(v['ورودی سرنخ']):issues.append('برای لید جدید ورودی سرنخ لازم است')
         if code in by_code and code_count[code]!=1:issues.append('شناسه مشتری در منبع تکراری است')
@@ -182,7 +189,7 @@ def build_preview(profile_raw,finance_raw):
         except ValueError:receipt_day=None;issues.append('تاریخ فیش نیازمند بررسی')
         possible=sum(1 for e in existing.get(code,[]) if receipt_day and timezone.localtime(e.occurred_at).date()==receipt_day and amount is not None and e.amount in (amount,amount*10))
         if possible:issues.append(f'{possible} دریافت موجود با تاریخ و مبلغ احتمالی مشابه')
-        exact=sum(1 for e in existing.get(code,[]) if receipt_day and timezone.localtime(e.occurred_at).date()==receipt_day and amount is not None and e.amount in (amount,amount*10) and e.branch and e.branch.name==v['کلینیک'] and name_key(e.person_name)==name_key(v['مشتری']) and e.payment_method==method and e.service==v['پرداخت خدمات مرتبط'])
+        exact=sum(1 for e in existing.get(code,[]) if receipt_day and timezone.localtime(e.occurred_at).date()==receipt_day and amount is not None and e.amount in (amount,amount*10) and e.branch and e.branch.name==v['کلینیک'] and name_key(e.person_name)==name_key(v['مشتری']) and (canonical_payment_method(e.payment_method)==resolved if mapped else e.payment_method==method) and e.service==v['پرداخت خدمات مرتبط'])
         if exact:issues.append(f'{exact} دریافت با تمام فیلدهای قابل مقایسه همسان؛ بازبینی الزامی')
         if code in by_code:
             profile_status=next((r['action'] for r in pre if r['code']==code),'نیازمند بررسی')
@@ -194,4 +201,36 @@ def build_preview(profile_raw,finance_raw):
         else:identity='تعارض چند پرونده؛ متوقف'
         notes.append('مبلغ منبع تومان؛ تبدیل و نگاشت قبل از تأیید ثبت کنترل شود')
         result.append({'number':n,'data':[v[k] for k in FINANCE],'code':code,'eligible':is_eligible,'identity':identity,'issues':issues,'notes':notes})
-    return {'profiles':pre,'finance':result,'finance_columns':FINANCE,'eligible':eligible,'total':total,'profile_count':len(pre),'finance_count':len(result),'common_count':len(set(by_code)&ids),'profile_actions':dict(Counter(r['action'] for r in pre)),'finance_clear':sum(1 for r in result if r['eligible'] and not r['issues'])}
+    return {'profiles':pre,'finance':result,'finance_columns':FINANCE,'eligible':eligible,'total':total,'profile_count':len(pre),'finance_count':len(result),'common_count':len(set(by_code)&ids),'profile_actions':dict(Counter(r['action'] for r in pre)),'finance_clear':sum(1 for r in result if r['eligible'] and not r['issues']),
+            'scoped_pos_s_mapping':bool(mapping),'scoped_pos_s_rows':mapped_count}
+
+
+# Fixed category strings only. Never copy raw rows, messages, names, IDs,
+# phone numbers, amounts, dynamic text or source filenames into a shared file.
+def _reason_category(message):
+    groups=(
+        ('تکرار/دریافت موجود',('تکرار','دریافت موجود','همسان','قبلاً','موجود مشابه')),
+        ('فرمول/ساختار',('فرمول','اکسل','قالب','ساختار')),
+        ('شعبه',('شعبه',)),
+        ('روش پرداخت',('روش','حساب مقصد','نگاشت مالک')),
+        ('اطلاعات تکمیلی',('پزشک','گل','علت دریافت','ورودی سرنخ','تلفن ثابت')),
+        ('تاریخ/مبلغ/شرط فیش',('تاریخ','مبلغ','سه شرط','شرط فیش')),
+        ('شناسه/هویت',('هویت','شناسه','کد','نام','لید','پرونده','بایگانی','موبایل','شماره')),
+    )
+    for label,tokens in groups:
+        if any(t in message for t in tokens):return label
+    return 'بررسی/توضیح'
+
+def review_summary_csv(report):
+    out=StringIO(newline='')
+    writer=csv.writer(out)
+    writer.writerow(['نوع ردیف','شماره سطر فایل','نتیجه پیشنهادی','دسته مانع/دلیل','دسته اطلاعات تکمیلی'])
+    profile_labels={'قابل ایجاد','قابل تکمیل','قبلاً ثبت شده','نیازمند بررسی'}
+    def categories(values):return ' | '.join(sorted({_reason_category(v) for v in values}))
+    for row in report['profiles']:
+        status=row['action'] if row['action'] in profile_labels else 'نیازمند بررسی'
+        writer.writerow(['مشتری',int(row['number']),status,categories(row['issues']),''])
+    for row in report['finance']:
+        status='مستثنی' if not row['eligible'] else 'نیازمند بررسی' if row['issues'] else 'واجد شرایط اولیه بدون مانع شناسایی‌شده'
+        writer.writerow(['فیش',int(row['number']),status,categories(row['issues']),categories(row['notes'])])
+    return '\ufeff'+out.getvalue()
