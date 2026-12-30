@@ -57,12 +57,14 @@ def dashboard(request):
     ).order_by('-created_at')
     stages = [{'key': key, 'label': label, 'count': programs.filter(state=key).count()} for key, label in SchoolProgram.STATES]
     finance = financials(families, programs) if is_executive(request.user) else None
-    if finance and (request.GET.get('from') or request.GET.get('to')):
+    from core.staff_date_filters import range_context
+    dates=range_context(request)
+    if finance and (dates['from_date'] or dates['to_date'] or dates['date_filter_error']):
         finance['estimate'] = None  # Costs belong to whole cohorts, not a registration date slice.
     return render(request, 'schools/dashboard.html', {
         'programs': Paginator(programs, 24).get_page(request.GET.get('page')), 'query': request.GET.get('q', ''),
         'executive': is_executive(request.user), 'metrics': metric_cards(request, families), 'tasks': metric_cards(request, families, TASKS),
-        'finance': finance,
+        'finance': finance, **dates,
         'stages': stages, 'states': SchoolProgram.STATES,
         'branches': Branch.objects.filter(pk__in=scope.values('organization__branch_id')),
         'coordinators': scope.values('coordinator_id', 'coordinator__first_name', 'coordinator__last_name', 'coordinator__username').distinct(),
@@ -73,7 +75,7 @@ def dashboard(request):
 def families_list(request):
     programs, families = select(request, programs_for(request.user))
     bucket = request.GET.get('bucket', 'all')
-    families = families.filter(criterion(bucket)).select_related('member', 'program__organization', 'visit_appointment').prefetch_related('children')
+    families = families.filter(criterion(bucket)).select_related('member', 'program__organization__branch__country', 'visit_appointment').prefetch_related('children')
     search = request.GET.get('parent', '').strip()[:100]
     if search:
         families = families.filter(Q(parent_name__icontains=search) | Q(member__phone__icontains=search))
@@ -150,7 +152,7 @@ def qr(request, pk):
 @staff_only
 @require_http_methods(['GET', 'POST'])
 def coordinate(request, pk):
-    enrollment = get_object_or_404(FamilyEnrollment.objects.select_related('program__organization', 'member'), pk=pk, program__in=programs_for(request.user))
+    enrollment = get_object_or_404(FamilyEnrollment.objects.select_related('program__organization__branch__country', 'member'), pk=pk, program__in=programs_for(request.user))
     form = CoordinationForm(request.POST or None, instance=enrollment)
     if not is_executive(request.user):
         form.fields.pop('contract_amount')
@@ -205,7 +207,7 @@ def join(request, token):
         return redirect('schools_family')
     if not program.is_open:
         return render(request, 'schools/join.html', {'program': program}, status=409)
-    form = EnrollmentForm(request.POST or None, initial={'parent_name': member.full_name})
+    form = EnrollmentForm(request.POST or None, initial={'parent_name': member.full_name},country=program.organization.branch.country)
     if request.method == 'POST' and form.is_valid():
         with transaction.atomic():
             program = SchoolProgram.objects.select_for_update().get(pk=program.pk)
@@ -231,7 +233,7 @@ def family(request):
     member = _require_member(request)
     if not isinstance(member, CustomerPortalMember):
         return member
-    enrollments = member.school_enrollments.select_related('program__organization__branch').prefetch_related('children__growth_records')
+    enrollments = member.school_enrollments.select_related('program__organization__branch__country').prefetch_related('children__growth_records')
     if request.method == 'POST':
         enrollment_id = request.POST.get('enrollment', '')
         if not enrollment_id.isascii() or not enrollment_id.isdecimal():
@@ -279,7 +281,7 @@ def child_add(request, pk):
     if not isinstance(member, CustomerPortalMember):
         return member
     enrollment = get_object_or_404(FamilyEnrollment, pk=pk, member=member)
-    form = ChildForm(request.POST or None)
+    form = ChildForm(request.POST or None,country=enrollment.program.organization.branch.country)
     if request.method == 'POST' and form.is_valid():
         with transaction.atomic():
             enrollment = FamilyEnrollment.objects.select_for_update().get(pk=pk)
@@ -304,9 +306,9 @@ def child_add(request, pk):
 def clinical(request, pk=None):
     if not can_clinical(request.user):
         raise PermissionDenied
-    children = Child.objects.filter(enrollment__program__in=programs_for(request.user, clinical=True)).select_related('enrollment__program__organization').order_by('name')
+    children = Child.objects.filter(enrollment__program__in=programs_for(request.user, clinical=True)).select_related('enrollment__program__organization__branch__country').order_by('name')
     child = get_object_or_404(children, pk=pk) if pk else None
-    form = GrowthForm(request.POST or None, initial={'measured_on': timezone.localdate()}) if child else None
+    form = GrowthForm(request.POST or None, initial={'measured_on': timezone.localdate()},country=child.enrollment.program.organization.branch.country) if child else None
     if request.method == 'POST':
         if not child:
             raise PermissionDenied

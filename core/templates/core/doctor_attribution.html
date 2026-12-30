@@ -1,8 +1,8 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}
 {% block content %}
 <section class="panel" style="max-width:760px;margin:20px auto;padding:18px">
 <h1>انتساب مستقل پزشک</h1>
-<p>رسید شماره {{ receipt.pk }} · {{ receipt.person_name }} · {{ receipt.occurred_at|jdate }} · {{ receipt.amount|million_toman }} میلیون تومان</p>
+<p>رسید شماره {{ receipt.pk }} · {{ receipt.person_name }} · {% gl_date receipt.occurred_at country=receipt.branch.country %} · {{ receipt.amount|million_toman }} میلیون تومان</p>
 <p>{% if clinical %}پزشک ویزیت مستند: {{ clinical.get_full_name|default:clinical.username }}{% else %}{{ clinical_reason }}{% endif %}</p>
 <p>پزشک ویزیت به‌تنهایی مالک بیمار نیست. فقط با مدرک، پزشک و اختصاصی‌بودن بیمار را مشخص کنید. این بررسی مستقل از گل است و هیچ مبلغی به حقوق اضافه نمی‌کند.</p>
 {% if decision %}<p>وضعیت: {{ decision.get_status_display }} · {{ decision.doctor.get_full_name|default:decision.doctor.username }}</p>{% endif %}

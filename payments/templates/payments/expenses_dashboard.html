@@ -75,14 +75,16 @@ tbody tr:hover{background:#ffffff08}.amount{font-weight:800;font-variant-numeric
 </div>
 <div class="note">نکته: «متعلق به شرکت» به معنای تأیید مالیاتی نیست. پرداخت‌های شخصی در گزارش داخلی می‌مانند و نباید خودکار وارد هزینه‌های قابل قبول شرکت یا اظهارنامه شوند.</div>
 <section class="panel">
- <h2>جست‌وجو و فیلتر تمام هزینه‌ها</h2>
+ <h2>جست‌وجو و فیلتر تمام هزینه‌ها</h2>{% if date_filter_error %}<p role="alert" class="note">{{ date_filter_error }}</p>{% endif %}
  <form method="get" class="filter">
   <div><label>جست‌وجو در توضیحات، گیرنده و افراد<input name="q" value="{{ query }}" placeholder="مثلاً وکیل، تعمیر دستگاه، شعبه پونک"></label></div>
   <div><label>موضوع هزینه<select name="category"><option value="">همه دسته‌ها</option>{% for key,title in categories %}<option value="{{ key }}" {% if key == selected_category %}selected{% endif %}>{{ title }}</option>{% endfor %}</select></label></div>
   <div><label>متعلق به<select name="owner"><option value="">همه موارد</option>{% for key,title in owners %}<option value="{{ key }}" {% if key == selected_owner %}selected{% endif %}>{{ title }}</option>{% endfor %}</select></label></div>
   <div><label>وضعیت<select name="state"><option value="">همه وضعیت‌ها</option><option value="pending" {% if selected_status == 'pending' %}selected{% endif %}>در انتظار تأیید</option><option value="needs_info" {% if selected_status == 'needs_info' %}selected{% endif %}>نیازمند توضیح</option><option value="approved" {% if selected_status == 'approved' %}selected{% endif %}>در صف پرداخت</option><option value="paid" {% if selected_status == 'paid' %}selected{% endif %}>پرداخت‌شده</option><option value="rejected" {% if selected_status == 'rejected' %}selected{% endif %}>ردشده</option></select></label></div>
-  <div><label>از تاریخ میلادی<input type="date" name="from" value="{{ from_date }}"></label></div>
-  <div><label>تا تاریخ میلادی<input type="date" name="to" value="{{ to_date }}"></label></div>
+{% if not filter_country_fixed %}<label>تقویم فیلتر<select name="filter_calendar"><option value="">انتخاب تقویم</option><option value="IR" {% if filter_country == 'IR' %}selected{% endif %}>شمسی (ایران)</option><option value="TR" {% if filter_country == 'TR' %}selected{% endif %}>میلادی (ترکیه)</option></select></label>{% endif %}
+<input type="hidden" name="from" value="{{ from_date }}"><input type="hidden" name="to" value="{{ to_date }}">
+<label>از تاریخ {% if filter_country == 'IR' %}شمسی{% elif filter_country == 'TR' %}میلادی{% endif %}<input type="text" inputmode="numeric" dir="ltr" name="from_local" value="{{ from_date_local }}" placeholder="{% if filter_country == 'IR' %}1405/10/01{% elif filter_country == 'TR' %}2026/12/22{% else %}سال/ماه/روز{% endif %}"></label>
+<label>تا تاریخ <input type="text" inputmode="numeric" dir="ltr" name="to_local" value="{{ to_date_local }}" placeholder="سال/ماه/روز"></label>
   <div><button type="submit">اعمال فیلتر</button></div>
  </form>
 </section>
@@ -110,9 +112,9 @@ tbody tr:hover{background:#ffffff08}.amount{font-weight:800;font-variant-numeric
  {% empty %}<tr><td colspan="12" class="empty">هیچ موردی مطابق فیلترها وجود ندارد.</td></tr>{% endfor %}
  </tbody></table></div>
  <div class="pager">
- {% if requests_page.has_previous %}<a href="?q={{ query|urlencode }}&category={{ selected_category|urlencode }}&owner={{ selected_owner|urlencode }}&state={{ selected_status|urlencode }}&from={{ from_date|urlencode }}&to={{ to_date|urlencode }}&requests_page={{ requests_page.previous_page_number }}">صفحه قبل</a>{% endif %}
+ {% if requests_page.has_previous %}<a href="?q={{ query|urlencode }}&category={{ selected_category|urlencode }}&owner={{ selected_owner|urlencode }}&state={{ selected_status|urlencode }}&from={{ from_date|urlencode }}&to={{ to_date|urlencode }}&filter_calendar={{ filter_country|urlencode }}&requests_page={{ requests_page.previous_page_number }}">صفحه قبل</a>{% endif %}
  <span>صفحه {{ requests_page.number }} از {{ requests_page.paginator.num_pages }}</span>
- {% if requests_page.has_next %}<a href="?q={{ query|urlencode }}&category={{ selected_category|urlencode }}&owner={{ selected_owner|urlencode }}&state={{ selected_status|urlencode }}&from={{ from_date|urlencode }}&to={{ to_date|urlencode }}&requests_page={{ requests_page.next_page_number }}">صفحه بعد</a>{% endif %}
+ {% if requests_page.has_next %}<a href="?q={{ query|urlencode }}&category={{ selected_category|urlencode }}&owner={{ selected_owner|urlencode }}&state={{ selected_status|urlencode }}&from={{ from_date|urlencode }}&to={{ to_date|urlencode }}&filter_calendar={{ filter_country|urlencode }}&requests_page={{ requests_page.next_page_number }}">صفحه بعد</a>{% endif %}
  </div>
 </section>
 <section class="panel">
@@ -122,9 +124,9 @@ tbody tr:hover{background:#ffffff08}.amount{font-weight:800;font-variant-numeric
  {% empty %}<tr><td colspan="7" class="empty">هزینه ثبت‌شده‌ای وجود ندارد.</td></tr>{% endfor %}
  </tbody></table></div>
  <div class="pager">
- {% if petty_page.has_previous %}<a href="?q={{ query|urlencode }}&category={{ selected_category|urlencode }}&owner={{ selected_owner|urlencode }}&state={{ selected_status|urlencode }}&from={{ from_date|urlencode }}&to={{ to_date|urlencode }}&petty_page={{ petty_page.previous_page_number }}">صفحه قبل</a>{% endif %}
+ {% if petty_page.has_previous %}<a href="?q={{ query|urlencode }}&category={{ selected_category|urlencode }}&owner={{ selected_owner|urlencode }}&state={{ selected_status|urlencode }}&from={{ from_date|urlencode }}&to={{ to_date|urlencode }}&filter_calendar={{ filter_country|urlencode }}&petty_page={{ petty_page.previous_page_number }}">صفحه قبل</a>{% endif %}
  <span>صفحه {{ petty_page.number }} از {{ petty_page.paginator.num_pages }}</span>
- {% if petty_page.has_next %}<a href="?q={{ query|urlencode }}&category={{ selected_category|urlencode }}&owner={{ selected_owner|urlencode }}&state={{ selected_status|urlencode }}&from={{ from_date|urlencode }}&to={{ to_date|urlencode }}&petty_page={{ petty_page.next_page_number }}">صفحه بعد</a>{% endif %}
+ {% if petty_page.has_next %}<a href="?q={{ query|urlencode }}&category={{ selected_category|urlencode }}&owner={{ selected_owner|urlencode }}&state={{ selected_status|urlencode }}&from={{ from_date|urlencode }}&to={{ to_date|urlencode }}&filter_calendar={{ filter_country|urlencode }}&petty_page={{ petty_page.next_page_number }}">صفحه بعد</a>{% endif %}
  </div>
 </section>
 <div class="footer">گرین‌لایف · صفحه مستقل هزینه‌ها · داده‌های درآمد و صفحه «مالی ـ درآمد» تغییر نکرده‌اند.</div>

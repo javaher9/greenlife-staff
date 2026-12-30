@@ -16,6 +16,7 @@ from django.utils import timezone
 from .call_center_identity import call_center_display_name
 from .device_booking_models import DeviceSessionBooking, PhysicalDevice
 from .live_status_views import _visit_state
+from .staff_dates import format_staff_date,normalize_calendar_country
 from .models import (
     Attendance, Branch, DeviceIssue, EmployeeProfile, LeaveRequest, ReferralLead,
     StaffNotification, Task, VisitAppointment,
@@ -117,12 +118,18 @@ def build_quality_snapshot(user):
     branches = (
         Branch.objects.filter(is_active=True)
         .exclude(hidden_qc_branches)
+        .select_related("country")
         .order_by("name", "id")
     )
     if branch_scope:
         branches = branches.filter(pk=branch_scope)
     branch_list = list(branches)
     branch_ids = [b.pk for b in branch_list]
+    branch_countries = {b.pk: b.country for b in branch_list}
+    known_countries = {normalize_calendar_country(country) for country in branch_countries.values()} - {None}
+    # QC explicitly excludes Turkey branches. Use an actual authorized branch
+    # calendar for the report date, and do not infer an absent country.
+    report_country = next(iter(known_countries)) if len(known_countries) == 1 else None
 
     visits = list(
         VisitAppointment.objects.filter(
@@ -296,7 +303,7 @@ def build_quality_snapshot(user):
             ),
             "device": issue.device_name,
             "status": issue.get_status_display(),
-            "date": timezone.localtime(issue.created_at).strftime("%Y/%m/%d"),
+            "date": format_staff_date(issue.created_at,branch_countries.get(issue.branch_id)),
         }
         for issue in issues[:50]
     ]
@@ -305,7 +312,7 @@ def build_quality_snapshot(user):
             assigned_to__in=visible_call_center,
             next_follow_up__lt=today,
         ).exclude(status__in=("won", "lost"))
-        .select_related("assigned_to__user")
+        .select_related("assigned_to__user","country")
         .order_by("next_follow_up", "id")
     )
     overdue_lead_total = overdue_lead_qs.count()
@@ -318,7 +325,7 @@ def build_quality_snapshot(user):
                 != (lead.assigned_to.user.get_full_name() or lead.assigned_to.user.username)
                 else "گل تعیین‌نشده"
             ),
-            "due_date": lead.next_follow_up.strftime("%Y/%m/%d"),
+            "due_date": format_staff_date(lead.next_follow_up,lead.country),
             "days": (today - lead.next_follow_up).days,
         }
         for lead in overdue_lead_qs[:75]
@@ -329,7 +336,7 @@ def build_quality_snapshot(user):
     ).order_by("-created_at")[:5]
     return {
         "generated_at": local_now.strftime("%H:%M:%S"),
-        "date_label": today.strftime("%Y/%m/%d"),
+        "date_label": format_staff_date(today,report_country),
         "branches": result,
         "call_center": call_center,
         "alerts": [

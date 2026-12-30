@@ -103,14 +103,19 @@ class IndependentTreatmentWorkflowTests(TestCase):
         self.client.force_login(self.consultant)
         day=timezone.localdate()+timedelta(days=1)
         while day.weekday()==4:day+=timedelta(days=1)
+        from core.staff_dates import format_staff_date
+        bad=self.client.post(page,{'action':'schedule','appointment_date_local':'bad','appointment_date':day.isoformat(),'appointment_time':'09:15'})
+        self.assertEqual(bad.status_code,302)
+        self.assertEqual(VisitAppointment.objects.count(),0)
         response=self.client.post(page,{
-            'action':'schedule','appointment_date':day.isoformat(),
+            'action':'schedule','appointment_date_local':format_staff_date(day,self.branch.country.code),
             'appointment_time':'09:15',
         })
         self.assertEqual(response.status_code,302)
         case.refresh_from_db()
         self.assertEqual(case.status,'scheduled')
         appt=case.actual_appointment
+        self.assertEqual(appt.appointment_date,day)
         self.assertEqual(appt.source,'independent')
         self.assertEqual(appt.status,'booked')
         self.assertEqual(appt.care_stage,'payment')

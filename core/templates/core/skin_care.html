@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}{% block content %}
 <style>
 body.gl-page-skin_care_home .app-main{background:#f4f8f7!important;background-image:none!important;color:#234638!important}
 .sc-wrap{font-family:Tahoma,"Noto Sans Arabic",sans-serif;max-width:1240px;margin:0 auto 45px;padding:12px 10px;color:#294438;direction:rtl}
@@ -58,7 +58,7 @@ body.gl-page-skin_care_home .app-main{background:#f4f8f7!important;background-im
     <h2 class="sc-head">تاریخچه تسویه‌های اسکین‌کر</h2>
     <div class="sc-table"><table><thead><tr><th>تاریخ خدمات</th><th>کارشناس</th><th>فروش معادل (میلیون)</th><th>سهم گرین‌لایف (میلیون)</th><th>روش دریافت</th><th>ثبت‌کننده</th><th>وضعیت تأیید</th></tr></thead>
     <tbody>{% for x in entries %}
-      <tr><td>{{ x.service_date|jdate_en }}</td><td>{{ x.performer.user.get_full_name|default:x.performer.user.username }}</td>
+      <tr><td>{% gl_date x.service_date country=x.branch.country %}</td><td>{{ x.performer.user.get_full_name|default:x.performer.user.username }}</td>
       <td class="num">{{ x.gross_equivalent_toman|toman_million }}</td><td class="num">{{ x.company_share_toman|toman_million }}</td>
       <td>{{ x.payment_method }}{% if x.tracking_number %} · {{ x.tracking_number }}{% endif %}</td>
       <td>{{ x.created_by.get_full_name|default:x.created_by.username }}</td>

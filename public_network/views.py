@@ -241,7 +241,7 @@ def dashboard(request):
     member = getattr(request.user, 'public_network_member', None)
     if not member or not member.is_active:
         return redirect('public_network:login')
-    direct_members = member.members.filter(is_active=True).select_related('user')
+    direct_members = member.members.filter(is_active=True).select_related('user','country')
     from core.network_whatsapp import SALES_NETWORK_WHATSAPP_URL
     return render(request, 'public_network/dashboard.html', {
         'member': member,
@@ -391,7 +391,7 @@ def turkey_dashboard(request):
     if member.preferred_language != lang:
         member.preferred_language=lang
         member.save(update_fields=['preferred_language','updated_at'])
-    direct_members = member.members.filter(is_active=True).select_related('user')
+    direct_members = member.members.filter(is_active=True).select_related('user','country')
     from core.models import ReferralLead
     member_referral = _turkey_member_referral_profile(member)
     member_leads = ReferralLead.objects.filter(

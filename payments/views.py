@@ -786,13 +786,11 @@ def expenses_dashboard(request):
     selected_owner = request.GET.get('owner', '')
     selected_status = request.GET.get('state', '')
     query = request.GET.get('q', '').strip()[:150]
-    def safe_date(key):
-        try:
-            return parse_date(request.GET.get(key, ''))
-        except ValueError:
-            return None
-    from_date = safe_date('from')
-    to_date = safe_date('to')
+    from core.staff_date_filters import filter_country, range_filter, range_context
+    start,end,date_error=range_filter(request,filter_country(request))
+    from_date,to_date=start.value,end.value
+    if date_error:
+        base_requests,base_expenses=base_requests.none(),base_expenses.none()
     if selected_category:
         base_requests = base_requests.filter(category=selected_category)
         base_expenses = base_expenses.filter(category=selected_category)
@@ -827,7 +825,7 @@ def expenses_dashboard(request):
         'categories': EXPENSE_CATEGORIES, 'owners': COST_OWNERS,
         'selected_category': selected_category, 'selected_owner': selected_owner,
         'selected_status': selected_status, 'query': query,
-        'from_date': request.GET.get('from',''), 'to_date': request.GET.get('to','')
+        **range_context(request)
     })
 
 

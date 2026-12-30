@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}
 {% load jalali_tags static %}
 
 {% block content %}
@@ -55,7 +55,7 @@
       {% if date_filter_allowed %}
       <label>
         <span>تاریخ موعد</span>
-        <input type="date" name="date" value="{{ exact_date_input }}" dir="ltr">
+        {% if not filter_country_fixed %}<label>تقویم<select name="filter_calendar"><option value="">انتخاب تقویم</option><option value="IR" {% if filter_country == 'IR' %}selected{% endif %}>شمسی</option><option value="TR" {% if filter_country == 'TR' %}selected{% endif %}>میلادی</option></select></label>{% endif %}<input type="hidden" name="date" value="{{ exact_date_input }}"><input type="text" inputmode="numeric" name="date_local" value="{{ exact_date_local }}" dir="ltr" placeholder="{% if filter_country == 'IR' %}1405/10/01{% elif filter_country == 'TR' %}2026/12/22{% else %}سال/ماه/روز{% endif %}">{% if date_filter_error %}<span role="alert">{{ date_filter_error }}</span>{% endif %}
       </label>
       {% endif %}
       <div class="fu-actions">
@@ -77,18 +77,18 @@
           {% if lead.handled_at and tab == "done" %}
           <div>
             <dt>ثبت نتیجه تماس</dt>
-            <dd><bdi>{{ lead.handled_at|jdate }} · {{ lead.handled_at|date:"H:i" }}</bdi></dd>
+            <dd><bdi>{% gl_date lead.handled_at country=lead.country with_time=True %}</bdi></dd>
             {% if lead.handled_by %}<dd class="fu-secondary">{{ lead.handled_by }}</dd>{% endif %}
             {% if lead.next_follow_up %}
             <dd class="fu-secondary">
-              موعد اولیه <bdi>{{ lead.next_follow_up|jdate }}</bdi>{% if lead.next_follow_up_time %} · <bdi>{{ lead.next_follow_up_time|time:"H:i" }}</bdi>{% endif %}
+              موعد اولیه <bdi>{% gl_date lead.next_follow_up country=lead.country %}</bdi>{% if lead.next_follow_up_time %} · <bdi>{{ lead.next_follow_up_time|time:"H:i" }}</bdi>{% endif %}
             </dd>
             {% endif %}
           </div>
           {% else %}
           <div>
             <dt>موعد پیگیری</dt>
-            <dd>{% if lead.next_follow_up %}<bdi>{{ lead.next_follow_up|jdate }}</bdi>{% else %}تعیین نشده{% endif %}</dd>
+            <dd>{% if lead.next_follow_up %}<bdi>{% gl_date lead.next_follow_up country=lead.country %}</bdi>{% else %}تعیین نشده{% endif %}</dd>
             {% if lead.next_follow_up_time %}<dd class="fu-secondary"><bdi>{{ lead.next_follow_up_time|time:"H:i" }}</bdi></dd>{% endif %}
           </div>
           {% endif %}

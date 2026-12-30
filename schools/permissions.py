@@ -24,7 +24,7 @@ def can_clinical(user):
 
 
 def programs_for(user, clinical=False):
-    qs = SchoolProgram.objects.select_related('organization__branch', 'coordinator')
+    qs = SchoolProgram.objects.select_related('organization__branch__country', 'coordinator')
     if is_executive(user):
         return qs
     if (can_clinical(user) if clinical else can_manage(user)):

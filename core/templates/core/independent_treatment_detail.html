@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}
 {% block content %}
 <style>
 .ind-detail{max-width:1160px;margin:12px auto 60px;direction:rtl;color:#294c40;font-family:Tahoma,Arial,sans-serif}
@@ -91,7 +91,7 @@
   <section class="ind-card ind-medical">
     <h2>وضعیت بررسی پزشکی</h2>
     {% if case.medical_reviewed_by %}
-      <p><strong>{{ case.get_status_display }}</strong> · پزشک: {{ case.medical_reviewed_by.get_full_name|default:case.medical_reviewed_by.username }} · {{ case.medical_reviewed_at|jdate }}</p>
+      <p><strong>{{ case.get_status_display }}</strong> · پزشک: {{ case.medical_reviewed_by.get_full_name|default:case.medical_reviewed_by.username }} · {% gl_date case.medical_reviewed_at country=case.branch.country %}</p>
       <p style="white-space:pre-line">{{ case.medical_note }}</p>
     {% elif case.status == 'pending_review' %}<p>در صف بررسی پزشک؛ هنوز تأیید یا تجویز نشده است.</p>
     {% else %}<p>هنوز برای این درخواست تأیید پزشکی ثبت نشده است.</p>{% endif %}
@@ -110,7 +110,7 @@
     <p>فقط بعد از تأیید پزشک می‌توان نوبت واقعی را رزرو کرد. این نوبت «انجام‌شده» نیست و در پرونده به‌عنوان ویزیت پزشکِ انجام‌شده ثبت نمی‌شود.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="schedule">
       <div class="ind-grid">
-        <label class="ind-field">تاریخ واقعی مراجعه (انتخاب از تقویم میلادی)<input type="date" name="appointment_date" required></label>
+        <label class="ind-field">تاریخ واقعی مراجعه ({% if case.branch.country.code == "IR" %}شمسی{% elif case.branch.country.code == "TR" %}میلادی{% else %}تقویم نامشخص{% endif %})<input type="text" inputmode="numeric" dir="ltr" name="appointment_date_local" placeholder="{% if case.branch.country.code == 'IR' %}1405/10/01{% elif case.branch.country.code == 'TR' %}2026/12/22{% else %}سال/ماه/روز{% endif %}" required></label>
         <label class="ind-field">ساعت مراجعه<select name="appointment_time" required>
           <option value="">انتخاب ساعت آزاد</option>
           {% for value,label in appointment_times %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
@@ -124,7 +124,7 @@
   {% if case.actual_appointment %}
   <section class="ind-card ind-finance">
     <h2>پیگیری مالی و نوبت دستگاه</h2>
-    <p>نوبت واقعی شماره {{ case.actual_appointment.pk }} · {{ case.actual_appointment.appointment_date|jdate }}، ساعت {{ case.actual_appointment.appointment_time|time:"H:i" }} · وضعیت: {{ case.actual_appointment.get_status_display }}</p>
+    <p>نوبت واقعی شماره {{ case.actual_appointment.pk }} · {% gl_date case.actual_appointment.appointment_date country=case.actual_appointment.branch.country %}، ساعت {{ case.actual_appointment.appointment_time|time:"H:i" }} · وضعیت: {{ case.actual_appointment.get_status_display }}</p>
     {% if finance_complete %}
       <p><strong style="color:#19764a">مبلغ کامل با رسیدهای تأییدشده مالی پوشش داده شده است.</strong></p>
     {% else %}

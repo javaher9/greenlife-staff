@@ -1,4 +1,4 @@
-{% load static jalali_tags staff_i18n finance_alerts %}<!doctype html>
+{% load static jalali_tags staff_i18n finance_alerts %}{% load staff_date_tags %}<!doctype html>
 <html {% if request.user.is_authenticated %}{% if request.user.profile.preferred_theme == "light" or payroll_workspace_light %}id="gl-account-light"{% endif %}{% endif %} lang="{{ ui_language|default:'fa' }}" dir="{{ ui_direction|default:'rtl' }}" class="{% if user.is_authenticated and user.profile.role == 'call_center' %}gl-call-center-html{% endif %}">
 <head>
   <meta charset="utf-8">
@@ -784,7 +784,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
       </form>
       {% endif %}
     </div>
-    <div class="topbar-meta"><span class="topbar-date">{% if data.date %}{{ data.date }}{% else %}{{ request.user.date_joined|jdate }}{% endif %}</span><a class="topbar-bell" href="/notifications/">♢{% if alerts %}<b>{{ alerts|length }}</b>{% endif %}</a></div>
+    <div class="topbar-meta"><span class="topbar-date">{% if data.date %}{{ data.date }}{% else %}{% gl_date request.user.date_joined country=request.user.profile.country %}{% endif %}</span><a class="topbar-bell" href="/notifications/">♢{% if alerts %}<b>{{ alerts|length }}</b>{% endif %}</a></div>
     <div class="header-person">
       <div class="avatar-xs">{% if user.profile.avatar %}<img src="{{ user.profile.avatar.url }}">{% else %}<span>{{ user.first_name|first|default:user.username|first }}</span>{% endif %}</div>
       <div><strong>{{ user.get_full_name|default:user.username }}</strong><span>{% if user.profile.job_title %}{{ user.profile.job_title }}{% else %}{% gl_choice 'role' user.profile.role %}{% endif %}{% if user.profile.branch %} · {{ user.profile.branch }}{% endif %}</span></div>

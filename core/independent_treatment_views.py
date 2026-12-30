@@ -284,7 +284,9 @@ def independent_treatment_detail(request,pk):
                 raw_day=(request.POST.get('appointment_date') or '').strip()
                 raw_time=(request.POST.get('appointment_time') or '').strip()
                 try:
-                    day=date.fromisoformat(raw_day)
+                    from .staff_dates import parse_staff_date
+                    day=(parse_staff_date(request.POST.get('appointment_date_local'),row.branch.country)
+                         if 'appointment_date_local' in request.POST else date.fromisoformat(raw_day))
                     tm=datetime.strptime(raw_time,'%H:%M').time()
                 except ValueError:
                     messages.error(request,'تاریخ یا ساعت معتبر انتخاب کنید.')

@@ -1,7 +1,7 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}
 {% block content %}
 <section class="panel" style="max-width:900px;margin:20px auto;padding:16px"><h1>انتساب پزشک · ثبت‌های مالی من</h1>
 <p>دریافت‌های شعبه خودتان که خودتان ثبت کرده‌اید، از ابتدای دی؛ فقط پیشنهاد، نه تأیید یا پرداخت پورسانت.</p>
-{% for x in entries %}<article style="border-bottom:1px solid #8395a7;padding:12px 0"><strong>{{ x.person_name }}</strong><small> {{ x.occurred_at|jdate }} · {{ x.amount|million_toman }} میلیون تومان</small>{% include 'core/_doctor_receipt_cell.html' with x=x %}</article>{% empty %}<p>دریافت واجد شرایط ندارید.</p>{% endfor %}
+{% for x in entries %}<article style="border-bottom:1px solid #8395a7;padding:12px 0"><strong>{{ x.person_name }}</strong><small> {% gl_date x.occurred_at country=x.branch.country %} · {{ x.amount|million_toman }} میلیون تومان</small>{% include 'core/_doctor_receipt_cell.html' with x=x %}</article>{% empty %}<p>دریافت واجد شرایط ندارید.</p>{% endfor %}
 <a class="btn" href="{% url 'finance_entry' %}">بازگشت</a></section>
 {% endblock %}

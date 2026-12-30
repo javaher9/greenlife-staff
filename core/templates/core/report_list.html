@@ -1,4 +1,4 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}
 {% block content %}
 <section class="reports-premium" id="reportsPremium">
   <div class="reports-head">
@@ -57,7 +57,7 @@
 
       <div class="rpc-mini-stats">
         <span><i>⌁</i><small>وضعیت AI</small><b>{{ r.get_process_status_display }}</b></span>
-        <span><i>◌</i><small>زمان ثبت</small><b>{{ r.created_at|jdatetime }}</b></span>
+        <span><i>◌</i><small>زمان ثبت</small><b>{% gl_date r.created_at country=r.branch.country with_time=True %}</b></span>
       </div>
 
       <a class="rpc-open" href="/reports/{{ r.id }}/"><span>مشاهده کامل گزارش</span><b>〈</b></a>

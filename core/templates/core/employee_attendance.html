@@ -1,9 +1,9 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}{% block content %}
 <section class="employee-attendance-page">
   <header class="employee-attendance-hero">
     <div class="employee-attendance-person">
       <span class="employee-attendance-avatar">{% if employee.avatar %}<img src="{{ employee.avatar.url }}" alt="{{ employee.user.get_full_name|default:employee.user.username }}">{% else %}{{ employee.user.first_name|first|default:employee.user.username|first }}{% endif %}</span>
-      <div><span class="employee-attendance-eyebrow">حضور و غیاب</span><h1>حضور و غیاب {{ employee.user.get_full_name|default:employee.user.username }}</h1><p>{{ employee.job_title|default:'بدون سمت' }}{% if employee.branch %} · {{ employee.branch }}{% endif %} · از {{ start|jdate }} تا {{ today|jdate }}</p></div>
+      <div><span class="employee-attendance-eyebrow">حضور و غیاب</span><h1>حضور و غیاب {{ employee.user.get_full_name|default:employee.user.username }}</h1><p>{{ employee.job_title|default:'بدون سمت' }}{% if employee.branch %} · {{ employee.branch }}{% endif %} · از {% gl_date start country=employee.country %} تا {% gl_date today country=employee.country %}</p></div>
     </div>
     <div class="employee-attendance-actions"><a class="primary" href="{% url 'attendance_create' %}?employee={{ employee.pk }}">ثبت دستی</a><a class="mini" href="{% url 'employee_list' %}">بازگشت به پرسنل</a></div>
   </header>
@@ -28,7 +28,7 @@
       <table>
         <thead><tr><th>تاریخ</th><th>ورود</th><th>خروج</th><th>مدت</th><th>وضعیت</th><th>نحوه ثبت</th><th></th></tr></thead>
         <tbody>{% for record in records %}<tr>
-          <td><strong>{{ record.date|jdate }}</strong></td>
+          <td><strong>{% gl_date record.date country=record.branch.country fallback_country=employee.country %}</strong></td>
           <td dir="ltr">{{ record.check_in|date:'H:i'|default:'—' }}</td>
           <td dir="ltr">{{ record.check_out|date:'H:i'|default:'—' }}</td>
           <td dir="ltr">{{ record.worked_label }}</td>

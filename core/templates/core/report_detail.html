@@ -1,6 +1,6 @@
-{% extends 'core/base.html' %}{% load jalali_tags %}{% block content %}
+{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}{% block content %}
 <section class="panel">
-  <div class="sectionhead"><div><h1>گزارش {{ report.user.get_full_name|default:report.user.username }}</h1><p class="muted">{{ report.created_at|jdatetime }}</p></div></div>
+  <div class="sectionhead"><div><h1>گزارش {{ report.user.get_full_name|default:report.user.username }}</h1><p class="muted">{% gl_date report.created_at country=report.branch.country with_time=True %}</p></div></div>
   {% if report.audio %}<audio controls style="width:100%" src="{{ report.audio.url }}"></audio>{% endif %}
   {% if report.transcript %}<div class="report-block"><h3>متن پیاده‌سازی‌شده</h3><p>{{ report.transcript|linebreaksbr }}</p></div>{% endif %}
   {% if report.text %}<div class="report-block"><h3>متن گزارش</h3><p>{{ report.text|linebreaksbr }}</p></div>{% endif %}
@@ -13,7 +13,7 @@
   {% if report.manager_comment %}
     <div class="manager-comment-box">
       <p>{{ report.manager_comment }}</p>
-      {% if report.manager_comment_by %}<small>{{ report.manager_comment_by.get_full_name|default:report.manager_comment_by.username }}{% if report.manager_comment_at %} · {{ report.manager_comment_at|jdatetime }}{% endif %}</small>{% endif %}
+      {% if report.manager_comment_by %}<small>{{ report.manager_comment_by.get_full_name|default:report.manager_comment_by.username }}{% if report.manager_comment_at %} · {% gl_date report.manager_comment_at country=report.branch.country with_time=True %}{% endif %}</small>{% endif %}
     </div>
   {% elif not comment_form %}
     <p class="muted">هنوز بازخوردی برای این گزارش ثبت نشده است.</p>
