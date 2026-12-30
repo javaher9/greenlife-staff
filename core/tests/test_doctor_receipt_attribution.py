@@ -186,8 +186,22 @@ class DoctorReceiptAttributionTests(TestCase):
         self.assertEqual(self.action(self.client,archive,self.doctor,'approve',own='no').status_code,403)
         browser=Client(enforce_csrf_checks=True);browser.force_login(self.consultant)
         browser.get(url)
-        self.assertEqual(self.action(browser,r,self.doctor,own='no').status_code,403)
+        denied=self.action(browser,r,self.doctor,own='no')
+        # Staff stale/missing CSRF tokens intentionally recover via a same-path
+        # GET redirect; that 302 is NOT approval. Prove no decision/audit write.
+        self.assertEqual(denied.status_code,302)
+        self.assertEqual(denied['Location'],url)
+        self.assertIn('no-store',denied['Cache-Control'])
         self.assertFalse(DoctorAttributionDecision.objects.exists())
+        self.assertEqual(AuditLog.objects.filter(object_type='DoctorAttributionDecision').count(),0)
+        from django.conf import settings
+        csrf=browser.cookies[settings.CSRF_COOKIE_NAME].value
+        accepted=browser.post(url,{'doctor':self.doctor.pk,'own_patient':'no',
+            'evidence':'Synthetic documented ownership review','action':'propose','version':version(r,None)},HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(accepted.status_code,302)
+        self.assertEqual(accepted['Location'],reverse('doctor_attribution_mine'))
+        self.assertEqual(DoctorAttributionDecision.objects.get(receipt=r).status,'pending')
+        self.assertEqual(AuditLog.objects.filter(object_type='DoctorAttributionDecision').count(),1)
 
     def test_finance_status_and_receipt_change_invalidates_commission(self):
         r=self.receipt(appointment=None,review_status='pending')
