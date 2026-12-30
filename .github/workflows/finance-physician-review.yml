@@ -10,6 +10,9 @@ on:
       - 'core/templates/core/doctor_attribution.html'
       - 'core/templates/core/finance_dashboard.html'
       - 'core/tests/test_doctor_receipt_attribution.py'
+      - 'core/tests/test_finance_dashboard_view.py'
+      - 'inbound/templates/inbound/desk.html'
+      - 'inbound/templates/inbound/row.html'
       - '.github/workflows/finance-physician-review.yml'
 
 permissions:
@@ -17,7 +20,7 @@ permissions:
 
 jobs:
   synthetic-physician-review:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     services:
       postgres:
@@ -118,3 +121,41 @@ jobs:
                       browser.close()
           PY
           PYTHONPATH="/tmp/finance-physician-ci:$PWD" python manage.py test test_ledger_browser --verbosity 2
+      - name: Synthetic inbound row layout at eight widths
+        run: |
+          cat >/tmp/finance-physician-ci/test_inbound_layout.py <<'PY'
+          from pathlib import Path
+          import re
+          from playwright.sync_api import sync_playwright
+          p=Path.cwd()
+          desk=(p/'inbound/templates/inbound/desk.html').read_text();row=(p/'inbound/templates/inbound/row.html').read_text();css=(p/'core/static/core/phone-center.css').read_text()
+          inline=desk.split('<style>',1)[1].split('</style>',1)[0]
+          def rendered(i):
+              t=row.replace('{{ f.extension.value|default:"جدید" }}','101')
+              for field in ('employee','name','site','extension','enabled','backup','DELETE'):
+                  ident=f'id_form-{i}-{field}'
+                  if field=='employee':v=f'<select id="{ident}" name="form-{i}-{field}"><option>انتخاب حساب حضور و غیاب</option></select>'
+                  elif field in ('enabled','backup','DELETE'):v=f'<input type="checkbox" id="{ident}" name="form-{i}-{field}">'
+                  else:v=f'<input type="text" id="{ident}" name="form-{i}-{field}" value="نمونه" required>'
+                  t=t.replace('{{ f.'+field+' }}',v)
+              return re.sub(r'{% if f.errors %}.*?{% endif %}','',t,flags=re.S)
+          html='<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'\n'+inline+'</style><main><h1>مدیریت تماس‌های ورودی</h1><form id="schedule"><input id="id_form-TOTAL_FORMS" value="12" type="hidden"><div id="items">'+''.join(rendered(i) for i in range(12))+'</div><template id="blank">'+rendered('__prefix__')+'</template><footer><button type="button" id="add">＋ افزودن داخلی</button><button>ذخیره تنظیمات</button></footer></form></main>'+desk[desk.index('<script>'):desk.index('</script>')+9]+'</html>'
+          with sync_playwright() as w:
+              browser=w.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+              page=browser.new_page()
+              page.route('**/*',lambda route:route.abort())
+              page.set_content(html)
+              for width in (1440,1280,1024,950,768,620,390,360):
+                  page.set_viewport_size(dict(width=width,height=1000))
+                  v=page.evaluate('''() => {let grid=document.querySelector('.inbound-row-grid');let labels=[...grid.querySelectorAll(':scope>label')];let controls=[...grid.querySelectorAll('input,select')];let box=grid.getBoundingClientRect();return {columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length, height:Math.round(box.height), labels:labels.length, controls:controls.length, visible:controls.every(x=>x.getBoundingClientRect().width>0&&x.getBoundingClientRect().height>0), fits:labels.every(x=>{let b=x.getBoundingClientRect();return b.left>=box.left-1&&b.right<=box.right+1}), scroll:document.documentElement.scrollWidth>innerWidth+1,bottoms:labels.map(x=>Math.round(x.getBoundingClientRect().bottom)), row:document.querySelector('.inbound-row').getBoundingClientRect().height}}''')
+                  assert v['labels']==v['controls']==7 and v['visible'] and v['fits'] and not v['scroll'],(width,v)
+                  if width>=950:assert v['columns']==7 and max(v['bottoms'])-min(v['bottoms'])<=2 and v['row']<=90,(width,v)
+                  elif width>620:assert v['columns']==4,(width,v)
+                  else:assert v['columns']==2,(width,v)
+                  print(f'{width}px columns={v["columns"]} row_height={v["row"]:.0f} all7_visible=1 no_horizontal_overflow=1')
+              page.locator('#add').click()
+              assert page.locator('#items fieldset').count()==13 and page.locator('#items fieldset').last.locator('input,select').count()==7
+              print('add_row_preserves_all_7_controls=yes')
+              browser.close()
+          PY
+          python /tmp/finance-physician-ci/test_inbound_layout.py
