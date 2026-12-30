@@ -27,6 +27,48 @@ html#gl-account-light .gl-review input[type=checkbox]{width:auto}
 .gl-review .payroll-unit-label{margin:4px 0}.gl-review .payroll-main-table{max-height:none!important;height:auto!important;overflow-x:auto;overflow-y:visible}
 .gl-review .payroll-main-table th{position:static}.gl-review .payroll-main-table th,.gl-review .payroll-main-table td{padding:7px 8px}
 @media(max-width:600px){.gl-review{padding:10px}.gl-review .payroll-list{padding:8px}.gl-review .payroll-export-menu{inset-inline-end:auto;inset-inline-start:0;max-width:260px}.gl-review .payroll-filters>*{min-width:130px}.gl-review .payroll-actions{gap:5px}}
+/* Managerial amounts fit wide screens without compressing exact-Rial exports.
+   Auto layout keeps each numeric value whole; unexpectedly wide real values
+   may use the existing horizontal scroll rather than clipping or rounding. */
+.gl-review .payroll-main-table .payroll-row-index{width:24px;min-width:24px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums;color:#526861}
+.gl-review .payroll-head-break{display:none}
+.gl-review .payroll-main-table .payroll-value{display:inline-block;white-space:nowrap;direction:ltr}
+@media(min-width:1200px){
+  html#gl-account-light body.gl-page-payroll_review .gl-review .payroll-fit-million{--payroll-fit-font:10px}
+  html#gl-account-light body.gl-page-payroll_review.payroll-wide-mode .gl-review .payroll-fit-million{--payroll-fit-font:12px}
+  html#gl-account-light body.gl-page-payroll_review .gl-review .payroll-fit-million :is(th,td,td.sticky a,.payroll-value){font-size:var(--payroll-fit-font)!important}
+  .gl-review .payroll-fit-million table{width:100%;min-width:0;table-layout:auto;font-size:10px;line-height:1.55}
+  .gl-review .payroll-fit-million th,.gl-review .payroll-fit-million td{white-space:normal;word-break:normal;overflow-wrap:normal;padding:5px 3px!important;vertical-align:middle}
+  .gl-review .payroll-fit-million th{text-align:center;font-size:10px;line-height:1.35!important}
+  .gl-review .payroll-fit-million .payroll-head-break{display:inline}
+  .gl-review .payroll-fit-million td.sticky{min-width:76px;max-width:145px;word-break:normal;overflow-wrap:break-word}
+  .gl-review .payroll-fit-million td.money{text-align:center;direction:rtl}
+  .gl-review .payroll-fit-million td.money small{display:block;white-space:normal;font-size:9px}
+}
+@media(min-width:1200px) and (max-width:1549px){
+  html#gl-account-light body.gl-page-payroll_review .gl-review{padding:12px!important}
+  html#gl-account-light body.gl-page-payroll_review .gl-review .payroll-list{padding:8px!important}
+}
+@media(min-width:1550px){
+  html#gl-account-light body.gl-page-payroll_review .gl-review .payroll-fit-million{--payroll-fit-font:11px}
+  html#gl-account-light body.gl-page-payroll_review.payroll-wide-mode .gl-review .payroll-fit-million{--payroll-fit-font:12px}
+  .gl-review .payroll-fit-million table,.gl-review .payroll-fit-million th{font-size:11px}
+  .gl-review .payroll-fit-million th,.gl-review .payroll-fit-million td{padding:6px 4px!important}
+}
+@media(min-width:1900px){
+  html#gl-account-light body.gl-page-payroll_review .gl-review .payroll-fit-million{--payroll-fit-font:12px}
+  html#gl-account-light body.gl-page-payroll_review.payroll-wide-mode .gl-review .payroll-fit-million{--payroll-fit-font:13px}
+  .gl-review .payroll-fit-million table,.gl-review .payroll-fit-million th{font-size:12px}
+  .gl-review .payroll-fit-million th,.gl-review .payroll-fit-million td{padding:7px 5px!important}
+}
+/* Reversible payroll-only full-width workspace; navigation stays in DOM and
+   resumes unchanged when exiting, including keyboard Escape. */
+.gl-review .payroll-wide-toggle{display:none!important}
+@media(min-width:801px){
+  html#gl-account-light body.gl-page-payroll_review .gl-review .payroll-wide-toggle{display:inline-flex!important}
+  html#gl-account-light body.gl-page-payroll_review.payroll-wide-mode .app-sidebar{display:none!important}
+  html#gl-account-light body.gl-page-payroll_review.payroll-wide-mode .app-main{margin-inline:0!important;margin-left:0!important;margin-right:0!important;width:100%!important;max-width:none!important;min-width:0!important}
+}
 </style>
 <section class="gl-review" dir="rtl">{% block review %}{% endblock %}</section>
 {% endblock %}

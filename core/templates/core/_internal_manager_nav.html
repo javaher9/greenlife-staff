@@ -6,11 +6,12 @@
 <a href="{% url 'meeting_minute_list' %}" class="{% if '/meeting-minutes/' in request.path %}is-active{% endif %}"><span class="nav-ico">▤</span><span>صورت‌جلسات</span></a>
 <a href="{% url 'action_center' %}" class="{% if '/action-center/' in request.path %}is-active{% endif %}"><span class="nav-ico">⚡</span><span>کارهای نیازمند اقدام</span></a>
 <div class="nav-section-title">مدیریت روزانه</div>
-<details class="gl-settings-menu" {% if '/employees/' in request.path or '/attendance/' in request.path or '/shifts/' in request.path or '/reports/' in request.path or '/guidelines/' in request.path or '/blackboard/' in request.path or '/kpi/' in request.path or '/sop/' in request.path or request.resolver_match.namespace == 'recruitment' %}open{% endif %}>
+<details class="gl-settings-menu" {% if '/employees/' in request.path or '/attendance/' in request.path or '/requests/mission-completed/' in request.path or '/shifts/' in request.path or '/reports/' in request.path or '/guidelines/' in request.path or '/blackboard/' in request.path or '/kpi/' in request.path or '/sop/' in request.path or request.resolver_match.namespace == 'recruitment' %}open{% endif %}>
  <summary><span class="nav-ico">♙</span><span>پرسنل و عملکرد</span><span class="settings-caret">⌄</span></summary>
  <div class="gl-settings-submenu">
   <a href="{% url 'employee_list' %}"><span class="nav-ico">♙</span><span>فهرست پرسنل</span></a>
   <a href="{% url 'attendance_team' %}"><span class="nav-ico">◷</span><span>حضور و غیاب تیم</span></a>
+  {% include 'core/_mission_nav_link.html' %}
   <a href="{% url 'shift_today_bulk' %}"><span class="nav-ico">◷</span><span>ساعت کاری</span></a>
   <a href="{% url 'report_list' %}"><span class="nav-ico">▥</span><span>گزارش‌های پرسنل</span></a>
   <a href="{% url 'report_create' %}"><span class="nav-ico">＋</span><span>ثبت گزارش من</span></a>

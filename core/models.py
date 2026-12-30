@@ -2601,3 +2601,4 @@ from .payroll_review_models import PayrollReviewVersion  # noqa: E402,F401
 from .payroll_review_models import PayrollBankAccount  # noqa: E402,F401
 from .payroll_review_models import PayrollEvidenceReview  # noqa: E402,F401
 from .payroll_review_models import PayrollMissionDay  # noqa: E402,F401
+from .payroll_review_models import PayrollParticipation  # noqa: E402,F401

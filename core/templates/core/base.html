@@ -425,6 +425,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     {% if user.profile.role == 'quality_control' %}
     <a href="/" class="qc-personal-mobile-link"><span class="nav-ico">⌂</span><span>خانه شخصی</span></a>
     <a href="/attendance/" class="qc-personal-mobile-link"><span class="nav-ico">◷</span><span>ثبت ورود و خروج</span></a>
+    {% include 'core/_mission_nav_link.html' %}
     <a href="/tasks/" class="qc-personal-mobile-link"><span class="nav-ico">✓</span><span>وظایف من</span></a>
     <a href="{% url 'instagram_manual_lead' %}" class="qc-personal-mobile-link"><span class="nav-ico">＋</span><span>ثبت لید دایرکت</span></a>
     {% if user.profile.sales_network_enabled %}<a href="/referrals/" class="qc-personal-mobile-link"><span class="nav-ico">✦</span><span>شبکه فروش من</span></a>{% endif %}
@@ -505,6 +506,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     <a href="{% url 'doctor_dashboard' %}" class="{% if request.resolver_match.url_name == 'doctor_dashboard' %}is-active{% endif %}"><span class="nav-ico">▣</span><span>{% gl_t 'shell.today_appointments' %}</span></a>
     <a href="{% url 'internal_messages' %}" class="{% if request.resolver_match.url_name == 'internal_messages' %}is-active{% endif %}"><span class="nav-ico">✉</span><span>{% gl_t 'shell.chat_messages' %}</span></a>
     <a href="/attendance/" class="attendance-nav {% if request.path|slice:':12' == '/attendance/' %}is-active{% endif %}"><span class="nav-ico">◷</span><span>{% gl_t 'common.attendance' %}</span></a>
+    {% include 'core/_mission_nav_link.html' %}
     <a href="/requests/" class="{% if request.path|slice:':10' == '/requests/' %}is-active{% endif %}"><span class="nav-ico">◷</span><span>{% gl_t 'common.leave' %}</span></a>
     <a href="{% url 'staff_security' %}" class="{% if request.resolver_match.url_name == 'staff_security' %}is-active{% endif %}"><span class="nav-ico">⚿</span><span>{% gl_t 'shell.change_password' %}</span></a>
     <a href="/profile/"><span class="nav-ico">◉</span><span>{% gl_t 'common.profile' %}</span></a>
@@ -515,6 +517,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     <a href="/" class="{% if request.path == '/' %}is-active{% endif %}"><span class="nav-ico">⌂</span><span>{% gl_t 'shell.staff_home' %}</span></a>
     <a href="/finance/entry/" class="consultant-finance-nav {% if request.path|slice:':15' == '/finance/entry/' %}is-active{% endif %}"><span class="nav-ico">▧</span><span>{% gl_t 'shell.finance_entry' %}</span></a>
     <a href="/attendance/" class="attendance-nav {% if request.path|slice:':12' == '/attendance/' %}is-active{% endif %}"><span class="nav-ico">◷</span><span>{% gl_t 'common.attendance' %}</span></a>
+    {% include 'core/_mission_nav_link.html' %}
     <a href="/tasks/" class="{% if request.path|slice:':7' == '/tasks/' %}is-active{% endif %}"><span class="nav-ico">✓</span><span>{% gl_t 'common.tasks' %}</span></a>
     <a href="/reports/" class="{% if request.path|slice:':9' == '/reports/' %}is-active{% endif %}"><span class="nav-ico">▥</span><span>{% gl_t 'common.daily_report' %}</span></a>
     <a href="/guidelines/" class="{% if request.path|slice:':12' == '/guidelines/' %}is-active{% endif %}"><span class="nav-ico">▤</span><span>{% gl_t 'common.guidelines' %}</span></a>
@@ -528,6 +531,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     {% elif user.profile.role == 'call_center' %}
     <a href="/" class="nav-main employee-bottom-nav cc-mobile-home {% if request.path == '/' %}is-active{% endif %}"><span class="nav-ico">⌂</span><span>{% gl_t 'common.home' %}</span></a>
     <a href="/attendance/" class="attendance-nav employee-bottom-nav cc-mobile-attendance {% if request.path|slice:':12' == '/attendance/' %}is-active{% endif %}"><span class="nav-ico">◷</span><span>{% gl_t 'common.attendance' %}</span></a>
+    {% include 'core/_mission_nav_link.html' %}
     <a href="/tasks/" class="employee-bottom-nav cc-mobile-tasks {% if request.path|slice:':7' == '/tasks/' %}is-active{% endif %}"><span class="nav-ico">✓</span><span>{% gl_t 'common.tasks' %}</span></a>
     <a href="/reports/" class="employee-bottom-nav cc-mobile-reports {% if request.path|slice:':9' == '/reports/' %}is-active{% endif %}"><span class="nav-ico">▥</span><span>{% gl_t 'common.daily_report' %}</span></a>
     <a href="/guidelines/" class="{% if request.path|slice:':12' == '/guidelines/' %}is-active{% endif %}"><span class="nav-ico">▤</span><span>{% gl_t 'common.guidelines' %}</span></a>
@@ -540,6 +544,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     <a href="{% url 'patient_360_search' %}" class="{% if request.resolver_match.url_name == 'patient_360_search' %}is-active{% endif %}"><span class="nav-ico">⌕</span><span>جست‌وجوی پروندهٔ 360</span></a>
     <a href="/" class="employee-bottom-nav {% if request.path == '/' %}is-active{% endif %}"><span class="nav-ico">⌂</span><span>{% gl_t 'common.home' %}</span></a>
     <a href="/attendance/" class="attendance-nav employee-bottom-nav {% if request.path|slice:':12' == '/attendance/' %}is-active{% endif %}"><span class="nav-ico">◷</span><span>{% gl_t 'common.attendance' %}</span></a>
+    {% include 'core/_mission_nav_link.html' %}
     <a href="/tasks/" class="employee-bottom-nav {% if request.path|slice:':7' == '/tasks/' %}is-active{% endif %}"><span class="nav-ico">✓</span><span>{% gl_t 'common.tasks' %}</span></a>
     <a href="/reports/" class="employee-bottom-nav {% if request.path|slice:':9' == '/reports/' %}is-active{% endif %}"><span class="nav-ico">▥</span><span>{% gl_t 'common.daily_report' %}</span></a>
     <a href="/guidelines/" class="{% if request.path|slice:':12' == '/guidelines/' %}is-active{% endif %}"><span class="nav-ico">▤</span><span>{% gl_t 'common.guidelines' %}</span></a>
@@ -617,6 +622,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
       <summary><span class="nav-ico">♙</span><span>{% gl_t 'common.staff' %}</span><span class="settings-caret">⌄</span></summary>
       <div class="gl-settings-submenu">
         <a href="/employees/"><span class="nav-ico">♙</span><span>{% gl_t 'shell.staff_list' %}</span></a>
+        {% include 'core/_mission_nav_link.html' %}
         {% if executive_access or user.is_superuser %}<a href="{% url 'staff_panel_preview' %}" class="{% if request.resolver_match.url_name == 'staff_panel_preview' %}is-active{% endif %}"><span class="nav-ico">◫</span><span>دیدن صفحات پرسنل</span></a>{% endif %}
         <a href="/blackboard/" class="{% if '/blackboard/' in request.path %}is-active{% endif %}"><span class="nav-ico">▰</span><span>{% gl_t 'shell.staff_blackboard' %}</span></a>
         <a href="/reports/" class="{% if request.path|slice:':9' == '/reports/' %}is-active{% endif %}"><span class="nav-ico">▥</span><span>{% gl_t 'shell.staff_reports' %}</span></a>
@@ -633,6 +639,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     {% endif %}
 
     {% if user.profile.role == 'employee' %}<a href="/attendance/" class="attendance-nav {% if request.path|slice:':12' == '/attendance/' %}is-active{% endif %}"><span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v15H3V6a2 2 0 0 1 2-2h2V2Zm12 7H5v10h14V9Zm-8 2h2v4h3v2h-5v-6Z"/></svg></span><span class="nav-label nav-label-desktop">حضور و غیاب</span><span class="nav-label nav-label-mobile">حضور</span></a>{% elif user.profile.role == 'manager' or user.profile.role == 'internal_manager' %}<a href="/attendance/team/" class="{% if request.path|slice:':17' == '/attendance/team/' %}is-active{% endif %}"><span class="nav-ico">◷</span><span>{% gl_t 'shell.team_attendance' %}</span></a>{% endif %}
+    {% if user.profile.role != 'admin' %}{% include 'core/_mission_nav_link.html' %}{% endif %}
     {% if user.profile.role != 'employee' %}<a href="/kpi/"><span class="nav-ico">◎</span><span>{% gl_t 'shell.performance_kpi' %}</span></a>{% endif %}
     {% if user.profile.role != 'admin' %}<a href="/sop/" class="{% if request.path|slice:':5' == '/sop/' %}is-active{% endif %}"><span class="nav-ico">◇</span><span>{% gl_t 'common.training' %}</span></a>{% endif %}
     {% if user.profile.role == 'internal_manager' %}<a href="/guidelines/manage/" class="{% if request.path|slice:':19' == '/guidelines/manage/' or request.path|slice:':12' == '/job-duties/' %}is-active{% endif %}"><span class="nav-ico">✎</span><span>مدیریت شرح وظایف</span></a>{% endif %}
@@ -649,7 +656,6 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
     <a href="{% url 'payments_expenses' %}" class="{% if request.resolver_match.url_name == 'payments_expenses' %}is-active{% endif %}"><span class="nav-ico">▥</span><span>هزینه‌ها</span></a>
     <a href="{% url 'payments_accounting' %}" class="{% if request.resolver_match.url_name == 'payments_accounting' %}is-active{% endif %}"><span class="nav-ico">▤</span><span>حسابداری</span></a>
     {% endif %}
-    {% if user.profile.is_active and user.profile.branch_id and user.profile.role != 'referrer' and user.profile.role != 'scan_station' %}<a href="{% url 'payroll_mission_workspace' %}"><span class="nav-ico">◷</span><span>انجام مأموریت</span></a>{% endif %}
     {% if payroll_view_access %}<a href="{% url 'payroll_review' %}" class="{% if request.resolver_match.url_name == 'payroll_review' or request.resolver_match.url_name == 'payroll_review_employee' or request.resolver_match.url_name == 'payroll_dashboard' %}is-active{% endif %}"><span class="nav-ico">¤</span><span>{% gl_t 'shell.payroll' %}</span></a>{% endif %}
     {% if user.profile.role != 'admin' %}<a href="/notifications/" class="notifications-nav employee-bottom-nav {% if request.path|slice:':15' == '/notifications/' %}is-active{% endif %}"><span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 6.2-3 7-3 9h18c0-2-3-2.8-3-9Zm-8 11h4a2 2 0 0 1-4 0Z"/></svg></span><span>{% gl_t 'common.notifications' %}</span></a>{% endif %}
 
@@ -668,6 +674,7 @@ body.gl-role-call-center .gl-idea-quick,body.gl-role-consultant .gl-idea-quick,b
         <button type="button" class="mobile-more-close" aria-label="{% gl_t 'shell.close' %}">×</button>
       </div>
       <div class="mobile-more-links">{% if creative_idea_access %}<a href="{% url 'creative_idea_submit' %}"><span>💡</span>ایده من</a>{% endif %}{% if creative_idea_manage_access %}<a href="{% url 'creative_ideas_inbox' %}"><span>💡</span>ایده‌های خلاقانه پرسنل</a>{% endif %}{% if recruitment_access %}<a href="{% url 'recruitment:dashboard' %}"><span aria-hidden="true">♙</span>استخدام</a>{% endif %}{% if executive_access or user.profile.can_request_payments or user.profile.can_claim_personal_expense %}<a href="{% url 'payments_workspace' %}#requestPanel"><span>▣</span>مالی · درخواست‌های من</a>{% endif %}{% if executive_access or user.profile.can_execute_payments %}<a href="{% url 'payments_workspace' %}#assignedPayments"><span>↗</span>مالی · پرداخت‌های من</a>{% endif %}{% if executive_access or user.profile.can_manage_petty_cash %}<a href="{% url 'payments_workspace' %}#expensePanel"><span>▤</span>مالی · تنخواه من</a>{% endif %}
+        {% include 'core/_mission_nav_link.html' %}
         {% if user.profile.role == 'employee' %}
           <a href="/requests/"><span>◷</span>{% gl_t 'shell.leave_mission' %}</a>
           <a href="{% url 'staff_security' %}"><span>⚿</span>{% gl_t 'shell.change_password_pin' %}</a>

@@ -1,9 +1,23 @@
-{% extends 'core/payroll_review_base.html' %}
-{% block review %}
-<h1>ثبت و تأیید انجام مأموریت</h1>
+{% extends 'core/base.html' %}
+{% block content %}
+<style>
+.gl-mission{direction:rtl;max-width:1080px;margin:12px auto 90px;padding:0 12px;color:#294436;line-height:1.75;font-size:13px}
+.gl-mission *{box-sizing:border-box}.gl-mission h1{font-size:23px;margin:0}.gl-mission h2{font-size:17px;margin:0 0 8px}.gl-mission h3{font-size:15px;margin:0}.gl-mission p{margin:5px 0}
+.gl-mission .panel{border:1px solid #c9d8ce;border-radius:14px;background:#fffdf9;color:#294436;padding:14px;margin:10px 0}.gl-mission h1,.gl-mission h2,.gl-mission h3,.gl-mission label{color:#294436}.gl-mission label{display:block;font-weight:700}
+.gl-mission .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px}.gl-mission .actions{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.gl-mission input,.gl-mission select,.gl-mission textarea{width:100%;background:#fff;color:#294436;border:1px solid #aec4b4;border-radius:8px;padding:7px}.gl-mission input[type=checkbox]{width:auto;margin:9px}
+.gl-mission button,.gl-mission .action-link{background:#2f6449;color:#fff;border:1px solid #2f6449;border-radius:8px;padding:8px 14px;text-decoration:none;cursor:pointer;font:inherit}.gl-mission .secondary{background:#eef3ed;color:#294436;border-color:#bfcec3}
+.gl-mission .reject{background:#fff1e9;color:#7a2c20;border-color:#d6a698}.gl-mission .scroll{overflow:auto}.gl-mission table{width:100%;border-collapse:collapse}.gl-mission th,.gl-mission td{padding:9px;text-align:right;border-bottom:1px solid #d5ded2;white-space:nowrap}.gl-mission th{background:#e2ece3;color:#234832}.gl-mission .errorlist{color:#9e2929}.gl-mission .muted{color:#53675d}.gl-mission :focus-visible{outline:2px solid #447b5b}
+@media(max-width:600px){.gl-mission{padding:0 6px}.gl-mission .panel{padding:10px}.gl-mission .grid{grid-template-columns:1fr}}
+</style>
+<section class="gl-mission" aria-label="پرسنل · مأموریت">
+<header class="panel"><div class="muted">پرسنل / حضور و غیاب / مأموریت</div><h1>ثبت و تأیید انجام مأموریت</h1>
 <p>ابتدا درخواست عادی مأموریت را ثبت کنید. بعد از تأیید درخواست و انجام واقعی، هر روز را جداگانه ثبت کنید؛ در روزهای رانندگی گزینه مربوط را بزنید.</p>
-<p><a href="{% url 'leave_list' %}">درخواست‌های مرخصی و مأموریت</a></p>
-<section class="panel"><h2>روز انجام‌شده</h2><form method="post">{% csrf_token %}{{form.non_field_errors}}<div class="grid">{% for f in form %}<div>{{f.label_tag}}{{f}}{{f.errors}}</div>{% endfor %}</div><button>ثبت برای بررسی مدیر</button></form></section>
+<p class="actions"><a class="action-link secondary" href="{% url 'leave_list' %}">درخواست‌های مرخصی و مأموریت</a>{% if can_review %}<a class="action-link secondary" href="#mission-review-queue">در انتظار بررسی: {{ pending_total }}</a>{% endif %}</p>
+<p class="muted">ثبت و بررسی انجام روز؛ نرخ‌ها، فیش و پرداخت حقوق در این صفحه تغییر نمی‌کنند.</p></header>
+<section class="panel"><h2>روز انجام‌شده</h2><form method="post" action="{% url 'payroll_mission_workspace' %}{% if current_query %}?{{ current_query }}{% endif %}">{% csrf_token %}{{form.non_field_errors}}<div class="grid">{% for f in form %}<div>{{f.label_tag}}{{f}}{{f.errors}}</div>{% endfor %}</div><button>ثبت برای بررسی مدیر</button></form></section>
+<section class="panel"><h2>فیلتر تاریخ و وضعیت</h2><form method="get" action="{% url 'payroll_mission_workspace' %}">{{filters.non_field_errors}}<div class="grid">{% for f in filters %}<div>{{f.label_tag}}{{f}}{{f.errors}}</div>{% endfor %}</div><div class="actions"><button>نمایش</button><a class="action-link secondary" href="{% url 'payroll_mission_workspace' %}">پاک کردن فیلتر</a></div></form></section>
 <section class="panel"><h2>روزهای ثبت‌شده من</h2><div class="scroll"><table><thead><tr><th>روز</th><th>مقصد</th><th>رانندگی</th><th>وضعیت</th><th>پاسخ مدیر</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{r.day|date:"Y-m-d"}}</td><td>{{r.destination}}</td><td>{{r.driving|yesno:"بله،خیر"}}</td><td>{{r.get_status_display}}</td><td>{{r.review_note}}</td></tr>{% empty %}<tr><td colspan="5">روز ثبت‌شده موجود نیست.</td></tr>{% endfor %}</tbody></table></div></section>
-{% if queue %}<section class="panel"><h2>در انتظار بررسی انجام (حوزه مجاز شما)</h2>{% for r in queue %}<div class="panel"><h3>{{r.profile}} · {{r.day|date:"Y-m-d"}}</h3><p>{{r.branch}} | {{r.destination}} | رانندگی: {{r.driving|yesno:"بله،خیر"}}</p><p>{{r.completion_note}}</p><form method="post" action="{% url 'payroll_mission_review' r.pk %}">{% csrf_token %}<label>شرح بررسی و تأیید واقعی روز<input required maxlength="500" name="note"></label><button name="decision" value="approved">انجام روز تأیید شد</button> <button name="decision" value="rejected">رد انجام</button></form></div>{% endfor %}</section>{% endif %}
+{% if can_review %}<section class="panel" id="mission-review-queue"><h2>در انتظار بررسی انجام (حوزه مجاز شما)</h2>{% for r in queue %}<div class="panel"><h3>{{r.profile}} · {{r.day|date:"Y-m-d"}}</h3><p>{{r.branch}} | {{r.destination}} | رانندگی: {{r.driving|yesno:"بله،خیر"}}</p><p>{{r.completion_note}}</p><form method="post" action="{% url 'payroll_mission_review' r.pk %}{% if current_query %}?{{ current_query }}{% endif %}">{% csrf_token %}<label>شرح بررسی و تأیید واقعی روز<input required maxlength="500" name="note"></label><button name="decision" value="approved">انجام روز تأیید شد</button> <button class="reject" name="decision" value="rejected">رد انجام</button></form></div>{% empty %}<p class="muted">در این بازه موردی برای بررسی وجود ندارد.</p>{% endfor %}</section>{% endif %}
+</section>
 {% endblock %}
