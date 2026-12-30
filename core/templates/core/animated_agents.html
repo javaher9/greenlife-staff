@@ -214,7 +214,7 @@ footer{border-top:1px solid #344551;padding-top:14px;gap:8px;flex-wrap:wrap}foot
 .growth-motor[data-active="true"] .seo-lamp{box-shadow:0 0 8px #ff8de5}
 .growth-motor[data-planned="true"][data-active="false"] .seo-lamp{background:#d5a25f}
 .site-plaque bdi .ig-health-dot{display:inline-block;vertical-align:middle;margin-inline-start:4px}
-.journey-periods{display:flex;gap:8px;margin-block:8px}
+.journey-periods{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
 .journey-periods [aria-pressed=true]{background:#a9e7cf;color:#102d27}
 .journey-rows{list-style:none;margin:0;padding:0}
 .journey-rows li{display:grid;gap:3px;border-bottom:1px solid #364c57;padding:8px 0;overflow-wrap:anywhere}
@@ -311,7 +311,9 @@ function metrics(title,values,parent=body){
 function renderJourney(journey,item,button,period,before){
  const panel=element(body,'section',null,'journey');
  const controls=element(panel,'div',null,'journey-periods');
- for(const [key,label] of [['today','ورودی امروز'],['all','همهٔ ورودی‌ها']]){
+ const choices=[['today','ورودی امروز'],['all','همهٔ ورودی‌ها']];
+ if(item.health)choices.unshift(['waiting','صف تماس اول']);
+ for(const [key,label] of choices){
   const tab=element(controls,'button',label,'expand');
   tab.type='button';tab.setAttribute('aria-pressed',String(key===period));
   tab.onclick=()=>inspect(item,button,key);
@@ -321,7 +323,7 @@ function renderJourney(journey,item,button,period,before){
  if('approved' in t){stages['بیعانهٔ تأییدشده']=t.approved;stages['بیعانه در انتظار تأیید']=t.pending}
  metrics('مسیر لیدهای این منبع',stages,panel);
  if(item.seo)element(panel,'p','مبنای انتساب، وب‌سایت ثبت‌شده در پروندهٔ لید است.');
- if(!t.total){element(panel,'p','در این بازه لیدی با این منبع ثبت نشده است.');return}
+ if(!t.total){element(panel,'p',period==='waiting'?'لید تخصیص‌یافته‌ای در انتظار تماس اول نیست.':'در این بازه لیدی با این منبع ثبت نشده است.');return}
  element(panel,'h3','وضعیت هر لید');
  const list=element(panel,'ul',null,'journey-rows');
  for(const row of journey.rows){
@@ -458,6 +460,7 @@ function renderSources(groups){
     element(motor,'span',null,'seo-lamp');
    }
    if(item.growth){
+    element(plaque,'small',item.health==='healthy'?'دایرکت تأیید شد':item.health==='stale'?'بررسی قدیمی':item.status_label.includes('دوباره')?'اتصال مجدد':'بدون تأیید تازه','capability');
     row.classList.add('site-channel');
     const g=item.growth,description=[item.status_label,g.label,g.data_label].join(' · ');
     row.title=description;row.setAttribute('aria-description',description);

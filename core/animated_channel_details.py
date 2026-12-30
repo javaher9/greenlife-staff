@@ -45,6 +45,7 @@ HANDLES = {
     **{'@' + value.lstrip('@'): key for key, value in INSTAGRAM_PAGE_SOURCES.items()},
     '@greenlifeclinics.tr': None,
     '@greenlifeclinics.slim': None,
+    '@greenlife.bees': None,
 }
 
 
