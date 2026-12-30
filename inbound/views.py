@@ -34,6 +34,7 @@ class Row(forms.Form):
     name = forms.CharField(max_length=60)
     site = forms.CharField(max_length=40)
     extension = forms.RegexField(r'\A1[0-9]{2,5}\Z', required=False)
+    backup = forms.BooleanField(required=False)
     enabled = forms.BooleanField(required=False)
 
     def clean(self):
@@ -46,7 +47,7 @@ class Row(forms.Form):
 Rows = forms.formset_factory(Row, extra=0, can_delete=True, max_num=100, validate_max=True)
 
 
-def active(policy, now):
+def active(policy, now, *, reachable=None):
     local = now.astimezone(TEHRAN)
     if policy.closed:
         return []
@@ -61,7 +62,13 @@ def active(policy, now):
         check_in__gte=local.replace(hour=0, minute=0, second=0, microsecond=0),
         check_in__lte=now, check_out__isnull=True, break_started_at__isnull=True,
     ).order_by().values_list('user_id', flat=True))
-    return [r['extension'] for r in scheduled if r['employee'] in present]
+    available = [r for r in scheduled if r['employee'] in present]
+    primary = [r['extension'] for r in available if not r.get('backup')]
+    if primary:
+        return primary
+    # The desk shows eligibility. Live routes require PBX confirmation.
+    return [r['extension'] for r in available if r.get('backup')
+            and (reachable is None or r['extension'] in reachable)]
 
 
 @protected
@@ -94,7 +101,9 @@ def desk(request):
         values = [d for d in rows.cleaned_data if d and not d.pop('DELETE', False)]
         numbers = [d['extension'] for d in values if d['extension']]
         people = [d['employee'] for d in values if d['enabled']]
-        if len(set(people)) != len(people):
+        if sum(d['backup'] for d in values) > 1:
+            error = 'فقط یک داخلی را برای پشتیبانی کلید ۱ انتخاب کنید.'
+        elif len(set(people)) != len(people):
             error = 'برای هر حساب فقط یک داخلی را روشن کنید.'
         elif len(set(numbers)) != len(numbers):
             error = 'شماره داخلی تکراری است.'
@@ -138,7 +147,11 @@ def feeder(request):
         if not isinstance(data, dict) or data.get('line') != '02191002000':
             raise ValueError
         if data.get('action') == 'route':
-            numbers = active(p, timezone.now())
+            # PBX sends currently reachable extension IDs as strings for key 1.
+            reachable = data.get('reachable', [])
+            if not isinstance(reachable, list) or not all(isinstance(n, str) for n in reachable):
+                raise ValueError
+            numbers = active(p, timezone.now(), reachable=reachable)
             return JsonResponse(dict(extensions=numbers, callbacks=p.callbacks,
                                      prompt='ring' if numbers else 'closed', revision=p.revision))
         if data.get('action') != 'callback' or data.get('confirmed') is not True:
