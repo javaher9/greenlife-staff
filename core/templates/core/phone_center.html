@@ -26,6 +26,7 @@
           <a class="nav-link" href="{% url 'phone_center' %}" aria-current="page"><span class="nav-glyph" aria-hidden="true">☎︎</span> مرکز تلفن گرین‌لایف</a>
           <a class="nav-link" href="{% url 'phone_center_control' %}"><span class="nav-glyph" aria-hidden="true">◎</span> کنترل تماس</a>
           {% if show_phone_inventory %}
+          <a class="nav-link" href="{% url 'inbound_desk' %}"><span class="nav-glyph" aria-hidden="true">◷</span> برنامه تماس‌های ورودی</a>
           <a class="nav-link" href="{% url 'telephone_inventory' %}"><span class="nav-glyph" aria-hidden="true">▤</span> لیست همه تلفن‌ها</a>
           {% else %}
           <span class="nav-link" aria-disabled="true"><span class="nav-glyph" aria-hidden="true">🔒</span> لیست همه تلفن‌ها (ویژه مالک)</span>
