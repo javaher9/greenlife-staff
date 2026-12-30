@@ -14,25 +14,48 @@ EVIDENCE_RE=re.compile(r'[A-Za-z0-9._:-]{1,100}\Z')
 RULE='owner-reviewed-crm-kartkhan-pos-s-v1'
 SOURCE_TOKEN='کارتخوان'
 TARGET='Pos S'
+COMBINED_RULE='owner-reviewed-crm-pos-s-cc-g-v2'
+CC_SOURCE_TOKEN='کارت به کارت'
+CC_TARGET='CC G'
 # Only this exact Persian word and normal Persian/Arabic keyboard spacing.
 # Generic Latin POS, پوز, suffixes, punctuation and other methods never match.
 _TRANSLATION=str.maketrans('يك','یک',' \t\r\n\u00a0\u200c\u200d')
 
 
-def approved_pair(profile_raw,finance_raw):
-    p=sha256(profile_raw).hexdigest();f=sha256(finance_raw).hexdigest()
-    configured=getattr(settings,'CRM_HISTORICAL_POS_S_SHA_PAIRS',os.getenv('CRM_HISTORICAL_POS_S_SHA_PAIRS',''))
+def _configured_pairs(name):
+    configured=getattr(settings,name,os.getenv(name,''))
     if not isinstance(configured,str):return None
     pairs=[s.strip() for s in configured.split(',') if s.strip()]
-    if not pairs or any(not PAIR_RE.fullmatch(s) for s in pairs):return None
-    if f'{p}:{f}' not in pairs:return None
+    return set(pairs) if all(PAIR_RE.fullmatch(s) for s in pairs) else None
+
+
+def approved_pair(profile_raw,finance_raw):
+    p=sha256(profile_raw).hexdigest();f=sha256(finance_raw).hexdigest()
+    pair=f'{p}:{f}'
+    pos=_configured_pairs('CRM_HISTORICAL_POS_S_SHA_PAIRS')
+    cc=_configured_pairs('CRM_HISTORICAL_CC_G_SHA_PAIRS')
+    # CC-G is separately enabled, only for a pair already approved for POS-S.
+    # Malformed configuration is not permission. Prior POS-only manifests keep v1.
+    if pos is None or cc is None or pair not in pos:return None
+    if pair in cc:
+        return {'rule':COMBINED_RULE,'profile_sha256':p,'finance_sha256':f,'mappings':[
+            {'source_token':SOURCE_TOKEN,'target_code':TARGET},
+            {'source_token':CC_SOURCE_TOKEN,'target_code':CC_TARGET}]}
     return {'rule':RULE,'profile_sha256':p,'finance_sha256':f,'source_token':SOURCE_TOKEN,'target_code':TARGET}
 
 
 def resolve_historical_method(raw,rule=None):
-    if rule and isinstance(raw,str) and raw.translate(_TRANSLATION)==SOURCE_TOKEN:
-        return TARGET,True
+    if isinstance(rule,dict) and isinstance(raw,str):
+        token=raw.translate(_TRANSLATION)
+        if rule.get('rule') in (RULE,COMBINED_RULE) and token==SOURCE_TOKEN:
+            return TARGET,True
+        if rule.get('rule')==COMBINED_RULE and token==CC_SOURCE_TOKEN.translate(_TRANSLATION):
+            return CC_TARGET,True
     return canonical_payment_method(raw),False
+
+
+def has_cc_g_mapping(rule):
+    return bool(rule and rule.get('rule')==COMBINED_RULE)
 
 
 def manifest_rule(manifest,profile_raw,finance_raw):

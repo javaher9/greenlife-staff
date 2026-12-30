@@ -261,7 +261,7 @@ def preview_batch(profile_raw,finance_raw,manifest_raw):
             'create_toman':str(create_total),'unchanged_toman':str(unchanged_total),
             'before_cutover_toman':str(before),'archived_from_cutover_toman':str(archived),
             'held_profiles':len(selected-set(profiles)),'held_receipt_rows':len(picked)-len(receipts),'blocked':len(issues),
-            'scoped_pos_s_rows':sum(1 for r in receipts if r['scoped_payment_mapping'])}}
+            'scoped_pos_s_rows':sum(1 for r in receipts if r['scoped_payment_mapping'] and r['method']=='Pos S'),'scoped_cc_g_rows':sum(1 for r in receipts if r['scoped_payment_mapping'] and r['method']=='CC G')}}
 
 @transaction.atomic
 def apply_batch(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,expected_digest):
@@ -290,7 +290,7 @@ def apply_batch(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,expe
             method='POST',path='/admin/core/patientprofile/farsicom/approved-batch/',metadata={'batch':expected_digest,'fields':sorted(p['changes'])})
     for r in plan['receipts']:
         if r['action']!='create':continue
-        mapping_metadata={'migration_payment_method_mapping':r['scoped_payment_mapping']} if r['scoped_payment_mapping'] else {}
+        mapping_metadata={'migration_payment_method_mapping':r['scoped_payment_mapping'],'migration_payment_method_applied':r['method']} if r['scoped_payment_mapping'] else {}
         tx=FinancialTransaction.objects.create(source='crm',external_id=r['external_id'],entry_type='inc',branch=r['branch'],
           occurred_at=datetime.combine(r['day'],time.min,tzinfo=TEHRAN),amount=r['amount_rial'],payment_method=r['method'],
           person_name=r['person_name'],patient_ref=r['row'].code,

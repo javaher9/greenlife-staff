@@ -8,14 +8,14 @@ from django.urls import reverse
 from core.tests.test_crm_batch_preview import book
 from core.tests.test_farsicom_approved_batch import ApprovedBatchTests
 from core.crm_batch_preview import COLUMNS,FINANCE,build_preview,review_summary_csv
-from core.crm_scoped_payment_mapping import approved_pair,resolve_historical_method,manifest_rule
+from core.crm_scoped_payment_mapping import approved_pair,resolve_historical_method,manifest_rule,RULE,COMBINED_RULE
 from core.finance_payment_methods import canonical_payment_method
 from core.crm_income_archive import reportable_income_rows
 from core.models import FinancialTransaction,PatientProfile,AuditLog,Branch
 
 class ScopedResolverTests(SimpleTestCase):
     def test_exact_persian_token_only_no_global_alias(self):
-        mapping={'rule':'test'}
+        mapping={'rule':RULE}
         for raw in ('کارتخوان','کارت خوان','كارت‌خوان'):
             self.assertEqual(resolve_historical_method(raw,mapping),('Pos S',True))
             self.assertEqual(canonical_payment_method(raw),'POS')
@@ -104,3 +104,48 @@ class ReviewDownloadTests(TestCase):
             r=self.client.post(self.url,self.payload('preview'));self.assertContains(r,'نگاشت تاریخی تأییدشده فقط برای همین دو فایل')
         with override_settings(CRM_HISTORICAL_POS_S_SHA_PAIRS=''):
             r=self.client.post(self.url,self.payload('preview'));self.assertNotContains(r,'نگاشت تاریخی تأییدشده فقط برای همین دو فایل')
+
+class DualScopedResolverTests(SimpleTestCase):
+    def test_explicit_dual_scope_exact_tokens_and_manifest(self):
+        a,b=b'synthetic-profile',b'synthetic-finance';pair=sha256(a).hexdigest()+':'+sha256(b).hexdigest()
+        with override_settings(CRM_HISTORICAL_POS_S_SHA_PAIRS=pair,CRM_HISTORICAL_CC_G_SHA_PAIRS=pair):
+            rule=approved_pair(a,b);self.assertEqual(rule['rule'],COMBINED_RULE)
+            self.assertEqual(len(rule['mappings']),2)
+            for raw in ('کارت به کارت','كارت‌به‌كارت','کارتبهکارت'):
+                self.assertEqual(resolve_historical_method(raw,rule),('CC G',True));self.assertEqual(canonical_payment_method(raw),'CC')
+            for raw in ('CC','card to card','کارت به کارت G','کارت به کارت / حواله','کارت به کارت-'):
+                self.assertFalse(resolve_historical_method(raw,rule)[1])
+            self.assertEqual(resolve_historical_method('کارتخوان',rule),('Pos S',True))
+            self.assertIsNone(approved_pair(a,b+b'changed'))
+            provided={**rule,'owner_approved':True,'evidence_ref':'SYNTH-DUAL'}
+            self.assertEqual(manifest_rule({'historical_payment_mapping':provided},a,b),provided)
+            for bad in ({**provided,'mappings':rule['mappings'][:1]},{**provided,'owner_approved':False},{**provided,'mappings':[rule['mappings'][0],{'source_token':'کارت به کارت','target_code':'CC P'}]}):
+                with self.assertRaises(ValueError):manifest_rule({'historical_payment_mapping':bad},a,b)
+        with override_settings(CRM_HISTORICAL_POS_S_SHA_PAIRS=pair,CRM_HISTORICAL_CC_G_SHA_PAIRS=''):
+            old=approved_pair(a,b);self.assertEqual(old['rule'],RULE);self.assertEqual(resolve_historical_method('کارت به کارت',old),('CC',False))
+        for pos,cc in (('',pair),(pair,'bad-hash'),('','')):
+            with override_settings(CRM_HISTORICAL_POS_S_SHA_PAIRS=pos,CRM_HISTORICAL_CC_G_SHA_PAIRS=cc):self.assertIsNone(approved_pair(a,b))
+
+@override_settings(CRM_APPROVED_BATCH_APPLY_ENABLED=True,CRM_APPROVED_BATCH_APPLY_USERNAMES='owner-batch-synthetic')
+class DualScopedApprovedBatchTests(TestCase):
+    setUp=ApprovedBatchTests.setUp
+    manifest=ApprovedBatchTests.manifest
+    preview=ApprovedBatchTests.preview
+    apply=ApprovedBatchTests.apply
+    def test_dual_preview_receipts_raw_archive_and_revocation(self):
+        pair=sha256(self.p).hexdigest()+':'+sha256(self.f).hexdigest()
+        with override_settings(CRM_HISTORICAL_POS_S_SHA_PAIRS=pair,CRM_HISTORICAL_CC_G_SHA_PAIRS=pair):
+            rule=approved_pair(self.p,self.f);m=self.manifest(mutate=lambda d:d.update(historical_payment_mapping={**rule,'owner_approved':True,'evidence_ref':'SYNTH-DUAL'}))
+            read=build_preview(self.p,self.f);self.assertEqual((read['scoped_pos_s_rows'],read['scoped_cc_g_rows']),(1,1))
+            plan=self.preview(m=m);self.assertEqual(plan['issues'],[]);self.assertEqual([x['method'] for x in plan['receipts']],['Pos S','CC G'])
+            self.assertEqual((plan['summary']['scoped_pos_s_rows'],plan['summary']['scoped_cc_g_rows']),(1,1))
+            with override_settings(CRM_HISTORICAL_CC_G_SHA_PAIRS=''):
+                with self.assertRaises(ValueError):self.apply(m=m,expected=plan['digest'])
+            self.assertEqual(FinancialTransaction.objects.count(),0)
+            self.assertEqual(self.apply(m=m,expected=plan['digest'])['receipts_created'],2)
+            rows=list(FinancialTransaction.objects.order_by('occurred_at'))
+            self.assertEqual([x.payment_method for x in rows],['Pos S','CC G']);self.assertEqual([x.raw_data['نحوه پرداخت فیش'] for x in rows],['کارتخوان','کارت به کارت'])
+            for x in rows:
+                self.assertEqual(x.source,'crm');self.assertEqual(x.raw_data['migration_payment_method_applied'],x.payment_method);self.assertEqual(x.raw_data['migration_payment_method_mapping']['evidence_ref'],'SYNTH-DUAL')
+            self.assertEqual(reportable_income_rows(FinancialTransaction.objects.filter(occurred_at__date='2026-12-22')).count(),0)
+            self.assertEqual(self.apply(m=m)['receipts_created'],0)

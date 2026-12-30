@@ -15,7 +15,7 @@ from .models import normalize_lead_phone, Branch, EmployeeProfile, FinancialTran
 from .call_center_identity import active_finance_flower_users, finance_flower_display_name
 from .forms import ConsultantFinanceEntryForm
 from .finance_payment_methods import canonical_payment_method
-from .crm_scoped_payment_mapping import approved_pair, resolve_historical_method
+from .crm_scoped_payment_mapping import approved_pair, resolve_historical_method, has_cc_g_mapping
 import csv
 from io import StringIO
 from .treatment_excel_weekly_import import NS, _col_index, _text
@@ -128,7 +128,7 @@ def profile_decision(row, evidence):
 
 
 def build_preview(profile_raw,finance_raw):
-    mapping=approved_pair(profile_raw,finance_raw); mapped_count=0
+    mapping=approved_pair(profile_raw,finance_raw); mapped_count=Counter()
     profiles=read_rows(profile_raw,COLUMNS,required_columns=COLUMNS[:-1]); finance=read_rows(finance_raw,FINANCE,required_columns=('CustomerId','کلینیک',*REQUIRED))
     if not profiles or not finance: raise ValueError('هر دو فایل باید داده داشته باشند.')
     code_count=Counter(v['کد مشتری'] for _,v,_ in profiles); cases=Counter(archive_key(v['شماره پرونده']) for _,v,_ in profiles)
@@ -178,7 +178,7 @@ def build_preview(profile_raw,finance_raw):
         method=v['نحوه پرداخت فیش']
         resolved, mapped=resolve_historical_method(method,mapping)
         if mapped:
-            mapped_count+=1;notes.append('نگاشت مالک فقط برای همین فایل تاریخی: کارتخوان → POS-S؛ متن اصلی حفظ می‌شود')
+            mapped_count[resolved]+=1;notes.append('نگاشت مالک فقط برای همین فایل تاریخی: '+('کارتخوان → POS-S' if resolved=='Pos S' else 'کارت به کارت → CC-G')+'؛ متن اصلی حفظ می‌شود')
         if resolved not in methods:issues.append('روش کلی پرداخت، حساب مقصد قطعی نیست')
         if present(v['پرداخت خدمات مرتبط']) and name_key(v['پرداخت خدمات مرتبط']) not in reasons:notes.append('علت دریافت با دسته‌های فعلی تطبیق قطعی ندارد')
         if code not in by_code and not patient_counts[code] and not lead_counts[code] and not present(v['ورودی سرنخ']):issues.append('برای لید جدید ورودی سرنخ لازم است')
@@ -202,7 +202,7 @@ def build_preview(profile_raw,finance_raw):
         notes.append('مبلغ منبع تومان؛ تبدیل و نگاشت قبل از تأیید ثبت کنترل شود')
         result.append({'number':n,'data':[v[k] for k in FINANCE],'code':code,'eligible':is_eligible,'identity':identity,'issues':issues,'notes':notes})
     return {'profiles':pre,'finance':result,'finance_columns':FINANCE,'eligible':eligible,'total':total,'profile_count':len(pre),'finance_count':len(result),'common_count':len(set(by_code)&ids),'profile_actions':dict(Counter(r['action'] for r in pre)),'finance_clear':sum(1 for r in result if r['eligible'] and not r['issues']),
-            'scoped_pos_s_mapping':bool(mapping),'scoped_pos_s_rows':mapped_count}
+            'scoped_pos_s_mapping':bool(mapping),'scoped_pos_s_rows':mapped_count['Pos S'],'scoped_cc_g_mapping':has_cc_g_mapping(mapping),'scoped_cc_g_rows':mapped_count['CC G']}
 
 
 # Fixed category strings only. Never copy raw rows, messages, names, IDs,
