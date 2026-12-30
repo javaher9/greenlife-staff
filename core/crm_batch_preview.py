@@ -15,6 +15,7 @@ from .models import normalize_lead_phone, Branch, EmployeeProfile, FinancialTran
 from .call_center_identity import active_finance_flower_users, finance_flower_display_name
 from .forms import ConsultantFinanceEntryForm
 from .finance_payment_methods import canonical_payment_method
+from .staff_dates import format_staff_date, normalize_calendar_country
 from .crm_scoped_payment_mapping import approved_pair, resolve_historical_method, has_cc_g_mapping
 import csv
 from io import StringIO
@@ -127,6 +128,22 @@ def profile_decision(row, evidence):
     return 'قابل ایجاد', notes or ['پرونده مشتری موفق منبع؛ سابقه قبلی شرط نیست']
 
 
+_VISIBLE_FINANCE_DATES={'تاریخ پرداخت','تاریخ فیش پرداختی'}
+
+
+def _display_finance_cell(column,value,country):
+    """Display only; never feed this value into identity, receipt or source digests."""
+    if column not in _VISIBLE_FINANCE_DATES:return value
+    if not present(value):return '—'
+    code=normalize_calendar_country(country)
+    if not code:return f'تقویم نامشخص؛ متن منبع: {value}'
+    try:
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',value):raise ValueError
+        parsed=date.fromisoformat(value)
+    except (ValueError,TypeError):return f'تاریخ نامعتبر/نامشخص؛ متن منبع: {value}'
+    return format_staff_date(parsed,code)
+
+
 def build_preview(profile_raw,finance_raw):
     mapping=approved_pair(profile_raw,finance_raw); mapped_count=Counter()
     profiles=read_rows(profile_raw,COLUMNS,required_columns=COLUMNS[:-1]); finance=read_rows(finance_raw,FINANCE,required_columns=('CustomerId','کلینیک',*REQUIRED))
@@ -152,7 +169,7 @@ def build_preview(profile_raw,finance_raw):
     for row in pre:
         if row['number'] in decisions:
             action,notes=decisions[row['number']];row['action']=action;row['issues'].extend(notes)
-    ids={v['CustomerId'] for _,v,_ in finance if present(v['CustomerId'])}; patient_counts=Counter(PatientProfile.objects.filter(crm_id__in=ids).values_list('crm_id',flat=True));lead_counts=Counter(ReferralLead.objects.filter(crm_id__in=ids).values_list('crm_id',flat=True));branches=Counter(Branch.objects.values_list('name',flat=True));existing=defaultdict(list)
+    ids={v['CustomerId'] for _,v,_ in finance if present(v['CustomerId'])}; patient_counts=Counter(PatientProfile.objects.filter(crm_id__in=ids).values_list('crm_id',flat=True));lead_counts=Counter(ReferralLead.objects.filter(crm_id__in=ids).values_list('crm_id',flat=True));branch_rows=list(Branch.objects.values_list('name','country__code'));branches=Counter(n for n,_ in branch_rows);branch_countries={n:c for n,c in branch_rows if branches[n]==1};existing=defaultdict(list)
     for e in FinancialTransaction.objects.filter(patient_ref__in=ids,entry_type='inc').exclude(review_status='cancelled').select_related('branch').only('patient_ref','amount','occurred_at','person_name','payment_method','service','branch__name'):
         existing[e.patient_ref].append(e)
     doctors=Counter(name_key((u.user.get_full_name() or u.user.username).removeprefix('دکتر ').strip()) for u in EmployeeProfile.objects.filter(role='doctor',is_active=True,user__is_active=True).select_related('user'))
@@ -200,7 +217,7 @@ def build_preview(profile_raw,finance_raw):
         elif not (patient_counts[code] or lead_counts[code]):identity='فاقد کد موجود؛ ایجاد خودکار ممنوع'
         else:identity='تعارض چند پرونده؛ متوقف'
         notes.append('مبلغ منبع تومان؛ تبدیل و نگاشت قبل از تأیید ثبت کنترل شود')
-        result.append({'number':n,'data':[v[k] for k in FINANCE],'code':code,'eligible':is_eligible,'identity':identity,'issues':issues,'notes':notes})
+        result.append({'number':n,'data':[v[k] for k in FINANCE],'display_data':[_display_finance_cell(k,v[k],branch_countries.get(v['کلینیک'])) for k in FINANCE],'code':code,'eligible':is_eligible,'identity':identity,'issues':issues,'notes':notes})
     return {'profiles':pre,'finance':result,'finance_columns':FINANCE,'eligible':eligible,'total':total,'profile_count':len(pre),'finance_count':len(result),'common_count':len(set(by_code)&ids),'profile_actions':dict(Counter(r['action'] for r in pre)),'finance_clear':sum(1 for r in result if r['eligible'] and not r['issues']),
             'scoped_pos_s_mapping':bool(mapping),'scoped_pos_s_rows':mapped_count['Pos S'],'scoped_cc_g_mapping':has_cc_g_mapping(mapping),'scoped_cc_g_rows':mapped_count['CC G']}
 
