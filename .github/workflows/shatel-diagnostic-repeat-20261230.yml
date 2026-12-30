@@ -1,0 +1,53 @@
+name: Private Shatel installed diagnostic repeat
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-diagnostic-repeat-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  repeat:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Repeat only the existing exact read-only route diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          python3 -B - <<'PY'
+          import hashlib, os, pathlib, re, stat, subprocess, sys
+          def require(value):
+              if not value: raise RuntimeError('installed diagnostic guard failed')
+          def read_exact(p,mode,expected):
+              fd=os.open(str(p),os.O_RDONLY|os.O_NOFOLLOW)
+              try:
+                  s=os.fstat(fd)
+                  require(stat.S_ISREG(s.st_mode) and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==mode and s.st_nlink==1 and 0<s.st_size<=100000)
+                  data=os.read(fd,100001)
+                  require(len(data)==s.st_size and hashlib.sha256(data).hexdigest()==expected)
+              finally:
+                  os.close(fd)
+          root=pathlib.Path.home()/'.local/greenlife-sip-service-20261222/diagnostics/shatel-network-v1'
+          s=root.lstat()
+          require(root.resolve()==root and not root.is_symlink() and stat.S_ISDIR(s.st_mode) and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==0o700)
+          require(set(x.name for x in root.iterdir())=={'check.py','config.json'})
+          read_exact(root/'check.py',0o700,'3e8e7611638b74f9436a7f7a1af9bd2374278a0313454381cd70a584b0e9e5dd')
+          read_exact(root/'config.json',0o600,'507141aed8d3df17d0c26943094b9e775fbdad68a638f3c46997747acc5ecca7')
+          print('INSTALLED_DIAGNOSTIC_EXACT_HASHES_VERIFIED',flush=True)
+          env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+          v=subprocess.run([sys.executable,'-B',str(root/'check.py')],capture_output=True,text=True,env=env,timeout=35)
+          lines=v.stdout.splitlines()
+          pattern=r'SHATEL_ROUTE_FLAGS pbx_local=[01] voice_local=[01] route_exact=[01]{4} route_correct=[01]{4} route_get_egress=[01]{4}'
+          flags=[l for l in lines if re.fullmatch(pattern,l)]
+          allowed=['NETWORK_ROUTE_READY','NETWORK_ROUTE_NOT_READY','SIP_REACHABILITY_NOT_TESTED_TRANSPORT_PORT_UNVERIFIED_NO_PACKET','DIAGNOSTIC_READ_ONLY_ERROR_NO_PACKET']
+          for l in lines:
+              if l in allowed or re.fullmatch(pattern,l):print(l,flush=True)
+          require(v.returncode==0 and len(flags)==1 and 'SIP_REACHABILITY_NOT_TESTED_TRANSPORT_PORT_UNVERIFIED_NO_PACKET' in lines)
+          print('SHATEL_REPEAT_READONLY_COMPLETE_NO_CONFIG_NO_PACKET',flush=True)
+          PY
