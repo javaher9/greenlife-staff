@@ -1,0 +1,11 @@
+<fieldset>
+<legend>داخلی {{ f.extension.value|default:"جدید" }}</legend>
+<div class="line">
+<label>نام گل {{ f.name }}</label><label>محل کار {{ f.site }}</label>
+<label>داخلی {{ f.extension }}</label>
+<label class="toggle">{{ f.enabled }} دریافت ورودی</label>
+<label>از {{ f.start }}</label><label>تا {{ f.end }}</label>
+</div>
+<div class="days">{{ f.days }}<label class="remove">{{ f.DELETE }} حذف ردیف</label></div>
+{% if f.errors %}<div role="alert">{{ f.errors }}</div>{% endif %}
+</fieldset>
