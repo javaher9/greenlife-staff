@@ -1,0 +1,30 @@
+name: Private ephemeral runtime fixture recipient
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-runtime-local-key-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  recipient:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Create one-use synthetic fixture recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          dir="$HOME/.local/share/greenlife-rose-runtime-local-20261230"
+          mkdir -m 700 "$dir"
+          trap 'rm -f "$dir/key.pem" "$dir/cert.pem" "$dir/created"; rmdir "$dir"' ERR
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=isolated-synthetic-fixture -keyout "$dir/key.pem" -out "$dir/cert.pem" >/dev/null 2>&1
+          date +%s > "$dir/created"
+          chmod 600 "$dir/"*
+          cat "$dir/cert.pem"
+          echo RECIPIENT_READY_PRIVATE_KEY_NOT_PRINTED
