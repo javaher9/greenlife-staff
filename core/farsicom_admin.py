@@ -80,7 +80,9 @@ class PatientProfileAdmin(admin.ModelAdmin):
         from .farsicom_reconcile import reconcile_view
         from .farsicom_device import device_import_view
         from .farsicom_approved_batch_admin import approved_batch_view
-        return [path('farsicom/approved-batch/', self.admin_site.admin_view(approved_batch_view), name='core_farsicom_approved_batch'),
+        from .crm_profiles_only_admin import profiles_only_view
+        return [path('farsicom/profiles-only/', self.admin_site.admin_view(profiles_only_view), name='core_farsicom_profiles_only'),
+                path('farsicom/approved-batch/', self.admin_site.admin_view(approved_batch_view), name='core_farsicom_approved_batch'),
                 path('farsicom/batch-preview/', self.admin_site.admin_view(self.batch_preview_view), name='core_farsicom_batch_preview'),
                 path('farsicom/devices/', self.admin_site.admin_view(device_import_view), name='core_farsicom_devices'),
                 path('farsicom/reconcile/', self.admin_site.admin_view(reconcile_view), name='core_farsicom_reconcile'),
@@ -88,7 +90,7 @@ class PatientProfileAdmin(admin.ModelAdmin):
                 *super().get_urls()]
 
     def batch_preview_view(self, request):
-        from .crm_batch_preview import build_preview, MAX_FILE
+        from .crm_batch_preview import build_preview, review_summary_csv, MAX_FILE
         user=request.user
         allowed=user.is_active and user.is_staff and (
             user.is_superuser or user.groups.filter(name='crm_import_preview').exists()
@@ -97,11 +99,17 @@ class PatientProfileAdmin(admin.ModelAdmin):
             raise PermissionDenied
         context={**self.admin_site.each_context(request), 'title':'مرکز بررسی فایل‌های CRM', 'opts':PatientProfile._meta}
         if request.method == 'POST':
-            if request.POST.get('action') != 'preview' or set(request.FILES)!= {'profiles','finance'} or any(len(request.FILES.getlist(k))!=1 for k in request.FILES):
+            if request.POST.get('action') not in ('preview','summary') or set(request.FILES)!= {'profiles','finance'} or any(len(request.FILES.getlist(k))!=1 for k in request.FILES):
                 context['error']='فقط پیش‌نمایش دو فایل مجاز است؛ ثبت نهایی در این صفحه وجود ندارد.'
             else:
                 try:
                     context['report']=build_preview(request.FILES['profiles'].read(MAX_FILE+1),request.FILES['finance'].read(MAX_FILE+1))
+                    if request.POST.get('action')=='summary':
+                        from django.http import HttpResponse
+                        response=HttpResponse(review_summary_csv(context['report']),content_type='text/csv; charset=utf-8')
+                        response['Content-Disposition']='attachment; filename=crm-review-summary.csv'
+                        response['Cache-Control']='no-store'
+                        return response
                 except ValueError:
                     context['error']='ساختار، ستون‌ها، شیت‌ها یا اندازه فایل معتبر نیست؛ فایل‌های اصلی XLSX مورد انتظار را بررسی کنید.'
         return TemplateResponse(request,'admin/core/patientprofile/batch_preview.html',context, status=400 if 'error' in context else 200)

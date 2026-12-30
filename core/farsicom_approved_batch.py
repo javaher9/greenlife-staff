@@ -16,6 +16,7 @@ from django.utils import timezone
 from .crm_batch_preview import read_rows, FINANCE, REQUIRED, present, profile_decision
 from .farsicom_import import COLUMNS, Evidence, SourceRow, archive_key, name_key, normalized
 from .finance_payment_methods import canonical_payment_method
+from .crm_scoped_payment_mapping import manifest_rule, resolve_historical_method
 from .lead_contacts import valid_phone, lock_numbers
 from .models import AuditLog, Branch, FinancialTransaction, PatientProfile, lead_phone_variants, normalize_lead_phone
 
@@ -55,11 +56,12 @@ def validate_manifest(raw,profile_raw,finance_raw):
     except (ValueError,UnicodeError):raise ValueError('مانیفست JSON نامعتبر است.')
     expected={'schema','profile_sha256','finance_sha256','amount_unit','source_ids_authorized',
               'selected_customer_ids','profile_home_branches','receipt_date_start','receipt_date_end','receipts'}
-    if not isinstance(m,dict) or set(m)!=expected or m.get('schema')!=1 or m.get('source_ids_authorized') is not True:
+    if not isinstance(m,dict) or set(m)-{'historical_payment_mapping'}!=expected or m.get('schema')!=1 or m.get('source_ids_authorized') is not True:
         raise ValueError('طرح شناسه فیش و مجوز منبع باید صریح باشد.')
     if (m['profile_sha256']!=sha256(profile_raw).hexdigest() or m['finance_sha256']!=sha256(finance_raw).hexdigest()
         or m['amount_unit']!='TOMAN'):
         raise ValueError('هش فایل یا واحد تومان با طرح تأییدشده یکسان نیست.')
+    mapping=manifest_rule(m,profile_raw,finance_raw)
     try:
         start=date.fromisoformat(m['receipt_date_start']);end=date.fromisoformat(m['receipt_date_end'])
     except (ValueError,TypeError):raise ValueError('بازه میلادی بررسی‌شده لازم است.')
@@ -88,7 +90,7 @@ def validate_manifest(raw,profile_raw,finance_raw):
         if not all(r[k] is True for k in ('source_id_verified','identity_reviewed','method_reviewed')) or r['duplicate_resolution'] not in ('not_duplicate','confirmed_distinct'):
             raise ValueError('شناسه، هویت، روش و وضع تکرار باید جداگانه بررسی شوند.')
         by_row[n]=r;external.add(eid)
-    return set(ids),by_row,homes,start,end
+    return set(ids),by_row,homes,start,end,mapping
 
 def receipt_row_digest(values):
     return digest({k:values[k] for k in FINANCE})
@@ -187,7 +189,7 @@ def _possible_receipts(plan):
             (t.appointment_id and normalize_lead_phone(t.appointment.phone)==plan['row'].phone)]
 
 def preview_batch(profile_raw,finance_raw,manifest_raw):
-    selected,manifest,homes,window_start,window_end=validate_manifest(manifest_raw,profile_raw,finance_raw)
+    selected,manifest,homes,window_start,window_end,mapping=validate_manifest(manifest_raw,profile_raw,finance_raw)
     rows,issues=_profile_rows(profile_raw,selected)
     branches=defaultdict(list)
     for b in Branch.objects.filter(is_active=True):branches[b.name].append(b)
@@ -221,8 +223,9 @@ def preview_batch(profile_raw,finance_raw,manifest_raw):
             issues.extend({'type':'finance','row':n,'reason':x} for x in reasons);continue
         # Name is secondary only: manifest explicitly attests review; retain CRM
         # supplied name without overwriting the existing patient profile name.
+        method,mapped=resolve_historical_method(v['نحوه پرداخت فیش'],mapping)
         plan={'number':n,'source':v,'row':p['source'],'day':day,'amount_toman':amount[0],'amount_rial':amount[1],
-              'branch':branch[0],'method':canonical_payment_method(v['نحوه پرداخت فیش']),'external_id':entry['external_id'],
+              'branch':branch[0],'method':method,'external_id':entry['external_id'],'scoped_payment_mapping':mapping if mapped else None,
               'service':service,'sale_reason':sale_reason,'person_name':v['مشتری'] if present(v['مشتری']) else p['source'].name,
               'evidence_ref':entry['evidence_ref'],'action':'create','existing_pk':None}
         tx=FinancialTransaction.objects.filter(source='crm',external_id=plan['external_id']).first()
@@ -241,7 +244,7 @@ def preview_batch(profile_raw,finance_raw,manifest_raw):
     facts={'files':[sha256(profile_raw).hexdigest(),sha256(finance_raw).hexdigest(),sha256(manifest_raw).hexdigest()],
         'profiles':[(code,p['patient'].pk if p['patient'] else None,p['version'],p['action'],p['changes']) for code,p in sorted(profiles.items())],
         'receipts':[(r['number'],r['external_id'],r['branch'].pk,str(r['amount_rial']),r['day'].isoformat(),r['method'],r['action'],r['existing_pk']) for r in receipts],
-        'issues':issues}
+        'issues':issues,'historical_payment_mapping':mapping}
     eligible_amounts=[_amount(v['مبلغ فیش پرداختی'])[0] for _,v,_ in picked
         if all(present(v[k]) for k in REQUIRED) and _amount(v['مبلغ فیش پرداختی']) is not None]
     source_total=sum(eligible_amounts,Decimal(0))
@@ -257,7 +260,8 @@ def preview_batch(profile_raw,finance_raw,manifest_raw):
             'source_selected_toman':str(source_total),'held_toman':str(source_total-candidate_total),
             'create_toman':str(create_total),'unchanged_toman':str(unchanged_total),
             'before_cutover_toman':str(before),'archived_from_cutover_toman':str(archived),
-            'held_profiles':len(selected-set(profiles)),'held_receipt_rows':len(picked)-len(receipts),'blocked':len(issues)}}
+            'held_profiles':len(selected-set(profiles)),'held_receipt_rows':len(picked)-len(receipts),'blocked':len(issues),
+            'scoped_pos_s_rows':sum(1 for r in receipts if r['scoped_payment_mapping'] and r['method']=='Pos S'),'scoped_cc_g_rows':sum(1 for r in receipts if r['scoped_payment_mapping'] and r['method']=='CC G')}}
 
 @transaction.atomic
 def apply_batch(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,expected_digest):
@@ -266,7 +270,7 @@ def apply_batch(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,expe
         with connection.cursor() as cursor:
             if not connection.savepoint_ids:cursor.execute('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE')
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext('greenlife-farsicom-purchases')::bigint)")
-    selected,_,_,_,_=validate_manifest(manifest_raw,profile_raw,finance_raw)
+    selected,_,_,_,_,_=validate_manifest(manifest_raw,profile_raw,finance_raw)
     source_rows,_=_profile_rows(profile_raw,selected)
     lock_numbers([r.phone for r in source_rows])
     plan=preview_batch(profile_raw,finance_raw,manifest_raw)
@@ -286,16 +290,17 @@ def apply_batch(profile_raw,finance_raw,manifest_raw,*,actor,approved=False,expe
             method='POST',path='/admin/core/patientprofile/farsicom/approved-batch/',metadata={'batch':expected_digest,'fields':sorted(p['changes'])})
     for r in plan['receipts']:
         if r['action']!='create':continue
+        mapping_metadata={'migration_payment_method_mapping':r['scoped_payment_mapping'],'migration_payment_method_applied':r['method']} if r['scoped_payment_mapping'] else {}
         tx=FinancialTransaction.objects.create(source='crm',external_id=r['external_id'],entry_type='inc',branch=r['branch'],
           occurred_at=datetime.combine(r['day'],time.min,tzinfo=TEHRAN),amount=r['amount_rial'],payment_method=r['method'],
           person_name=r['person_name'],patient_ref=r['row'].code,
           service=r['service'],sale_reason=r['sale_reason'],review_status='approved',reviewed_by=actor,reviewed_at=timezone.now(),
           description='انتقال تاریخی بررسی‌شده فارسیکام، بدون فیش ساختگی',
           raw_data={**r['source'],'migration_source_id':r['external_id'],'source_amount_unit':'TOMAN',
-                    'source_receipt_row':r['number'],'source_evidence_ref':r['evidence_ref'],'batch_digest':expected_digest})
+                    'source_receipt_row':r['number'],'source_evidence_ref':r['evidence_ref'],'batch_digest':expected_digest,**mapping_metadata})
         receipts+=1
         AuditLog.objects.create(actor=actor,action='farsicom_batch_receipt',object_type='FinancialTransaction',object_id=str(tx.pk),
-            method='POST',path='/admin/core/patientprofile/farsicom/approved-batch/',metadata={'batch':expected_digest,'row':r['number']})
+            method='POST',path='/admin/core/patientprofile/farsicom/approved-batch/',metadata={'batch':expected_digest,'row':r['number'],**({'historical_payment_mapping_rule':r['scoped_payment_mapping']['rule']} if r['scoped_payment_mapping'] else {})})
     from .crm_income_archive import CRM_INCOME_CUTOVER
     newly=[r for r in plan['receipts'] if r['action']=='create']
     return {'profiles_created':made,'profiles_filled':filled,'receipts_created':receipts,
