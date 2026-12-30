@@ -1,0 +1,60 @@
+name: Private authorized repeat bound static OPTIONS
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-static-options-bound-repeat-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  one:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: One exact source UDP static peer OPTIONS
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_NAME:-}" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          umask 077
+          f=$(mktemp)
+          trap 'rm -f -- "$f"' EXIT
+          cat >"$f" <<'PY_ONE'
+          import hashlib,pathlib,os,runpy,socket,secrets,sys,stat
+          P=pathlib.Path
+          BASE=P.home()/'.local/greenlife-sip-service-20261222/diagnostics/shatel-sip-v1'
+          SCRIPT_SHA='9500f7760095556a9cb8423298ebffa2148c4b824cc9fb563dd3c682f3cc59c9'
+          def req(b):
+           if not b: raise RuntimeError('GUARD')
+          def msg(c):
+           branch='z9hG4bK'+secrets.token_hex(12);cid=secrets.token_hex(16)+'@probe.invalid';tag=secrets.token_hex(8);src=c['pbx'];host=c['host']
+           packet=(f'OPTIONS sip:{host}:5060 SIP/2.0\r\nVia: SIP/2.0/UDP {src}:5060;branch={branch};rport\r\nMax-Forwards: 70\r\nFrom: <sip:{src}:5060>;tag={tag}\r\nTo: <sip:{host}:5060>\r\nCall-ID: {cid}\r\nCSeq: 1 OPTIONS\r\nContact: <sip:{src}:5060>\r\nContent-Length: 0\r\n\r\n').encode('ascii')
+           return packet,branch,cid
+          
+          def main():
+           req(os.getuid()!=0 and BASE.resolve()==BASE)
+           p=BASE/'check-sip.py';st=p.lstat();req(stat.S_ISREG(st.st_mode) and not p.is_symlink() and st.st_uid==os.getuid() and hashlib.sha256(p.read_bytes()).hexdigest()==SCRIPT_SHA)
+           d=runpy.run_path(str(p)); c=d['read_config'](); addr=d['ip_json'](['addr','show']);routes=d['ip_json'](['route','show','table','all'])
+           def lookup(ip,src):return d['ip_json'](['route','get',ip,*(['from',src] if src else [])])
+           f=d['flags'](c,addr,routes,lookup); req(f['pbx_local']==f['voice_local']==1 and all(f[x]=='1111' for x in ('route_exact','route_correct','route_get_egress')))
+           p0=d['passive_native'](c);req(p0['native_instance_exact']==p0['native_cli_checked']==p0['config_baseline_unchanged']==1 and p0['shatel_native_registration_seen']==0 and all(p0[x]=='REGISTERED' for x in ('reg2149','reg2175','reg2184')))
+           peer=d['one_peer'](d['resolve_ipv4'](c['host']),c);req(peer is not None and d['exact_egress'](c,addr,lookup(peer,c['pbx'])))
+           print('ROUTE_AND_EXACT_PEER_READY=1; EXISTING_4033_ALL_REGISTERED=1',flush=True)
+           packet,branch,cid=msg(c)
+           with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+            req(not sock.getsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR));sock.bind((c['pbx'],5060));req(sock.getsockname()==(c['pbx'],5060));sock.settimeout(3)
+            req(sock.sendto(packet,(peer,5060))==len(packet));print('ONE_OPTIONS_SENT=1; EXACT_SOURCE_PORT=5060; REGISTER=0; INVITE=0; AUTH=0',flush=True)
+            try:
+             data,origin=sock.recvfrom(4096);status=d['response_status'](data,origin,peer,branch,cid)
+             print('MATCHED_STATUS='+str(status) if status else 'UNMATCHED_RESPONSE',flush=True)
+            except socket.timeout:print('NO_RESPONSE_3S',flush=True)
+           print('TEMP_SOCKET_CLOSED=1; NO_RETRY=1',flush=True)
+           p1=d['passive_native'](c);req(p1['native_instance_exact']==p1['config_baseline_unchanged']==1 and all(p1[x]=='REGISTERED' for x in ('reg2149','reg2175','reg2184')) and p1['shatel_native_registration_seen']==0);print('EXISTING_4033_UNCHANGED=1',flush=True)
+          if __name__=='__main__':
+           try:main()
+           except Exception as e: print('STOP_SAFE '+type(e).__name__,flush=True);sys.exit(1)
+          PY_ONE
+          test "$(sha256sum "$f" | cut -d' ' -f1)" = 6329e41c2bd68945149befba4f2eee6eb70493a96fcd1932f9570933824c24ac
+          timeout --kill-after=5s 70s python3 "$f"
