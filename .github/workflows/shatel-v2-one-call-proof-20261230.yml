@@ -1,0 +1,77 @@
+name: Private one authorized installed-v2 call
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-v2-one-call-proof-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: One-time encrypted installed-v2 interactive call only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          python3 -B - <<'PY'
+          import base64,hashlib,io,os,pathlib,re,stat,subprocess,sys,tempfile,time,zipfile,json,threading
+          def require(b):
+              if not b: raise RuntimeError('exact package guard')
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          root=pathlib.Path.home()/'.local/share/greenlife-shatel-v2-one-call-20261230'
+          key=root/'key.pem';cert=root/'cert.pem';created=root/'created';consumed=root/'consuming.pem'
+          def owned_regular(p):
+              s=p.lstat()
+              return stat.S_ISREG(s.st_mode) and not p.is_symlink() and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==0o600
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700)
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink())
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) and 0<=time.time()-int(stamp)<600)
+              require(sha(cert.read_bytes())=='ca3c4dc2a12713dd0c488ef755280437cba8dd3f0a3b332cfaf6fac8cb02f4dc')
+              payload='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'
+              require(len(payload)==3832)
+              cipher=base64.b64decode(payload,validate=True)
+              require(len(cipher)==2873 and sha(cipher)=='b44dfdadd5b2c43456995da565a515eb6ff42b0768c78641779340bdf89e7bd5')
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(consumed),'-recip',str(cert)],input=cipher,capture_output=True,timeout=15)
+              require(d.returncode==0 and len(d.stdout)==2440 and sha(d.stdout)=='86cfd5df80626c591305cc097830e3aac2b2b1df1bba57ae41135b4f6a3b5955')
+              archive=d.stdout
+          finally:
+              for p in (consumed,cert,created):p.unlink(missing_ok=True)
+              root.rmdir()
+          print('PRIVATE_ONE_CALL_PACKAGE_VERIFIED_KEY_REMOVED',flush=True)
+          expected={'invoke.py':'21bf4dbe7f7e4ad81e89bad9fb276709a82b3e4e7b9c3162cd607de7a4aa14ed','grant.json':'a0bf6bba9b6cf42ec62f7f5802375b14ddd0ba724f6fddf454a03b9d8b728b97'}
+          with tempfile.TemporaryDirectory(prefix='gl-shatel-v2-one-call-') as td:
+              p=pathlib.Path(td)
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  infos=z.infolist()
+                  require(len(infos)==len(expected) and {i.filename for i in infos}==set(expected) and all(not i.is_dir() and i.file_size<30000 for i in infos))
+                  for n,h in expected.items():
+                      b=z.read(n);require(sha(b)==h);(p/n).write_bytes(b);(p/n).chmod(0o600)
+              env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+              env.update(PYTHONDONTWRITEBYTECODE='1')
+              v=subprocess.Popen([sys.executable,'-B','invoke.py'],cwd=p,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,bufsize=1)
+              def output():
+                  patterns=[r'EXACT_INSTALLED_V2_HASHES_VERIFIED=1',r'INTERACTIVE_CONFIRMATION_SENT_ONCE=1',r'ONE_CALL_ATTEMPT_STARTED=1',r'NATIVE_4033_UNCHANGED=1; TEMP_CLEANED=1',r'MANUAL_TOOL_PROCESS_CLOSED=1; NO_RETRY=1',r'STOP_SAFE [A-Za-z]+',r'SAFE_CALL_RESULT \{[A-Za-z0-9_":,\[\]{} ]+\}']
+                  for line in v.stdout:
+                      l=line.strip()
+                      if any(re.fullmatch(pat,l) for pat in patterns):print(l,flush=True)
+              th=threading.Thread(target=output,daemon=True);th.start()
+              try: rc=v.wait(timeout=100)
+              except subprocess.TimeoutExpired:
+                  v.terminate()
+                  try:v.wait(timeout=15)
+                  except subprocess.TimeoutExpired:v.kill();v.wait(timeout=3)
+                  rc=1
+              th.join(timeout=2)
+          print('PRIVATE_TEMP_WRAPPER_CLEANED',flush=True)
+          require(rc==0)
+          PY
