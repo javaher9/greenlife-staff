@@ -1,0 +1,36 @@
+name: Private one-use profile permit stock-health recipient
+on:
+  push:
+    branches: [ops/private-profile-permit-once-20261230]
+    paths: ['.github/workflows/private-profile-permit-key-r3-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-private-profile-permit-once
+  cancel-in-progress: false
+jobs:
+  recipient:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Create one-use private recipient after cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          for suffix in once r2; do
+            old="$HOME/.local/share/greenlife-private-profile-permit-$suffix-20261230"
+            test ! -e "$old" && test ! -L "$old"
+          done
+          echo PREVIOUS_RECIPIENTS_CLEANED
+          command -v python3 >/dev/null
+          dir="$HOME/.local/share/greenlife-private-profile-permit-r3-20261230"
+          mkdir -m 700 "$dir"
+          trap 'rm -f "$dir/key.pem" "$dir/cert.pem" "$dir/created"; rmdir "$dir"' ERR
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=private-permit-fixture-r3 -keyout "$dir/key.pem" -out "$dir/cert.pem" >/dev/null 2>&1
+          date +%s > "$dir/created"
+          chmod 600 "$dir/"*
+          cat "$dir/cert.pem"
+          echo RECIPIENT_READY_PRIVATE_KEY_NOT_PRINTED
