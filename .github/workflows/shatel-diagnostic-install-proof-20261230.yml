@@ -1,0 +1,74 @@
+name: Private repeatable read-only diagnostic install
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/shatel-diagnostic-install-proof-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 2
+    steps:
+      - name: Verify and install exact private read-only diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          test "$(id -u)" != 0
+          umask 077
+          python3 -B - <<'PY'
+          import base64,hashlib,io,os,pathlib,re,stat,subprocess,sys,tempfile,time,urllib.request,zipfile
+          def require(b):
+              if not b: raise RuntimeError('exact diagnostic package guard')
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          root=pathlib.Path.home()/'.local/share/greenlife-shatel-diagnostic-install-20261230'
+          key=root/'key.pem';cert=root/'cert.pem';created=root/'created';consumed=root/'consuming.pem'
+          def owned_regular(p):
+              s=p.lstat()
+              return stat.S_ISREG(s.st_mode) and not p.is_symlink() and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==0o600
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700)
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink())
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) and 0<=time.time()-int(stamp)<600)
+              require(sha(cert.read_bytes())=='8505f95d57a1091390b845b8d46c86b1b35b415081c76890f48d9ca4b91e13b5')
+              url='https://raw.githubusercontent.com/javaher9/greenlife-staff/85f5556e5031874bcbf5c17e2654cb58c7ba45d3/deploy/asterisk/private-stage-cipher/shatel-diagnostic-install-20261230-1378135.cms.b64'
+              with urllib.request.urlopen(url,timeout=15) as resp:payload=resp.read(10000)
+              require(len(payload)==7652)
+              cipher=base64.b64decode(payload,validate=True)
+              require(len(cipher)==5737 and sha(cipher)=='6aafa7ba64e05e503e2e2865a4532af2eb327f6c32f759b2b911cbd4bc5da1b7')
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(consumed),'-recip',str(cert)],input=cipher,capture_output=True,timeout=15)
+              require(d.returncode==0 and len(d.stdout)==5300 and sha(d.stdout)=='1378135a871270b3ebf95736d28b69decb321e6929d62be50987d1e577baa83e')
+              archive=d.stdout
+          finally:
+              for p in (consumed,cert,created):p.unlink(missing_ok=True)
+              root.rmdir()
+          print('PRIVATE_DIAGNOSTIC_PACKAGE_VERIFIED_KEY_REMOVED',flush=True)
+          expected={'install.py':'8123a2bca10039418513371cdaec7938704bba1b4f7a85f947ed4d6748ba7f2d','check.py':'3e8e7611638b74f9436a7f7a1af9bd2374278a0313454381cd70a584b0e9e5dd','config.json':'507141aed8d3df17d0c26943094b9e775fbdad68a638f3c46997747acc5ecca7','test_check.py':'4fe3e17d9392c30e78fe088c35b78adff136ec4bd85b6ff7263d3f3f46bd0c48','test_install.py':'812d1426944ac8330fbe28f0cd3a2ce3bf053b612486bcc67fb237a609a641bd'}
+          with tempfile.TemporaryDirectory(prefix='gl-shatel-diagnostic-private-') as td:
+              p=pathlib.Path(td)
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  infos=z.infolist()
+                  require(len(infos)==len(expected) and {i.filename for i in infos}==set(expected) and all(not i.is_dir() and i.file_size<18000 for i in infos))
+                  for n,h in expected.items():
+                      b=z.read(n);require(sha(b)==h);(p/n).write_bytes(b);(p/n).chmod(0o600)
+              env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+              env.update(PYTHONDONTWRITEBYTECODE='1',GREENLIFE_SHATEL_INSTALL_APPROVED='1')
+              v=subprocess.run([sys.executable,'-B','-m','unittest','-q','test_check','test_install'],cwd=p,env=env,capture_output=True,timeout=10)
+              require(v.returncode==0 and b'Ran 7 tests' in v.stderr)
+              print('7_SYNTHETIC_DIAGNOSTIC_INSTALL_TESTS_PASS_ON_HOST',flush=True)
+              v=subprocess.run([sys.executable,'-B','install.py'],cwd=p,env=env,capture_output=True,timeout=40)
+              lines=v.stdout.decode(errors='replace').splitlines()
+              good=['SHATEL_DIAGNOSTIC_INSTALLED_NEW_HASHES_VERIFIED','SHATEL_DIAGNOSTIC_ALREADY_EXACT_HASHES_VERIFIED']
+              allowed=good+['NETWORK_ROUTE_READY','NETWORK_ROUTE_NOT_READY','SIP_REACHABILITY_NOT_TESTED_TRANSPORT_PORT_UNVERIFIED_NO_PACKET','DIAGNOSTIC_READ_ONLY_ERROR_NO_PACKET','SHATEL_DIAGNOSTIC_INSTALL_GUARD_FAILED_NO_SERVICE_CHANGE']
+              pattern=r'SHATEL_ROUTE_FLAGS pbx_local=[01] voice_local=[01] route_exact=[01]{4} route_correct=[01]{4} route_get_egress=[01]{4}'
+              for l in lines:
+                  if l in allowed or re.fullmatch(pattern,l):print(l,flush=True)
+              require(v.returncode==0 and any(x in lines for x in good) and sum(bool(re.fullmatch(pattern,x)) for x in lines)==1 and 'SIP_REACHABILITY_NOT_TESTED_TRANSPORT_PORT_UNVERIFIED_NO_PACKET' in lines)
+          print('PRIVATE_INSTALL_WRAPPER_CLEANUP_COMPLETE_NO_SERVICE_CONFIG_NO_SIP_NO_PACKET',flush=True)
+          PY
