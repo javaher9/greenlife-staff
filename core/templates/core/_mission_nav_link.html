@@ -1,0 +1,1 @@
+{% if mission_workspace_access %}<a href="{% url 'payroll_mission_workspace' %}" class="mission-personnel-nav {% if request.resolver_match.url_name == 'payroll_mission_workspace' or request.resolver_match.url_name == 'payroll_mission_review' %}is-active{% endif %}"><span class="nav-ico">◷</span><span>ثبت و تأیید مأموریت</span></a>{% endif %}

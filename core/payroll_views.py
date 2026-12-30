@@ -206,6 +206,7 @@ def _redirect_period(jy,jm,employee=None,branch=None,anchor=''):
 @_payroll_admin
 @never_cache
 def payroll_dashboard(request):
+    from .payroll_participation import participating_profiles
     today=timezone.localdate()
     current_jy,current_jm,_=gregorian_to_jalali(today.year,today.month,today.day)
     try:
@@ -222,6 +223,7 @@ def payroll_dashboard(request):
 
     scope_qs=EmployeeProfile.objects.all()
     if getattr(request,'country_scope',None):scope_qs=scope_qs.filter(country=request.country_scope)
+    scope_qs=participating_profiles(scope_qs,start)
     if request.method=='POST':
         action=(request.POST.get('action') or '').strip()
         if action in ('save_rule','save_adjustment') and PayrollSnapshot.objects.filter(month_start=start).exists():
@@ -270,7 +272,7 @@ def payroll_dashboard(request):
             if PayrollSnapshot.objects.filter(month_start=start).exists():
                 messages.error(request,'این ماه قبلا بسته شده و فیش‌های قطعی تغییر نمی‌کنند.')
                 return _redirect_period(jy,jm,None,branch_id)
-            profiles=EmployeeProfile.objects.filter(is_active=True,user__is_active=True).exclude(role='referrer').select_related('user','branch')
+            profiles=participating_profiles(EmployeeProfile.objects.filter(is_active=True,user__is_active=True).exclude(role='referrer').select_related('user','branch'),start)
             with transaction.atomic():
                 rows_to_close=[_live_payroll_row(p,start,end) for p in profiles.select_for_update(of=('self',))]
                 if PayrollSnapshot.objects.filter(month_start=start).exists():

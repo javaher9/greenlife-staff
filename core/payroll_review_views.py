@@ -20,6 +20,9 @@ from .payroll_month_preview import preview as calculate_preview, current_facts
 from .payroll_review_charts import chart_data
 from django.db import transaction
 from .credential_security import encrypt_secret, decrypt_secret
+from .payroll_participation import participating_profiles, participation_at
+from .payroll_review_models import PayrollParticipation
+from django import forms
 
 def scope(request):
     qs=EmployeeProfile.objects.all().exclude(role__in=('referrer','scan_station'))
@@ -99,7 +102,7 @@ def bank_export_ready(request,start):
     if not can_export_bank_instruction(request.user):return False
     from .payroll_bank_export import BankExportBlocked,private_template_config,private_font
     try:
-        bank_export_records(PayrollSnapshot.objects.filter(profile__in=scope(request),month_start=start).select_related('profile__user'))
+        bank_export_records(PayrollSnapshot.objects.filter(profile__in=participating_profiles(scope(request),start),month_start=start).select_related('profile__user'))
         private_template_config()
         private_font()
         return True
@@ -120,7 +123,7 @@ def payroll_review(request):
     role=request.GET.get('role','')
     payment=request.GET.get('payment','')
     group=request.GET.get('group','')
-    employees=scope(request).filter(is_active=True,user__is_active=True).select_related('branch','user')
+    employees=participating_profiles(scope(request),start).filter(is_active=True,user__is_active=True).select_related('branch','user')
     if branch.isdigit():employees=employees.filter(branch_id=int(branch))
     if role in dict(EmployeeProfile.ROLE_CHOICES):employees=employees.filter(role=role)
     prev_start,_=_month_bounds(*_previous_month(y,m))
@@ -179,6 +182,29 @@ def payroll_review(request):
 def payroll_review_employee(request,pk):
     p=get_object_or_404(scope(request).select_related('user','branch'),pk=pk)
     y,m,start,end=period(request)
+    today=timezone.localdate()
+    cy,cm,_=gregorian_to_jalali(today.year,today.month,today.day)
+    current_start,_=_month_bounds(cy,cm)
+    policy=participation_at(p,start)
+    excluded=bool(policy and not policy.included)
+    class ParticipationForm(forms.Form):
+        included=forms.ChoiceField(label='حضور در فهرست حقوق',choices=[('yes','شامل'),('no','خارج از فهرست')])
+        reason=forms.CharField(label='علت (بدون اطلاعات بانکی یا حساس)',max_length=500)
+        attested=forms.BooleanField(label='تأیید می‌کنم فقط فهرست و خروجی حقوق تغییر می‌کند، نه حساب کاربری یا فیش قطعی')
+    policy_action=request.method=='POST' and request.POST.get('action')=='payroll_participation'
+    participation_form=ParticipationForm(request.POST if policy_action else None,initial={'included':'no' if excluded else 'yes'})
+    if policy_action:
+        if not can_manage_global(request.user) or start!=current_start:raise PermissionDenied
+        if participation_form.is_valid():
+            with transaction.atomic():
+                EmployeeProfile.objects.select_for_update().get(pk=p.pk)
+                included=participation_form.cleaned_data['included']=='yes'
+                latest=participation_at(p,start)
+                if included!=(latest.included if latest else True):
+                    PayrollParticipation.objects.create(profile=p,effective_month=start,included=included,reason=participation_form.cleaned_data['reason'],created_by=request.user)
+            messages.success(request,'وضعیت فهرست حقوق ذخیره شد؛ حساب کاربری، فیش قطعی و پرداخت تغییر نکرد.')
+            return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
+    if excluded and request.method=='POST' and not policy_action:raise PermissionDenied('Excluded payroll profile is historical only.')
     v=version(p,start)
     init=dict(base_mode='unknown',base_plan='unknown',rate_branch='unknown',sales_mode='unknown',payment='unknown',insured='yes' if p.is_insured is True else 'no' if p.is_insured is False else 'unknown',
               attendance_deduction='off',optional_overtime='off',daily_target='off')
@@ -206,7 +232,7 @@ def payroll_review_employee(request,pk):
                     messages.success(request,'مدرک بررسی ثبت شد؛ هیچ فیش قطعی یا پرداختی ساخته نشد.')
                     return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     bank_action=request.method=='POST' and request.POST.get('action')=='verify_iban'
-    bank=PayrollBankAccount.objects.filter(profile=p).first()
+    bank=PayrollBankAccount.objects.filter(profile=p).first() if not excluded else None
     bank_form=PayrollBankForm(request.POST if bank_action else None,initial={'bank':bank.bank if bank else 'unknown'})
     if bank_action and bank_form.is_valid():
         if not can_manage_global(request.user) or p.user_id==request.user.pk:raise PermissionDenied
@@ -215,9 +241,9 @@ def payroll_review_employee(request,pk):
         PayrollBankAccount.objects.create(profile=p,bank=bank_form.cleaned_data['bank'],direct_account_cipher=encrypt_secret(direct),direct_account_last4=direct[-4:],iban_cipher=encrypt_secret(iban),last4=iban[-4:],verified_by=request.user)
         messages.success(request,'اطلاعات بانکی با تأیید شما ذخیره شد؛ هیچ وجهی انتقال داده نشد.')
         return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
-    bank=PayrollBankAccount.objects.filter(profile=p).first()
-    form=EmployeeForm(request.POST if request.method=='POST' and not bank_action and not evidence_action else None,initial=init)
-    if request.method=='POST' and not bank_action and not evidence_action and form.is_valid() and save(request,form,p):
+    bank=PayrollBankAccount.objects.filter(profile=p).first() if not excluded else None
+    form=EmployeeForm(request.POST if request.method=='POST' and not bank_action and not evidence_action and not policy_action else None,initial=init)
+    if request.method=='POST' and not bank_action and not evidence_action and not policy_action and form.is_valid() and save(request,form,p):
         return redirect(reverse('payroll_review_employee',args=[pk])+'?'+review_query(request,y,m))
     history=[]
     for offset in range(11,-1,-1):
@@ -229,10 +255,11 @@ def payroll_review_employee(request,pk):
     # This verified clinical fact is shown as an injection commission candidate only.
     sessions=(LipolyticPerformedSession.objects.filter(performer=p.user,performed_on__gte=start,performed_on__lt=end,status='confirmed',review_status='approved')
               .values('protocol_snapshot','candidate_rate_toman').annotate(count=Count('pk'),subtotal=Sum('candidate_rate_toman')).order_by('protocol_snapshot'))
-    candidate=calculate_preview(p,start,end,version(None,start),v) if start>=START and not PayrollSnapshot.objects.filter(profile=p,month_start=start).exists() else None
-    evidence=current_facts(p,start,end) if start>=START else []
+    candidate=calculate_preview(p,start,end,version(None,start),v) if not excluded and start>=START and not PayrollSnapshot.objects.filter(profile=p,month_start=start).exists() else None
+    evidence=current_facts(p,start,end) if not excluded and start>=START else []
+    if excluded:sessions=[];bank=None;form=None;evidence_form=None;bank_form=None
     return render(request,'core/payroll_review_employee.html',dict(p=p,form=form,v=v,history=history,charts=chart_data(history),sessions=sessions,y=y,m=m,candidate=candidate,evidence_form=evidence_form,evidence=evidence,
-        current_query=review_query(request,y,m),payroll_workspace_light=True,legacy=PayrollRule.objects.filter(profile=p).first(),can_edit=can_manage_global(request.user),bank_form=bank_form,bank=bank,bank_edit=can_manage_global(request.user) and p.user_id!=request.user.pk))
+        current_query=review_query(request,y,m),payroll_workspace_light=True,legacy=PayrollRule.objects.filter(profile=p).first() if not excluded else None,can_edit=can_manage_global(request.user) and not excluded,bank_form=bank_form,bank=bank,bank_edit=not excluded and can_manage_global(request.user) and p.user_id!=request.user.pk,excluded=excluded,policy=policy,participation_form=participation_form,can_edit_participation=can_manage_global(request.user) and start==current_start))
 
 @_payroll_admin
 @never_cache
@@ -248,7 +275,7 @@ def payroll_review_export(request,kind):
     y,m,start,end=period(request)
     if (kind=='bank' and request.method!='POST') or (kind!='bank' and request.method!='GET'):
         return HttpResponse(status=405)
-    qs=PayrollSnapshot.objects.filter(profile__in=scope(request),month_start=start).select_related('profile__user','profile__branch').order_by('profile__branch__name','profile__user__last_name')
+    qs=PayrollSnapshot.objects.filter(profile__in=participating_profiles(scope(request),start),month_start=start).select_related('profile__user','profile__branch').order_by('profile__branch__name','profile__user__last_name')
     if kind=='bank':
         if not can_export_bank_instruction(request.user):raise PermissionDenied('Bank instruction export restricted')
         from .payroll_bank_export import paired_zip, BankExportBlocked

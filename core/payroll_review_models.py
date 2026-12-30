@@ -62,3 +62,16 @@ class PayrollMissionDay(models.Model):
     class Meta:
         ordering=['-day','-pk']
         constraints=[models.UniqueConstraint(fields=['profile','day'],name='uniq_payroll_mission_person_day')]
+
+
+class PayrollParticipation(models.Model):
+    """Append-only roster policy, separate from accounts, pay rules and closed snapshots."""
+    profile=models.ForeignKey('core.EmployeeProfile',on_delete=models.PROTECT,related_name='payroll_participation_versions')
+    effective_month=models.DateField(db_index=True)
+    included=models.BooleanField(default=True)
+    reason=models.CharField(max_length=500)
+    created_by=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    created_at=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering=['-effective_month','-pk']
+        indexes=[models.Index(fields=['profile','effective_month'],name='pay_participant_month')]
