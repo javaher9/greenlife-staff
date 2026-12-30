@@ -1,0 +1,134 @@
+name: Private approved native synthetic Local stage N2
+on:
+  push:
+    branches: [ops/bee-owner-pilot-20261229]
+    paths: ['.github/workflows/rose-native-local-n2-20261230.yml']
+permissions: {}
+concurrency:
+  group: greenlife-voip-isolated
+  cancel-in-progress: false
+jobs:
+  synthetic-native:
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Exact encrypted approved one-shot synthetic native stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = greenlife-prod-ubuntu
+          test "$(id -un)" = ubuntu
+          python3 -B - <<'PY'
+          import base64, hashlib, io, os, pathlib, re, signal, stat, subprocess, sys, tempfile, time, urllib.request, zipfile
+          def require(b, label):
+              if not b: raise RuntimeError(label)
+          def digest(b): return hashlib.sha256(b).hexdigest()
+          root=pathlib.Path.home()/'.local/share/greenlife-rose-native-local-20261230-n2'
+          key=root/'key.pem'; cert=root/'cert.pem'; created=root/'created'; consumed=root/'consuming.pem'
+          def owned_regular(p):
+              st=p.lstat()
+              return stat.S_ISREG(st.st_mode) and not p.is_symlink() and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o600
+          require(root.is_dir() and not root.is_symlink() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700,'synthetic recipient directory invalid')
+          require(all(owned_regular(p) for p in (key,cert,created)) and not consumed.exists() and not consumed.is_symlink(),'one-use synthetic recipient invalid')
+          # Expired/uncertain package may not be rerun. Consume exactly once.
+          try:
+              os.rename(key,consumed)
+              stamp=created.read_text().strip()
+              require(re.fullmatch(r'[0-9]{10}',stamp) is not None and 0<=time.time()-int(stamp)<600,'synthetic recipient expired')
+              require(digest(cert.read_bytes())=='3f279f2a07608752b880bc18137b5a5abe4f0d01fdd5ff40dd58d9ce027a874f','recipient certificate mismatch')
+              url='https://raw.githubusercontent.com/javaher9/greenlife-staff/f898ff1b920dca1d28064fbf8da2b31e5feab162/deploy/asterisk/private-stage-cipher/rose-native-local-20261230-06f74cb-n2.cms.b64'
+              with urllib.request.urlopen(url,timeout=20) as resp:
+                  payload=resp.read(310000)
+              require(len(payload)==291560,'cipher text length mismatch')
+              cipher=base64.b64decode(b''.join(payload.split()),validate=True)
+              require(len(cipher)==218669 and digest(cipher)=='4fada44d87a3a1f6142271b5b091c9b8d65f13372832fe03eeb2957a083d316e','cipher digest mismatch')
+              d=subprocess.run(['openssl','cms','-decrypt','-binary','-inform','DER','-inkey',str(consumed),'-recip',str(cert)],input=cipher,capture_output=True,timeout=20)
+              require(d.returncode==0 and len(d.stdout)==218102 and digest(d.stdout)=='06f74cbd557c5c1428b802a06bdbbffe8c7aae6d8a5aae81651784a23e1e0191','private stage digest mismatch')
+              archive=d.stdout
+          finally:
+              for p in (consumed,cert,created):
+                  p.unlink(missing_ok=True)
+              root.rmdir()
+          print('STAGE_CIPHERTEXT_PACKAGE_SHA256_VERIFIED_AND_EPHEMERAL_KEY_REMOVED',flush=True)
+          names={'README.md','qa.txt','owner_transport.py','host_local_ast_test.py','hybrid.py','bridge.py','failover.py','dialogue.py','g711.py','pbx_receipt.py','consent_receipt_agi.py','test_pbx_receipt.py','test_g711.py','test_owner_transport.py','test_hybrid.py','test_dialogue.py','test_phase_filter.py','turn1.wav','turn2.wav','turn3.wav','turn4.wav','native_local_acceptance.py','test_native_local_acceptance.py','SHA256SUMS'}
+          with tempfile.TemporaryDirectory(prefix='gl-rose-stage-wrapper-') as td:
+              p=pathlib.Path(td)
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  infos=z.infolist()
+                  require(len(infos)==len(names) and {i.filename for i in infos}==names and all(not i.is_dir() and i.file_size<500000 for i in infos),'unexpected package member')
+                  for n in names:(p/n).write_bytes(z.read(n))
+              sums={}
+              for line in (p/'SHA256SUMS').read_text().splitlines():
+                  m=re.fullmatch(r'([a-f0-9]{64})  ([A-Za-z0-9_.-]+)',line)
+                  require(m is not None and m[2] not in sums,'manifest invalid')
+                  sums[m[2]]=m[1]
+              require(set(sums)==names-{'SHA256SUMS'} and all(digest((p/n).read_bytes())==h for n,h in sums.items()),'file integrity failed')
+              require(sums['host_local_ast_test.py']=='72bc37f1348f2a0ebc4b0e268deb335b0315a28d486e228b2468c4cc8e476c83','host script digest mismatch')
+              require(sums['native_local_acceptance.py']=='cad3b45a5da7b10cdff333892a22f43c62c2ce6ee58bbed1e8877d50b0ebdf4e','native stage script digest mismatch')
+              run_tmp=p/'run-tmp';run_tmp.mkdir(mode=0o700)
+              env={k:os.environ[k] for k in ('PATH','HOME','LANG','LC_ALL','TZ') if k in os.environ}
+              env.update(PYTHONDONTWRITEBYTECODE='1',GREENLIFE_NATIVE_LOCAL_APPROVED='one-synthetic-2-manual-commit-native-local-under-1usd',TMPDIR=str(run_tmp))
+              # No provider key, no runner/GitHub credential passed to test subprocess.
+              def cleanup_exact_temp_asterisk():
+                  for f in run_tmp.glob('gl-rose-local-only-*/run/asterisk.pid'):
+                      try:
+                          raw=f.read_text().strip()
+                          if not raw.isdigit() or int(raw)<=1:continue
+                          pid=int(raw); args=pathlib.Path('/proc',raw,'cmdline').read_bytes().split(b'\0')
+                          conf=str(f.parent.parent/'etc/asterisk.conf').encode()
+                          if conf in args and any(a.endswith(b'/.local/greenlife-voip-native-20261222/usr/sbin/asterisk') for a in args):
+                              os.kill(pid,signal.SIGTERM)
+                              for _ in range(25):
+                                  if not pathlib.Path('/proc',raw).exists():break
+                                  time.sleep(.1)
+                              else:
+                                  args2=pathlib.Path('/proc',raw,'cmdline').read_bytes().split(b'\0')
+                                  if conf in args2 and any(a.endswith(b'/.local/greenlife-voip-native-20261222/usr/sbin/asterisk') for a in args2):os.kill(pid,signal.SIGKILL)
+                      except (FileNotFoundError,ProcessLookupError,PermissionError):pass
+              try:
+                  v=subprocess.run([sys.executable,'-B','-m','unittest','-q','test_pbx_receipt','test_owner_transport','test_hybrid','test_dialogue','test_g711','test_phase_filter','test_native_local_acceptance'],cwd=p,env=env,capture_output=True,timeout=20)
+                  if v.returncode or b'Ran 73 tests' not in v.stderr:
+                      for line in v.stderr.decode(errors='replace').splitlines():
+                          m=re.fullmatch(r'(FAIL|ERROR): (test_[A-Za-z0-9_]+) \((test_[A-Za-z0-9_.]+)\)',line)
+                          if m: print('SYNTHETIC_TEST_FAILURE '+m[1]+' '+m[2]+' '+m[3],flush=True)
+                          n=re.fullmatch(r'(ModuleNotFoundError: No module named \'[A-Za-z0-9_.]+\'|[A-Za-z]+Error: [0-9]{1,6} != [0-9]{1,6})',line)
+                          if n:print('SYNTHETIC_TEST_DIAGNOSTIC '+n[1],flush=True)
+                      raise RuntimeError('73 synthetic transport tests not passed on host')
+                  print('73_SYNTHETIC_NATIVE_LOCAL_TESTS_PASS_ON_HOST',flush=True)
+                  # No credential loader runs before native_stage's authenticated local receipt.
+                  # This is the one prior authorized in-memory runtime source; never print bytes.
+                  entry="""import asyncio,subprocess
+          from native_local_acceptance import run_authorized,APPROVAL,NativeStageError
+          async def key_after_receipt():
+              result=await asyncio.to_thread(subprocess.run,['docker','exec','greenlife-staff-runtime-web-1','python3','-c','import os,sys;sys.stdout.write(os.environ.get("OPENAI_API_KEY",""))'],capture_output=True,timeout=10)
+              if result.returncode or not result.stdout:raise RuntimeError('credential_unavailable')
+              return result.stdout.decode().strip()
+          try:
+              asyncio.run(run_authorized(key_after_receipt,approval=APPROVAL))
+          except Exception as exc:
+              # Exception message is not printed; only a fixed class, no provider data.
+              print('NATIVE_STAGE_FAILED_CLASS='+type(exc).__name__,flush=True)
+              if isinstance(exc,NativeStageError):print('NATIVE_STAGE_FAILED_REASON='+exc.code,flush=True)
+              raise SystemExit(1)
+          """
+                  v=subprocess.run([sys.executable,'-B','-c',entry],cwd=p,env=env,capture_output=True,timeout=90)
+                  allowed=[
+                      r'NATIVE_CONSENT_AND_SESSION_BOUNDS_VERIFIED',r'AGI_MODULE_READY',
+                      r'NATIVE_EGRESS_[12] witnesses=3 frames_written=[0-9]{1,6} audio_samples=[0-9]{1,6} usage_count=[123] upper_micro=[0-9]{1,7}',
+                      r'NATIVE_INGRESS_[12] witnesses=3 synthetic_samples=[0-9]{1,6}',
+                      r'NATIVE_LOCAL_SYNTHETIC_2_RESPONSE_BIDIRECTIONAL_PCM_AND_HANGUP_PASS',
+                      r'NATIVE_BUDGET actual_upper_micro=[0-9]{1,7} reserved_upper_micro=473088 responses=2 usage_count=2',
+                      r'NATIVE_LOCAL_PHASE [A-Z0-9_ ]{1,250}',
+                      r'NATIVE_TEMP_CHILD_STOPPED=[01]',r'NATIVE_STAGE_FAILED_CLASS=[A-Za-z0-9_]{1,80}',r'NATIVE_STAGE_FAILED_REASON=[A-Z0-9_]{1,60}',
+                      r'NATIVE_GUARD_PHASE verified=[01] commits=[0-2] commit_ack=[0-2] response_attempts=[0-9]{1,3} responses=[0-2] created=[0-2] deltas=[0-9]{1,6} largest_delta=[0-9]{1,7} output_samples=[0-9]{1,7} input_samples=[0-9]{1,7} done=[0-2] usage=[0-2] upper_micro=[0-9]{1,7} closed=[01] unexpected_vad=[0-9]{1,3} done_status=[A-Z_]{1,40} provider_error=[A-Z_]{1,60}',
+                      r'NATIVE_LISTENER_PHASE status=[A-Z_]{1,60} reason=[A-Z0-9_]{1,60} written_frames=[0-9]{1,6} keepalive_frames=[0-9]{1,6}',
+                      r'NATIVE_CLEANUP_LOCAL_NO_SIP_NO_RECORD_NO_PRODUCTION'
+                  ]
+                  for line in v.stdout.decode(errors='replace').splitlines():
+                      if any(re.fullmatch(pattern,line) for pattern in allowed):print(line,flush=True)
+                  good=b'NATIVE_LOCAL_SYNTHETIC_2_RESPONSE_BIDIRECTIONAL_PCM_AND_HANGUP_PASS'
+                  if v.returncode or good not in v.stdout:raise RuntimeError('approved synthetic native stage not passed; NO RETRY')
+              finally:
+                  cleanup_exact_temp_asterisk()
+          print('TEMPORARY_LOCAL_NATIVE_CLEANUP_COMPLETE_NO_LIVE_ROUTE_NO_SIP_NO_RECORD',flush=True)
+          PY
