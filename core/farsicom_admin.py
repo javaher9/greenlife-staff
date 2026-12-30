@@ -103,7 +103,9 @@ class PatientProfileAdmin(admin.ModelAdmin):
                 context['error']='فقط پیش‌نمایش دو فایل مجاز است؛ ثبت نهایی در این صفحه وجود ندارد.'
             else:
                 try:
-                    context['report']=build_preview(request.FILES['profiles'].read(MAX_FILE+1),request.FILES['finance'].read(MAX_FILE+1))
+                    choice=request.POST.getlist('simulate_historical')
+                    if choice not in ([],['1']):raise ValueError('invalid preview mode')
+                    context['report']=build_preview(request.FILES['profiles'].read(MAX_FILE+1),request.FILES['finance'].read(MAX_FILE+1),simulate_historical=choice==['1'])
                     if request.POST.get('action')=='summary':
                         from django.http import HttpResponse
                         response=HttpResponse(review_summary_csv(context['report']),content_type='text/csv; charset=utf-8')
