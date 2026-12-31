@@ -126,3 +126,60 @@ class FinanceEntryFlowerBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(receipt.amount,Decimal('200000000'))
         self.assertIsNone(receipt.call_center_owner_id)
         self.assertEqual(receipt.flower_attribution_decision.flower_id,b.pk)
+
+
+    def test_income_ledger_compact_status_and_three_actions(self):
+        from decimal import Decimal
+        from urllib.parse import urlparse
+        from django.utils import timezone
+        from playwright.sync_api import sync_playwright
+        branch=Branch.objects.create(name='مرکز آزمایشی جدول')
+        owner=User.objects.create_superuser('admin',email='',password='unused')
+        EmployeeProfile.objects.update_or_create(user=owner,defaults={'role':'admin','branch':branch,'is_active':True})
+        receipt=FinancialTransaction.objects.create(source='manual',branch=branch,
+            occurred_at=timezone.now(),amount=Decimal('12345670'),entry_type='inc',
+            review_status='pending',person_name='رسید آزمایشی بدون تغییر',sale_reason='device_package')
+        client=Client()
+        client.force_login(owner)
+        target=self.live_server_url+reverse('finance_dashboard')+'?period=today'
+        allowed=urlparse(self.live_server_url).netloc
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                page=browser.new_page()
+                page.context.route('**/*',lambda route:route.continue_() if urlparse(route.request.url).netloc==allowed else route.abort())
+                page.context.add_cookies([{'name':settings.SESSION_COOKIE_NAME,
+                    'value':client.cookies[settings.SESSION_COOKIE_NAME].value,'url':self.live_server_url}])
+                for width in (2048,1500,1366,1280,1024,760,390,320):
+                    page.set_viewport_size({'width':width,'height':900})
+                    self.assertEqual(page.goto(target,wait_until='load').status,200)
+                    ledger=page.locator('#finance-ledger')
+                    self.assertEqual(ledger.locator('thead th').nth(7).text_content().strip(),'مبلغ')
+                    self.assertEqual(ledger.locator('.fin44-ledger-head .fin44-pill').inner_text().strip(),'میلیون تومان')
+                    row=ledger.locator('tbody tr').filter(has_text=receipt.person_name)
+                    self.assertEqual(row.count(),1)
+                    self.assertEqual(row.locator('[data-ledger-label="مبلغ"]').inner_text().strip(),'1.235')
+                    controls=row.locator('.fin44-status-actions')
+                    self.assertEqual(controls.locator('.fin44-actions button').count(),3)
+                    self.assertEqual(controls.locator('form[action="'+reverse('finance_entry_review',args=[receipt.pk,'cancel'])+'"]').count(),0)
+                    self.assertTrue(controls.locator('.approve').is_visible())
+                    self.assertTrue(controls.locator('.correction').is_visible())
+                    self.assertTrue(controls.locator('.delete').is_visible())
+                    result=controls.evaluate("""e=>{
+                      const cell=e.closest('td').getBoundingClientRect();
+                      const status=e.querySelector('.fin44-badge').getBoundingClientRect();
+                      const btns=[...e.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+                      const center=b=>(b.top+b.bottom)/2;
+                      const wrap=e.closest('#finance-ledger').querySelector('.fin44-table-wrap');
+                      return {allFit:btns.every(b=>b.left>=cell.left-1&&b.right<=cell.right+1),sameLine:Math.max(...btns.map(center))-Math.min(...btns.map(center))<2,statusAligned:Math.abs(center(status)-center(btns[0]))<3,scroll:wrap.scrollWidth,client:wrap.clientWidth};
+                    }""")
+                    self.assertTrue(result['allFit'] and result['sameLine'],(width,result))
+                    self.assertLessEqual(result['scroll'],result['client']+1,(width,result))
+                    if width>=1366:
+                        self.assertTrue(result['statusAligned'],(width,result))
+                    print('Compact finance ledger',width,result)
+            finally:
+                browser.close()
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.review_status,'pending')
+        self.assertEqual(receipt.amount,Decimal('12345670'))
