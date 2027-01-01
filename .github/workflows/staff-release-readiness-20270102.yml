@@ -1,0 +1,44 @@
+name: Read-only Staff release readiness
+on:
+  push:
+    branches: [ops/staff-readiness-20270102]
+    paths: ['.github/workflows/staff-release-readiness-20270102.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    if: github.ref == 'refs/heads/ops/staff-readiness-20270102'
+    runs-on: [self-hosted, linux, greenlife-prod]
+    timeout-minutes: 3
+    steps:
+      - name: Confirm live baseline, private and public proxy health, and capacity
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          expected=f4cb9dc29174d58643bbb55bd0d04f3d77e9709d
+          root=/home/ubuntu/greenlife-staff-runtime
+          test "$(cat "$root/.rollback/deployed-commit")" = "$expected"
+          for service in greenlife-staff-runtime-web-1 greenlife-staff-runtime-web_lan-1; do
+            test "$(docker inspect -f '{{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$service")" = "true $expected"
+          done
+          echo 'BASELINE_OK'
+          for proxy in greenlife-staff-runtime-nginx-1 greenlife-staff-runtime-nginx_lan-1; do
+            test "$(docker inspect -f '{{.State.Running}}' "$proxy")" = true
+            case "$proxy" in
+              greenlife-staff-runtime-nginx-1) host=staff.greenlifeclinics.com; conf=nginx.conf ;;
+              *) host=192.168.40.96; conf=nginx-lan.conf ;;
+            esac
+            test "$(stat -c '%d:%i' "$root/deploy/$conf")" = "$(docker exec "$proxy" stat -c '%d:%i' /etc/nginx/conf.d/default.conf)"
+            timeout 8s docker exec "$proxy" wget -q -O- -T 4 --header="Host: $host" http://127.0.0.1/api/health/ | grep -q '"status"[[:space:]]*:[[:space:]]*"ok"'
+          done
+          echo 'PUBLIC_AND_LAN_HEALTH_OK'
+          read -r free used < <(df -Pk / | awk 'NR==2 {gsub(/%/,"",$5); print $4,$5}')
+          test "$free" -ge 20971520
+          test "$used" -lt 82
+          echo 'DISK_HEADROOM_OK'
+          for pattern in 'db_*.dump' 'media_*.tar.gz'; do
+            test -n "$(find "$root/backups" -maxdepth 1 -type f -name "$pattern" -mmin -1440 -size +0c -print -quit)"
+          done
+          echo 'RECENT_LOCAL_BACKUP_PRESENT'
+          echo 'READ_ONLY_PREFLIGHT_OK'
