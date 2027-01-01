@@ -42,13 +42,8 @@ jobs:
             test -n "$(find "$root/backups" -maxdepth 1 -type f -name "$pattern" -mmin -1440 -size +0c -print -quit)"
           done
           echo 'RECENT_LOCAL_BACKUP_PRESENT'
-          echo "ROOT_FS=$(findmnt -n -o FSTYPE /)"
-          if command -v vgs >/dev/null; then
-            echo 'LVM_FREE_GIB_AGGREGATE:'
-            timeout 5s sudo -n vgs --noheadings --units g --nosuffix -o vg_free 2>/dev/null | awk '{print $1}' || true
-          fi
-          echo 'LOCAL_MOUNT_CAPACITY_GIB (root flag, free, used percent):'
-          df -Pk -l -x tmpfs -x devtmpfs -x squashfs -x overlay | awk 'NR>1 {gsub(/%/,"",$5); printf "%s %.1f %s\n",($6=="/"?"root":"other"),$4/1024/1024,$5}'
-          echo 'READ_ONLY_STORAGE_INVENTORY_COMPLETE'
+          echo 'OLD_LOCAL_BUILD_CACHE_ONLY:'
+          timeout 15s docker buildx du --builder default --filter "until=168h" --filter "private=true" --filter "inuse=false" 2>/dev/null | grep -E '^(Shared|Private|Reclaimable|Total):' || true
+          echo 'READ_ONLY_CACHE_INVENTORY_COMPLETE'
           test "$disk_ok" = true
           echo 'READ_ONLY_PREFLIGHT_OK'
