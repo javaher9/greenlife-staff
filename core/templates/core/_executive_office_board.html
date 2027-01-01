@@ -41,3 +41,90 @@
       <div class="office-lane">{% for t in later_tasks %}{% include 'core/_executive_office_task.html' with t=t delegated_item=False %}{% empty %}<div class="office-empty">کار آینده ثبت نشده است.</div>{% endfor %}</div>
     </details>
   </div>
+
+<style>
+#office-people{margin:auto;width:min(360px,92vw);box-sizing:border-box;padding:12px;border:1px solid #c3ae83;border-radius:14px;background:#fff6dd;color:#254b39;font:inherit}
+#office-people::backdrop{background:#07191a88}
+#office-people input,#office-people button,#my-office button.person-trigger{box-sizing:border-box;width:100%;font:inherit;font-size:14px;background:#fffaf0!important;color:#254b39!important;border:1px solid #d6c499;border-radius:7px;padding:6px 10px;min-width:0}
+#office-people button,#my-office button.person-trigger{display:flex;align-items:center;gap:9px;cursor:pointer;height:44px;overflow:hidden}
+#office-people button:hover,#office-people button:focus-visible{background:#e4eedb!important}
+#office-people section{max-height:min(220px,48dvh);overflow:auto;margin:8px 0;overscroll-behavior:contain}
+#office-people span,#my-office .person-trigger span{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:#e8dbb9;overflow:hidden}
+#office-people img,#my-office .person-trigger img{width:32px;height:32px;object-fit:cover}
+#my-office select[data-enhanced]{display:none!important}
+</style>
+<dialog id="office-people" dir="rtl" aria-label="انتخاب مسئول">
+  <input type="search" placeholder="جست‌وجوی همکار" aria-label="جست‌وجوی همکار" autofocus>
+  <section></section>
+  <button type="button">انصراف</button>
+</dialog>
+<script>
+(()=>{
+  const panel=document.querySelector('#office-people');
+  if(!panel.showModal)return;
+  document.body.append(panel);
+  const people=[
+    {% for p in future_assignees %}
+    {id:'{{ p.pk }}',name:'{{ p.get_full_name|default:p.username|escapejs }}',photo:'{% if p.profile.avatar %}{{ p.profile.avatar.url|escapejs }}{% endif %}',branch:'{{ p.profile.branch.name|escapejs }}'},
+    {% endfor %}
+  ];
+  const search=panel.querySelector('input'), list=panel.querySelector('section');
+  const normalize=s=>s.toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]/g,'');
+  let current,trigger,choices;
+  function paint(button,p){
+    const icon=document.createElement('span');
+    icon.textContent=p.name[0];
+    if(p.photo){
+      const img=new Image();
+      img.alt='';
+      img.loading='lazy';
+      img.onerror=()=>icon.textContent=p.name[0];
+      img.src=p.photo;
+      icon.replaceChildren(img);
+    }
+    button.replaceChildren(icon,p.name+(p.branch?' · '+p.branch:''));
+  }
+  function filter(){
+    list.replaceChildren();
+    for(const p of choices){
+      if(!normalize(p.name+p.branch).includes(normalize(search.value)))continue;
+      const row=document.createElement('button');
+      row.type='button';
+      paint(row,p);
+      row.onclick=()=>{
+        current.value=p.id;
+        current.dispatchEvent(new Event('change',{bubbles:true}));
+        paint(trigger,p);
+        panel.close();
+      };
+      list.append(row);
+    }
+    if(!list.childElementCount)list.textContent='همکاری پیدا نشد';
+    list.scrollTop=0;
+  }
+  search.oninput=filter;
+  panel.querySelector('button').onclick=()=>panel.close();
+  document.querySelectorAll('#my-office .office-delegate select[name=assigned_to],#my-office .office-capture select[name=assigned_to]').forEach(field=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='person-trigger';
+    button.setAttribute('aria-haspopup','dialog');
+    const open=()=>{
+      current=field;
+      trigger=button;
+      choices=field.querySelector('option[value=self]')?[{id:'self',name:'خودم',branch:''},...people]:people;
+      search.value='';
+      filter();
+      panel.showModal();
+    };
+    button.onclick=open;
+    field.oninvalid=e=>{e.preventDefault();if(!panel.open)open()};
+    field.dataset.enhanced='';
+    field.after(button);
+    const reset=()=>button.textContent=field.selectedOptions[0].textContent;
+    field.value=field.options[0].value;
+    reset();
+    field.form.addEventListener('reset',()=>setTimeout(reset,0));
+  });
+})();
+</script>
