@@ -42,8 +42,10 @@ jobs:
             test -n "$(find "$root/backups" -maxdepth 1 -type f -name "$pattern" -mmin -1440 -size +0c -print -quit)"
           done
           echo 'RECENT_LOCAL_BACKUP_PRESENT'
-          echo 'OLD_LOCAL_BUILD_CACHE_ONLY:'
-          timeout 15s docker buildx du --builder default --filter "until=168h" --filter "private=true" --filter "inuse=false" 2>/dev/null | grep -E '^(Shared|Private|Reclaimable|Total):' || true
-          echo 'READ_ONLY_CACHE_INVENTORY_COMPLETE'
+          echo 'SYSTEM_JOURNAL_SIZE:'
+          timeout 5s sudo -n journalctl --disk-usage 2>/dev/null || true
+          echo 'APT_ARCHIVES_SIZE_KIB:'
+          timeout 5s du -sk /var/cache/apt/archives 2>/dev/null | awk '{print $1}' || true
+          echo 'READ_ONLY_SYSTEM_CACHE_INVENTORY_COMPLETE'
           test "$disk_ok" = true
           echo 'READ_ONLY_PREFLIGHT_OK'
