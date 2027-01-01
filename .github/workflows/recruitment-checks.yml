@@ -115,7 +115,7 @@ jobs:
       POSTGRES_PASSWORD: test-password
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: "5432"
-      OFFICE_BROWSER_ARTIFACTS: ${{ runner.temp }}/office-browser
+      OFFICE_BROWSER_ARTIFACTS: qa-office-artifacts
     steps:
       - uses: actions/checkout@v5
         with:
@@ -130,6 +130,6 @@ jobs:
         if: always()
         with:
           name: synthetic-office-browser-screenshots
-          path: ${{ runner.temp }}/office-browser
+          path: qa-office-artifacts
           if-no-files-found: warn
           retention-days: 1
