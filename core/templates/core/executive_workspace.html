@@ -56,6 +56,39 @@
 #my-office .office-item.is-overdue .office-due{color:#9b5347!important;-webkit-text-fill-color:#9b5347!important}
 #my-office .nb-dot{width:6px!important;height:6px!important;min-height:0!important;min-width:6px!important;max-height:6px!important;line-height:0!important;padding:0!important;margin:1px!important;border:0!important;display:inline-block!important}
 #my-office .nb-week .nb-day{min-height:44px;padding:4px 1px!important;gap:1px;line-height:1.35}#my-office .nb-week small{margin:0!important;font-size:10px!important;line-height:1.3!important;min-height:0!important}
+
+/* Compact meeting leaves: intact notebook geometry, no global styles. */
+#my-office .nb-meeting-focus,#my-office .nb-meeting-index{padding-bottom:0;margin-bottom:0}
+#my-office .nb-meeting-focus .nb-title,#my-office .nb-meeting-index .nb-title{margin-bottom:2px}
+#my-office .nb-meeting-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0 7px}
+#my-office .nb-meeting-count{background:#faf1dbaa;border:1px solid #d6c6a1;border-radius:7px;text-align:center;padding:5px;text-decoration:none}
+#my-office .nb-meeting-count bdi{font-size:21px;color:#386b4c!important;-webkit-text-fill-color:#386b4c!important;line-height:1.15}
+#my-office .nb-meeting-count.overdue bdi{color:#a24d43!important;-webkit-text-fill-color:#a24d43!important}
+#my-office .nb-meeting-count small{margin:0;font-size:10px}
+#my-office .nb-meeting-filters,#my-office .nb-meeting-controls{display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px;margin:6px 0}
+#my-office .nb-meeting-filters .nb-btn,#my-office .nb-meeting-controls .nb-btn{min-height:28px;padding:4px 7px;font-size:10px;line-height:1.4;white-space:normal}
+#my-office .nb-meeting-card,#my-office .nb-meeting-action{background:#faf2df9e;border:1px solid #d4c39f;border-radius:8px;padding:9px 10px;margin:6px 0}
+#my-office .nb-meeting-card header,#my-office .nb-meeting-action header,#my-office .nb-meeting-card footer,#my-office .nb-meeting-card-progress{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+#my-office .nb-meeting-card h3,#my-office .nb-meeting-action h3{font-size:13px;font-weight:700;line-height:1.55}
+#my-office .nb-meeting-action h3 a,#my-office .nb-meeting-arch-row a{color:inherit;text-decoration:none}
+#my-office .nb-meeting-card .nb-progress{height:6px;background:#d6c8a9;margin:6px 0}
+#my-office .nb-meeting-card .nb-progress span{background:#668d6c}
+#my-office .nb-meeting-card-progress{font-size:11px;padding-bottom:5px;border-bottom:1px solid #d8c9a9;margin-bottom:4px}
+#my-office .nb-meeting-card footer .nb-btn,#my-office .nb-meeting-archive .nb-btn{min-height:28px;font-size:10px;padding:4px 6px}
+#my-office .nb-meeting-action.overdue{border-inline-start:3px solid #ae6255}
+#my-office .nb-meeting-action.blocked{border-inline-start:3px solid #b29a6d}
+#my-office .nb-meeting-action-meta{display:flex;align-items:center;gap:5px;color:#716547;font-size:11px;margin:4px 0}
+#my-office .nb-meeting-avatar{display:grid;place-items:center;flex:0 0 23px;width:23px;height:23px;background:#d8e2c9;color:#3c664c;border-radius:50%;overflow:hidden;font-size:11px;font-weight:700}
+#my-office .nb-meeting-avatar img{width:100%;height:100%;object-fit:cover}
+#my-office .nb-meeting-tag{font-size:10px;border-radius:6px;padding:3px 7px;line-height:1.2}
+#my-office .nb-meeting-tag.overdue{background:#f1d8cd;color:#96483f}
+#my-office .nb-meeting-tag.blocked{background:#e8d8ae;color:#826b41}
+#my-office .nb-meeting-controls{margin:5px 0 0}
+#my-office .nb-meeting-controls details[open]{flex:1 1 100%;min-width:0}
+#my-office .nb-meeting-controls details form{display:grid;gap:5px;margin-top:5px;padding:6px;border:1px solid #d4c39f;border-radius:6px}
+#my-office .nb-meeting-controls summary{list-style:none}#my-office .nb-meeting-controls summary::-webkit-details-marker{display:none}
+#my-office .nb-meeting-more,#my-office .nb-meeting-archive{border:1px solid #cdbb92;border-radius:8px;background:#e6d9ba55;padding:8px;margin:7px 0}
+#my-office .nb-meeting-arch-row{border-top:1px solid #d6c5a1;margin-top:5px;padding-top:5px;font-size:12px}
 </style>
 <div id="my-office">
   <div class="nb-heading"><div><h1>دفتر من</h1><p>تصمیم، پیگیری و اقدام شخصی در یک دفتر</p></div><small>{{ today|jdate }} {% if done_today %}· {{ done_today }} کار انجام شد{% endif %}</small></div>
@@ -69,14 +102,15 @@
     {% elif office_tab == 'tasks' %}{% include 'core/_executive_office_board.html' %}
     {% elif office_tab == 'payments' %}{% include 'core/_executive_office_decisions.html' %}{% for p in office_payment_rows %}{% if p.state == 'pending' %}<div class="nb-payment"><div><strong>{{ p.recipient_name|default:"درخواست پرداخت" }}</strong><small>{{ p.description|truncatechars:75 }}</small></div><bdi>{{ p.amount_label }}</bdi><a class="nb-btn" href="{% url 'payments_admin' %}#approval-{{ p.pk }}">بررسی</a></div>{% endif %}{% endfor %}
     {% elif office_tab == 'salary' %}{% include 'core/_executive_office_salary.html' %}
-    {% elif office_tab == 'meetings' %}{% include 'core/_executive_office_meetings.html' %}
+    {% elif office_tab == 'meetings' %}{% include 'core/_executive_office_meeting_focus.html' %}
     {% elif office_tab == 'calendar' %}{% include 'core/_executive_office_calendar.html' %}
     {% elif office_tab == 'ideas' %}{% include 'core/_executive_office_ideas.html' %}
     {% else %}<section class="nb-section"><div class="nb-title"><h2>یادداشت‌های من</h2><span class="nb-badge">خصوصی</span></div><form class="nb-form" method="post">{% csrf_token %}<input type="hidden" name="action" value="future_note_create"><label>عنوان یادداشت<input name="title" required maxlength="200" placeholder="عنوان کوتاه"></label><label>متن یادداشت<textarea name="private_details" maxlength="5000" rows="8" placeholder="اینجا بنویسید..."></textarea></label><button class="nb-btn primary">＋ ذخیره یادداشت خصوصی</button></form><small>یادداشت هیچ وظیفه‌ای برای دیگران ایجاد نمی‌کند و فقط در دفتر شما دیده می‌شود.</small></section>{% endif %}
     </div>
     <div class="nb-page left">
     {% if office_tab == 'today' %}{% include 'core/_executive_office_decisions.html' %}{% include 'core/_executive_office_salary.html' %}{% include 'core/_executive_office_meetings.html' %}{% include 'core/_executive_office_actions.html' %}
-    {% elif office_tab == 'tasks' or office_tab == 'meetings' %}{% include 'core/_executive_office_actions.html' %}
+    {% elif office_tab == 'tasks' %}{% include 'core/_executive_office_actions.html' %}
+    {% elif office_tab == 'meetings' %}{% include 'core/_executive_office_meeting_index.html' %}
     {% elif office_tab == 'payments' %}<section class="nb-section"><div class="nb-title"><h2>در صف پرداخت</h2><a class="nb-btn" href="{% url 'payments_admin' %}">کارتابل مالی ←</a></div><div class="nb-total"><span>تأییدشده و هنوز پرداخت نشده · {{ office_payment_totals.approved.count }} مورد</span><bdi>{{ office_payment_totals.approved.amount }} تومان</bdi></div>{% for p in office_payment_rows %}{% if p.state == 'approved' %}<div class="nb-payment"><div><strong>{{ p.recipient_name|default:"درخواست پرداخت" }}</strong><small>مسئول: {{ p.assigned_to__first_name }} {{ p.assigned_to__last_name }}</small></div><bdi>{{ p.amount_label }}</bdi><a class="nb-btn" href="{% url 'payments_detail' p.pk %}">جزئیات</a></div>{% endif %}{% endfor %}<div class="nb-total"><span>انتقال‌های ثبت‌شده در ماه منتخب</span><bdi>{{ office_payment_totals.paid.amount }} تومان</bdi></div><small>شامل انتقال شارژ تنخواه؛ هزینه واقعی نیست.</small></section>
     {% elif office_tab == 'salary' %}<section class="nb-section"><h2>حقوق بسته‌شده هر نفر</h2>{% for e in office_salary.people %}<div class="nb-row"><strong>{{ e.name }}</strong><bdi>{{ e.net }} تومان</bdi></div>{% empty %}<p class="nb-empty">صورت حقوق بسته‌شده‌ای برای این ماه نداریم.</p>{% endfor %}<a class="nb-link" href="{% url 'payroll_review' %}">همه اقلام حقوق ←</a></section>
     {% elif office_tab == 'calendar' %}{% include 'core/_executive_office_agenda.html' %}
