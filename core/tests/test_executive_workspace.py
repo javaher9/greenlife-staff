@@ -41,6 +41,23 @@ class ExecutiveWorkspaceTests(TestCase):
             folder=Path(directory);folder.mkdir(parents=True,exist_ok=True)
             (folder/filename).write_bytes(response.content)
 
+    def test_deployed_photo_picker_and_staff_options_are_preserved(self):
+        inactive = self.person('synthetic-office-inactive', 'employee', 'غیرفعال', active=False)
+        referrer = self.person('synthetic-office-referrer', 'referrer', 'معرف')
+        scanner = self.person('synthetic-office-scanner', 'scan_station', 'ایستگاه')
+        EmployeeProfile.objects.filter(user=self.colleague).update(avatar='avatars/synthetic.jpg')
+        self.task('واگذاری نمونه')
+        response = self.client.get(self.url+'?tab=tasks')
+        ids = {p.pk for p in response.context['future_assignees']}
+        self.assertIn(self.colleague.pk, ids)
+        self.assertTrue(ids.isdisjoint({inactive.pk, referrer.pk, scanner.pk, self.owner.pk}))
+        self.assertContains(response, 'id="office-people"')
+        self.assertContains(response, 'grid-template-columns:repeat(2,minmax(0,1fr))')
+        self.assertContains(response, 'select[name=assigned_to]')
+        self.assertContains(response, 'name="assigned_to"')
+        self.assertContains(response, 'synthetic.jpg')
+        self.assertNotContains(response, 'data-office-person-picker')
+
     def test_empty_is_compact_and_focus_is_draft_only(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code,200)
@@ -302,6 +319,91 @@ class ExecutiveWorkspaceTests(TestCase):
         self.assertEqual(ScoreEvent.objects.filter(user=self.owner,reason='task',description=f'TASK#{task.pk}').count(),1)
         self.assertEqual(set(AuditLog.objects.filter(object_type='Task',object_id=str(task.pk),action__startswith='executive_')
                              .values_list('action',flat=True)),{'executive_delegate','executive_reclaim','executive_done'})
+
+    def test_self_complete_preserves_task_removes_both_active_lists_and_never_credits_assignee(self):
+        task=self.task('کار را مدیر شخصاً انجام داد',assigned_to=self.colleague,
+            status='doing',due_date=self.today,description='شرح ثابت نمونه',priority='high')
+        before=self.client.get(self.url,{'tab':'tasks'})
+        self.assertContains(before,'خودم انجام دادم')
+        self.assertContains(before,'name="expected_assignee" value="%s"' % self.colleague.pk)
+        colleague_client=Client();colleague_client.force_login(self.colleague)
+        self.assertContains(colleague_client.get(reverse('my_task_list')),task.title)
+        self.assertRedirects(self.post('self_complete',task_id=task.pk,expected_assignee=self.colleague.pk),
+                             self.url,fetch_redirect_response=False)
+        task.refresh_from_db()
+        self.assertEqual(Task.objects.count(),1)
+        self.assertEqual((task.assigned_to_id,task.created_by_id,task.status),
+                         (self.owner.pk,self.owner.pk,'done'))
+        self.assertEqual((task.description,task.due_date,task.priority),('شرح ثابت نمونه',self.today,'high'))
+        after=self.client.get(self.url,{'tab':'tasks'})
+        self.assertNotContains(after,task.title)
+        self.assertEqual(after.context['done_today'],1)
+        self.assertNotContains(colleague_client.get(reverse('my_task_list')),task.title)
+        self.assertNotContains(colleague_client.get(reverse('task_list')),task.title)
+        audit=AuditLog.objects.get(action='executive_self_complete',object_type='Task',object_id=str(task.pk))
+        self.assertEqual(audit.actor_id,self.owner.pk)
+        self.assertEqual(audit.metadata['previous_assignee_id'],self.colleague.pk)
+        self.assertEqual(audit.metadata['previous_assignee_username'],self.colleague.username)
+        self.assertEqual(audit.metadata['previous_status'],'doing')
+        self.assertEqual(audit.metadata['completed_by_id'],self.owner.pk)
+        self.assertFalse(audit.metadata['score_awarded'])
+        self.assertFalse(ScoreEvent.objects.filter(reason='task',description=f'TASK#{task.pk}').exists())
+        self.assertFalse(Task.objects.filter(assigned_to=self.colleague,pk=task.pk).exists())
+        notice=StaffNotification.objects.get(user=self.colleague,title='کار توسط مدیر انجام و بسته شد')
+        self.assertIn(task.title,notice.message)
+        # Repeated form submissions, stale staff POST and stale delegate/reclaim
+        # forms cannot recreate or undo the closure or inflate score.
+        timestamp=task.updated_at
+        self.assertEqual(self.post('self_complete',task_id=task.pk,expected_assignee=self.colleague.pk).status_code,302)
+        self.assertEqual(colleague_client.post(reverse('task_update',args=[task.pk]),{'status':'done'}).status_code,404)
+        self.assertEqual(self.post('reclaim',task_id=task.pk).status_code,404)
+        self.assertEqual(self.post('delegate',task_id=task.pk,assigned_to=self.colleague.pk).status_code,404)
+        task.refresh_from_db()
+        self.assertEqual(task.updated_at,timestamp)
+        self.assertEqual(AuditLog.objects.filter(action='executive_self_complete').count(),1)
+        self.assertEqual(StaffNotification.objects.filter(user=self.colleague,title='کار توسط مدیر انجام و بسته شد').count(),1)
+        self.assertFalse(ScoreEvent.objects.filter(reason='task',description=f'TASK#{task.pk}').exists())
+
+    def test_self_complete_rejects_foreign_meeting_stale_owner_and_already_done_tasks(self):
+        from core.models import MeetingMinute, MeetingActionItem
+        foreign=self.task('کار مدیر دیگر',created_by=self.other,assigned_to=self.colleague)
+        own=self.task('کار شخصی مدیر')
+        stale=self.task('مسئول تغییر کرده',assigned_to=self.other)
+        complete=self.task('همکار قبلاً انجام داده',assigned_to=self.colleague,status='done')
+        meeting_task=self.task('مصوبه جلسه',assigned_to=self.colleague)
+        meeting=MeetingMinute.objects.create(title='جلسه نمونه',meeting_date=self.today,created_by=self.owner)
+        action=MeetingActionItem.objects.create(meeting=meeting,title='مصوبه واقعی',assigned_to=self.colleague,task=meeting_task)
+        for task in (foreign,meeting_task):
+            self.assertEqual(self.post('self_complete',task_id=task.pk,expected_assignee=self.colleague.pk).status_code,404)
+        for task in (own,stale,complete):
+            self.assertEqual(self.post('self_complete',task_id=task.pk,expected_assignee=self.colleague.pk).status_code,409)
+        self.assertEqual(self.post('self_complete',task_id='invalid',expected_assignee=self.colleague.pk).status_code,404)
+        self.assertEqual(self.post('self_complete',task_id=meeting_task.pk,expected_assignee='invalid').status_code,404)
+        self.assertEqual(self.client.get(self.url,{'action':'self_complete','task_id':stale.pk}).status_code,200)
+        stale.refresh_from_db();complete.refresh_from_db();action.refresh_from_db()
+        self.assertEqual(stale.assigned_to_id,self.other.pk);self.assertEqual(stale.status,'todo')
+        self.assertEqual(complete.assigned_to_id,self.colleague.pk);self.assertEqual(complete.status,'done')
+        self.assertEqual(action.status,'todo')
+        self.assertFalse(AuditLog.objects.filter(action='executive_self_complete').exists())
+        self.assertFalse(StaffNotification.objects.filter(title='کار توسط مدیر انجام و بسته شد').exists())
+        self.client.force_login(self.colleague)
+        self.assertEqual(self.post('self_complete',task_id=stale.pk,expected_assignee=self.other.pk).status_code,403)
+        self.client.force_login(self.owner)
+        csrf_client=Client(enforce_csrf_checks=True);csrf_client.force_login(self.owner)
+        self.assertIn(csrf_client.post(self.url,{'action':'self_complete','task_id':stale.pk,
+            'expected_assignee':self.other.pk}).status_code,(302,403))
+        self.assertFalse(AuditLog.objects.filter(action='executive_self_complete').exists())
+
+    def test_self_complete_rolls_back_if_required_audit_fails(self):
+        from unittest.mock import patch
+        task=self.task('کار نیازمند سابقه',assigned_to=self.colleague,status='doing')
+        with patch('core.views.AuditLog.objects.create',side_effect=RuntimeError('synthetic audit failure')):
+            with self.assertRaises(RuntimeError):
+                self.post('self_complete',task_id=task.pk,expected_assignee=self.colleague.pk)
+        task.refresh_from_db()
+        self.assertEqual((task.assigned_to_id,task.status),(self.colleague.pk,'doing'))
+        self.assertFalse(StaffNotification.objects.filter(title='کار توسط مدیر انجام و بسته شد').exists())
+        self.assertFalse(ScoreEvent.objects.filter(description=f'TASK#{task.pk}',reason='task').exists())
 
     def test_permissions_inactive_invalid_input_and_other_task_mutation_fail_closed(self):
         foreign=self.task('کار مدیر دیگر',created_by=self.other,assigned_to=self.other)
