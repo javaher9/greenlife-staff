@@ -54,7 +54,8 @@ def careers(request, pk=None):
     context = {'source': source}
     page = 'recruitment/careers.html'
     if pk is None:
-        return render(request, page, dict(context, ads=ads.values('pk', 'title', 'body')))
+        from .talent import general
+        return general(request)
     ad = get_object_or_404(ads, pk=pk)
     form = Intake(request.POST if request.method == 'POST' else None)
     if form.is_valid():
