@@ -34,11 +34,13 @@ jobs:
           done
           echo 'PUBLIC_AND_LAN_HEALTH_OK'
           read -r free used < <(df -Pk / | awk 'NR==2 {gsub(/%/,"",$5); print $4,$5}')
-          test "$free" -ge 20971520
-          test "$used" -lt 82
-          echo 'DISK_HEADROOM_OK'
+          echo "DISK_FREE_GIB=$((free/1024/1024)) DISK_USED_PERCENT=$used"
+          disk_ok=false
+          if [ "$free" -ge 20971520 ] && [ "$used" -lt 82 ]; then disk_ok=true; fi
+          echo "DISK_HEADROOM_OK=$disk_ok"
           for pattern in 'db_*.dump' 'media_*.tar.gz'; do
             test -n "$(find "$root/backups" -maxdepth 1 -type f -name "$pattern" -mmin -1440 -size +0c -print -quit)"
           done
           echo 'RECENT_LOCAL_BACKUP_PRESENT'
+          test "$disk_ok" = true
           echo 'READ_ONLY_PREFLIGHT_OK'
