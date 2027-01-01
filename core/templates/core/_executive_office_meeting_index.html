@@ -1,0 +1,13 @@
+{% load jalali_tags %}
+<section class="nb-section nb-meeting-index" aria-label="جلسات در جریان">
+ <div class="nb-title"><h2>جلسات در جریان</h2>{% if can_meet %}<a class="nb-btn primary" href="{% url 'meeting_minute_create' %}">＋ جلسه جدید</a>{% endif %}</div>
+ <p>جلسات بر اساس ضرورت پیگیری مرتب شده‌اند.</p>
+ {% if can_meet %}
+ {% for meeting in office_active_meetings %}{% include 'core/_executive_office_meeting_card.html' %}{% empty %}<p class="nb-empty">جلسه‌ای در جریان نیست.</p>{% endfor %}
+ <section class="nb-meeting-archive"><div class="nb-title"><h3>آرشیو جلسات بسته‌شده</h3><a href="{% url 'meeting_minute_list' %}?status=closed" class="nb-btn">مشاهده آرشیو ←</a></div>
+  {% for meeting in office_archive_preview %}<div class="nb-meeting-arch-row"><a href="{% url 'meeting_minute_detail' meeting.pk %}"><strong>{{ meeting.title }}</strong></a><small>{{ meeting.meeting_date|jdate }} · {{ meeting.office_done }} از {{ meeting.office_total }} انجام‌شده{% if meeting.office_cancelled %} · {{ meeting.office_cancelled }} لغو‌شده{% endif %}</small></div>{% empty %}<p>جلسه بسته‌شده‌ای وجود ندارد.</p>{% endfor %}
+  {% if office_archive_more %}<details><summary>{{ office_archive_more|length }} جلسه دیگر</summary>{% for meeting in office_archive_more %}<div class="nb-meeting-arch-row"><a href="{% url 'meeting_minute_detail' meeting.pk %}"><strong>{{ meeting.title }}</strong></a><small>{{ meeting.meeting_date|jdate }}</small></div>{% endfor %}</details>{% endif %}
+ </section>
+ <small>درصد پیشرفت مراحل از تعداد مصوبات انجام‌شده جداست. سوابق جلسات بسته‌شده حفظ می‌شود.</small>
+ {% else %}<p class="nb-empty">دسترسی مدیریت جلسات ندارید.</p>{% endif %}
+</section>
