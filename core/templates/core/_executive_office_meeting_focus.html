@@ -1,0 +1,16 @@
+{% load jalali_tags %}
+<section class="nb-section nb-meeting-focus" aria-label="نیازمند اقدام شما">
+ <div class="nb-title"><h2>نیازمند اقدام شما</h2><a class="nb-btn" href="{% url 'meeting_minute_list' %}?status=all">همه صورت‌جلسات ←</a></div>
+ <p>مصوبات را همین‌جا پیگیری و تعیین تکلیف کنید.</p>
+ {% if can_meet %}
+ <div class="nb-meeting-counts" aria-label="وضعیت مصوبات">
+  <a href="?tab=meetings&amp;meeting_filter=overdue" class="nb-meeting-count overdue"><bdi>{{ office_meeting_counts.overdue }}</bdi><small>عقب‌افتاده</small></a>
+  <a href="?tab=meetings&amp;meeting_filter=priority" class="nb-meeting-count"><bdi>{{ office_meeting_counts.open }}</bdi><small>مصوبه باز</small></a>
+  <a href="?tab=meetings&amp;meeting_filter=done" class="nb-meeting-count"><bdi>{{ office_meeting_counts.done }}</bdi><small>انجام‌شده</small></a>
+ </div>
+ <nav class="nb-meeting-filters" aria-label="فیلتر مصوبات">{% for key,label in office_meeting_filters %}<a class="nb-btn{% if key == office_meeting_filter %} primary{% endif %}" {% if key == office_meeting_filter %}aria-current="true"{% endif %} href="?tab=meetings&amp;meeting_filter={{ key }}">{{ label }}</a>{% endfor %}</nav>
+ {% for item in office_focus_actions %}{% include 'core/_executive_office_meeting_action.html' %}{% empty %}<p class="nb-empty">مصوبه‌ای در این وضعیت وجود ندارد.</p>{% endfor %}
+ {% if office_more_actions %}<details class="nb-meeting-more"><summary>{{ office_more_actions|length }} مصوبه دیگر · نمایش همه</summary>{% for item in office_more_actions %}{% include 'core/_executive_office_meeting_action.html' %}{% endfor %}</details>{% endif %}
+ {% if office_meeting_counts.cancelled %}<small>{{ office_meeting_counts.cancelled }} مصوبه لغوشده در سوابق محفوظ است.</small>{% endif %}
+ {% else %}<p class="nb-empty">دسترسی مدیریت جلسات ندارید.</p>{% endif %}
+</section>
