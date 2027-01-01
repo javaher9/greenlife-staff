@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>همکاری با گرین‌لایف</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f7f5;color:#173b35;font:15px/1.9 Tahoma,sans-serif;margin:0}
+main{max-width:820px;margin:auto;padding:5vw 4vw}header{padding:18px 0 4px}h1{font-size:1.75rem;margin:8px 0}h2{font-size:1.13rem;margin:4px 0}
+.eyebrow{font-size:.88rem;color:#277963;font-weight:bold}.muted{color:#536c66}section,form{background:white;border:1px solid #dce9e3;border-radius:18px;padding:clamp(14px,4vw,28px);margin:14px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.wide{grid-column:1/-1}
+label{display:block;font-weight:normal;overflow-wrap:anywhere}.field>label,legend{font-weight:bold}
+input:not([type=checkbox]),textarea{display:block;width:100%;min-height:44px;border:1px solid #b4c9c2;border-radius:10px;padding:10px;font:inherit;background:#fff;color:#173b35}
+input[type=file]{font-size:.8rem}fieldset{border:0;padding:0;margin:0;min-width:0}fieldset>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}fieldset label{display:flex;gap:8px;align-items:flex-start;padding:9px;border:1px solid #dce9e3;border-radius:9px}input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#147659}
+button{width:100%;min-height:48px;background:#126f55;color:white;border:0;border-radius:11px;font:inherit;font-weight:bold;cursor:pointer;margin:15px 0 0}a{color:#126f55}.errorlist{color:#a22b36;padding-right:18px}.ad{border-right:3px solid #288d6c;padding:2px 12px;margin:9px 0}.fine{font-size:.84rem;color:#56736b}.consent{margin-top:10px;padding:12px;background:#f5f8f6;border-radius:10px}
+@media(max-width:560px){.grid,fieldset>div{grid-template-columns:1fr}h1{font-size:1.45rem}main{padding:14px}.wide{grid-column:auto}}
+</style></head><body><main>
+<header><span class="eyebrow">GreenLife · دعوت به همکاری</span><h1>به تیم گرین‌لایف بپیوندید</h1><p class="muted">یک بار فرم را تکمیل کنید و هر سمت و شعبه‌ای را که برای همکاری ترجیح می‌دهید انتخاب کنید. حتی اگر اکنون آگهی فعالی برای آن سمت نداریم، درخواست شما در بانک استعدادها می‌ماند.</p></header>
+{% if done %}<section><h2>درخواست شما دریافت شد</h2><p>همکاران ما پس از بررسی و در صورت نیاز برای هماهنگی تماس می‌گیرند. ارسال فرم به معنی استخدام قطعی نیست.</p></section>
+{% else %}
+{% if ads %}<section><h2>اولویت‌های جذب فعلی</h2>{% for item in ads %}<div class="ad"><strong>{{ item.title }}</strong><div class="muted">{{ item.body|linebreaks }}</div></div>{% endfor %}<p class="fine">انتخاب شما به این موقعیت‌ها محدود نیست.</p></section>{% endif %}
+{% if available %}
+<form method="post" enctype="multipart/form-data" id="general-talent-form">{% csrf_token %}{{ form.non_field_errors }}
+<h2>اطلاعات و علاقه‌مندی‌ها</h2><div class="grid">
+{% for f in form %}{% if f.name != 'consent' and f.name != 'roles' and f.name != 'branches' %}
+<div class="field {% if f.name == 'intro' or f.name == 'any_branch' %}wide{% endif %}">{{ f.label_tag }}{{ f }}{{ f.errors }}</div>
+{% elif f.name == 'roles' or f.name == 'branches' %}
+<fieldset class="wide"><legend>{{ f.label }}</legend>{{ f }}{{ f.errors }}</fieldset>
+{% endif %}{% endfor %}</div>
+<div class="consent">{{ form.consent }} <label for="{{ form.consent.id_for_label }}" style="display:inline">{{ form.consent.label }}</label>{{ form.consent.errors }}<div class="fine">رزومه و عکس اختیاری هستند و فقط در اختیار مسئولان مجاز استخدام قرار می‌گیرند. شماره شما در این مرحله تأیید نشده است.</div></div><button type="submit">ثبت درخواست همکاری</button></form>
+{% else %}<section>ثبت درخواست موقتاً در دسترس نیست.</section>{% endif %}
+{% endif %}</main></body></html>

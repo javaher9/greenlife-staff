@@ -12,6 +12,7 @@
   </div>
   <div class="office-item-actions">
     {% if delegated_item %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="self_complete"><input type="hidden" name="task_id" value="{{ t.pk }}"><input type="hidden" name="expected_assignee" value="{{ t.assigned_to_id }}"><button type="submit" class="office-button done" title="کار به نام خودتان انجام‌شده ثبت می‌شود و از کارتابل همکار خارج می‌شود.">✓ خودم انجام دادم</button></form>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reclaim"><input type="hidden" name="task_id" value="{{ t.pk }}"><button type="submit" class="office-button reclaim">بازگشت به من</button></form>
     {% else %}
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="done"><input type="hidden" name="task_id" value="{{ t.pk }}"><button type="submit" class="office-button done">✓ انجام شد</button></form>

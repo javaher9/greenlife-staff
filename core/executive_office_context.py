@@ -122,7 +122,11 @@ def office_context(request, today, own_tasks, delegated):
     days=[None]*((start.weekday()+2)%7)+[day_cell(start+timedelta(days=n)) for n in range((end-start).days+1)]
     days.extend([None]*((-len(days))%7))
     week=[day_cell(today+timedelta(days=i)) for i in range(7)]
-    return {'office_tab':tab,'office_tabs':tabs,'office_payroll_allowed':payroll_allowed,'can_meet':can_meet,'can_manage_calendar':can_manage_calendar,
+    dashboard={}
+    if can_meet and tab=='meetings':
+        from .office_meeting_dashboard import meeting_dashboard_context
+        dashboard=meeting_dashboard_context(request,today)
+    return {**dashboard,'office_tab':tab,'office_tabs':tabs,'office_payroll_allowed':payroll_allowed,'can_meet':can_meet,'can_manage_calendar':can_manage_calendar,
             'office_meetings':meeting_rows,'office_meeting_actions':open_actions,'office_salary':payroll,
             'office_payment_totals':payment_totals,'office_payment_rows':payment_rows,
             'office_month_label':f'{MONTHS[jm-1]} {jy}','office_month_days':days,'office_week':week,

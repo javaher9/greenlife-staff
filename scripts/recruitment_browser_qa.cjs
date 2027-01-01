@@ -171,6 +171,79 @@ async function assertFoldExecutiveNavigation(browser) {
   }
 }
 
+// Evergreen intake is exercised against the same disposable PostgreSQL CI fixture.
+async function assertEvergreen(browser) {
+  const publicContext=await browser.newContext({locale:'fa-IR',timezoneId:'Asia/Tehran'});
+  const staffContext=await browser.newContext({locale:'fa-IR',timezoneId:'Asia/Tehran'});
+  const employeeContext=await browser.newContext({locale:'fa-IR'});
+  const errors=[];
+  async function makePage(ctx) {
+    const p=await ctx.newPage();
+    p.on('pageerror',e=>errors.push(e.message));
+    p.on('response',r=>{if(r.url().startsWith(origin)&&r.status()>=500)errors.push(r.status()+' '+r.url());});
+    return p;
+  }
+  try {
+    await staffContext.addCookies([fixture.cookie]);
+    await employeeContext.addCookies([fixture.employee_cookie]);
+    const pub=await makePage(publicContext), staff=await makePage(staffContext), employee=await makePage(employeeContext);
+    const publicUrl=origin+'/careers/?utm_source=instagram&utm_content=greenlifeclinics';
+    const applicant='متقاضی ساختگی فرم دائمی';
+    const sizes=[['small',320,740],['phone',390,844],['tablet',820,1180],['tablet-landscape',1280,800],['desktop',1440,1000],['wide',2048,1100]];
+    await pub.goto(publicUrl,{waitUntil:'domcontentloaded'});
+    await pub.locator('#general-talent-form').waitFor();
+    assert.equal(await pub.locator('input[name="roles"][value="doctor"]').count(),1,'unadvertised doctor role missing');
+    for(const [label,width,height] of sizes){
+      await pub.setViewportSize({width,height});
+      await assertNoOverflow(pub,'evergreen public '+label);
+      await pub.screenshot({path:path.join(output,'evergreen-public-'+label+'.png'),fullPage:true});
+    }
+    await pub.locator('[name="name"]').fill(applicant);
+    await pub.locator('[name="phone"]').fill('09000000887');
+    await pub.locator('input[name="roles"][value="doctor"]').check();
+    await pub.locator('input[name="roles"][value="call_center"]').check();
+    await pub.locator('input[name="branches"]').first().check();
+    await pub.locator('[name="intro"]').fill('شرح ساختگی صرفاً برای آزمون مرورگر');
+    await pub.locator('[name="salary"]').fill('15000000');
+    await pub.locator('[name="consent"]').check();
+    await pub.locator('#general-talent-form button[type="submit"]').click();
+    await pub.getByRole('heading',{name:'درخواست شما دریافت شد'}).waitFor();
+    await staff.goto(origin+workspacePath,{waitUntil:'domcontentloaded'});
+    await staff.locator('.talent-bank').waitFor();
+    assert.equal(await staff.locator('button[data-copy]').count(),2,'source-specific evergreen links missing');
+    const row=staff.locator('.talent-table tbody tr').filter({hasText:applicant});
+    await row.waitFor();
+    assert.match(await row.innerText(),/پزشک/);
+    assert.match(await row.innerText(),/کال‌سنتر/);
+    assert.match(await row.innerText(),/گرین‌لایف/);
+    assert.equal(await row.count(),1);
+    for(const [label,width,height] of sizes){
+      await staff.setViewportSize({width,height});
+      await assertNoOverflow(staff,'evergreen bank '+label);
+      await staff.screenshot({path:path.join(output,'evergreen-bank-'+label+'.png'),fullPage:true});
+    }
+    await staff.locator('select[name="role"]').selectOption('doctor');
+    await staff.locator('select[name="page_source"]').selectOption('greenlifeclinics');
+    await staff.locator('.talent-filters button[type="submit"]').click();
+    await row.waitFor();
+    await row.getByRole('link',{name:'مشاهده ←'}).click();
+    await staff.getByRole('heading',{name:applicant}).waitFor();
+    const detailUrl=staff.url();
+    assert.match(await staff.locator('.talent-bank').innerText(),/تأیید نشده/);
+    await staff.locator('select[name="status"]').selectOption('contacted');
+    await staff.getByRole('button',{name:'ثبت وضعیت پیگیری'}).click();
+    await staff.locator('select[name="status"]').waitFor();
+    assert.equal(await staff.locator('select[name="status"]').inputValue(),'contacted');
+    await staff.screenshot({path:path.join(output,'evergreen-detail.png'),fullPage:true});
+    const denied=await employee.goto(detailUrl);
+    assert.ok(denied.status()===403||!employee.url().startsWith(detailUrl),'unauthorized employee opened candidate profile');
+    assert.deepEqual(errors,[],'Evergreen frontend or server errors');
+    console.log('Evergreen public multi-role intake, scoped management, filters, audit status and six responsive sizes passed.');
+  } finally {
+    await publicContext.close();await staffContext.close();await employeeContext.close();
+  }
+}
+
 (async()=>{
   const browser=await chromium.launch({headless:true});
   const errors=[];
@@ -185,7 +258,8 @@ async function assertFoldExecutiveNavigation(browser) {
       if (response.url().startsWith(origin) && response.status()>=500)
         failures.push(`${response.status()} ${response.url()}`);
     });
-    await page.goto(origin+workspacePath,{waitUntil:'domcontentloaded'});
+    await assertEvergreen(browser);
+    await page.goto(origin+workspacePath+"?advanced=1",{waitUntil:'domcontentloaded'});
     await waitReady(page);
     assert.equal(await page.locator('#rh-title').textContent(),'استخدام');
     const management=page.locator('.gl-nav-group').filter({has:page.locator('summary').filter({hasText:'مدیریت'})});
@@ -410,7 +484,7 @@ async function assertFoldExecutiveNavigation(browser) {
     assert.deepEqual(failures,[],'Server failed during browser workflow');
     fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({
       ok:true,viewports:['1440x1000','820x1180','390x844'],
-      checks:['management-menu','six-tabs','same-document','dialog-focus','server-validation-preserves-input',
+      checks:['evergreen-public-multi-role','evergreen-private-scoped-bank','evergreen-six-responsive-sizes','management-menu','six-tabs','same-document','dialog-focus','server-validation-preserves-input',
         'create-job','create-application','persisted-applicant-detail','evaluation','audit-note',
         'required-rejection-reason','followup','ad-registration','responsive-overflow','no-js-errors'],
     },null,2));

@@ -1001,8 +1001,12 @@ def my_task_list(request):
     return render(request,'core/task_list.html',{'tasks':qs,'can_manage':False})
 
 @login_required
+@transaction.atomic
 def task_update(request,pk):
-    task=get_object_or_404(Task,pk=pk,assigned_to=request.user); form=TaskStatusForm(request.POST or None,instance=task)
+    # A previous assignee's stale POST must not overwrite an executive
+    # completion or award points after the task has been reassigned.
+    task_qs=Task.objects.select_for_update() if request.method=='POST' else Task.objects.all()
+    task=get_object_or_404(task_qs,pk=pk,assigned_to=request.user); form=TaskStatusForm(request.POST or None,instance=task)
     if request.method=='POST' and form.is_valid():
         obj=form.save()
         meeting_action=getattr(obj,'meeting_action',None)
@@ -4127,31 +4131,79 @@ def executive_workspace(request):
             return redirect('executive_workspace')
 
         if action=='delegate':
-            task=get_object_or_404(Task,pk=valid_pk(request.POST.get('task_id')),created_by=request.user,meeting_action__isnull=True)
-            assignee=get_object_or_404(active_people,pk=valid_pk(request.POST.get('assigned_to')))
-            task.assigned_to=assignee
-            if task.status=='done':
-                task.status='todo'
-            task.save(update_fields=['assigned_to','status','updated_at'])
-            audit_exec('delegate',task,{'assigned_to':assignee.username})
-            StaffNotification.objects.create(
-                user=assignee,
-                title='وظیفه جدید از دفتر دکتر',
-                message=task.title[:240],
-                notification_type='task',
-                related_date=task.due_date or today,
-            )
+            with transaction.atomic():
+                task=get_object_or_404(Task.objects.select_for_update(of=('self',)),
+                    pk=valid_pk(request.POST.get('task_id')),created_by=request.user,
+                    status__in=('todo','doing'),meeting_action__isnull=True)
+                assignee=get_object_or_404(active_people,pk=valid_pk(request.POST.get('assigned_to')))
+                task.assigned_to=assignee
+                task.save(update_fields=['assigned_to','updated_at'])
+                audit_exec('delegate',task,{'assigned_to':assignee.username})
+                StaffNotification.objects.create(
+                    user=assignee,
+                    title='وظیفه جدید از دفتر دکتر',
+                    message=task.title[:240],
+                    notification_type='task',
+                    related_date=task.due_date or today,
+                )
             messages.success(request,f'«{task.title}» به {assignee.get_full_name() or assignee.username} واگذار شد.')
             return redirect('executive_workspace')
 
         if action=='reclaim':
-            task=get_object_or_404(Task,pk=valid_pk(request.POST.get('task_id')),created_by=request.user,meeting_action__isnull=True)
-            task.assigned_to=request.user
-            if task.status=='done':
-                task.status='todo'
-            task.save(update_fields=['assigned_to','status','updated_at'])
-            audit_exec('reclaim',task)
+            with transaction.atomic():
+                # This board shows active tasks only. A stale form must not
+                # reopen something already completed by the owner or staff.
+                task=get_object_or_404(Task.objects.select_for_update(of=('self',)),
+                    pk=valid_pk(request.POST.get('task_id')),created_by=request.user,
+                    status__in=('todo','doing'),meeting_action__isnull=True)
+                task.assigned_to=request.user
+                task.save(update_fields=['assigned_to','updated_at'])
+                audit_exec('reclaim',task)
             messages.success(request,'کار به دفتر من برگشت.')
+            return redirect('executive_workspace')
+
+        if action=='self_complete':
+            expected_assignee=valid_pk(request.POST.get('expected_assignee'))
+            task_id=valid_pk(request.POST.get('task_id'))
+            # Preserve the same record; independently committed work by the
+            # assignee must win if it completed before this request locked it.
+            with transaction.atomic():
+                task=get_object_or_404(Task.objects.select_for_update(of=('self',)),
+                    pk=task_id,created_by=request.user,meeting_action__isnull=True)
+                if (task.status=='done' and task.assigned_to_id==request.user.pk
+                        and AuditLog.objects.filter(actor=request.user,action='executive_self_complete',
+                            object_type='Task',object_id=str(task.pk),
+                            metadata__previous_assignee_id=expected_assignee).exists()):
+                    messages.info(request,'این کار قبلاً با عنوان «خودم انجام دادم» بسته شده است.')
+                    return redirect('executive_workspace')
+                if (task.status not in ('todo','doing') or task.assigned_to_id==request.user.pk
+                        or task.assigned_to_id!=expected_assignee):
+                    return HttpResponse('وضعیت یا مسئول کار تغییر کرده است؛ صفحه را تازه‌سازی کنید.',status=409)
+                previous_assignee=task.assigned_to
+                previous_status=task.status
+                # KPI task totals use assigned_to, so simply marking someone
+                # else's task done would falsely credit their performance.
+                task.assigned_to=request.user
+                task.status='done'
+                task.save(update_fields=['assigned_to','status','updated_at'])
+                # Unlike optional board telemetry, this audit is mandatory:
+                # if it fails, the transaction must roll back.
+                AuditLog.objects.create(
+                    actor=request.user,action='executive_self_complete',
+                    path=request.path[:255],method='POST',object_type='Task',
+                    object_id=str(task.pk),summary=task.title[:250],
+                    metadata={'previous_assignee_id':previous_assignee.pk,
+                              'previous_assignee_username':previous_assignee.username,
+                              'previous_status':previous_status,'assigned_to_id':request.user.pk,
+                              'status':'done','completed_by_id':request.user.pk,'score_awarded':False},
+                    ip_address=_request_ip(request))
+                StaffNotification.objects.create(user=previous_assignee,
+                    title='کار توسط مدیر انجام و بسته شد',
+                    message=f'«{task.title[:180]}» توسط مدیر انجام شد و دیگر در کارتابل شما نیست.',
+                    notification_type='task_update',related_date=task.due_date or today)
+                # No award_task: neither an assignee point nor an automatic
+                # owner point is generated for this owner-side closure.
+            messages.success(request,'خودم انجام دادم ✓ کار از فهرست واگذاری و کارتابل همکار خارج شد.')
             return redirect('executive_workspace')
 
         if action=='done':

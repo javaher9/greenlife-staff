@@ -1,116 +1,50 @@
-{% extends 'core/base.html' %}{% load staff_date_tags %}{% load jalali_tags %}
+{% extends 'core/base.html' %}{% load staff_date_tags jalali_tags %}
 {% block content %}
 <style>
-/* Meeting detail — high contrast readability */
-.mtg-detail-page{color:#f3f7f8!important}
-.mtg-detail-page .mtg-detail-head{
-  background:linear-gradient(135deg,#132430,#0b1821)!important;
-  border-color:#405564!important;
-  box-shadow:0 16px 36px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.03)!important;
-}
-.mtg-detail-page .mtg-detail-head>div:first-child>a{
-  color:#cdbbff!important;font-size:11px!important;font-weight:900!important;opacity:1!important
-}
-.mtg-detail-page .mtg-detail-head h1{
-  color:#fff!important;font-size:26px!important;font-weight:900!important;text-shadow:0 2px 10px rgba(0,0,0,.22)!important
-}
-.mtg-detail-page .mtg-detail-head p{
-  color:#d5dfe4!important;font-size:11.5px!important;font-weight:700!important;opacity:1!important
-}
-.mtg-detail-page .mtg-detail-head .mtg-status{
-  font-size:9.5px!important;color:#dccfff!important;border:1px solid rgba(165,133,240,.28)!important;background:rgba(139,92,246,.18)!important
-}
-.mtg-detail-page .mtg-outline-button{
-  color:#f3f7f8!important;border-color:#526875!important;background:#14242e!important;font-size:10.5px!important;font-weight:900!important
-}
-
-.mtg-detail-page .mtg-surface{
-  background:linear-gradient(145deg,#13232d,#0b1821)!important;
-  border-color:#3a4f5c!important;
-  box-shadow:0 12px 28px rgba(0,0,0,.20),inset 0 1px 0 rgba(255,255,255,.025)!important
-}
-.mtg-detail-page .mtg-panel-head h2{
-  color:#fff!important;font-size:17px!important;font-weight:900!important
-}
-.mtg-detail-page .mtg-panel-head p{
-  color:#c6d1d6!important;font-size:10.5px!important;line-height:1.8!important;opacity:1!important
-}
-.mtg-detail-page .mtg-panel-head>span{
-  color:#d7e1e5!important;font-size:10.5px!important;font-weight:800!important;opacity:1!important
-}
-.mtg-detail-page .mtg-panel-head>strong{
-  display:inline-flex!important;align-items:center!important;justify-content:center!important;
-  min-height:29px!important;padding:5px 10px!important;border-radius:10px!important;
-  background:rgba(53,208,127,.12)!important;border:1px solid rgba(83,224,148,.22)!important;
-  color:#a8f1c7!important;font-size:11.5px!important;font-weight:900!important;opacity:1!important
-}
-.mtg-detail-page .mtg-summary{
-  color:#edf3f5!important;font-size:12.5px!important;font-weight:600!important;line-height:2.05!important;opacity:1!important
-}
-
-.mtg-detail-page .mtg-people-grid>div{
-  background:#10212b!important;border:1px solid #2d414c!important;padding:11px!important
-}
-.mtg-detail-page .mtg-people-grid span{
-  color:#f4f7f8!important;font-size:11.5px!important;font-weight:800!important;opacity:1!important
-}
-.mtg-detail-page .mtg-people-grid small{
-  color:#becbd1!important;font-size:9.5px!important;font-weight:600!important;opacity:1!important
-}
-.mtg-detail-page .mtg-people-grid i{
-  background:#754fd1!important;color:#fff!important;border-color:#3a3151!important;font-weight:900!important
-}
-
-.mtg-detail-page .mtg-actions-panel{padding-bottom:10px!important}
-.mtg-detail-page .mtg-detail-action{
-  min-height:70px!important;padding:14px 6px!important;border-top-color:#344955!important;
-  color:#f1f6f7!important;transition:.16s ease!important
-}
-.mtg-detail-page .mtg-detail-action:hover{
-  background:rgba(139,92,246,.055)!important;box-shadow:inset 3px 0 #7859de!important
-}
-.mtg-detail-page .mtg-priority{width:7px!important;height:48px!important}
-.mtg-detail-page .mtg-action-copy strong{
-  color:#fbfcfd!important;font-size:12.5px!important;font-weight:900!important;line-height:1.75!important;opacity:1!important
-}
-.mtg-detail-page .mtg-action-copy small{
-  color:#cbd6db!important;font-size:10.5px!important;font-weight:700!important;line-height:1.7!important;opacity:1!important
-}
-.mtg-detail-page .mtg-action-meter b{
-  color:#f5f8f9!important;font-size:10.5px!important;font-weight:900!important;opacity:1!important
-}
-.mtg-detail-page .mtg-progress{
-  height:7px!important;background:#263944!important;border:1px solid rgba(255,255,255,.025)!important
-}
-.mtg-detail-page .mtg-progress i{
-  background:linear-gradient(90deg,#9b73ff,#47e6a0)!important
-}
-.mtg-detail-page .mtg-status{
-  font-size:9.5px!important;font-weight:900!important;opacity:1!important;border:1px solid rgba(255,255,255,.07)!important
-}
-.mtg-detail-page .status-doing,
-.mtg-detail-page .status-open{background:#292044!important;color:#d8c7ff!important;border-color:#5d4b8e!important}
-.mtg-detail-page .status-done,
-.mtg-detail-page .status-closed{background:#153c2b!important;color:#9bf0bd!important;border-color:#2f7050!important}
-.mtg-detail-page .status-awaiting_approval{background:#453318!important;color:#ffd88b!important;border-color:#7d602e!important}
-.mtg-detail-page .status-blocked,
-.mtg-detail-page .mtg-detail-action.is-overdue .mtg-status{background:#46232b!important;color:#ffb0bd!important;border-color:#7e3e4b!important}
-
-@media(max-width:700px){
-  .mtg-detail-page .mtg-detail-head h1{font-size:22px!important}
-  .mtg-detail-page .mtg-detail-action{min-height:62px!important}
-  .mtg-detail-page .mtg-action-copy strong{font-size:11.5px!important}
-  .mtg-detail-page .mtg-action-copy small{font-size:9.5px!important}
-}
+.meeting-sheet{max-width:1180px;margin:12px auto 55px;padding:20px;border:1px solid #d6c8a9;border-radius:15px;background:#f7efdc;color:#2d4d40;font-size:13px;line-height:1.75;box-sizing:border-box;overflow-wrap:anywhere}
+.meeting-sheet *{box-sizing:border-box}.meeting-sheet h1,.meeting-sheet h2,.meeting-sheet h3{color:#2c5042;margin:0;font-weight:700;line-height:1.55}.meeting-sheet h1{font-size:23px}.meeting-sheet h2{font-size:16px}.meeting-sheet h3{font-size:14px}
+.meeting-sheet a{color:#35634f;text-decoration:none}.meeting-sheet small,.meeting-sheet .sub{color:#706c5a;font-size:12px}
+.ms-head,.ms-row,.ms-actions,.ms-person{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ms-head,.ms-row{justify-content:space-between}.ms-head{padding-bottom:12px;border-bottom:1px solid #d9cdb5}.ms-head p{margin:2px 0}
+.ms-btn,.ms-actions summary{display:inline-block;background:#fcf7e9;color:#345449;border:1px solid #d6c8aa;padding:5px 9px;border-radius:6px;cursor:pointer;font:inherit;line-height:1.45;text-decoration:none}.ms-btn:disabled{opacity:.55;cursor:not-allowed}.ms-btn.primary{background:#38614e;border-color:#38614e;color:#fff}.ms-btn:focus-visible,.ms-actions summary:focus-visible{outline:2px solid #327a5d;outline-offset:3px}
+.ms-pill{display:inline-block;background:#e8e0ca;padding:2px 8px;border-radius:5px;font-size:11px;color:#625b46;white-space:nowrap}.ms-pill.red{background:#f4dcd3;color:#99453d}.ms-pill.green{background:#dce7d6;color:#346047}.ms-pill.amber{background:#f2e5bf;color:#806327}
+.ms-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0 8px}.ms-kpis div{padding:9px;text-align:center;border-radius:7px;border:1px solid #ddd1b9;background:#fcf7e9}.ms-kpis b{display:block;color:#2e5948;font-size:21px}.ms-kpis .danger b{color:#a44940}
+.meeting-sheet progress{width:100%;height:7px;accent-color:#5a876a}.ms-overview{display:flex;align-items:center;gap:9px;font-size:12px;color:#5a624f;margin-bottom:13px}.ms-overview progress{flex:1}
+.ms-columns{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:13px;align-items:start}.ms-columns>div{min-width:0}.ms-section{padding:12px;border:1px solid #ddd0b6;border-radius:8px;background:rgba(255,253,241,.52);margin-bottom:10px}.ms-section>h2{margin-bottom:8px}.ms-item{padding:11px 0;border-top:1px solid #dfd4bd}.ms-item:first-of-type{border-top:0}.ms-person img,.ms-avatar{width:27px;height:27px;border-radius:50%;object-fit:cover;background:#dce6d6;display:grid;place-items:center;flex:none;color:#365645;font-size:11px}.ms-person{justify-content:flex-start}.ms-item .ms-meta{display:flex;flex-wrap:wrap;gap:5px 12px;color:#706c5a;font-size:12px;margin:5px 0}.ms-item .ms-report{border-right:2px solid #b4c3a9;padding:5px 8px;margin:7px 0;background:#f4f1e4;color:#5f6557;font-size:12px}.ms-item .ms-report p{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ms-actions{gap:5px;margin-top:8px}.ms-actions form{margin:0}.ms-actions details{max-width:100%}.ms-actions details[open]{flex-basis:100%}.ms-actions summary{list-style:none}.ms-actions details form,.ms-edit-form{display:grid;gap:5px;padding:8px;border:1px solid #d9cdb4;border-radius:6px;background:#f8f2e4;margin-top:5px}.meeting-sheet input:not([type=hidden]):not([type=checkbox]),.meeting-sheet select,.meeting-sheet textarea{background:#fffaf0;color:#304d40;border:1px solid #cfc4a9;padding:7px;border-radius:6px;max-width:100%;width:100%;font:inherit}.meeting-sheet label{color:#476051}.ms-attendees{display:flex;gap:6px;flex-wrap:wrap;max-height:160px;overflow:auto}.ms-attendees .ms-person{font-size:11px;gap:4px;padding:3px 6px;border:1px solid #e0d6c0;border-radius:15px}.ms-checked{display:flex;gap:6px;align-items:center}.ms-closed{padding:6px;background:#f5e1d6;color:#8f493d;border-radius:6px}
+@media(max-width:800px){.meeting-sheet{padding:13px;margin:8px auto 40px}.ms-columns{grid-template-columns:minmax(0,1fr)}.meeting-sheet h1{font-size:20px}.ms-kpis{gap:5px}.ms-kpis div{padding:6px}.ms-kpis b{font-size:18px}}
+@media(max-width:390px){.ms-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
-<div class="mtg-page mtg-detail-page">
-  <div class="mtg-detail-head"><div><a href="/meeting-minutes/">صورت‌جلسات ‹</a><span class="mtg-status status-{{ meeting.status }}">{{ meeting.get_status_display }}</span><h1>{{ meeting.title }}</h1><p>{% gl_date meeting.meeting_date %}{% if meeting.start_time %} · {{ meeting.start_time|time:'H:i' }}{% endif %}{% if meeting.location %} · {{ meeting.location }}{% endif %}</p></div><form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle_close"><button class="mtg-outline-button">{% if meeting.status == 'open' %}بستن صورت‌جلسه{% else %}بازکردن مجدد{% endif %}</button></form></div>
-  <div class="mtg-detail-grid">
-    <article class="mtg-surface"><div class="mtg-panel-head"><h2>جمع‌بندی جلسه</h2><span>{{ meeting.created_by.get_full_name|default:meeting.created_by.username }}</span></div><div class="mtg-summary">{{ meeting.summary|default:'توضیحی ثبت نشده است.'|linebreaksbr }}</div></article>
-    <article class="mtg-surface"><div class="mtg-panel-head"><h2>افراد حاضر</h2><span>{{ meeting.attendees.count }} نفر</span></div><div class="mtg-people-grid">{% for person in meeting.attendees.all %}<div><i>{{ person.first_name|first|default:person.username|first }}</i><span>{{ person.get_full_name|default:person.username }}<small>{{ person.profile.job_title|default:person.profile.get_role_display }}</small></span></div>{% empty %}<p>فردی انتخاب نشده است.</p>{% endfor %}</div></article>
-  </div>
-  <div class="mtg-surface mtg-actions-panel"><div class="mtg-panel-head"><div><h2>مصوبات جلسه</h2><p>برای مشاهده تاریخچه و تغییر وضعیت، روی هر مصوبه بزنید.</p></div><strong>{{ meeting.progress_percent }}٪ پیشرفت کل</strong></div>
-    <div class="mtg-detail-actions">{% for item in meeting.action_items.all %}<a class="mtg-detail-action {% if item.is_overdue %}is-overdue{% endif %}" href="/meeting-actions/{{ item.id }}/"><span class="mtg-priority priority-{{ item.priority }}"></span><div class="mtg-action-copy"><strong>{{ item.title }}</strong><small>{{ item.assigned_to.get_full_name|default:item.assigned_to.username }}{% if item.due_date %} · مهلت {% gl_date item.due_date %}{% endif %}</small></div><div class="mtg-action-meter"><b>{{ item.progress_percent }}٪</b><div class="mtg-progress"><i style="width:{{ item.progress_percent }}%"></i></div></div><span class="mtg-status status-{{ item.status }}">{% if item.is_overdue %}عقب‌افتاده{% else %}{{ item.get_status_display }}{% endif %}</span></a>{% endfor %}</div>
-  </div>
+<main class="meeting-sheet" dir="rtl">
+<header class="ms-head"><div><a href="{% url 'meeting_minute_list' %}">صورت‌جلسات ←</a><h1>{{ meeting.title }} <span class="ms-pill {% if meeting.status == 'closed' %}green{% endif %}">{{ meeting.get_status_display }}</span></h1><p class="sub">{% gl_date meeting.meeting_date %}{% if meeting.start_time %} · {{ meeting.start_time|time:'H:i' }}{% endif %}{% if meeting.location %} · {{ meeting.location }}{% endif %} · {{ meeting.attendees.count }} نفر حاضر</p></div><div><form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle_close"><button class="ms-btn" {% if meeting.status == 'open' and not can_close %}disabled title="هنوز مصوبه باز وجود دارد"{% endif %}>{% if meeting.status == 'open' %}بستن صورت‌جلسه{% else %}بازکردن مجدد{% endif %}</button></form>{% if meeting.status == 'open' and not can_close %}<small>پس از تعیین تکلیف مصوبات</small>{% endif %}</div></header>
+{% if meeting.status == 'closed' and not can_close %}<p class="ms-closed">این جلسه بسته شده اما مصوبه باز دارد؛ برای تعیین تکلیف، جلسه را دوباره باز کنید.</p>{% endif %}
+<div class="ms-kpis"><div><b>{{ actions|length }}</b>کل مصوبات</div><div><b>{{ done_count }}</b>انجام‌شده</div><div><b>{{ open_count }}</b>باز</div><div class="danger"><b>{{ overdue_count }}</b>عقب‌افتاده</div></div>
+<div class="ms-overview"><progress max="100" value="{{ completion_percent }}" aria-label="درصد مصوبات تکمیل‌شده"></progress><span>{{ completion_percent }}٪ مصوبات تکمیل‌شده</span></div>
+<div class="ms-columns">
+<div>
+<section class="ms-section"><div class="ms-row"><h2>مصوبات باز</h2><small>{{ open_count }} مصوبه نیازمند پیگیری</small></div>
+{% for item in open_actions %}
+<article class="ms-item" id="resolution-{{ item.pk }}">
+<div class="ms-row"><h3>{{ item.title }}</h3>{% if item.is_overdue %}<span class="ms-pill red">عقب‌افتاده</span>{% endif %}</div>
+<div class="ms-meta"><span class="ms-person">{% if item.assigned_to.profile.avatar %}<img src="{{ item.assigned_to.profile.avatar.url }}" alt="">{% else %}<span class="ms-avatar">{{ item.assigned_to.first_name|first|default:'؟' }}</span>{% endif %}{{ item.assigned_to.get_full_name|default:'نام فارسی ثبت نشده' }}</span><span>{% if item.due_date %}مهلت: {% gl_date item.due_date %}{% else %}بدون مهلت{% endif %}</span><span class="ms-pill {% if item.status == 'blocked' or item.status == 'awaiting_approval' %}amber{% endif %}">{{ item.get_status_display }}</span></div>
+<div class="ms-overview"><progress max="100" value="{{ item.progress_percent }}" aria-label="پیشرفت مصوبه"></progress><span>{{ item.progress_percent }}٪ {% if item.steps.all %}مراحل تکمیل‌شده{% else %}برآورد وضعیت{% endif %}</span></div>
+{% if item.last_report %}<div class="ms-report"><small>آخرین یادداشت · {{ item.last_report.user.get_full_name|default:'نام ثبت نشده' }} · {% gl_date item.last_report.created_at %}</small><p>{{ item.last_report.note }}</p></div>{% else %}<small>هنوز گزارشی ثبت نشده است.</small>{% endif %}
+{% if item.latest_update %}<small>آخرین تغییر وضعیت: {% gl_date item.latest_update.created_at %}</small>{% endif %}
+<div class="ms-actions">
+{% if meeting.status == 'open' %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="complete_item"><input type="hidden" name="item_id" value="{{ item.pk }}"><button class="ms-btn primary">انجام شد ✓</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="request_report"><input type="hidden" name="item_id" value="{{ item.pk }}"><button class="ms-btn">درخواست گزارش</button></form>
+<details><summary>توقف با دلیل</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="block_item"><input type="hidden" name="item_id" value="{{ item.pk }}"><label for="reason-{{ item.pk }}">دلیل توقف (مصوبه باز می‌ماند)</label><textarea id="reason-{{ item.pk }}" name="note" maxlength="4000" rows="2" required></textarea><button class="ms-btn">ثبت توقف</button></form></details><details><summary>تغییر مهلت</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="change_due_date"><input type="hidden" name="item_id" value="{{ item.pk }}"><label for="deadline-{{ item.pk }}">مهلت شمسی؛ خالی = بدون مهلت</label><input id="deadline-{{ item.pk }}" name="due_date" value="{% if item.due_date %}{{ item.due_date|jdate }}{% endif %}" placeholder="۱۴۰۵/۱۰/۲۰" autocomplete="off"><button class="ms-btn primary">ذخیره</button></form></details>
+<details><summary>تغییر مسئول</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="change_assignee"><input type="hidden" name="item_id" value="{{ item.pk }}"><label for="assignee-{{ item.pk }}">مسئول جدید</label><select name="assigned_to" id="assignee-{{ item.pk }}" required><option value="">انتخاب مسئول</option>{% for person in staff_choices %}<option value="{{ person.pk }}" {% if person.pk == item.assigned_to_id %}selected{% endif %}>{{ person.get_full_name|default:'نام فارسی ثبت نشده' }}</option>{% endfor %}</select><button class="ms-btn primary">ذخیره</button></form></details>
+{% endif %}
+<a class="ms-btn" href="{% url 'meeting_action_update' item.pk %}">تاریخچه ←</a>
+</div></article>{% empty %}<p class="sub">مصوبه باز ندارد.</p>{% endfor %}
+</section>
+{% if meeting.status == 'open' and open_actions and later_meetings %}<details class="ms-section"><summary>پیگیری موارد ناتمام در جلسه بعد ←</summary><form class="ms-edit-form" method="post">{% csrf_token %}<input type="hidden" name="action" value="carry_forward"><small>مصوبه و سابقه آن در جلسه اصلی می‌ماند؛ پیوند پیگیری در جلسه بعد نمایش داده می‌شود.</small>{% for item in open_actions %}<label class="ms-checked"><input type="checkbox" name="item_ids" value="{{ item.pk }}">{{ item.title }}</label>{% endfor %}<label for="meeting-target">جلسه بعد</label><select name="target_id" id="meeting-target" required><option value="">انتخاب جلسه باز</option>{% for target in later_meetings %}<option value="{{ target.pk }}">{{ target.title }} · {{ target.meeting_date|jdate }}</option>{% endfor %}</select><button class="ms-btn primary">ثبت پیوند پیگیری</button></form></details>{% endif %}
+{% if outgoing_followups %}<section class="ms-section"><h2>پیگیری در جلسات بعد</h2>{% for link in outgoing_followups %}<p>{{ link.title }} · <a href="{% url 'meeting_minute_detail' link.target.pk %}">{{ link.target.title }} ←</a></p>{% endfor %}</section>{% endif %}{% if linked_followups %}<section class="ms-section"><h2>پیگیری از جلسات گذشته</h2>{% for item in linked_followups %}<article class="ms-item"><h3>{{ item.title }}</h3><span class="ms-pill">{{ item.get_status_display }}</span>{% if item.is_overdue %}<span class="ms-pill red">عقب‌افتاده</span>{% endif %}<p class="sub">{{ item.assigned_to.get_full_name|default:'نام فارسی ثبت نشده' }} · {{ item.progress_percent }}٪</p><a class="ms-btn" href="{% url 'meeting_minute_detail' item.meeting_id %}#resolution-{{ item.pk }}">جلسه اصلی: {{ item.meeting.title }} ←</a></article>{% endfor %}</section>{% endif %}
 </div>
+<div>
+<section class="ms-section"><div class="ms-row"><h2>جمع‌بندی جلسه</h2>{% if meeting.status == 'open' %}<details><summary class="ms-btn">ویرایش</summary><form class="ms-edit-form" method="post">{% csrf_token %}<input type="hidden" name="action" value="save_summary"><label for="meeting-summary">جمع‌بندی</label><textarea id="meeting-summary" name="summary" rows="5" maxlength="10000">{{ meeting.summary }}</textarea><button class="ms-btn primary">ذخیره</button></form></details>{% endif %}</div><p>{{ meeting.summary|default:'توضیحی ثبت نشده است.'|linebreaksbr }}</p><small>ثبت توسط {{ meeting.created_by.get_full_name|default:'نام ثبت نشده' }}</small></section>
+<section class="ms-section"><h2>افراد حاضر ({{ meeting.attendees.count }})</h2><div class="ms-attendees">{% for person in meeting.attendees.all %}<span class="ms-person">{% if person.profile.avatar %}<img src="{{ person.profile.avatar.url }}" alt="">{% else %}<span class="ms-avatar">{{ person.first_name|first|default:'؟' }}</span>{% endif %}{{ person.get_full_name|default:'نام فارسی ثبت نشده' }}</span>{% empty %}<span class="sub">فردی انتخاب نشده است.</span>{% endfor %}</div></section>
+<section class="ms-section"><h2>مصوبات انجام‌شده ({{ done_count }})</h2>{% for item in done_actions|slice:':3' %}<article class="ms-item" id="resolution-{{ item.pk }}"><div class="ms-row"><a href="{% url 'meeting_action_update' item.pk %}">{{ item.title }}</a><span class="ms-pill green">تأیید نهایی ✓</span></div><small>{{ item.assigned_to.get_full_name|default:'نام فارسی ثبت نشده' }}{% if item.approved_at %} · {% gl_date item.approved_at %}{% endif %}</small></article>{% empty %}<p class="sub">هنوز مصوبه‌ای تکمیل نشده است.</p>{% endfor %}{% if done_count > 3 %}<details><summary class="ms-btn">نمایش سایر مصوبات</summary>{% for item in done_actions|slice:'3:' %}<article class="ms-item" id="resolution-{{ item.pk }}"><a href="{% url 'meeting_action_update' item.pk %}">{{ item.title }}</a> <span class="ms-pill green">تأیید نهایی</span></article>{% endfor %}</details>{% endif %}</section>
+</div></div></main>
 {% endblock %}

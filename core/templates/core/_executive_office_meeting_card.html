@@ -1,0 +1,7 @@
+{% load jalali_tags %}
+<article class="nb-meeting-card" data-meeting-id="{{ meeting.pk }}"><header><h3>{{ meeting.title }}</h3><span class="nb-badge">{{ meeting.office_open }} مصوبه باز</span></header>
+ <small>{{ meeting.meeting_date|jdate }}{% if meeting.location %} · {{ meeting.location }}{% endif %} · {{ meeting.office_attendee_count }} نفر حاضر</small>
+ <div class="nb-progress" role="progressbar" aria-label="پیشرفت مراحل" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ meeting.office_progress }}"><span style="width:{{ meeting.office_progress|stringformat:'d' }}%"></span></div>
+ <div class="nb-meeting-card-progress"><strong>{{ meeting.office_done }} از {{ meeting.office_total }} انجام‌شده{% if meeting.office_overdue %} · {{ meeting.office_overdue }} عقب‌افتاده{% endif %}</strong><span>{{ meeting.office_progress }}٪</span></div>
+ <footer><small>{% if meeting.status == 'closed' %}بسته‌شده، دارای مصوبه باز{% else %}{{ meeting.get_status_display }}{% endif %}{% if meeting.office_cancelled %} · {{ meeting.office_cancelled }} لغوشده{% endif %}</small><a class="nb-btn" href="{% url 'meeting_minute_detail' meeting.pk %}">باز کردن و تصمیم‌گیری ←</a></footer>
+</article>

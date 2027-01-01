@@ -131,3 +131,56 @@ class Activity(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+# General registration is deliberately separate from a job application.
+TALENT_ROLES = [
+    ('doctor','پزشک'), ('medical_assistant','دستیار پزشک'), ('nurse','پرستار'),
+    ('nutritionist','کارشناس تغذیه'), ('consultant','مشاور درمان و فروش'),
+    ('device_operator','اپراتور دستگاه'), ('reception','پذیرش و منشی'),
+    ('call_center','کارشناس کال‌سنتر'), ('sales','کارشناس فروش و بازاریابی'),
+    ('digital','دیجیتال مارکتینگ و تولید محتوا'), ('manager','مدیریت شعبه'),
+    ('finance','حسابداری و مالی'), ('hr','منابع انسانی'), ('it','فناوری اطلاعات'),
+    ('quality','کنترل کیفیت'), ('service','خدمات و پشتیبانی'), ('driver','راننده'),
+    ('other','سایر سمت‌ها'),
+]
+TALENT_STATUSES = [('new','جدید'),('review','در حال بررسی'),('contacted','تماس گرفته شد'),
+                   ('talent','بانک استعدادها'),('archived','بایگانی')]
+
+class TalentIntake(models.Model):
+    candidate = models.OneToOneField(Candidate,on_delete=models.PROTECT,related_name='talent_intake')
+    branches = models.ManyToManyField('core.Branch',blank=True,related_name='talent_interests')
+    any_branch = models.BooleanField(default=False)
+    other_role = models.CharField(max_length=160,blank=True)
+    intro = models.TextField(blank=True,max_length=5000)
+    city = models.CharField(max_length=120,blank=True)
+    age = models.PositiveSmallIntegerField(null=True,blank=True,validators=[MaxValueValidator(120)])
+    requested_salary = models.PositiveBigIntegerField(null=True,blank=True)
+    resume_data = models.BinaryField(null=True,blank=True,editable=False)
+    photo_data = models.BinaryField(null=True,blank=True,editable=False)
+    source = models.CharField(max_length=24)
+    source_detail = models.CharField(max_length=40,blank=True)
+    status = models.CharField(max_length=20,choices=TALENT_STATUSES,default='new')
+    consent_at = models.DateTimeField()
+    phone_verified = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True,db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at','-id']
+        indexes = [models.Index(fields=['status','created_at'],name='talent_status_created_idx')]
+
+
+class TalentInterest(models.Model):
+    intake = models.ForeignKey(TalentIntake,on_delete=models.CASCADE,related_name='interests')
+    role = models.CharField(max_length=30,choices=TALENT_ROLES,db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['intake','role'],name='talent_intake_role_unique')]
+
+
+class TalentReviewEvent(models.Model):
+    intake = models.ForeignKey(TalentIntake,on_delete=models.PROTECT,related_name='review_events')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    before = models.CharField(max_length=20)
+    after = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)

@@ -1,9 +1,12 @@
 from django.urls import path
-from . import views
+from . import views, talent
 
 app_name = 'recruitment'
 urlpatterns = [
     path('',views.dashboard,name='dashboard'),
+    path('talent/<int:pk>/',talent.detail,name='talent_detail'),
+    path('talent/<int:pk>/status/',talent.update_status,name='talent_status'),
+    path('talent/<int:pk>/file/<str:kind>/',talent.document,name='talent_document'),
     path('api/',views.data,name='data'),
     path('api/jobs/',views.job_save,name='job_create'),
     path('api/jobs/<int:pk>/',views.job_save,name='job_update'),
