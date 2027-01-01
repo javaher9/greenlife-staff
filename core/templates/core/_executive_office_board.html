@@ -43,12 +43,16 @@
   </div>
 
 <style>
-#office-people{margin:auto;width:min(360px,92vw);box-sizing:border-box;padding:12px;border:1px solid #c3ae83;border-radius:14px;background:#fff6dd;color:#254b39;font:inherit}
+#office-people{margin:auto;width:min(800px,94vw);max-height:94dvh;box-sizing:border-box;padding:12px;border:1px solid #c3ae83;border-radius:14px;background:#fff6dd;color:#254b39;font:inherit}
 #office-people::backdrop{background:#07191a88}
 #office-people input,#office-people button,#my-office button.person-trigger{box-sizing:border-box;width:100%;font:inherit;font-size:14px;background:#fffaf0!important;color:#254b39!important;border:1px solid #d6c499;border-radius:7px;padding:6px 10px;min-width:0}
 #office-people button,#my-office button.person-trigger{display:flex;align-items:center;gap:9px;cursor:pointer;height:44px;overflow:hidden}
 #office-people button:hover,#office-people button:focus-visible{background:#e4eedb!important}
-#office-people section{max-height:min(220px,48dvh);overflow:auto;margin:8px 0;overscroll-behavior:contain}
+#office-people section{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 10px;max-height:min(668px,calc(94dvh - 148px));overflow:auto;margin:8px 0;overscroll-behavior:contain}
+@media(min-width:740px){
+  #office-people section{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #office-people section button:only-child{grid-column:1/-1}
+}
 #office-people span,#my-office .person-trigger span{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:#e8dbb9;overflow:hidden}
 #office-people img,#my-office .person-trigger img{width:32px;height:32px;object-fit:cover}
 #my-office select[data-enhanced]{display:none!important}
