@@ -61,7 +61,7 @@ class AnimatedRoomTests(TestCase):
         'greenlifeclinics': ('read_ok', '2026-12-06T12:00:00+00:00'),
         'greenlifeclinics.tr': ('stale', '2026-12-06T11:00:00+00:00'),
     })
-    def test_instagram_health_renders_for_all_eight_pages(self, _snapshot):
+    def test_instagram_health_renders_for_all_nine_pages(self, _snapshot):
         user = User.objects.create_user('agent-room-health-test')
         EmployeeProfile.objects.update_or_create(user=user, defaults={'role': 'admin', 'is_active': True})
         self.client.force_login(user)
@@ -69,7 +69,7 @@ class AnimatedRoomTests(TestCase):
         groups = self.client.get(url, {'format': 'json'}).json()['groups']
         items = next(g['items'] for g in groups if g['label'] == 'اینستاگرام')
         health = {item['name'].lower(): item['health'] for item in items}
-        self.assertEqual(len(health), 8)
+        self.assertEqual(len(health), 9)
         self.assertEqual(health['@greenlifeclinics'], 'healthy')
         self.assertEqual(health['@greenlifeclinics.tr'], 'stale')
         self.assertEqual(health['@greenlifeclinics.slim'], 'unknown')

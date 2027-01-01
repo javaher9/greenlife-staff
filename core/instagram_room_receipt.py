@@ -31,7 +31,7 @@ def decode_receipt(body, signature, now, public_key=PUBLIC_KEY):
     if stamp.utcoffset() is None or not now - timedelta(minutes=5) <= stamp <= now + timedelta(minutes=1):
         raise ValueError('receipt expired')
     accounts = value['accounts']
-    if not isinstance(accounts, dict) or accounts.keys() != OWN_HANDLES:
+    if not isinstance(accounts, dict) or accounts.keys() not in (OWN_HANDLES, OWN_HANDLES - {'greenlife.bees'}):
         raise ValueError('unrecognized roster')
     if any(not isinstance(result, str) or result not in RESULTS for result in accounts.values()):
         raise ValueError('unrecognized status')

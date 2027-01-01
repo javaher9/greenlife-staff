@@ -31,6 +31,20 @@ class AnimatedLeadJourneyTests(TestCase):
     def detail(self, source='greenlifeclinics.com', **filters):
         return self.client.get(reverse('animated_agents'), {'source': source, 'period': 'all', **filters})
 
+    def test_bees_queue_uses_scoped_uncontacted_leads(self):
+        self.client.force_login(self.admin)
+        source = '@greenlife.bees'
+        url = 'https://www.instagram.com/greenlife.bees/'
+        self.lead('pending', source_url=url)
+        self.lead('attempted', source_url=url, contact_result='no_answer')
+        self.lead('different', source_url='https://www.instagram.com/greenlife.cafe/')
+        result = self.detail(source, period='waiting').json()
+        self.assertEqual([row['name'] for row in result['journey']['rows']], ['pending'])
+        self.assertIsNone(result['crm'])
+        self.assertEqual(self.detail(period='waiting').status_code, 400)
+        self.client.force_login(self.operator)
+        self.assertEqual(self.detail(source, period='waiting').status_code, 403)
+
     def test_wait_requires_no_call_or_booking_and_keeps_original_legacy_age(self):
         now = timezone.now()
         untouched = self.lead('legacy')

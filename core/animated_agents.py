@@ -82,17 +82,23 @@ def room(request):
             return JsonResponse({'error': 'unknown source'}, status=404)
         period = request.GET.get('period', 'today')
         cursor = request.GET.get('before', '')
-        if period not in ('today', 'all') or (cursor and not (cursor.isascii() and cursor.isdigit() and len(cursor) <= 18)):
+        if period not in ('today', 'all', 'waiting') or (period == 'waiting' and name not in HANDLES) or (cursor and not (cursor.isascii() and cursor.isdigit() and len(cursor) <= 18)):
             return JsonResponse({'error': 'invalid filter'}, status=400)
         since = now.astimezone(TEHRAN).replace(hour=0, minute=0, second=0, microsecond=0) if period == 'today' else None
         finance = may_manage(request.user) and getattr(request, 'country_scope_code', '') in ('', 'IR', 'ALL')
         if request.user.profile.role == 'manager' and not request.user.is_superuser:
             branch_id = request.user.profile.branch_id
             leads = leads.filter(assigned_to__branch_id=branch_id) if branch_id else leads.none()
+        if period == 'waiting':
+            from .animated_lead_journey import awaiting_first_call
+            refused = ReferralLead.objects.filter(call_profile__data__followup_consent='no').order_by()
+            leads = leads.filter(awaiting_first_call()).exclude(pk__in=refused.values('pk'))
         data = detail(name, leads, now, since=since, before=int(cursor) if cursor else None, finance=finance)
         data['status_label'] = states.get(name, 'تأیید نشده')
         if name in HANDLES:
             data.update(instagram_badge(name, ig_health, states.get(name)))
+            if period == 'waiting':
+                data['crm'] = None
             if can_view_growth:
                 growth = growth_status(name, now, growth_reports)
                 if growth is not None:

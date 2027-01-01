@@ -13,6 +13,7 @@ GROWTH_HANDLES = frozenset((
     '@greenlifeclinics.slim',
     '@greenlife.rejim.ir',
     '@greenlife.cafe',
+    '@greenlife.bees',
     '@greenlife.camp',
     '@greenlifeclinics.tr',
     '@drjavaherian',
@@ -87,6 +88,8 @@ def growth_status(handle, now, reports):
     fresh = bool(report and report['fresh'])
     data_label = ('گزارش دریافتی و به‌روز' if fresh else
                   'گزارش قدیمی' if report else 'گزارش هنوز به Staff منتقل نشده')
+    if active and not fresh:
+        label = 'پایش رشد در انتظار دادهٔ تازه'
     return {
         'active': active,
         'running': active and fresh,
